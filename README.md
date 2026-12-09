@@ -33,7 +33,7 @@ source scripts/dependencies/frontier/create_env.sh     # Frontier: Python 3.15, 
 source scripts/dependencies/perlmutter/create_env.sh   # Perlmutter: Python 3.12, CUDA torch, MPI mpi4py and h5py
 ```
 
-`slurm_scripts/submit_frontier.sh` and `submit_perlmutter.sh` then load the same modules and use the `.venv` of the checkout. The install paths in `scripts/dependencies/frontier/set_vars.sh` (the scratch of the `geo163` project) and the default Slurm account of `submit_perlmutter.sh` (`m4790`, or `SLURM_ACCOUNT`) are the maintainers': set your own. `scripts/dependencies/perlmutter/set_vars.sh` expects the checkout at `$PSCRATCH/neurde`.
+`slurm_scripts/submit_frontier.sh` and `submit_perlmutter.sh` then load the same modules and use the `.venv` of the checkout. Two environment variables configure them. `NEURDE_LIBS_DIR` is the directory for the libraries that the scripts build (the AWS-OFI-RCCL plugin and the optional ADIOS2, Kokkos and ParaView). Frontier requires it, for example `/lustre/orion/<project>/scratch/$USER/libs`, and Perlmutter defaults to `$PSCRATCH`. `SLURM_ACCOUNT`, or `--account`, is the account that the submit scripts charge. With neither, Slurm uses your default account.
 
 [Quickstart](docs/tutorials/quickstart.qmd#install) has the details.
 

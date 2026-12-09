@@ -8,13 +8,18 @@
 # Example:
 #   bash slurm_scripts/submit_frontier.sh train --nodes 1 --time 02:00:00 \
 #       --partition batch --qos debug -- case=testing/minimal model=learned_closure_mlp_f task=train_solver
+#
+# Environment:
+#   SLURM_ACCOUNT      The Slurm account to charge, or pass --account. With neither, Slurm uses
+#                      the default account of the user.
+#   NEURDE_LIBS_DIR    The directory of the libraries that create_env.sh built (required).
 
 set -euo pipefail
 
 PROJ_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 usage() {
-    sed -n '2,11p' "$0" >&2
+    sed -n '2,/^$/p' "$0" >&2
 }
 
 print_command() {
@@ -117,7 +122,7 @@ case "${app}" in
         ;;
 esac
 
-account=${SLURM_ACCOUNT:-GEO163}
+account=${SLURM_ACCOUNT:-}
 partition=${PARTITION:-batch}
 qos=${QOS:-}
 nodes=1
