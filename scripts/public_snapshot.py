@@ -93,15 +93,19 @@ def annotation_text(annotation: object) -> Plain:
     Return an annotation as one text, whatever way its file writes it.
 
     A file with ``from __future__ import annotations`` holds the text, and another holds
-    the object. The text is the same for both: it has single quotes, and it names a type
-    without the module in front, so ``torch.Tensor`` and ``Tensor`` read alike.
+    the object. Python 3.12 wraps the text of a dataclass field in a ``ForwardRef``, and
+    Python 3.14 keeps the text. The text is the same for all: it has single quotes, and
+    it names a type without the module in front, so ``torch.Tensor`` and ``Tensor`` read
+    alike.
 
     Args:
-        annotation: A string or a typing object.
+        annotation: A string, a ``ForwardRef`` or a typing object.
 
     Returns:
         The normalized text.
     """
+    if isinstance(annotation, typing.ForwardRef):
+        annotation = annotation.__forward_arg__
     text = (
         annotation
         if isinstance(annotation, str)
