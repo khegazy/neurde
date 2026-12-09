@@ -18,4 +18,5 @@ echo "Installing H5PY"
 export HDF5_MPI="ON"
 export HDF5_DIR=${HDF5_ROOT}
 export CC=cc
-uv pip install --no-cache-dir --no-binary=h5py h5py
+# uv sync can install a wheel of h5py, which has no MPI: build it again against the module.
+uv pip install --reinstall-package h5py --no-cache-dir --no-binary=h5py h5py
