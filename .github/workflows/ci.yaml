@@ -37,7 +37,7 @@ jobs:
 
   test:
     name: Tests (${{ contains(matrix.os, 'ubuntu') && 'Linux' || 'macOS' }}, Python ${{ matrix.python-version }})
-    timeout-minutes: 30
+    timeout-minutes: 120
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: true
@@ -83,6 +83,40 @@ jobs:
           uv pip install -e ".[tracking,dev,docs]" --group sedov
 
       - name: Run pytest
+        env:
+          HYPOTHESIS_PROFILE: ci
+        run: |
+          uv run pytest -n auto --dist worksteal
+
+  coverage:
+    # Coverage slows Python 3.12 by about half, so one job measures it and the matrix does not.
+    name: Coverage (Linux, Python 3.14)
+    timeout-minutes: 120
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "pyproject.toml"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        env:
+          UV_INDEX_URL: https://download.pytorch.org/whl/cpu
+          UV_EXTRA_INDEX_URL: https://pypi.org/simple
+        run: |
+          uv venv
+          uv pip install -e ".[tracking,dev,docs]" --group sedov
+
+      - name: Run pytest with coverage
         env:
           HYPOTHESIS_PROFILE: ci
         run: |
