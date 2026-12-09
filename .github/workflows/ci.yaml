@@ -86,7 +86,7 @@ jobs:
         env:
           HYPOTHESIS_PROFILE: ci
         run: |
-          uv run pytest -n auto --dist worksteal
+          uv run pytest -n auto --dist worksteal -rf --tb=short
 
   coverage:
     # Coverage slows Python 3.12 by about half, so one job measures it and the matrix does not.
@@ -120,7 +120,7 @@ jobs:
         env:
           HYPOTHESIS_PROFILE: ci
         run: |
-          uv run pytest -n auto --dist worksteal --cov --cov-report=term --cov-report=xml
+          uv run pytest -n auto --dist worksteal -rf --tb=short --cov --cov-report=term --cov-report=xml
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
