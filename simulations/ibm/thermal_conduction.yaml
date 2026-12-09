@@ -1,0 +1,96 @@
+# Thermal conduction strip — continuum-IBM thermal unit test (no shear).
+#
+# Equal double channel H=100 Δ on Ny=202; interior: fluid;
+# transfer: onesided_mls. U=0, dual isothermal → analytic linear T(y).
+# Soft ε_T ~1.4e-2 (FAIL gate 5e-3): diffuse IBM heat; markers OK
+# (see continuum-ibm.qmd Case 2).
+#
+# Soft gates: ε_U ≤ 1e-2 (u_rms/c_s), ε_T ≤ 5e-3.
+#
+# Run:
+#   python -m neurde.apps.verify case=ibm/thermal_conduction \
+#     task.protocol=hold_analytic task.steps=1000 launch.device=cuda
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+  - /conservation_monitor: closed
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: thermal_conduction
+group: ibm
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [48, 202]
+    resolution: 1
+  temporal:
+    grid: 1500
+    resolution: 1
+
+lattice:
+  # Rest fluid — no Couette mid-gap shift.
+  shifts: [0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    # Mach only sets a viscosity reference (U_ref = Ma c_s); plates stay at rest.
+    mach: 0.1
+    convection_velocity: mach
+    reynolds: 100
+    freestream_hold: reynolds
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+
+boundary_conditions:
+  Periodic:
+    axes: [x, y]
+
+obstacles:
+  # 1-cell thin plates at y=50 / y=151 → both gaps H=100 Δ (paper double).
+  - kind: Box
+    enforcement: continuum_ibm
+    control_id: bottom
+    low: [0, 50]
+    high: [47, 50]
+    ibm:
+      delta: cosine_1_5
+      interior: fluid
+      faces: channel
+      transfer: onesided_mls
+      mls_basis: linear
+      marker_spacing: 1.0
+      stiffness: 1.0
+      weight_calibration: reciprocal
+      thermal: isothermal
+      wall_temperature: 0.2
+  - kind: Box
+    enforcement: continuum_ibm
+    control_id: top
+    low: [0, 151]
+    high: [47, 151]
+    ibm:
+      delta: cosine_1_5
+      interior: fluid
+      faces: channel
+      transfer: onesided_mls
+      mls_basis: linear
+      marker_spacing: 1.0
+      stiffness: 1.0
+      weight_calibration: reciprocal
+      thermal: isothermal
+      wall_temperature: 0.28

@@ -1,0 +1,550 @@
+---
+title: "Boundary faces in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A domain boundary in Neurde is a `BoundaryConditions` block. It names the periodic axes. Each other axis gets a `low` face and a `high` face. Each face is a config model that its `type` selects, such as `neuman`, `outflow`, `reflective`, `inlet` or `fixed_state`.
+
+Two solver families read the block: the lattice-Boltzmann (LBM) solver and the finite-volume solver. A face lists in `families` which of them implement it. The other family refuses the face by name and does not ignore it. A face has two halves of behaviour, one for each family. A plugin adds a face by registering its config model and the behaviour of the family that it serves.
+
+The module `neurde.api.boundaries` holds the face models and the containers that hold them. It also holds the base classes and registries of both families, the finite-volume obstacle walls and the display types. Import from it:
+
+```python
+from neurde.api.boundaries import BoundaryConditions, AxisFaces, NeumanFace
+```
+
+This page maps the module and runs a channel boundary on a finite-volume solver. It then shows how a plugin adds a lattice face and a finite-volume face. The cells run on CPU in a few seconds, with no Hydra and no `simulations/` directory. `tests/contracts/test_tutorial_cells.py` runs every cell of this page. `tests/contracts/test_guide_boundaries.py` runs the plugin blocks.
+
+## What the module holds
+
+The module holds 43 names. The tables group them by role.
+
+### Face models
+
+A case writes one of these for each face. The `type` column is the tag that selects the model in `FACE_CONFIGS`. A face that holds an `absorbing` sponge is an LBM feature. The finite-volume solver refuses it.
+
+| Name                        | `type`                   | Families  | What it is                                                                                                                                                       |
+| --------------------------- | ------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NeumanFace`                | `neuman`                 | lbm, finite_volume | A zero-gradient open face. The finite-volume solver resolves it to `outflow`.                                                                                             |
+| `WallFace`                  | `wall`                   | lbm       | A stationary no-slip wall with halfway bounce-back. The finite-volume form is `reflective`.                                                                      |
+| `OutflowFace`               | `outflow`                | finite_volume      | A copy of the boundary cell.                                                                                                                                     |
+| `ReflectiveFace`            | `reflective`             | finite_volume      | A slip wall that flips the normal velocity.                                                                                                                      |
+| `InletFace`                 | `inlet`                  | lbm, finite_volume | A freestream inlet with `mass: fixed` or `mass: free`. The finite-volume solver expands it to `fixed_state` or `fixed_velocity`. The LBM face takes no key beyond `mass`. |
+| `ConvectiveOutflowFace`     | `convective_outflow`     | lbm       | An Orlanski convective outflow. `speed` picks `local`, `mean` or `fixed`.                                                                                        |
+| `CharacteristicOutflowFace` | `characteristic_outflow` | lbm       | A LODI or CBC characteristic outflow. `rhs`, `advance` and `enforce` pick the closure.                                                                           |
+| `RiemannOutflowFace`        | `riemann_outflow`        | lbm       | An outflow that carries the waves out and holds an exterior state. `velocity` has no default.                                                                    |
+| `PressureOutletFace`        | `pressure_outlet`        | lbm       | A fixed-mass or fixed-pressure outlet. A face states a `mass` or a `pressure`, not both.                                                                         |
+| `RobinFace`                 | `robin`                  | lbm       | A Robin wall on the energy population: a flux `wall_flux` and a relaxation `reaction_rate`. A run with no energy population refuses it.                          |
+| `FixedStateFace`            | `fixed_state`            | finite_volume      | A Dirichlet primitive state `(mass, *velocity, pressure)` in the units of the case.                                                                              |
+| `FixedStripFace`            | `fixed_strip`            | finite_volume      | A Dirichlet state on a band of the face. `fallback` holds elsewhere and defaults to `outflow`. It needs 2 dimensions.                                            |
+| `SplitFace`                 | `split`                  | finite_volume      | Two faces split at a `threshold` of the tangent coordinate. It needs 2 dimensions.                                                                               |
+| `MovingMachShockFace`       | `moving_mach_shock`      | finite_volume      | A time-dependent inclined shock front. It needs 2 dimensions.                                                                                                    |
+| `AbsorbingSponge`           | none                     | lbm       | A buffer of `width` cells with peak damping `sigma_max`. A face states it in `absorbing`.                                                                        |
+
+The faces `outflow`, `reflective`, `inlet`, `fixed_state`, `fixed_strip`, `split` and `moving_mach_shock` are nestable. A `split` or a `fixed_strip` face holds only nestable faces. The families cell below prints these facts from the registry.
+
+### Containers and registries of the config
+
+| Name                  | What it is                                                                                                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BoundaryConditions`  | The block of a case: `Periodic`, `x`, `y` and `z`. It lists the faces with `faces(n_spatial_dims)` and the periodic axes with `periodic_axes`.                                               |
+| `AxisFaces`           | The two faces of one axis, `low` and `high`. A side set to `None` states none. A finite-volume run needs both.                                                                                        |
+| `PeriodicAxes`        | The names of the wrapped axes, in `axes`. An axis listed there takes no face.                                                                                                                |
+| `FaceSpec`            | One face of the domain: its `axis` (0 for `x`) and its `side` (`low` or `high`). `boundary_index` is 0 for low and 1 for high.                                                               |
+| `BoundaryFace`        | The base class of every face model. It holds `type`, `absorbing`, the class attributes `families` and `min_dimension`, and the methods `states_pressure`, `lbm_kwargs` and `without_sponge`. |
+| `NestableFace`        | A marker. A face model extends it, beside `BoundaryFace`, to join `NESTED_FACE_CONFIGS`.                                                                                                     |
+| `FaceBC`              | The annotation of one authored face: the model that its `type` selects in `FACE_CONFIGS`. Use it for a field of your own config model that holds a face.                                     |
+| `NestedSpec`          | The annotation of what a `split` or `fixed_strip` face holds on each side. A bare type name, such as `reflective`, stands for that face with no keys.                                        |
+| `FACE_CONFIGS`        | The `Variants` registry of the face models by `type`. A plugin registers its model here.                                                                                                     |
+| `NESTED_FACE_CONFIGS` | The subset of `FACE_CONFIGS` whose models extend `NestableFace`. It sees models that register later.                                                                                         |
+
+### The lattice side
+
+| Name                    | What it is                                                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BaseBoundary`          | The base class of an LBM face condition. The solver calls its hooks in a fixed order, then `__call__(solver, fields)`.                                          |
+| `DomainFaceRef`         | The handle of one LBM face. It pairs a `FaceSpec` with the number of spatial dimensions. `from_lbm(dim, bnd, n_spatial_dims)` builds it from an LBM index pair. |
+| `LBM_BOUNDARY_REGISTRY` | The dict of boundary classes by face `type`.                                                                                                                    |
+| `register_lbm_boundary` | The class decorator that registers a `BaseBoundary` subclass under a `type`.                                                                                    |
+
+### The finite-volume side
+
+| Name                    | What it is                                                                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FiniteVolumeFaceBehaviour`     | The base class of what the finite-volume step does with one face type. It is generic in the face model. `ghost_primitives` is the one abstract method.           |
+| `ExpandedFaceBehaviour` | The base class of a face that expands to another face before the step. A subclass gives `resolve` and nothing else.                                     |
+| `register_finite_volume_face`    | The class decorator that registers a `FiniteVolumeFaceBehaviour` under a `type`.                                                                                |
+| `FINITE_VOLUME_FACE_REGISTRY`    | The dict of behaviours by face `type`. It also holds the two resolved-only types `periodic` and `fixed_velocity`.                                       |
+| `GhostContext`          | The data of one face for a ghost state: the `kinetics` of the run, the `axis`, the `tangents`, the `time`, `dt` and the `spacing`.                      |
+| `SolverScales`          | The factors that convert a number of a face from the units of the case to the units of the solver: `mass`, `velocity`, `pressure`, `length` and `time`. |
+| `BoundaryState`         | The resolved faces of a run, `faces` as `{axis: (low, high)}`. The solver holds it as `solver.boundary`. `face(axis, side)` reads one.                  |
+
+### Obstacle walls on the finite-volume solver
+
+These names serve the solid obstacles inside a finite-volume solver domain and not the faces of the box. The solver builds them from the obstacles of a case. You read them and rarely construct them.
+
+| Name                  | What it is                                                                                                                                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WallConditionConfig` | The wall policy of an obstacle: `type`, `momentum`, `thermal`, `geometry`, `reconstruction` and more. A validator refuses a combination that no wall takes. |
+| `WallSpec`            | What one finite-volume wall does: `momentum`, `thermal`, `wall_temperature` and `reconstruction` (`halfway` or `grad`).                                     |
+| `FiniteVolumeBoundObstacle`   | A solid: its geometry, its `WallSpec` and the mask `solid` of its cells. `drive` sets the velocity of a moving wall.                                        |
+| `GhostWalls`          | The solid obstacles of a run with their ghost cells. The face pass reads the reflection of the fluid cell about each wall face.                             |
+
+### Display and recording
+
+| Name                    | What it is                                                                                                                                               |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BoundaryDisplayStyle`  | The viz tokens of a boundary policy: `key`, `label`, `color`, `hatch` and `fill_interior`. An LBM class sets `DISPLAY`. A finite-volume behaviour sets `display`. |
+| `RecordingGeometry`     | The `fluid`, `solid` and `blanked` masks and the overlay layers that a rollout file records for offline viz.                                             |
+| `RecordingOverlayLayer` | One persisted overlay: a `uint8` mask with its `key`, `label`, `color`, `hatch` and `kind`.                                                              |
+
+## Use it
+
+The cells build a boundary in Python. They resolve it on a finite-volume solver and show the refusals that a reader meets. Each cell prints what the text below it says.
+
+```{python}
+#| label: imports
+import neurde
+import torch
+from neurde.api.boundaries import (
+    FACE_CONFIGS,
+    NESTED_FACE_CONFIGS,
+    FINITE_VOLUME_FACE_REGISTRY,
+    AxisFaces,
+    BoundaryConditions,
+    DomainFaceRef,
+    InletFace,
+    NeumanFace,
+    ReflectiveFace,
+    SplitFace,
+    WallConditionConfig,
+    WallFace,
+)
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    CompressibleFluidsParameters,
+    CompressibleFluidsPhysicsConfig,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import FiniteVolumeSolverConfig
+from pydantic import ValidationError
+```
+
+### A channel
+
+A channel wraps the `y` axis and opens the `x` axis. The block that a case writes in YAML validates to the same model.
+
+```{python}
+#| label: channel
+channel = BoundaryConditions(
+    Periodic={"axes": ["y"]},
+    x=AxisFaces(low=InletFace(), high=NeumanFace()),
+)
+authored = BoundaryConditions.model_validate(
+    {
+        "Periodic": {"axes": ["y"]},
+        "x": {"low": {"type": "inlet"}, "high": {"type": "neuman"}},
+    }
+)
+listed = [(f.face.axis, f.face.side, f.spec.type) for f in channel.faces(2)]
+print("periodic axes:", channel.periodic_axes)
+print("open axes:", channel.non_periodic_axes(2))
+print("faces:", listed)
+print("same as the YAML form:", channel == authored)
+```
+
+`faces(2)` lists the faces of the first 2 axes in axis order, `low` before `high`. A periodic axis has no face.
+
+### Which solver takes which face
+
+Each face model states its `families` and its `min_dimension`. The registry holds them all.
+
+```{python}
+#| label: families
+by_families = {}
+for tag, model in FACE_CONFIGS.models.items():
+    by_families.setdefault("+".join(sorted(model.families)), []).append(tag)
+for families, tags in sorted(by_families.items()):
+    print(f"{families}: {sorted(tags)}")
+print("nestable:", sorted(NESTED_FACE_CONFIGS.models))
+two_dimensions = sorted(
+    tag for tag, model in FACE_CONFIGS.models.items() if model.min_dimension == 2
+)
+print("need 2 dimensions:", two_dimensions)
+```
+
+### What the model refuses
+
+The model refuses an unknown type, a misspelt key, a periodic axis that also has faces and a nested face that is not nestable. Each message names the fault. The long messages carry the list of valid tags after a semicolon, so the cell prints the part before it.
+
+```{python}
+#| label: schema-refusals
+def refusal(block):
+    try:
+        BoundaryConditions.model_validate(block)
+    except ValidationError as error:
+        return error.errors()[0]["msg"].split(";")[0]
+    return "accepted"
+
+
+split = {"type": "split", "threshold": 0.5, "above": "reflective"}
+schema_refusals = {
+    "unknown type": refusal({"x": {"low": {"type": "bogus"}}}),
+    "misspelt key": refusal({"x": {"low": {"type": "neuman", "colour": 1}}}),
+    "faces on a periodic axis": refusal(
+        {"Periodic": {"axes": ["x"]}, "x": {"low": {"type": "neuman"}}}
+    ),
+    "wall in a split": refusal({"x": {"low": {**split, "below_or_equal": "wall"}}}),
+}
+for what, message in schema_refusals.items():
+    print(f"{what}: {message}")
+```
+
+### Resolve the faces for a finite-volume run
+
+A case written in Python builds a finite-volume solver as [Using Neurde from Python](../tutorials/library.qmd) shows. `initial_state` stages the boundary on the solver. The solver then holds the resolved faces in `solver.boundary`, a `BoundaryState`. A `neuman` face resolves to `outflow`.
+
+```{python}
+#| label: resolve
+def finite_volume_run(boundary_conditions):
+    case = CaseConfig(
+        id="boundaries_demo",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[16], length=[1.0], unit="-"),
+            temporal=TemporalDiscretizationConfig(
+                type="adaptive", grid=200, length=0.2, unit="-"
+            ),
+        ),
+        physics=CompressibleFluidsPhysicsConfig(
+            parameters=CompressibleFluidsParameters(
+                dimension=1, specific_heat_ratio=1.4, dynamic_viscosity=1e-5
+            ),
+        ),
+        lattice=LatticeConfig(type="D2Q16", shifts=[0.0, 0.0], use_static_weights=True),
+        solver=FiniteVolumeSolverConfig(cfl=0.2),
+        boundary_conditions=boundary_conditions,
+    )
+    return SolverRunConfig(case=case)
+
+
+def sod(x):
+    left = x < 0.5
+    return {
+        "density": torch.where(left, 1.0, 0.125),
+        "velocity": torch.zeros_like(x),
+        "pressure": torch.where(left, 1.0, 0.1),
+    }
+
+
+def start(boundary_conditions):
+    run_cfg = finite_volume_run(boundary_conditions)
+    solver = neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("example"),
+        process_config=single_process_config(device="cpu"),
+    )
+    return solver, initial_state(solver, run_cfg, sod)
+
+
+tube = BoundaryConditions(x=AxisFaces(low=NeumanFace(), high=ReflectiveFace()))
+solver, fields = start(tube)
+boundary = solver.boundary
+resolved = {
+    axis: tuple(face.type for face in pair) for axis, pair in boundary.faces.items()
+}
+print("resolved faces:", resolved)
+print("low face of x:", boundary.face(0, "low").type)
+with torch.no_grad():
+    stepped = solver(fields, pred_length=10, save_results=False)
+print("steps:", int(stepped.observables["time_index"]))
+print(
+    "registered but not authorable:",
+    sorted(set(FINITE_VOLUME_FACE_REGISTRY) - set(FACE_CONFIGS.models)),
+)
+```
+
+`FINITE_VOLUME_FACE_REGISTRY` fills when the first finite-volume run looks a face up, so it can be empty before that. It holds the behaviour of every face that a case can name for the finite-volume solver. It also holds `periodic` and `fixed_velocity`, which a case does not author. A `Periodic` axis resolves to the first, and an inlet with `mass: free` resolves to the second.
+
+### What staging refuses
+
+The checks that need the solver run when `initial_state` stages the boundary. The finite-volume solver refuses four cases here. They are an LBM-only face, a face that needs more dimensions than the case has, an axis with one face and an absorbing sponge. `FiniteVolumeBoundaryConditionError` is a `ValueError`, so the cell catches that.
+
+```{python}
+#| label: staging-refusals
+def staging_refusal(boundary_conditions):
+    try:
+        start(boundary_conditions)
+    except ValueError as error:
+        return str(error)
+    return "accepted"
+
+
+sponge = {"width": 4, "sigma_max": 0.2}
+staging = {
+    "LBM-only face": staging_refusal(
+        BoundaryConditions(x=AxisFaces(low=WallFace(), high=NeumanFace()))
+    ),
+    "2D face in 1D": staging_refusal(
+        BoundaryConditions(
+            x=AxisFaces(
+                low=SplitFace(
+                    threshold=0.5, below_or_equal="reflective", above="outflow"
+                ),
+                high=NeumanFace(),
+            )
+        )
+    ),
+    "one face of an axis": staging_refusal(
+        BoundaryConditions(x=AxisFaces(low=NeumanFace()))
+    ),
+    "sponge": staging_refusal(
+        BoundaryConditions(
+            x=AxisFaces(low=NeumanFace(absorbing=sponge), high=NeumanFace())
+        )
+    ),
+}
+for what, message in staging.items():
+    print(f"{what}: {message}")
+```
+
+The LBM solver refuses the other way. A face of `families` `finite_volume` raises a `ValueError` when the LBM solver builds its boundary, with the words `is a finite-volume face BC; not supported for LBM`.
+
+### Handles and walls
+
+The LBM solver names a face with an index pair `(dim, bnd)`. `DomainFaceRef.from_lbm` converts it. A negative `dim` counts from the last axis.
+
+```{python}
+#| label: handles
+ref = DomainFaceRef.from_lbm(-1, 1, 2)
+print("face:", (ref.face.axis, ref.face.side), "dim_idx:", ref.dim_idx)
+print("outward sign:", ref.n_out, "cache key:", ref.cache_key)
+try:
+    WallConditionConfig(momentum="free_slip", reconstruction="grad")
+except ValidationError as error:
+    wall_refusal = error.errors()[0]["msg"]
+print("wall policy:", wall_refusal)
+```
+
+## Extend it
+
+A face has three parts that a plugin registers: the config model with `FACE_CONFIGS.register`, an LBM class with `register_lbm_boundary` and a finite-volume behaviour with `register_finite_volume_face`. A face serves the families whose parts it registers and lists them in `families`. The tag is the `Literal` of the `type` field of the model. The same tag keys both registries. A second class under one tag raises a `ValueError`. A case names the face by `type` after the plugin module imports. [Extending Neurde with plugins](../tutorials/plugins.qmd) says how the module imports.
+
+The blocks below are not cells, because a run would leave the plugin in the global registry. `tests/contracts/test_guide_boundaries.py` extracts each block from this page and runs it against a tiny solver. It removes the registrations after each test.
+
+### A lattice face
+
+The LBM solver builds one boundary object for all the faces of one type that state the same keys. It calls the constructor as `cls(N_spatial_dims, dimensions, boundaries, numeric, **keys)`. `dimensions` and `boundaries` list the axis and the side of each face. `keys` are the fields of the face that are set, without `type` and `absorbing`. A face model overrides `lbm_kwargs` to rename them. The solver calls `__call__(solver, fields)` after each step. The class below copies the layer `source_layer` cells inside the face onto the face layer of every population.
+
+```python
+# plugin: lbm_face
+from typing import Literal
+
+import torch
+from neurde.api.boundaries import (
+    FACE_CONFIGS,
+    BaseBoundary,
+    BoundaryFace,
+    register_lbm_boundary,
+)
+from neurde.api.core import Fields, Numeric
+from neurde.api.solvers import LBMSolver
+from pydantic import Field
+
+
+@FACE_CONFIGS.register
+class CopyFace(BoundaryFace):
+    """The config of the face: the layer to copy from, in cells."""
+
+    families = frozenset({"lbm"})
+    type: Literal["copy_face"] = "copy_face"
+    source_layer: int = Field(default=1, ge=1)
+
+
+@register_lbm_boundary("copy_face")
+class CopyBoundary(BaseBoundary):
+    """The LBM class of the face."""
+
+    reads_velocity = False
+
+    def __init__(
+        self,
+        N_spatial_dims: int,
+        dimensions: list[int],
+        boundaries: list[int],
+        numeric: Numeric,
+        source_layer: int,
+    ) -> None:
+        super().__init__(N_spatial_dims, dimensions, boundaries, numeric)
+        self.source_layer = source_layer
+
+    def __call__(self, solver: LBMSolver, fields: Fields) -> Fields:
+        for ref in self.iter_owned_face_refs(solver):
+            low = ref.face.side == "low"
+            face = 0 if low else -1
+            source = self.source_layer if low else -1 - self.source_layer
+            for label, dist in fields.dists.items():
+                moved = torch.movedim(dist, ref.dim_idx, 0).clone()
+                moved[face] = moved[source]
+                fields.dists[label] = torch.movedim(moved, 0, ref.dim_idx)
+        return fields
+```
+
+A case then writes `x: {high: {type: copy_face, source_layer: 2}}`. `source_layer: 0` fails validation. `reads_velocity = False` says that the face reads no velocity. `BaseBoundary` also has the flags `open_state`, `uniform_medium`, `applies_last` and `driven_params`. Its other hooks are `refresh_from_solver`, `create_mask` and `spatial_update`. Read the [`BaseBoundary` lifecycle](../lattice-boltzmann/boundary-conditions.qmd) before you use them.
+
+### A finite-volume face
+
+A `FiniteVolumeFaceBehaviour` is generic in the face model. It holds no state, because each method takes the face spec. The finite-volume solver reads it through these methods:
+
+- `resolve` gives the ghost spec that the step evaluates for an authored face. The default returns the face.
+- `in_solver_units` converts the numbers of the face with the `SolverScales`. The default returns the face.
+- `states` names the states `(mass, *velocity, pressure)` of the face. The resolution checks that each has one velocity entry for each dimension.
+- `children` lists the faces that the face holds. The resolution checks each against the number of spatial dimensions. The default lists none.
+- `ghost_primitives` gives the mass, the velocity and the temperature of the ghost cell. The face-flux transport reads it.
+- `ghost_moments` gives the moments of the ghost cells. The semi-Lagrangian transport reads it. The default refuses, so a face that only the face-flux transport takes needs no method.
+
+The class attribute `display` is the style of the strip that draws the face in a rollout file. The class attribute `ghost_cells` says how the cells past the face form. The face below states a state under its own keys. It matches the built-in `fixed_state` and nests in a `split` face.
+
+```python
+# plugin: finite_volume_face
+from collections.abc import Mapping
+from typing import Literal
+
+import torch
+from neurde.api.boundaries import (
+    FACE_CONFIGS,
+    BoundaryDisplayStyle,
+    BoundaryFace,
+    GhostContext,
+    NestableFace,
+    FiniteVolumeFaceBehaviour,
+    SolverScales,
+    register_finite_volume_face,
+)
+from neurde.api.solvers import DomainEdges
+
+
+@FACE_CONFIGS.register
+class StatedFace(BoundaryFace, NestableFace):
+    """The config of the face: a state in the units of the case."""
+
+    families = frozenset({"finite_volume"})
+    type: Literal["stated"] = "stated"
+    density: float
+    velocity: tuple[float, ...]
+    pressure: float
+
+    def states_pressure(self) -> bool:
+        return True
+
+
+@register_finite_volume_face("stated")
+class StatedBehaviour(FiniteVolumeFaceBehaviour[StatedFace]):
+    """The finite-volume behaviour of the face."""
+
+    display = BoundaryDisplayStyle(key="stated", label="stated", color="#8E44AD")
+
+    def in_solver_units(self, spec: StatedFace, scales: SolverScales) -> StatedFace:
+        return spec.model_copy(
+            update={
+                "density": spec.density * scales.mass,
+                "velocity": tuple(u * scales.velocity for u in spec.velocity),
+                "pressure": spec.pressure * scales.pressure,
+            }
+        )
+
+    def states(self, spec: StatedFace) -> Mapping[str, tuple[float, ...]]:
+        return {"state": (spec.density, *spec.velocity, spec.pressure)}
+
+    def ghost_primitives(
+        self,
+        spec: StatedFace,
+        observables: Mapping[str, torch.Tensor],
+        ctx: GhostContext,
+    ):
+        mass = observables[ctx.kinetics.populations.mass_observable]
+        density = torch.full_like(mass, spec.density)
+        pressure = torch.full_like(mass, spec.pressure)
+        velocity = observables["velocity"].clone()
+        for axis, value in enumerate(spec.velocity):
+            velocity[:, axis] = value
+        temperature = ctx.kinetics.get_temperature_from_pressure(pressure, density)
+        return density, velocity, temperature
+
+    def ghost_moments(
+        self, spec: StatedFace, edges: DomainEdges, near: dict, ctx: GhostContext
+    ):
+        return edges.maxwellian((spec.density, *spec.velocity, spec.pressure), near)
+```
+
+A case writes `x: {low: {type: stated, density: 1.1, velocity: [0.05], pressure: 1.2}, high: {type: outflow}}`. The velocity of the ghost has the layout `(batch, component, *face)`, so `velocity[:, axis]` sets one component. Unlike `fixed_state`, this ghost does not handle a porous medium. The staging refuses a `states` entry whose length does not match the dimension of the case.
+
+### A face that stands for another
+
+A face that only expands to another face subclasses `ExpandedFaceBehaviour` and gives `resolve`. The built-in `neuman` is one: it resolves to `outflow`, as the resolve cell shows. The step never evaluates an expanded face, so it needs no ghost method.
+
+```python
+# plugin: finite_volume_expanded
+from typing import Literal
+
+from neurde.api.boundaries import (
+    FACE_CONFIGS,
+    BoundaryFace,
+    ExpandedFaceBehaviour,
+    NestableFace,
+    ReflectiveFace,
+    register_finite_volume_face,
+)
+
+
+@FACE_CONFIGS.register
+class ClosedFace(BoundaryFace, NestableFace):
+    """The config of the face: a closed end."""
+
+    families = frozenset({"finite_volume"})
+    type: Literal["closed"] = "closed"
+
+
+@register_finite_volume_face("closed")
+class ClosedBehaviour(ExpandedFaceBehaviour[ClosedFace]):
+    """The finite-volume behaviour of the face: it resolves to a slip wall."""
+
+    def resolve(self, spec, *, face, freestream, label, nested):
+        return ReflectiveFace()
+```
+
+## See also
+
+- [Extending Neurde with plugins](../tutorials/plugins.qmd): how a plugin module imports, and the other registries.
+- [Using Neurde from Python](../tutorials/library.qmd): the Python case and the solver that the cells build.
+- [The public API](index.qmd): the list of public names and what Neurde promises.
+- [Boundary conditions in a case](../config/case-blocks.qmd#boundary-conditions): the YAML of the `boundary_conditions` block.
+- [LBM boundary conditions](../lattice-boltzmann/boundary-conditions.qmd): the architecture of the lattice side and the order of one step.
+- [LBM domain boundaries](../lattice-boltzmann/domain-boundaries.qmd): the keys and the behaviour of each lattice face.
+- [LBM obstacle walls](../lattice-boltzmann/obstacle-walls.qmd): the `WallConditionConfig` keys for a solid inside the domain.
+- [The finite-volume solver](../finite-volume/solver.qmd): the method that the ghost states serve.
+- [The finite-volume solver: walls](../finite-volume/walls.qmd): the reflection of `GhostWalls`.
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.boundaries`.

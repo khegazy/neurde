@@ -1,0 +1,39 @@
+# Generic surrogate (FNO) training sweep.
+#
+# Parameter space for end-to-end operator training. Case, observables, and launch
+# preset are provided on the CLI:
+#
+#   python -m neurde.campaigns.sweep.run campaigns/sweep/train_surrogate.yaml \
+#       case=doubly_periodic/shear_layer \
+#       launch=perlmutter_regular \
+#       surrogate.observables='[density,velocity]' \
+#       surrogate.channels=2
+
+name: train_surrogate
+case: null # required on CLI
+task: train_surrogate
+launch: local
+fixed_overrides:
+  - solver=surrogate
+
+objective:
+  metric: best_valid_loss
+  goal: minimize
+
+backend: deephyper
+
+parameters:
+  surrogate.n_modes:
+    values: [32, 64]
+  surrogate.hidden_channels:
+    values: [64, 128, 256]
+  optimizer.lr:
+    values: [0.0001, 0.0005]
+  optimizer.weight_decay:
+    values: [0.00001, 0.0001]
+  task.train.dataset.batch_size:
+    values: [16, 32, 64]
+  scheduler.div_factor:
+    values: [5, 25, 100]
+  scheduler.final_div_factor:
+    values: [100, 1000]

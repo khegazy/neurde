@@ -1,0 +1,11 @@
+# Freestream inlet at x-low; open (Neumann / outflow) elsewhere.
+x:
+  low:
+    type: inlet
+  high:
+    type: neuman
+y:
+  low:
+    type: neuman
+  high:
+    type: neuman

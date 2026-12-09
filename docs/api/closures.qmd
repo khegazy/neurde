@@ -1,0 +1,573 @@
+---
+title: "Equilibrium closures in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A kinetic solver relaxes each population toward an equilibrium. A **closure** computes that equilibrium
+from the observables of a cell: the density, the velocity and, for a gas, the temperature. A case states one
+closure block for each population label, such as `F` or `G`. The block is a config model that its `type`
+selects. The solver builds a **closure object** from that model. A numeric closure has a closed form or
+solves for Lagrange multipliers. A learned closure runs a network and maps its output to populations.
+
+The module `neurde.api.closures` holds both halves. It has the config models that a case names and the
+base class of the closure objects. It also has the registries and the `register_*` decorators that a
+plugin uses, and the warm start of a solve. A script validates a closure block and builds a closure. A
+plugin package adds a closure or a learned method. A case's `initialize.py` does not need the module.
+
+```python
+from neurde.api.closures import CLOSURE_CONFIGS, BaseEquilibrium, register_equilibrium
+```
+
+This page maps the module, runs two examples and shows the recipe of a plugin closure and of a plugin
+learned method. The method and the networks are in the pages of [See also](#see-also).
+`tests/contracts/test_guide_closures.py` runs this page, and the recipes in it.
+
+## What the module holds
+
+A `type` names every closure block. A tag selects one model among the registered ones, so
+`{type: grad, role: energy}` is a `GradClosure`. Every model also takes `input_dists`,
+`input_observables` and `output_dists`. They name what the closure reads as features and which derived
+populations it attaches. All three are unset by default.
+
+### Numeric closures
+
+Each model is the block of one closure. The table names the observables that the closure reads where
+the code states them.
+
+| Name                         | Tag                                                                                                        | What it is for                                                                                                                                      |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EntropicClosure`            | `entropic`                                                                                                 | The closed-form entropic equilibrium of the LBM: density times weights times one factor per axis. It reads `density`, `velocity` and `temperature`. |
+| `ExtendedClosure`            | `extended`                                                                                                 | The extended equilibrium of a product lattice, with a three-node factor per axis. It serves a mass and an energy population.                        |
+| `PolynomialClosure`          | `polynomial`                                                                                               | The second-order polynomial equilibrium. `physics_type` is `swe` for shallow water. Any other value selects the isothermal fluid.                   |
+| `LevermoreClosure`           | `levermore`                                                                                                | The maximum-entropy equilibrium of the compressible gas. A Newton solve finds the multipliers. It reads `density`, `velocity` and `temperature`.    |
+| `LevermoreIsothermalClosure` | `levermore_isothermal`                                                                                     | The same solve for mass and momentum, with the static lattice weights. It reads `density` and `velocity`.                                           |
+| `GradClosure`                | `grad`                                                                                                     | The Maxwellian of the observables of a cell on the nodes of its population, for the finite-volume DUGKS. `role` is `mass` or `energy`.               |
+| `MhdFClosure`                | `mhd_f`                                                                                                    | The Dellar F equilibrium of ideal MHD: the isothermal polynomial plus the magnetic stress. It reads `density`, `velocity` and `magnetic_field`.     |
+| `MhdGClosure`                | `mhd_g`                                                                                                    | The Dellar G equilibrium of ideal MHD. Its output is vector-valued.                                                                                 |
+| `LinearFluxClosure`          | `flux_mass`, `flux_momentum`, `flux_energy`, `flux_field`, `flux_energy_glm`, `flux_field_glm`, `flux_psi` | The linear flux equilibrium of one conserved variable. The tag picks the variable. The `_glm` tags carry the divergence-cleaning scalar.            |
+
+The two Levermore models share the settings of the Newton solve. These are `max_iterations` (50), `atol`
+(1e-6 for `levermore`, 1e-12 for `levermore_isothermal`), `delta_clip` (2.5), `line_search` (8),
+`jacobian_reg` (1e-12) and `lambda_clamp` (1e6). `initial_guess` is `zero` for `levermore` and
+`analytic` for `levermore_isothermal`. A `jacobian_reg` of `None` takes the machine epsilon of the
+dtype of the run.
+
+### The learned closure and its methods
+
+A learned closure is one config model, `learned_equilibrium`. Its `method` block selects a network by
+`type`. Its `renormalization` names the map from the raw network output to the populations.
+
+| Name                                 | Tag                           | What it is for                                                                                                                                                                |
+| ------------------------------------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LearnedClosure`           | `learned_equilibrium`         | A `method` and a required `renormalization`. `output_layout` is `scalar` or `vector_2`. `reference_equilibrium` is the block of the numeric closure that makes the pretraining targets. |
+| `MethodConfigBase`                   | none                          | The base of every method config. It has the field `type`, forbids extra keys and is frozen.                                                                                   |
+| `MLPMethodConfig`                    | `mlp`                         | A dense coefficient network and a dense basis network on the lattice velocities. Fields: `activation`, `coeff_layers`, `basis_layers`.                                        |
+| `CNNLambdaMethodConfig`              | `cnn_lambda`                  | Convolutional coefficients and a dense basis. Fields: `activation`, `coeff_conv_layers`, `coeff_kernels`, `basis_layers`.                                                     |
+| `ViTLambdaMethodConfig`              | `vit_lambda`                  | Transformer coefficients and a dense basis. Fields include `patch_size`, `embed_dim`, `depth`, `num_heads` and `mlp_dim`.                                                     |
+| `MhdGPercompCoeffMethodConfig`       | `mhd_g_percomp_coeff`         | A method of the MHD `Gmag` population: coefficients for each of its two components and a shared basis.                                                                        |
+| `MhdGSharedCoeffVecHeadMethodConfig` | `mhd_g_shared_coeff_vec_head` | A method of the `Gmag` population: shared coefficients and a `2 x p` mixing matrix.                                                                                           |
+| `MhdGTraceless2x2MethodConfig`       | `mhd_g_traceless2x2`          | A method of the `Gmag` population: the backbone of the last method plus a head with a `2 x 2` matrix. `constraint_mode` is `traceless` or `antisymmetric`.                    |
+
+A `-1` in a coefficient layer list takes the number of input feature channels. A `-1` in a basis layer
+list takes the number of spatial dimensions. The three `Gmag` methods return the `vector_2` layout, with a
+component axis of size 2.
+
+### Base classes
+
+| Name                               | What it is for                                                                                                                                                 |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ClosureConfigBase`                | The base of every closure config. It has the fields `type`, `input_dists`, `input_observables` and `output_dists`, forbids extra keys and is frozen.           |
+| `BaseEquilibrium`                  | The base class of a closure object, numeric or learned. It sets up the lattice and the input spec and keeps the warm starts. A subclass writes `equilibrium`.  |
+| `EquilibriumMethod`                | The abstract network of a learned closure, from input features to lattice-space output. A subclass implements `forward`.                                       |
+| `EquilibriumRenormalization`       | The map from the raw output of a method, shape `(B, Q, *spatial)`, to the equilibrium populations. A subclass implements `forward`.                            |
+| `VectorEquilibriumRenormalization` | The same map for the `vector_2` layout, shape `(B, 2, Q, *spatial)`. Its constructor takes no `Numeric` and no mass observable.                                |
+| `LambdaWarmStart`                  | The multipliers that the last solve of one region converged to, with a per-cell mask of the cells that converged. A solved closure starts its next solve here. |
+
+### Field types
+
+A model that holds a closure block declares the field with one of these two types. A field of either
+type validates a mapping through the registry of its union and keeps the model that the `type` selects.
+
+| Name            | What it is for                                                                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ClosureConfig` | The type of a `closure:` block: the model that its `type` selects among `CLOSURE_CONFIGS`. `case.equilibrium_closure` uses it by label.    |
+| `MethodConfig`  | The type of the `method:` block of a learned closure: the model that its `type` selects among `METHOD_CONFIGS`. `LearnedClosure` uses it. |
+
+### Registries and decorators
+
+| Name                                          | What it is for                                                                                                                         |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `CLOSURE_CONFIGS`                             | The registry of the closure config models by `type`. `.register` adds a model, `.models` maps tag to model, `.validate` reads a block. |
+| `METHOD_CONFIGS`                              | The same registry for the `method` block of a learned closure.                                                                         |
+| `register_equilibrium`                        | The decorator that registers a `BaseEquilibrium` subclass under a closure `type`.                                                      |
+| `register_equilibrium_method`                 | The decorator that registers an `EquilibriumMethod` subclass under a method `type`.                                                    |
+| `register_equilibrium_renormalization`        | The decorator that registers an `EquilibriumRenormalization` subclass under the name that a `renormalization` field takes.             |
+| `register_vector_equilibrium_renormalization` | The same decorator for the `vector_2` layout.                                                                                          |
+| `EQUILIBRIUM_REGISTRY`                        | The dict of the closure classes by `type`. `register_equilibrium` fills it, and the built-in classes enter it when the module imports. |
+| `METHOD_REGISTRY`                             | The dict of the method classes by `type`. `register_equilibrium_method` fills it, and the built-in ones enter it at import.            |
+| `RENORMALIZATION_REGISTRY`                    | The dict of the scalar renormalization classes by name. `register_equilibrium_renormalization` fills it.                               |
+| `VECTOR_RENORMALIZATION_REGISTRY`             | The dict of the vector renormalization classes by name. `register_vector_equilibrium_renormalization` fills it.                        |
+
+The built-in scalar renormalizations are `identity`, `exponential`, `weighted_exponential`,
+`density_exponential`, `density_weighted_exponential`, `energy_softmax`, `softmax_mass`, `linear_mass_correction`, `conservative_projection` and `softmax_momentum_correction`.
+The only vector renormalization that ships is `identity`.
+
+The reference holds the fields and the docstring of each name: see the
+[API reference](../reference/index.qmd).
+
+Two registries stand behind one closure tag. `CLOSURE_CONFIGS` holds the config model, and
+`EQUILIBRIUM_REGISTRY` holds the class. A tag with a class and no model cannot appear in a
+case, because the case refuses an unknown `type`. A tag with a model and no class fails when the solver
+builds the closure. The `ValueError` is the refusal of an unknown tag. It lists the registered types and says where a
+plugin registers from. The learned methods follow the same split with `METHOD_CONFIGS` and
+`METHOD_REGISTRY`. The built-in classes enter both class registries when the module imports: the package
+`neurde/equilibrium_closures` ends its `__init__.py` with an import of its `plugins.py`. `tests/equilibrium_closures/learned/test_plugin.py` checks that the
+built-in methods hold the same tags in both.
+
+## Use it
+
+The first cell lists the registered tags and classes, validates closure blocks and refuses bad ones. It needs no solver.
+
+```{python}
+#| label: models
+from pydantic import BaseModel, ValidationError
+
+from neurde.api.closures import (
+    CLOSURE_CONFIGS,
+    EQUILIBRIUM_REGISTRY,
+    METHOD_CONFIGS,
+    METHOD_REGISTRY,
+    RENORMALIZATION_REGISTRY,
+    VECTOR_RENORMALIZATION_REGISTRY,
+    ClosureConfig,
+    EntropicClosure,
+    GradClosure,
+    LearnedClosure,
+    LevermoreClosure,
+    LevermoreIsothermalClosure,
+    MethodConfig,
+    MLPMethodConfig,
+)
+
+print("closures:", sorted(CLOSURE_CONFIGS.models))
+print("methods: ", sorted(METHOD_CONFIGS.models))
+print("closure classes:", sorted(EQUILIBRIUM_REGISTRY))
+print("method classes: ", sorted(METHOD_REGISTRY))
+print("renormalizations:", sorted(RENORMALIZATION_REGISTRY))
+print("vector renormalizations:", sorted(VECTOR_RENORMALIZATION_REGISTRY))
+
+isothermal = LevermoreIsothermalClosure()
+print(isothermal.type, isothermal.max_iterations, isothermal.atol, isothermal.initial_guess)
+print("levermore starts from", LevermoreClosure().initial_guess)
+
+learned_block = {
+    "type": "learned_equilibrium",
+    "renormalization": "softmax_mass",
+    "input_observables": ["density", "velocity"],
+    "method": {
+        "type": "mlp",
+        "activation": "tanh",
+        "coeff_layers": [-1, 8, 8],
+        "basis_layers": [2, 8, 8],
+    },
+}
+learned = LearnedClosure.model_validate(learned_block)
+print(type(learned.method).__name__, isinstance(learned.method, MLPMethodConfig))
+print(learned.renormalization, learned.output_layout, learned.reference_equilibrium)
+
+
+class Blocks(BaseModel):
+    closure: ClosureConfig
+    method: MethodConfig
+
+
+held = Blocks.model_validate(
+    {"closure": {"type": "grad", "role": "energy"}, "method": learned_block["method"]}
+)
+print(type(held.closure).__name__, type(held.method).__name__)
+print(held.closure.model_dump_json())
+
+refusals = {
+    "a field of another closure": lambda: EntropicClosure(max_iterations=5),
+    "a quantity that grad lacks": lambda: GradClosure(role="momentum"),
+    "no renormalization": lambda: LearnedClosure.model_validate(
+        {k: v for k, v in learned_block.items() if k != "renormalization"}
+    ),
+    "an unknown method": lambda: LearnedClosure.model_validate(
+        {**learned_block, "method": {"type": "nope"}}
+    ),
+    "an edit of a model": lambda: setattr(isothermal, "max_iterations", 3),
+    "an unknown closure in a field": lambda: Blocks.model_validate(
+        {"closure": {"type": "nope"}, "method": learned_block["method"]}
+    ),
+}
+for name, build in refusals.items():
+    try:
+        build()
+    except ValidationError as error:
+        print(f"{name}: {error.errors()[0]['msg'].split(';')[0]}")
+
+try:
+    CLOSURE_CONFIGS.validate({"type": "nope"})
+except ValueError as error:
+    print("an unknown closure:", str(error).split(";")[0])
+```
+
+A model refuses a key that its closure lacks and a value that its closure cannot use. It refuses
+assignment too, so no run changes a model after the case validates. `LearnedClosure` reads its `method` block
+through `METHOD_CONFIGS`, so a method tag that nobody registered fails at validation. A field of type
+`ClosureConfig` or `MethodConfig` does the same in any model. It keeps the model that the `type` selects
+and serializes it with all its fields.
+
+The next cell builds a case in Python, as the [library tutorial](../tutorials/library.qmd) does. The case
+is a 2D weakly compressible fluid on a periodic 16 by 16 grid. Its population `F` takes the isothermal
+Levermore closure. `neurde.get_model` builds that closure on its own. The cell evaluates it on a state and
+reads its warm start. It uses no Hydra and writes no file.
+
+```{python}
+#| label: closure
+import math
+
+import torch
+
+import neurde
+from neurde.api.boundaries import BoundaryConditions
+from neurde.api.closures import BaseEquilibrium, LambdaWarmStart
+from neurde.api.collisions import BGKCollision
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.core import Fields
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    WeaklyCompressibleParameters,
+    WeaklyCompressiblePhysicsConfig,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import LBMSolverConfig
+
+CELLS = 16
+
+
+def lbm_run(closure):
+    case = CaseConfig(
+        id="closures_guide",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[CELLS, CELLS], resolution=1.0),
+            temporal=TemporalDiscretizationConfig(grid=10, resolution=1.0),
+        ),
+        physics=WeaklyCompressiblePhysicsConfig(
+            parameters=WeaklyCompressibleParameters(reynolds=100.0, mach=0.1)
+        ),
+        collision=BGKCollision(),
+        lattice=LatticeConfig(type="D2Q9", shifts=[0.0, 0.0], use_static_weights=True),
+        solver=LBMSolverConfig(),
+        equilibrium_closure={"F": closure},
+        boundary_conditions=BoundaryConditions(Periodic={"axes": ["x", "y"]}),
+    )
+    return SolverRunConfig(case=case)
+
+
+def standalone(closure):
+    return neurde.get_model(
+        "learned_closure",
+        lbm_run(closure),
+        logger=NeurdeProcessLog.null("example"),
+        population="F",
+        process_config=single_process_config(device="cpu"),
+    )
+
+
+def carrier(density, velocity):
+    return Fields.build(
+        catalog=None,
+        dists={},
+        mesoscopic={},
+        observables={"density": density, "velocity": velocity},
+        units="lattice",
+        normalization_type="none",
+    )
+
+
+density = torch.full((1, 1, 4, 4), 1.2, dtype=torch.float64)
+velocity = torch.zeros((1, 2, 4, 4), dtype=torch.float64)
+velocity[:, 0] = 0.03
+velocity[:, 1] = -0.02
+
+closure = standalone({"type": "levermore_isothermal"})
+fields = carrier(density, velocity)
+print(type(closure).__name__, isinstance(closure, BaseEquilibrium), closure.label)
+print("cell local:", closure.cell_local, "reads:", sorted(closure.reads))
+print("warm start empty before the call:", closure.warm_start().is_empty())
+
+closure(fields)
+populations = fields.dists[closure.equilibrium_key]
+links = closure.lattice.velocities
+momentum = torch.einsum("bq...,qd->bd...", populations, links.to(populations.dtype))
+print(closure.equilibrium_key, tuple(populations.shape))
+print(f"mass error {(populations.sum(dim=1, keepdim=True) - density).abs().max():.1e}")
+print(f"momentum error {(momentum - density * velocity).abs().max():.1e}")
+
+carry = closure.warm_start()
+print(type(carry).__name__, tuple(carry.lambdas.shape), bool(carry.lambdas_converged_mask.all()))
+print("regions kept:", sorted(closure.checkpoint_state()))
+closure.reset_state()
+print("empty after reset:", closure.warm_start().is_empty(), LambdaWarmStart().is_empty())
+```
+
+The registries of classes are full before any closure builds. The first cell lists the closure, method and
+renormalization classes, and the import of the module registered them. A tag is the same in
+`CLOSURE_CONFIGS` and `EQUILIBRIUM_REGISTRY`, and in `METHOD_CONFIGS` and `METHOD_REGISTRY`.
+
+The closure object answers to the base class. `equilibrium_key` is `Feq`, the key that the closure writes in
+`fields.dists`. The populations reproduce the mass and the momentum of the state. The Newton solve leaves
+three multipliers for each cell: one for the mass and one for each velocity component. The carry keeps
+them in the region `bulk`. A region is a name that the caller picks. `reset_state` drops every region.
+
+The last cell steps the run with two closures. The first is the isothermal Levermore closure. It keeps the
+multipliers of each solve to start the next one. The second is a learned closure of an untrained network.
+Its renormalization `softmax_mass` makes the populations sum to the density.
+
+```{python}
+#| label: step
+def vortex(x, y):
+    x, y = torch.meshgrid(x, y, indexing="ij")
+    k = 2 * math.pi / CELLS
+    u = 0.05 * torch.sin(k * x) * torch.cos(k * y)
+    v = -0.05 * torch.cos(k * x) * torch.sin(k * y)
+    return {"density": torch.ones_like(x), "velocity": torch.stack([u, v], dim=-1)}
+
+
+def step_lbm(closure, steps=5):
+    run_cfg = lbm_run(closure)
+    solver = neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("example"),
+        process_config=single_process_config(device="cpu"),
+    )
+    with torch.no_grad():
+        stepped = solver(
+            initial_state(solver, run_cfg, vortex), pred_length=steps, save_results=False
+        )
+    return solver.equilibria["F"], stepped.observables
+
+
+def report(equilibrium, observables):
+    last = observables["velocity"][0, :, -1]
+    print(type(equilibrium).__name__, type(equilibrium.model_config).__name__)
+    print(f"mean density {observables['density'].mean():.6f}")
+    print(f"peak velocity at the last step {last.abs().max():.4f}")
+
+
+solved, solved_observables = step_lbm({"type": "levermore_isothermal"})
+report(solved, solved_observables)
+print("multipliers kept:", tuple(solved.warm_start().lambdas.shape))
+
+net, net_observables = step_lbm(learned)
+report(net, net_observables)
+print(type(net.method).__name__, net.renormalization_name)
+print("trainable parameters:", sum(p.numel() for p in net.parameters()))
+print("warm start empty:", net.warm_start().is_empty())
+```
+
+`neurde.build_solver` builds the closure of each population from `equilibrium_closure`. The
+solver exposes them as `solver.equilibria`, by label. The first run keeps the multipliers of its
+last solve over the whole grid: 3 multipliers in each of the 16 by 16 cells. Both runs keep the mean
+density at 1. The learned closure holds an `MLPMethod` with 200 weights. It solves nothing, so its warm
+start stays empty. The built-in methods start the raw output at zero for `softmax_mass`. The untrained
+closure then returns the density times the weights, which carries no momentum, and the flow stops.
+
+## Extend it
+
+A plugin adds a numeric closure with two registrations that share one tag: the config model with
+`CLOSURE_CONFIGS.register`, and the class with `register_equilibrium`. The `type` of the config model is a
+`Literal` of the tag. The class extends `BaseEquilibrium[Config]` and implements `equilibrium`. The
+decorator raises `TypeError` for a class that is not a `BaseEquilibrium`. It raises `ValueError` when the
+tag belongs to another class.
+
+```python
+# plugin: first_order
+from typing import Literal
+
+import torch
+from pydantic import Field
+
+from neurde.api.closures import (
+    CLOSURE_CONFIGS,
+    BaseEquilibrium,
+    ClosureConfigBase,
+    LambdaWarmStart,
+    register_equilibrium,
+)
+from neurde.api.core import Fields
+
+
+@CLOSURE_CONFIGS.register
+class FirstOrderClosure(ClosureConfigBase):
+    type: Literal["first_order"] = "first_order"
+    momentum_weight: float = Field(default=1.0, ge=0.0, le=1.0)
+
+
+@register_equilibrium("first_order")
+class FirstOrderEquilibrium(BaseEquilibrium[FirstOrderClosure]):
+    cell_local = True
+    reads = frozenset({"density", "velocity"})
+
+    def equilibrium(
+        self, fields: Fields, *, warm_start: str | LambdaWarmStart | None = "bulk"
+    ) -> None:
+        del warm_start
+        density = fields.observables["density"]
+        velocity = self.equilibrium_velocity(fields)
+        along = torch.einsum("qd,bd...->bq...", self.lattice.grad_abscissae, velocity)
+        weights = self.lattice.static_weights.view(1, -1, *([1] * (density.ndim - 2)))
+        scale = self.model_config.momentum_weight / self.lattice.reference_temperature
+        fields.dists[self.equilibrium_key] = weights * density * (1.0 + scale * along)
+```
+
+The closure gives the populations `w rho (1 + s c . u / T)`, linear in the velocity. Here `w` is the
+lattice weight, `T` is the reference temperature of the lattice and `s` is `momentum_weight`. The class
+needs no constructor. `BaseEquilibrium` builds the lattice and the input spec from the config, and the
+solver passes it the context. The pieces that a subclass uses are these:
+
+- `equilibrium(fields, *, warm_start)` fills `fields.dists[self.equilibrium_key]` with a tensor of shape
+  `(B, Q, *spatial)`. `equilibrium_key` is `{label}eq` unless the solver names it otherwise. The method
+  must not write the population `label` itself.
+- `cell_local` is `True` when the equilibrium of a cell depends on the observables of that cell alone. A
+  closure that reads neighbours or batch statistics leaves it `False`, its default.
+- `reads` lists the observables that the closure reads. A run in which no component declares one of them
+  fails when the solver builds.
+- `equilibrium_velocity(fields)` returns the velocity that a closure expands about, with the shift of a
+  shifted lattice removed.
+- A closure that solves for multipliers keeps them with `self.warm_start(region)`, which returns a
+  `LambdaWarmStart`. A closed form, as here, ignores `warm_start`.
+
+After the plugin loads, `first_order` is a key of `CLOSURE_CONFIGS.models` and of `EQUILIBRIUM_REGISTRY`.
+A case names the closure as it names a built-in one: `{type: first_order, momentum_weight: 0.5}`. On the
+D2Q9 lattice of [Use it](#use-it), the populations of a state sum to its density. They carry the momentum
+`momentum_weight * density * velocity`. A `momentum_weight` above 1 fails validation. A closure with an
+unmet `reads` fails when the solver builds, and the message names the missing observable.
+
+A plugin adds a learned method in three parts. The config model registers with `METHOD_CONFIGS.register`
+and the class with `register_equilibrium_method`. The renormalization registers with
+`register_equilibrium_renormalization`, or with `register_vector_equilibrium_renormalization` for the
+`vector_2` layout. The solver builds the method with the keywords `model_config`, `n_dims`, `numeric` and
+`input_feature_channels`. The method returns the raw output of shape `(B, Q, *spatial)`. The
+renormalization returns the populations and a dict of extra outputs. `LearnedEquilibrium` writes each
+extra output to `fields.dists`.
+
+```python
+# plugin: method
+from collections.abc import Mapping
+from typing import Literal
+
+import torch
+
+from neurde.api.closures import (
+    METHOD_CONFIGS,
+    EquilibriumMethod,
+    EquilibriumRenormalization,
+    MethodConfigBase,
+    register_equilibrium_method,
+    register_equilibrium_renormalization,
+)
+from neurde.api.core import Numeric
+
+
+@METHOD_CONFIGS.register
+class LinkNormMethodConfig(MethodConfigBase):
+    type: Literal["link_norm"] = "link_norm"
+    gain: float
+
+
+@register_equilibrium_method("link_norm")
+class LinkNormMethod(EquilibriumMethod[LinkNormMethodConfig]):
+    def __init__(
+        self,
+        model_config: LinkNormMethodConfig,
+        n_dims: int,
+        *,
+        numeric: Numeric,
+        input_feature_channels: int | None = None,
+    ) -> None:
+        super().__init__()
+        del n_dims, input_feature_channels
+        self.gain = torch.nn.Parameter(numeric.tensor(model_config.gain).reshape(()))
+
+    def forward(
+        self, features: torch.Tensor, lattice: torch.Tensor, n_dims: int
+    ) -> torch.Tensor:
+        del n_dims
+        links = lattice.norm(dim=1).reshape(1, -1, *([1] * (features.ndim - 2)))
+        return self.gain * features.mean(dim=1, keepdim=True) * links
+
+
+@register_equilibrium_renormalization("soft_weighted")
+class SoftWeighted(EquilibriumRenormalization):
+    def forward(
+        self, raw_output: torch.Tensor, variables: Mapping[str, torch.Tensor]
+    ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+        weights = self.lattice.static_weights.view(1, -1, *([1] * (raw_output.ndim - 2)))
+        logits = raw_output + torch.log(weights)
+        return variables[self.mass_observable] * torch.softmax(logits, dim=1), {}
+```
+
+The method scales the mean feature of a cell by the length of each link. Its one weight, `gain`, is the
+trainable parameter. The renormalization is the density times a softmax over the links of the logits
+`raw + log w`, so the populations of a cell sum to its density. `EquilibriumRenormalization` sets
+`self.lattice` and `self.mass_observable`, the name of the mass observable. A case now names the pair:
+
+```yaml
+# the closure block of one population
+F:
+  type: learned_equilibrium
+  renormalization: soft_weighted
+  input_observables: [density]
+  method: { type: link_norm, gain: 0.5 }
+```
+
+After the plugin loads, `link_norm` is a key of `METHOD_CONFIGS.models` and of `METHOD_REGISTRY`, and
+`soft_weighted` is a key of `RENORMALIZATION_REGISTRY`. A test removes a plugin again with `pop` on the
+three class registries. `CLOSURE_CONFIGS` and `METHOD_CONFIGS` have no remove method, so the test pops the
+tag from their `.models` dict.
+
+A `method` block without `gain` fails validation. A `renormalization` name that nobody registered fails
+when the solver builds the closure, and the `ValueError` lists the registered names.
+
+A project loads the module that holds this code before it builds a run. How a project, an entry point or a
+script imports it is in [Extending Neurde with plugins](../tutorials/plugins.qmd).
+
+## See also
+
+- [learned closure](../learned-closures/learned-closure.qmd): the closure types of a case, the learned methods and the renormalizations, and mixed precision.
+- [Population representation for learned closures](../learned-closures/representation.qmd): the forms of the populations that a learned network receives.
+- [Windowed surrogates](../learned-closures/windowed-surrogates.qmd): the block-CNN surrogate, a learned model that sits beside the closures.
+- [Randomized pretraining](../tutorials/random-pretraining.qmd): the targets that a numeric closure gives a learned closure.
+- [Training](../config/training.qmd): the recipes that train a learned closure.
+- [Populations and closures of a physics](../kinetic-theory/physics.qmd): which closure a population takes.
+- [Compressible gas](../kinetic-theory/compressible.qmd): the moments of the populations and the Newton solve with its warm start.
+- [Fields](../kinetic-theory/fields.qmd): the carrier that a closure reads and writes.
+- [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
+- [Using Neurde from Python](../tutorials/library.qmd): the build of a run that this page copies.
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.closures`.

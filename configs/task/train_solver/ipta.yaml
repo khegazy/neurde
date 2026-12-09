@@ -1,0 +1,12 @@
+# IPTA: gradients from a sparse subset of the rollout steps. Of a horizon of more than 16
+# steps only 16 are supervised, spaced logarithmically and denser toward the end; the rollout
+# to each is made without a graph and each is scored by one differentiable step, so the
+# gradient is a sum over the 16 targets. A horizon of 16 steps or fewer is supervised at every
+# step. The curriculum and the loss are the default recipe's. Another count is
+# `task.train.dataset.n_targets=<K>`. See docs/config/training.qmd, "Sparse temporal targets".
+defaults:
+  - default
+  - _self_
+dataset:
+  n_targets: 16
+  temporal_sampling: logarithmic

@@ -1,0 +1,5 @@
+# Job kind; its training recipe (the loop) is the `task/train_solver` choice, `recipe=<name>`.
+defaults:
+  - /task/train_solver@train: default
+  - _self_
+name: train_solver

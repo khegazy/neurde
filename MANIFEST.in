@@ -1,0 +1,8 @@
+# What the sdist carries so that the wheel built from it has the reference project
+# (setup.py copies these trees into neurde/template/).
+graft configs
+graft models
+graft simulations
+global-exclude __pycache__
+global-exclude *.py[cod]
+prune simulations/*/preprocessing

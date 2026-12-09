@@ -1,0 +1,17 @@
+# Synthetic pretraining sampling: shallow water, macroscopic mode.
+#
+# Samples the depth `height` and the velocity for the pretraining of a shallow-water
+# population. The block of the mass has the name that the physics gives the mass.
+# The velocity stays below g h / 2 for a depth of 0.8 at the gravity of the shipped
+# cases (0.2): above it the hydrostatic equilibrium has a negative population and no
+# exp output reaches it.
+#
+# Selected via: defaults: [sampling: shallow_water_macroscopic]
+generation_mode: macroscopic
+height:
+  distribution: uniform
+  low: 0.8
+  high: 1.2
+velocity:
+  distribution: uniform
+  max: 0.05

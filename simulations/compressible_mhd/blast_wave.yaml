@@ -1,0 +1,47 @@
+# The MHD blast wave ([@Gardiner2005]), the strong-field test of the Athena code:
+# a disc of ten times the pressure in a gas at rest, in a uniform field at 45 degrees to the
+# axes, gamma = 5/3, periodic. The blast is round at first. The field holds the gas back
+# across its lines, so the front is elongated along them. The state is scaled so that its
+# fastest wave (the fast speed of the disc, 4.2 of the unit sound speed) crosses `cfl` cells
+# a step. The horizon is t = 0.2 of the box, which is 0.2 * 256 * 4.2 / 0.1 = 2150 steps.
+#
+# The regularized collision holds the blast at every relaxation_excess measured from 0.003 to
+# 0.03 (and at 0.001 with an edge of 4 cells). Plain BGK stops with non-finite fields before
+# the end at 0.1 cells a step for every value measured.
+#
+# Run:
+#   python -m neurde.apps.simulate case=compressible_mhd/blast_wave launch.device=cuda \
+#       io=hdf5_async_compression io.record_populations=false io.record_equilibria=false
+defaults:
+  - /physics: compressible_mhd
+  - /collision: regularized
+  - /lattice: d2q9
+  - /forecast: short
+equilibrium_closure:
+  F: flux_mass
+  Gmom: flux_momentum
+  G: flux_energy
+  Gmag: mhd_g
+id: blast_wave
+group: compressible_mhd
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 256
+      - 256
+    resolution: 1
+  temporal:
+    grid: 2150
+    resolution: 1
+physics:
+  parameters:
+    relaxation_excess: 0.003
+initial_conditions:
+  cfl: 0.1
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y

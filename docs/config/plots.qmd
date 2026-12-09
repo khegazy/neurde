@@ -1,0 +1,288 @@
+---
+title: "Neurde Configuration: Plots and Visualization"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page is the block reference for plots, figures and videos. It covers the `plots` group of a pipeline run, the `rollout_plots` group of the visualize app and the periodic-flow diagnostics app.
+It is a separate page because a reader who draws figures needs these blocks and not the rules of composition. Those rules are on [Neurde Configuration](index.qmd). The sibling pages are [Training and evaluation](training.qmd), [Case blocks](case-blocks.qmd), [finite-volume cases](finite-volume.qmd) and [Launch, IO and run directories](run.qmd).
+
+## Plots and visualization
+
+Pipeline apps (train, eval, simulate) use the `plots/` Hydra group (`configs/plots/<preset>.yaml`) for backend selection, training snapshots, and eval forecast plots/videos.
+
+Standalone rollout file visualization uses a separate `rollout_plots/` group (`configs/rollout_plots/<preset>.yaml`) via `python -m neurde.apps.visualize` (Hydra root: `configs/standalone/visualize.yaml` — no physics `case` required).
+
+```yaml
+# Pipeline (train / eval)
+plots:
+  backend: matplotlib      # or plotly
+  output:
+    format: png           # png | jpg | svg | pdf
+    dpi: 150
+  training: ...           # component-train snapshots (learned closure / stabilizer)
+  forecast: ...           # eval-time forecast heatmaps / line-outs
+  video: ...              # video settings (rollout and forecast videos)
+
+# Standalone visualize app
+rollout_plots:
+  backend: matplotlib
+  output:                 # the same model as plots.output
+    format: png
+    dpi: 150
+  rollout:
+    mode: video           # snapshot | video
+    fields: null          # null = all plottable observables from file
+    ...
+```
+
+### Pipeline presets (`plots/`)
+
+| Preset | Backend | What it enables |
+| ------ | ------- | --------------- |
+| `default` (default) | matplotlib | nothing else — no training/forecast plots |
+| `plotly` | plotly | nothing else (static images through Kaleido, not interactive) |
+| `learned_closure_pretrain` | matplotlib | `plots.training` learned closure equilibrium snapshots (plus optional correlation maps) |
+| `stabilizer_pretrain` | matplotlib | `plots.training` stabilizer-scale (α) snapshots |
+| `forecast` | matplotlib | `plots.forecast` heatmaps and `plots.video` comparison videos |
+
+Training plots are **off by default**. Enable them explicitly on the CLI, for example
+`plots=learned_closure_pretrain` for learned closure equilibrium snapshots during `train_component` of a closure and
+`plots=stabilizer_pretrain` for α snapshots during `train_component` of the collision. A case can enable them with
+`defaults: [- /plots: learned_closure_pretrain]` or `[- /plots: stabilizer_pretrain]`.
+
+### Rollout file presets (`rollout_plots/`)
+
+| Preset | What it enables |
+| ------ | --------------- |
+| `default` | multi-field rollout video (`fields: null` = all observables) |
+| `snapshot` | static image (`output.format`) at `time_indices` |
+| `sedov` | `snapshot` with log y axes for pressure and temperature (`static.y_scales`) |
+| `leblanc` | `snapshot` with symlog y axes for density, pressure and temperature |
+
+Select a preset on the CLI of the visualize app: `rollout_plots=snapshot`, or `rollout_plots=sedov` for a Sedov blast.
+
+### Backend selection
+
+`plots.backend` names the library that draws the static figures of a pipeline run. These are the training snapshots and their cross-direction correlation maps, the eval pred/target/difference figures and the cell-map heatmaps. `rollout_plots.backend` does the same for the snapshots of the visualize app (`rollout_plots.backend=plotly` writes them through Kaleido). `neurde.viz.video` renders videos with their own colouriser, and videos ignore the backend option. Each figure is first a backend-independent `FigureSpec` (`neurde.viz.figures`: panels, values, colour limits, overlays), and `get_backend(name)` returns the backend that renders it. Both backends (`matplotlib`, `plotly`) therefore draw the same data with the same colour limits, orientation (x horizontal, y up) and boundary overlays. Both draw an overlay as its tint, its hatch and an outline. Matplotlib uses its hatch strings. Plotly uses a filled polygon trace over the boundary of the masked cells, with a `fillpattern` of the same shape and density. The patterns are `/ \ x - | + .`. A repeated character is denser, `/\` is `x` and `-|` is `+`. Plotly draws a hatch that it has no pattern for, such as `o`, as `/` with a warning. Fonts and the placement of colourbars and legends differ. Plotly figures are static images. They need `kaleido` for the export, and they are not interactive in the repository's own outputs. A figure that goes only to the tracker needs no export (Neurde logs a plotly figure to W&B/MLflow interactively when `launch.tracker.interactive_plots: true`). Neurde wraps the text around a `$...$` formula for MathJax, so that titles read the same on both backends.
+
+### Figure files (`output`)
+
+`plots.output` (pipeline apps) and `rollout_plots.output` (the visualize app) are one model, `FigureOutputConfig`. It sets the file of every static figure that the backend writes. `format` is `png` (default), `jpg`, `svg` or `pdf`, and the file is `<name>.<format>`. The files are the training snapshots and correlation maps, the eval and forecast figures, and the visualize snapshot. The visualize snapshot is `snapshot.<format>`, or `snapshot_ti0002.<format>` when you ask for several time indices. `dpi` (default 150) is the resolution of the raster formats. A figure is laid out in inches at 100 pixels per inch. Matplotlib writes it at `dpi`, and Plotly writes it at a scale of `dpi / 100`. `svg` and `pdf` are vector files whose heatmaps are embedded images, so they stay small. For these formats, `dpi` only sets the embedded images of matplotlib, and Plotly ignores it. `jpg` has no transparency, and the backend writes it on white. A figure sent to W&B or MLflow is the figure object, not a file, and it ignores `output`. A Plotly export starts a headless browser (about a second). Loops that save many figures hold one browser open for the whole loop through `Backend.session()`. These loops are the forecast figures of an eval, the snapshots and correlation maps of a training step, and the snapshots of a visualize run. This makes ten images cost about two seconds instead of ten.
+
+```bash
+python -m neurde.apps.visualize rollout.h5 rollout_plots=snapshot \
+  rollout_plots.output.format=pdf
+python -m neurde.apps.eval case=... plots=forecast plots.output.dpi=300
+```
+
+### Colour scales
+
+Every figure and video colours a quantity by what it means, not by its name or its product. Signed quantities are velocity and its components, momentum, magnetic field and vorticity. They also include any difference or error, an offset-subtracted perturbation such as `density'` or `pressure'`, and a correlation. A signed quantity uses the diverging map `RdBu_r` with limits centred on zero. Zero is therefore the neutral colour, and negative and positive read as opposite hues. A positive quantity (density, height, pressure, temperature, energy, Mach number, iteration counts) uses the sequential map `viridis` between its extremes. These two maps are the only defaults. A derived `grad:<field>` is a magnitude and always positive. The table `FIELD_MEANING` in `neurde/viz/figures/scale.py` names the fields it knows. A field outside the table is signed only when its values run decisively to both sides of zero. The values are the pair, or every frame of a video. Decisively means that the smaller side is at least a tenth of the larger. Neurde decides this once for the whole figure or video, so colours never flip in time. The limits stay as before for each product. A prediction/target pair and videos use the 1st to 99th percentile. A lone dataset and snapshots use the raw extent. Correlations use `[-1, 1]`. `video.cmap: null` means this choice by meaning, in the visualize app and in the forecast video alike. Naming a map colours every panel with it. `symmetric: true` (`static.symmetric`, `video.symmetric`) makes every panel signed.
+
+### Training visualization (`plots.training`)
+
+The plots are periodic pred/target/error snapshots during component training. The trainer
+forwards a fixed validation sample and renders each configured field. Learned closure uses population
+variables (`F`/`G`/…), and stability uses ``stability_scale`` (α). Optional
+cross-direction correlation maps are useful for multi-channel learned closure fields.
+
+```yaml
+plots:
+  training:
+    enabled: true
+    step_every_n: null    # null = inherit runtime_logging.every_n
+    sample_index: 0
+    variables: null       # null = dataset target_dists (learned closure) or target_mesoscopic / stability_scale
+    channel_indices: [0, 1, 2, 3, 4, 5, 6, 7, 8]  # learned closure; omit for scalar α
+    line_out: null        # [axis, index]: lines along the other axis; a pair only
+    log_tracker: true     # send the figure to W&B/MLflow (from memory, no file needed)
+    save_disk: true       # write the PNG under <plot_dir>/training/
+    tracker_prefix: equilibrium   # or stabilizer
+    correlation_matrix:
+      enabled: false      # the presets set false, and true draws the maps
+      log_target: true
+      tracker_prefix: equilibrium_corr
+      method: pearson      # or spearman
+```
+
+Presets: `plots=learned_closure_pretrain`, `plots=stabilizer_pretrain`.
+
+`plots.training` is the only home of these settings, and the trainer reads it directly. Override it as `plots.training.step_every_n=...` (training tasks only). Other tasks ignore it.
+
+### Cell maps (`plots.simulate.cell_maps`)
+
+A cell map is a count of the work that each cell needed in a step. A component that works per cell leaves one, and the rollout averages it over each `runtime_logging.every_n` window. `plots.simulate.cell_maps` draws the window means as heatmaps and logs them to the tracker, and `io.record_cell_maps` writes them to the rollout file. `runtime_logging.store_cell_maps` is the memory gate for both. A 1-D run draws a map as one row. A face map gives a cell the value of the face before it and of the face after it along each axis, and the axes of a step combine by the sum or the largest, as the table says. A semi-Lagrangian run has no face map but the limiter's, because its flux read takes one sample of each face. The producers are:
+
+| Map | Producer | Count in each cell |
+| --- | -------- | ------------------ |
+| `<population>_newton_iters` | the MaxEnt equilibrium of the lattice-Boltzmann solver | Newton iterations |
+| `entropic_nr_iters` | the entropic stabilizer of the lattice-Boltzmann solver | Newton-Raphson iterations |
+| `limited_faces` | the realizability limiter of the finite-volume solver, for both transports | faces of the cell that the limiter blended, from 0 to twice the spatial dimension, summed over the sweeps of the step |
+
+### Forecast plots and videos (`plots.forecast`, `plots.video`)
+
+Eval-time forecast visualization consists of heatmaps and line-outs from `plots.forecast`, and one comparison video per forecast file from `plots.video`. The eval itself does not draw the video. Once the eval has written a paired forecast file (`results/forecast/forecast_t0-<start>.h5`), it hands that file to the visualize pipeline (`visualize_rollout`, the code behind `python -m neurde.apps.visualize`). The pipeline writes `plots/forecast/video/forecast_t0-<start>.mp4`. `plots.video.enabled: false` (or no `plots.video` block) writes no forecast video.
+
+Without a `plots.forecast` block the eval draws no forecast figure and still writes the forecast file. An empty block (`plots.forecast={}`) draws the figures of every horizon with the defaults of the block.
+
+`plots.error_log_scale: true` replaces the difference row of a 2-D prediction and target figure by $\log_{10}|\text{error}|$. The pointwise eval and the forecast eval both draw such figures, so the setting sits in `plots` and not in `plots.forecast`.
+
+```yaml
+plots:
+  forecast:
+    heatmap: true
+    line_out:
+      - axis: 1
+        index: 130
+    pred_lengths: [1, 5, 10, 25, 50, 100]
+  video:
+    enabled: true
+    fps: 30
+    duration_s: 30.0       # null = one frame per horizon; else repeat frames to last about this long
+    cmap: null             # null = by meaning (see Colour scales); a name colours every panel
+    symmetric: false       # true = every panel signed (diverging, centred on zero)
+    grayscale: false
+```
+
+`plots.forecast.pred_lengths` picks the horizons that the heatmaps and line-outs draw, out of the horizons of each start in `task.eval.forecast.times`. Without it the plots draw every horizon. The eval skips a listed horizon that is no horizon of a start and logs a warning that names it. When none of the listed horizons belongs to a start, the eval stops with a `ValueError` that names the listed and the available horizons.
+
+`plots.video` is the model that `rollout_plots.rollout.video` shares, and every field of it
+applies to both videos. The forecast video has one frame per recorded horizon. For
+every field channel it has a `pred | target | target-pred` row. Prediction and target share one colour
+scale (coloured by what the field means, see Colour scales). The difference has its
+own scale, symmetric about zero and always diverging. A horizon past the eval dataset
+has no ground truth (the file stores NaN), and the target and difference panels show the NaN fill.
+A 1-D forecast is a line video, the prediction over the target. The
+video shows the raw stored values (the forecast figures subtract the reference density
+and pressure), and it draws no geometry mask. A 3-D forecast gets no video, because the repository leaves 3-D
+visualisation to ParaView (the [ParaView view](../utils/io.qmd) section of the IO
+page). The eval therefore logs one warning that names ParaView for the run, and it renders the other
+files. Calling `render_forecast_video` on a 3-D file directly raises a `ValueError` that
+says the same.
+
+### Video frames
+
+A 2-D video frame (the forecast video and the rollout video of the visualize app) is a
+stack of bars and panels, top to bottom. First comes a **header bar** across the whole frame with the
+per-frame label when the video has one. The forecast's label is `dt=<record step>`, plus the
+recorded clock when the file has one. The rollout video of the app has no per-frame label. Then, for each
+row of panels, comes a **label bar** above the panels. It holds the short static label of each panel (`<field> <role>`, such as `density pred`, `density target-pred`). Last comes
+the overlay legend as a footer, when the rollout has boundary layers. The renderer draws every label in the largest font that fits its cell of the bar (9 pt down to a floor of 6 pt). It ends in `…` where even the floor does not fit, so no label is ever clipped.
+
+The renderer upscales a panel narrower than 160 px by the smallest integer factor that reaches
+160 px. Each simulation cell becomes an `n x n` block of the same colour, with no
+smoothing. A 48 x 48 grid is therefore drawn at 192 px, and its labels and footer stay legible.
+The renderer lowers the factor, down to 1, so that the frame never grows wider than 1920 px. It then
+pads the mp4 (edge rows and columns repeated) to a multiple of 16 in both
+directions.
+
+### Figure size
+
+The size of every static figure comes from one policy (`neurde/viz/figures/layout.py`).
+Every builder uses it, and both backends follow it. A panel keeps the aspect of its data
+(the `x` extent over the `y` extent of the cells, or of `static.xlim`/`ylim` when zoomed).
+The renderer draws a 512 x 64 domain 8:1, and a 64 x 512 one 1:8. The area of the panel is that of a 3.4 to
+4 in square. The long side is at most 12 in, and the short side is at least 1.2 in. A domain more
+elongated than that keeps its aspect and the panel shrinks. The panel is never letterboxed in a
+square. A 1-D line panel is a fixed 4:3. The figure is the panels plus fixed margins
+for tick labels, titles, colourbars and the legend. The figure therefore grows with the number
+of rows and columns and carries no large empty margin of its own. Plotly places its
+axes by the same margins, so a panel there fills its cell exactly as the
+constrained layout of matplotlib does. `aspect: auto` (`static.aspect`) still stretches the panel to
+its cell, which the policy has already given the aspect of the data.
+
+### Rollout rendering options (`PlotRolloutConfig`)
+
+`PlotRolloutConfig` is the schema for `rollout_plots.rollout` in the standalone visualize app. It renders snapshots or videos from grouped rollout files (`.h5` / `.bp`) through `GroupedRolloutReader` slab I/O.
+
+```yaml
+rollout:
+  mode: video          # snapshot | video
+  fields: null         # null = all plottable observables; or [density, velocity, grad:density]
+  time_indices: [-1]   # snapshot mode
+  stride: 1
+  tile_rows: null      # null = auto panel tiling (2D multi-field video)
+  show_reference: true # auto overlay when simulations/<case>/reference.py samples
+  static:
+    layout: panels     # panels | row (1D snapshot)
+    aspect: auto       # auto | equal (2D heatmap cells)
+    xlim: null
+    ylim: null
+    symmetric: false   # 2D: true = every panel signed (diverging, centred on zero)
+    y_scales: {}       # 1D: field -> linear | log | symlog, e.g. {pressure: log}
+  video:
+    enabled: true
+    fps: 30
+    cmap: null         # null = by meaning (see Colour scales)
+    symmetric: false
+    grayscale: false
+```
+
+When `fields` is `null`, the renderer discovers observables from the file (`observables/*`) and expands `velocity` to its components (`ux`, `uy`) in 2D. It leaves out an observable that is not a full-grid spatial array (an isothermal run's constant temperature). The renderer plots pressure only when the file stores it on disk. In snapshot mode, `fields` filters **2D** panels only, and 1D snapshots always render the full primitive panel set. Video mode respects `fields` in all dimensions. A name in `fields` that the file does not record, or that is not a full-grid spatial array, is an error. The error lists what the file does have. The renderer never drops it silently.
+
+`grad:<field>` (for example `grad:density`, `grad:pressure`, `grad:temperature`) draws $|\nabla f|$, the numerical Schlieren picture of any recorded scalar observable. The renderer computes it when drawing, from the recorded slab of `<field>`. It uses second-order central differences on the physical cell centres (`numpy.gradient`, one-sided at the edge cells). Nothing extra is therefore recorded in the rollout. The result is a magnitude, so the renderer draws it on the sequential map between its minimum and maximum, whatever the base field means. `symmetric: true` still forces a diverging map. A cell that is inactive in the recording stays NaN (blank in a snapshot). So does each of its neighbours, whose difference would read it. The renderer draws gradients in 2-D snapshots and in 1-D and 2-D videos. The renderer labels the panel `grad density`, and it differentiates the 1-D reference line too. It refuses 1-D snapshots, 3-D rollouts, vector fields (`grad:velocity`) and paired forecast files with an error. Gradients mix with plain fields in the order given.
+
+`static.y_scales` maps a 1-D field name to the scale of its y axis (`linear`, `log` or `symlog`). The renderer draws a field that is not listed as `symlog` when it is positive and spans three to twelve decades, and as `linear` otherwise. `log` falls back to `symlog` for a field that is not positive. A `symlog` axis is linear within a threshold taken from the data and logarithmic outside. The group-specific scales are presets rather than special cases of a case name: `rollout_plots=sedov` (log pressure and temperature) and `rollout_plots=leblanc` (symlog density, pressure and temperature). You can also state the mapping yourself, as in `rollout_plots.rollout.static.y_scales.pressure=log`.
+
+Analytic overlays use ``simulations/<group>/reference.py`` when present
+(`sample(x, t, *, case_id, gamma, …)`). A case whose ``initial_conditions`` state a
+Riemann problem (``left``, ``right``, ``interface``) is its own reference and needs no
+file. The writer stamps ``group`` (the group of the case), ``case_id`` and ``gamma``
+(`physics.parameters.specific_heat_ratio`) on every grouped rollout, from the composed config.
+The overlay requires ``group``. A 1-D overlay also requires ``gamma`` and the stored
+``observables/pressure``. ``case_id`` is optional, and the overlay uses ``default`` without it.
+Set `show_reference: false` to skip the overlay. Groups without a reference
+module (for example doubly periodic) plot without a dashed reference curve.
+
+### Standalone visualize app
+
+The app takes no physics `case=`. Its Hydra root is `configs/standalone/visualize.yaml`, and its presets are in `configs/rollout_plots/`.
+
+```bash
+python -m neurde.apps.visualize \
+  task.input_file=/path/to/rollout.h5 \
+  rollout_plots=snapshot
+
+# Field subset
+python -m neurde.apps.visualize \
+  task.input_file=/path/to/rollout.h5 \
+  'rollout_plots.rollout.fields=[density,pressure,velocity,grad:density]'
+
+# A Sedov snapshot drawn by Plotly (log pressure and temperature)
+python -m neurde.apps.visualize \
+  task.input_file=/path/to/rollout.h5 \
+  rollout_plots=sedov rollout_plots.backend=plotly
+```
+
+The app renders a paired forecast file (`layout_profile=paired`, what the forecast eval writes) given as `task.input_file` as the forecast comparison video above, named `<file stem>.mp4`. Snapshot mode does not apply to it.
+
+Output lands in `<hydra_run_dir>/plots/` (or `task.output_dir` when set). `check` does not apply to visualization.
+
+After simulate, point `task.input_file` at the rollout under the run directory (for example `.../tiers/full/rollout.h5`):
+
+```bash
+python -m neurde.apps.simulate case=sod/default
+python -m neurde.apps.visualize task.input_file=/path/to/run/tiers/full/rollout.h5
+```
+
+### Standalone periodic-flow diagnostics
+
+The app follows the same slim pattern (no `case=`). Its Hydra root is `configs/standalone/analyze_periodic_flow.yaml`, and its task preset is `configs/task/analyze_periodic_flow.yaml`. Full guide: [Periodic-flow diagnostics](../utils/diagnostics.qmd).
+
+```bash
+python -m neurde.apps.analyze_periodic_flow /path/to/tiers/full/rollout.h5 \
+  task.kinematic_viscosity=1.0e-4 task.spectrum_steps=[0,1000] task.make_plots=false
+
+neurde-analyze-flow /path/to/rollout.h5 task.output_prefix=hit
+```

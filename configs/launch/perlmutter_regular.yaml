@@ -1,0 +1,30 @@
+# Perlmutter GPU — regular queue, 4 GPUs/node.
+#
+# Bundles runtime settings (device, tracker) with SLURM submission
+# params for NERSC Perlmutter. The bash submit script handles machine-specific
+# environment setup (modules, conda, MPI, etc.).
+#
+# Select via: launch=perlmutter_regular
+device: cuda
+seed: 2025
+compile: true
+num_data_workers: 4
+num_prefetch: 2
+train_micro_batch_size: null
+# An HPC run is logged: the root default (launch=cuda) has the tracker off.
+tracker:
+  enabled: true
+  backend: wandb
+  project: neurde
+  entity: null
+  run_name: null
+  group: null
+  tags: []
+  interactive_plots: false
+slurm:
+  script: slurm_scripts/submit_perlmutter.sh
+  nodes: 1
+  gpus_per_node: 4
+  time: "12:00:00"
+  qos: regular
+  poll_interval_s: 30.0

@@ -1,0 +1,48 @@
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: polynomial
+id: mvp-absorbing
+group: acoustic
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 220
+      - 180
+    resolution: 1
+  temporal:
+    grid: 2000
+    resolution: 1
+physics:
+  parameters:
+    kinematic_viscosity: 0.00033333333333333365
+    reference:
+      density: 1.0
+boundary_conditions:
+  x:
+    low:
+      type: neuman
+      absorbing:
+        width: 30
+        sigma_max: 0.3
+    high:
+      type: neuman
+      absorbing:
+        width: 30
+        sigma_max: 0.3
+  y:
+    low:
+      type: neuman
+      absorbing:
+        width: 30
+        sigma_max: 0.3
+    high:
+      type: neuman
+      absorbing:
+        width: 30
+        sigma_max: 0.3

@@ -1,0 +1,35 @@
+# A GPU run, the root default: torch.compile, no tracker (launch.tracker.enabled=true turns
+# W&B on; the HPC presets, perlmutter_* and frontier_debug, have it on). The precision is
+# the run's (`precision:` in config.yaml), not the machine's.
+
+# The torch device: cuda, or cpu for a machine without a GPU (launch.device=cpu).
+device: cuda
+# Seeds torch (CPU and CUDA) and numpy at launch.
+seed: 2025
+# Compile the solver step with torch.compile.
+compile: true
+# Dataloader worker processes.
+num_data_workers: 1
+# Batches each worker prefetches (the DataLoader's prefetch_factor; unused with no workers).
+num_prefetch: 2
+# null: a batch is one forward and backward. n: the batch is split into micro-batches of n
+# samples, the gradient accumulated (the loss of each is weighted by its share). A run that
+# acts on its clock is trained one sample at a time whatever this says.
+train_micro_batch_size: null
+tracker:
+  # Log to the tracker. Off here so that a run sends nothing anywhere unless asked to.
+  enabled: false
+  # wandb | mlflow | none.
+  backend: wandb
+  # The tracker's project name.
+  project: neurde
+  # W&B team or user; null: the account's default.
+  entity: null
+  # null: <model type>_<tag>.
+  run_name: null
+  # Groups runs in the tracker; null: the case id (with the experiment name when there is
+  # one).
+  group: null
+  tags: []
+  # Log Plotly figures as interactive ones rather than static images.
+  interactive_plots: false

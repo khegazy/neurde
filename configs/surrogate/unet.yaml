@@ -1,0 +1,15 @@
+# U-Net of residual blocks (``solver.type: surrogate``).
+#
+# Compose derives ``n_dim``, ``channels``, and ``observables`` from the case when omitted.
+# The network predicts a correction to the current frame (``output: residual``). The grid
+# size must divide by ``2 ** n_levels``; the solver pads the input up to the next multiple.
+#
+# CLI: surrogate.hidden_channels=64 surrogate.n_levels=3 surrogate.n_res_blocks=2
+#      surrogate.use_periodic_bc=false surrogate.output=direct
+type: unet
+hidden_channels: 32
+n_levels: 3
+n_res_blocks: 2
+norm_groups: 8
+output: residual
+use_periodic_bc: true

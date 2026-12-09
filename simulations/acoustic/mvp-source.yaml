@@ -1,0 +1,57 @@
+# A monopole and a dipole emitter at omega = 0.07 in a periodic 256 x 256 box at tau = 0.51: the
+# Learned closure training set of the heterogeneous-acoustic work (its `mvp-source`).
+#
+# The original amplitudes were 0.1, written for a solver that applied only the fraction
+# (2 tau - 1) / (2 tau) of a source, 1/51 at tau = 0.51: its macroscopic fields never took the
+# half-step source terms of Xiao Eqs. 17-18. The amplitude here is that effective one, 0.1 / 51,
+# so the fluid sees what the original's saw (checked on `mvp-source-absorbing`, which has the same
+# sources and tau). The width (2.0) and the polynomial equilibrium are the original's.
+#
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: polynomial
+id: mvp-source
+group: acoustic
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 256
+      - 256
+    resolution: 1
+  temporal:
+    grid: 2000
+    resolution: 1
+physics:
+  parameters:
+    kinematic_viscosity: 0.0033333333333333335
+    reference:
+      density: 1.0
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: monopole
+        control_id: monopole
+        position: { cell: [50, 130] }
+        amplitude: 0.00196078
+        width: 2.0
+        drive:
+          gain: { type: sinusoid, omega: 0.07, ramp_periods: 3.0 }
+      - type: dipole
+        control_id: dipole
+        position: { cell: [170, 50] }
+        amplitude: 0.00196078
+        width: 2.0
+        direction: [1, 0]
+        drive:
+          gain: { type: sinusoid, omega: 0.07, ramp_periods: 3.0 }
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y

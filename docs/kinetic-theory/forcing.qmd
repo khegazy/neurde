@@ -1,0 +1,372 @@
+---
+title: "Forcing Terms"
+date: 2026-08-17
+---
+
+**Forcing pages.**
+
+| Page | Read it for |
+| --- | --- |
+| [Forcing terms](forcing.qmd) | The contract: named sources, multipole sources, entropy balance, support table and MHD scope. |
+| [Forcing laws](forcing-laws.qmd) | The continuum laws `linear`, `random_modes`, `sum` and `darcy_forchheimer`, their parameters and turbulence validation. |
+| [Mechanical forcing](../lattice-boltzmann/forcing.qmd) | How the LBM applies a force: the forced step, the Guo source, what the solver accepts, the shipped cases. |
+| [DUGKS compressible forcing](dugks-compressible-forcing.qmd) | How the DUGKS applies the `momentum` and `energy` sources. |
+| [Forcing and immersed boundaries](../tutorials/forcing-and-ibm.qmd) | The operator guide to the case YAML keys. |
+
+Neurde separates a physical forcing law from the numerical rule that applies it.
+A `forcing_term` returns a plain dictionary of named continuum sources. Canonical
+keys are:
+
+| Key | Continuum meaning |
+|---|---|
+| `momentum` | Conservative force $\boldsymbol{F}$ in $\partial_t(C\boldsymbol{u})=\ldots+\boldsymbol{F}$ |
+| `mass` | Continuity RHS (acoustic monopole $q$) |
+| `energy` | Complete energy-equation RHS (includes $\boldsymbol{u}\!\cdot\!\boldsymbol{F}$ work when present) |
+| `momentum_flux` | Stress / quadrupole field whose divergence enters momentum (acoustic Guo path) |
+
+$C$ is the carrier. It is density $\rho$ for fluid and MHD equations and water-column height $h$
+for shallow-water equations. The receiving solver remains responsible for time
+centering and for mapping each source to the correct populations or conserved
+variables. A law declares the channels it returns in `ForcingLaw.channels`:
+
+- `momentum` for `constant`, `linear` and `random_modes`,
+- `energy` for `uniform_energy`,
+- `mass`, `momentum` and `momentum_flux` for `multipole_sources`.
+
+A solver refuses a law with a channel that it has no equation for. It refuses
+when the solver is built, not on the first step. A source name denotes the complete
+right-hand side of that conservative equation. For example, `energy` means
+$\boldsymbol{u}_{*}\!\cdot\!\boldsymbol{F}+Q$, not `Q` alone.
+
+The shared `ForcingLaw` base class requires only `calculate_sources`. The LBM
+application stores raw lattice momentum and a half-source velocity convention. It
+therefore also reads the law as a `MomentSource`. `ForcingLaw.half_step_source`
+returns it: the force that the law computes and, for a law that follows the velocity,
+the optional `acceleration_response`. The finalize step adds the `MomentSource` to
+the physics' own sources in one half step (see
+[the half step of a source](physics.qmd#the-half-step-of-a-source)).
+`validate_time_step` is the other optional method. A law's own
+restartable state, when present, is its `carry`. The solver saves it under
+`states["components"]["forcing_term"]`. Concrete plugins can still use
+historical class names (`LinearForcingTerm`, …) while subclassing `ForcingLaw`.
+`ForcingLaw` is generic over its config: a law subclasses
+`ForcingLaw[ItsForcingTermConfig]`, and its `self.config` has that type.
+
+## The law plugin
+
+Every law subclasses `ForcingLaw` (a `torch.nn.Module`) and implements
+`calculate_sources`. Laws register by name, and adding one does not add another
+branch to the factory. The constructor receives the parent solver and the law's typed
+`forcing_term` config.
+
+A plugin registers the config model and the class under one name. A case then names the
+law as it names `constant`, alone or as a term of a `sum`. The recipe, with a runnable
+example, is in [Forcing in Python](../api/forcing.qmd#extend-it).
+
+Dimension and rank-local layout come from the solver's
+`context`. `grid.D` gives the dimension. `geometry` (a
+`SpatialGeometry`, in `neurde.runtime.distributed.geometry`) gives the rank's brick of the
+global grid. `spatial_update()` rebuilds grid-derived buffers when that layout
+changes, so the context remains the single source of runtime geometry.
+
+- Each solver maps named sources onto its own variables. The allow-lists of
+  each application are:
+
+  | Application | Allowed keys |
+  | --- | --- |
+  | Mechanical Guo | `{momentum}` |
+  | Acoustic Guo | `{mass, momentum, momentum_flux}` |
+  | DUGKS continuum | `{momentum, energy}` |
+- The law mutates nothing in place. At stage \(n\), `next_state` is the *proposed*
+  state for \(n+1\). The solver installs it only if it accepts the attempted step.
+  So a rejected retry reuses the same draw. The finite-volume solver gives the carry back when
+  a trial is refused.
+- `dt=0` **initializes** without advancing state (`write_sources` uses it).
+- `stateful` declares whether a continued rollout must receive the state back.
+  A stateless law can resume mid-stream from the observables alone. A
+  stateful one cannot, and the solver refuses instead of quietly reseeding.
+- The returned state holds only plain tensors, scalars, lists, tuples and dicts, so
+  the existing checkpoint recursion can persist it. Generators are not valid
+  state.
+
+## Current support
+
+| Application | Status | Reference and role |
+|---|---|---|
+| Weak-fluid D2Q9/D3Q27 LBM (BGK, entropic BGK, MRT, KBC) | `constant` (uniform body force, the textbook check that a quiescent fluid gains `force` of velocity per unit time), `linear` (optionally `solenoidal`) and `random_modes` are wired, with a `sum` of them and `darcy_forchheimer` (which needs a `porous_medium`) | [@Guo2002a]: population source rule |
+| Single-rank, flat-bottom, two-dimensional D2Q9 BGK shallow water | `constant` and `linear` | [@Raizer2013]: comparison and Guo source/discharge correction. [@Zhou2002]: underlying D2Q9 shallow-water model |
+| Single-rank two-dimensional D2Q9 BGK MHD, mechanical force | `constant` and `linear` | [@Guo2002a]: applied population source. [@Dellar2002]: underlying lattice-MHD carrier. [@McKay2017]: mechanical-MHD motivation |
+| Acoustic and weakly compressible LBM (BGK or entropic BGK, one rank, `forcing_term: {type: multipole_sources}`) | `multipole_sources` law → `{mass, momentum, momentum_flux}`; Guo multipole application, see [Multipole sources](#multipole-sources) | [@Xiao2025] |
+| Thermal-compressible LBM | Not enabled: its continuum sources and higher force moments still need a Neurde-specific application | [@Li2023]: thermal-compressible force moments |
+| Finite volume (`compressible_fluids`) | `momentum` and `energy` sources: the force on `ft` with its stress term ([@Li2023, Eq. 2.22]), and `S^g=w_i S` on `gt`. The step seeds the transformed populations and recovers observables with the half-step shift. [DUGKS compressible forcing](dugks-compressible-forcing.qmd). | [@Wu2016; @Li2023] |
+| Finite volume, both transports (`compressible_fluids`, `weakly_compressible_isothermal_fluids`, `shallow_water`) | `constant`, `linear` and `random_modes` (a `momentum` channel), a `sum` of them, and `uniform_energy` on the gas only. The solver refuses `uniform_energy` on a model with no gas energy and `multipole_sources` (no mass or stress channel yet) when it is built. The config refuses an `application` key on every law, because Guo is the one rule. What each law takes, and the carry of `random_modes`, are in [DUGKS compressible forcing](dugks-compressible-forcing.qmd#which-laws-the-step-takes). | The same sources as the rows above |
+
+All wired body-force applications (every row above but the multipole one, which states
+its own limits below) require:
+
+- `units: lattice`.
+- `normalization: none`, the default. The build refuses `normalization: batch`.
+- A collision that the path accepts: BGK, entropic BGK, MRT or KBC on the weak-fluid path, and BGK on shallow water and MHD (`build_forcing_term`). The solver has no positivity clipping to disable.
+- A D2Q9 or D3Q27 lattice, shifted or not.
+- A domain with periodic or no-slip `Wall` faces and no sponge (`build_forcing_term` refuses every other face condition). Obstacles with `link_wall` and a `continuum_ibm` body are free to join. A `Wall` face refuses a shifted lattice and MHD. A shifted lattice takes halfway obstacle walls, and MHD takes obstacles with `wall.magnetic` ([LBM forcing](../lattice-boltzmann/forcing.qmd#what-the-solver-accepts)).
+
+The weak-fluid path uses the polynomial or the entropic fluid equilibrium. It accepts
+the BGK, entropic BGK, MRT and KBC collisions (each takes the force against the equilibrium
+of the populations' own moments). Its `linear` law accepts `solenoidal: true` to project the force
+onto divergence-free modes. This works on a single rank only (see
+[the solenoidal projection](forcing-laws.qmd#calibration-projection-and-rate-policies)). The Guo
+and collision details are on the [LBM forcing page](../lattice-boltzmann/forcing.qmd). Its
+only currently safe
+distributed layout is three-dimensional axis-2 sharding with
+`mesh_shape = [1, 1, N]`. D2Q9 weak-fluid forcing is therefore single-rank.
+The shallow-water path uses the two-dimensional product-form `swe` equilibrium
+and is single-rank. The MHD path uses the numeric `mhd_f`/`mhd_g` equilibria
+and is also single-rank. Transport and recorded-time scales come from the global
+grid. General multi-axis large-domain decomposition is therefore gated on a distributed
+forcing parity run, not on a physics defect.
+
+## Multipole sources
+
+The `multipole_sources` law and its LBM application implement the multipole scheme [@Xiao2025] on any
+physics whose single isothermal population carries them (`acoustic` and
+`weakly_compressible_isothermal_fluids`). A physics declares it by listing
+`neurde.physics_schemes.common.multipole.MultipoleSourceTarget` among its base classes. A
+case authors the sources under the physics' forcing term:
+
+```yaml
+physics:
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: dipole          # monopole | dipole | longitudinal_quadrupole | lateral_quadrupole
+        control_id: source    # names the source for what drives it
+        position: [350, 350]  # a length
+        amplitude: 0.01       # a rate: mass-density rate, force density, or stress
+        direction: [1, 0]
+        width: 2.0            # half-width of the Gaussian profile, a length
+        drive:
+          gain: { type: sinusoid, omega: 0.121, ramp_periods: 2.0 }  # omega: rad per unit of time
+```
+
+Everything a source carries a unit on is in the case's units, as the rest of the case
+is. `amplitude` has its own dimension, and `position` and `width` are lengths (a cell is
+`discretization.spatial.resolution` of them, measured from the corner of the box). The
+law measures each in lattice units when the solver enters its bracket (`1/C_x` for a
+length: `MultipoleSourcesLaw.enter_lattice_frame`, with the dimensions of
+`MultipoleSourceTarget.unit_dimensions`). So
+an SI case states `position: [3.5, 3.5]` and gets the field the lattice case with the same
+numbers in cells would. Under `units: lattice` with a unit cell and step every factor is 1.
+
+### Time dependence
+
+A source has no waveform of its own. What moves in time is a track, stated under `drive:`
+the way an obstacle states its own ([Runtime control](../utils/runtime-control.qmd)). The
+field is `amplitude * gaussian(x - position) * gain(t)`, along `direction` for a dipole or
+a quadrupole. Three names are drivable:
+
+- `gain` is a dimensionless factor of time that multiplies the amplitude. It is any of the
+  library's waveforms or one that the group registers. The waveforms include `sinusoid` with its `ramp_periods` of cosine ramp-in, `phase` and
+  `chirp_rate`, `ricker`, `square` and others. A source with
+  no `gain` is steady, at gain 1.
+- `angle` (radians) replaces `direction` by `(cos, sin)`. A turning dipole is
+  `{ type: drift, origin: 0.0, velocity: 0.0175 }`.
+- `position` (a length in the case's units, as a vector track or as `position.x`) replaces
+  where the source sits. A moving source is `{ type: drift, origin: [150, 150], velocity: [0.1, 0],
+  start: 500 }`.
+
+The case authors the tracks in the case's units on the case's clock (`omega` and a drift's
+velocity in the case's time and length). The law does not convert them. A
+dimensionless gain needs no conversion, and Neurde converts a driven position to cells when it
+applies it. Neurde applies the tracks at the clock that the rollout starts from, before it seeds the populations.
+The source's initial half force is therefore its waveform's value there. The run records the values
+applied under `forcing/<control_id>_<name>` (`spinner_gain`,
+`glider_position_x`). `testing/control_source_drive` has one of each (a pulsed monopole, a
+spinning dipole, a chirping quadrupole that glides). A test checks the fields against
+the closed form.
+
+The recovered equations are the full weakly compressible ones, not a linearization
+[@Xiao2025, Eqs. 19--20]:
+
+$$
+\partial_t \rho + \partial_i(\rho u_i) = q,\qquad
+\partial_t(\rho u_i) + \partial_j(\rho u_i u_j) = -\partial_i p + F_i + q\,u_i + G_i,
+\qquad G_i = \partial_i B_i + \sum_{j \ne i} \partial_j b_i ,
+$$
+
+with $\nu = c_s^2(\tau - \tfrac12)$. The dipole force $F$ and the quadrupole force $G$
+enter through one Guo kernel (the form of [@Xiao2025, Eqs. 13 and 14]). The
+application therefore adds the mass term $w_\alpha(1 - \tfrac1{2\tau})\,[1 + c\cdot u/c_s^2 +
+Q_{ij}u_iu_j/2c_s^4]\,q$ and `guo_terms` of the total momentum source
+$F + G$. The two physics share the multipole machinery
+(`write_multipole_sources` of `neurde/physics_schemes/common/multipole.py`). It puts the mass source and that total on
+the grid as `q` and `F_src`, `forcing` fields. It takes only a central difference from the
+solver, for $G$. The application and the physics' observables both read the fields there. The
+observables are [@Xiao2025, Eqs. 17--18]
+
+$$
+\rho = \sum f + \tfrac12 q,\qquad
+u = \frac{\sum f c + \tfrac12 (F + G)}{\sum f},
+$$
+
+so that $\rho u = \sum f c + \tfrac12(q u + F + G)$ [@Xiao2025, Eq. 16].
+
+**Which time the half steps belong to.** Eqs. 17--18 [@Xiao2025] are second order when $q$ and $F + G$ are
+those of the level they are projected at. The populations after step $n$ carry the half of the
+source of step $n + 1$. That half then acts through the Guo term and through the equilibrium of the
+next collision. Runtime control sets a source that it drives for the step that follows. It does so after the
+step that ran last has projected its observables and built its equilibrium. Those would carry the
+half of the step that ran last. The LBM solver therefore writes the sources again at the new level.
+It projects the observables and the equilibrium once more when control has moved them
+(`recenter_driven_forcing`, called from `after_runtime_control`). A law that nothing drives does
+not move, and costs nothing. The same holds for a driven linear rate. Its Guo half force
+lagged by half a step (a growth 1.0% short at 60 steps, 0.2% now). The DUGKS step follows
+the same rule ([DUGKS forcing](dugks-compressible-forcing.qmd)). Without it a periodic box that holds a source had gained
+
+$$
+\Bigl(\tfrac32 - \tfrac1{2\tau}\Bigr) q_n + \Bigl(\tfrac1{2\tau} - \tfrac12\Bigr) q_{n-1}
+$$
+
+in the record after step $n$. This is read off the box's mass, which a periodic box keeps, so no wave
+enters (`tests/physics_schemes/acoustic/test_exact_field.py`). The gain is a source late by $1/(2\tau)$ steps, and it grew
+toward the inviscid limit. With the recentering, the record has the trapezoid $\tfrac12(q_n + q_{n+1})$ at every $\tau$, to
+$10^{-9}$ of its largest value ($4\cdot10^{-11}$ measured). A record at time $s$ therefore holds the source integrated to time $s$ without a lag.
+The half step of the source is part of the density it reports.
+
+The acoustic physics records the momentum density $\rho\boldsymbol u=\sum f c+\tfrac12(q\boldsymbol u+F+G)$
+[@Xiao2025, Eq. 16] as `momentum_density`, beside `density`, `velocity`, `pressure` ([@Xiao2025, Eq. 22], of
+the corrected $\rho$) and `temperature`. Each physics recovers them from its own
+populations: the moments $\sum f$ and $\sum f c$ (`moments`), then its closure
+`get_observables`, the velocity and the equation of state. The shared
+half step (`BasePhysics.half_step_moments` of the physics' `multipole_source`) adds the sources' half steps between the two:
+$\rho=\sum f+q/2$ and $\rho\boldsymbol u=(\sum f\boldsymbol c+F/2)\,\rho/\sum f$ [@Xiao2025, Eq. 16].
+The closure's $\boldsymbol u=\rho\boldsymbol u/\rho$ is therefore [@Xiao2025, Eq. 18], and the closure never reads a
+population. A stabilizer computes its equilibrium from the closure of the moments alone,
+without the half steps.
+
+What is verified, and where:
+
+- the population source has the moments [@Xiao2025, App. A, A.18--A.20], at a nonzero
+  velocity and on a shifted lattice
+  (`tests/solver/lbm/forcing/test_multipole_sources.py`).
+- each source radiates the 2D Green's-function field and its derivatives, to 3 % in its
+  lobes and 2e-3 of a lobe in its nulls, on both physics
+  (`tests/physics_schemes/test_multipole_far_field.py`).
+- in a uniform flow a mass source injects momentum with it, $d\sum\rho u = U\,d\sum\rho$.
+  A dipole's wave is convected, and its phase lag over a fixed distance scales as
+  $c_s/(c_s \pm U)$ (`tests/physics_schemes/test_multipole_mean_flow.py`).
+
+The paper's own cases are all at rest. The mean-flow checks are Neurde's.
+
+Limits. The application accepts a BGK or an entropic BGK collision, on one rank. The
+application places the sources on the global grid and differences the quadrupole on the local
+tile. The prefactor $1 - 1/2\tau$ takes the time scale that the collision actually
+applied in each cell (`BaseCollision.time_scale`: the physics' $\tau$ for BGK, the
+stabilized $2\tau/\alpha$ for the entropic collision). The sources therefore deliver $q$ and $F + q u$
+exactly in every cell and step, equilibrium or not
+(`tests/solver/lbm/forcing/test_multipole_relaxation.py`). With the constant $\tau$
+the delivered force is off by $(\omega - \omega_s)/2$, 10 % in the test's state. Population
+clipping happens inside the collision, before the application adds the source. The collision hands the entropic stability
+model the equilibrium of the populations' own moments, not the one shifted by the
+sources' half steps (`LBMSolver.populations_equilibrium`). The force is an injection, not a
+departure from equilibrium, and `feq - f` would otherwise carry $F/2$ into the entropy balance. The application accepts boundaries, obstacles
+and shifted lattices. The quadrupole's differences wrap only on an axis the
+streaming wraps. The application evaluates the kernels in the lattice's peculiar frame
+(`Lattice.peculiar_frame`).
+
+## Entropy balance of a forced entropic step
+
+The entropic collision takes its relaxation time $2\tau/\alpha$ from the isoentropy root
+$\alpha$: $H(f + \alpha(f^{eq} - f)) = H(f)$ with $H = \sum_i f_i \ln(f_i/w_i)$. The
+H-theorem of ELBM follows from convexity. $H$ along $f + t(f^{eq} - f)$ is convex and equal at
+$t = 0$ and $t = \alpha$, so it is lower for every $0 < t \le \alpha$. The step goes
+$t = \alpha/2\tau \le \alpha$ when $\tau \ge 1/2$. A source breaks the premise that the
+segment is a relaxation. The collision toward the source-shifted equilibrium is
+$f + \omega(f^{eq}_s - f)$, $\omega = \alpha/2\tau$, and $f^{eq}_s - f$ carries the moments
+$q/2$ and $F/2$.
+
+Take $f^{eq}_0$ to be the equilibrium of the populations' own moments, $\sum f$ and $\sum f c
+/ \sum f$, and split the step at the unforced relaxation $g_0 = f + \omega(f^{eq}_0 - f)$:
+
+$$
+f'' = g_0 + r,\qquad
+H(f'') - H(f) = -D + J,\quad
+D = H(f) - H(g_0),\quad J = H(f'') - H(g_0),
+$$
+
+where $r$ is what the collision and the source delivered beyond the unforced relaxation, with
+the moments $q$ and $F + q u$ (the identity of `test_multipole_relaxation.py`).
+
+- **$D \ge 0$ when $\alpha$ is the root of $f \to f^{eq}_0$.** This is the unforced ELBM
+  statement, unchanged. The source is not in it. It holds whatever the source, and a cell where
+  positivity caps $\alpha$ keeps it (the cap is below the root).
+- **$J$ is the source's entropy, and has no sign.** With $\ln(f^{eq}_0/w) = a + b\cdot c$ (the
+  entropic equilibrium is linear in $c$ there, where $a = \ln\rho + \sum_d \ln(2 - \sqrt{1 + 3u_d^2})$,
+  $b_d = \ln\frac{2u_d + \sqrt{1+3u_d^2}}{1-u_d}$), expanding to second order,
+
+  $$
+  J \approx (1 + a)\,q + b\cdot(F + q u) + \sum_i \frac{r_i^2}{2 g_{0,i}},
+  $$
+
+  This is the thermodynamic work of the delivered mass and momentum at the local state plus the
+  entropy of the kick itself. It does not depend on $\tau$ or $\alpha$.
+
+So what survives is the dissipation. The collision's entropy production is nonnegative and
+separate from what the source injects. What does not survive, and cannot for any forced system, is
+$H(f'') \le H(f)$. A source can pump the entropy up.
+
+If the stabilizer receives the *shifted* equilibrium, $\alpha$ is the root along
+$f + t(f^{eq}_s - f)$, a different line. The relaxation toward $f^{eq}_0$ at
+$\omega = \alpha/2\tau$ can then overshoot the isoentropic point of its own line: $D < 0$, the
+collision creating entropy. The table shows the result measured on the entropic weakly compressible physics
+(`tests/solver/lbm/forcing/test_multipole_entropy.py`, 8x8 cells, sources $10^{-2}$ ..
+$10^{-3}$ of the density). Each entry is the smallest $D$ over the cells of `forced_step` with seeds 0 to 5:
+
+| nonequilibrium | source | $\min D$, state equilibrium | $\min D$, shifted equilibrium |
+|---|---|---|---|
+| 1e-4 | 1e-2 | +1.0e-12 | -1.1e-4 |
+| 1e-2 | 1e-3 | +1.0e-8 | -1.1e-1 |
+| 3e-1 | 1e-3 | +8.4e-6 | -3.2e-3 |
+
+The table uses the step of `forced_step` in `tests/support/multipole.py`. A probe that is not part of the repository measured the far-field numbers below. The commit of 2026-10-05
+recorded them.
+
+On the far-field runs ($129^2$, 120 steps, source amplitude $5\cdot10^{-3}$, 2 million
+cell-steps each) the smallest $D$ with the state equilibrium is $-1.2\cdot10^{-15}$ for
+the monopole, dipole and quadrupole. This is rounding. With the shifted equilibrium it is $-1.8\cdot10^{-2}$, $-3.1\cdot10^{-4}$ and
+$-8.3\cdot10^{-6}$ (0.1 to 0.3 % of cell-steps negative). The relative error of $J$ against its
+second-order form is 1.7e-6 (monopole), 4e-5 (dipole) and 6e-5 (quadrupole), summed
+over the cells where $|J| > 10^{-8}$.
+
+Limits of the statement:
+
+- It needs $\tau \ge 1/2$ and positive populations.
+- The cells that the stabilizer marks failed (a negative population, relaxed straight to $f^{eq}$ with $\alpha = 2\tau$)
+  are outside it.
+- $\alpha$ in the series region is the series, not the root, so $D \ge 0$ there
+  holds up to $O(e^2)\,\delta\alpha$, far below rounding.
+- The source is applied after the
+  collision with the half steps of the level it is applied at only when runtime control drives
+  it (above). A source that is steady has the same half step at both levels.
+
+The moments of $r$
+are $q$ and $F + q u$ up to $O(\omega\,\Delta F)$, with $\Delta F$ the change of the source in one
+step, for a source that nothing moves between steps.
+
+## Laws and applications
+
+The continuum laws are on [Forcing laws](forcing-laws.qmd). They are the linear law, the random low-mode law, the `sum` of laws, the Darcy-Forchheimer drag, the turbulence validation, and compressible turbulence and shocklets.
+
+The LBM population source of Guo and the shallow-water application are on [Mechanical forcing](../lattice-boltzmann/forcing.qmd#guo-source).
+
+## MHD scope
+
+The current linear law returns only `momentum`. Its purely mechanical MHD
+application therefore has no direct induction source. Magnetic, electromotive,
+or deliberately controlled cross-helicity forcing needs an additional
+divergence-preserving `induction` source for the magnetic-field equation. The
+named-source interface can represent it, but Neurde implements no magnetic law or solver
+application yet. One study [@Brandenburg2018] forces the magnetic vector
+potential. Adapting it requires the corresponding curl or equivalent
+divergence-free induction source.
+
+Every newly implemented physical forcing law cites its paper by key from `docs/references.bib` beside its class. The entry carries the DOI, or says that none exists. Every numerical application separately cites the discretization it implements.

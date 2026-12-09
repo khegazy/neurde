@@ -1,0 +1,54 @@
+# Decaying compressible MHD turbulence on a periodic box, from a random smooth plasma of
+# authored regime numbers (initial_conditions: sonic_mach, alfven_mach, mean_field,
+# compressive_fraction, cross_helicity, density_rms, k_peak, spectrum_slope, seed). One run
+# is a batch of N_simulations realizations of one regime (seeds seed, seed + 1, ...).
+#
+# gamma = 5/3. The plasma beta is not a parameter: 2 p / |B|^2 = (2 / gamma) (alfven_mach /
+# sonic_mach)^2 for the rms values. The regularized collision at relaxation_excess = 0.001
+# is the lattice setting that held Orszag-Tang best at 128^2 and 256^2 (plain BGK rings at
+# 0.0034 and stops below it). The horizon is a number of steps: the run states none of its
+# own, so a dataset sets `case.discretization.temporal.grid` from the regime (the eddy
+# turnover time is `grid / k_peak` cells over the scaled rms speed).
+#
+# Run:
+#   python -m neurde.apps.simulate case=compressible_mhd/random_turbulence launch.device=cuda \
+#       ++io.record_populations=false
+defaults:
+  - /physics: compressible_mhd
+  - /collision: regularized
+  - /lattice: d2q9
+  - /forecast: short
+equilibrium_closure:
+  F: flux_mass
+  Gmom: flux_momentum
+  G: flux_energy
+  Gmag: mhd_g
+id: random_turbulence
+group: compressible_mhd
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 128
+      - 128
+    resolution: 1
+  temporal:
+    grid: 2000
+    resolution: 1
+physics:
+  parameters:
+    relaxation_excess: 0.001
+  output_variables:
+    - vorticity
+    - dilatation
+    - mhd_b_gradients
+initial_conditions:
+  cfl: 0.1
+  sonic_mach: 0.5
+  alfven_mach: 1.5
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y

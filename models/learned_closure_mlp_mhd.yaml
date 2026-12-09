@@ -1,0 +1,16 @@
+# The MHD closures: F (density, velocity, field) and Gmag (velocity, field). Chosen with model=learned_closure_mlp_mhd.
+defaults:
+  - /equilibrium_closure/learned@equilibrium_closure.F: mlp_exponential_mhd_f
+  - /equilibrium_closure/learned@equilibrium_closure.Gmag: mlp_exponential_mhd_gmag
+equilibrium_closure:
+  F:
+    input_dists: []
+    input_observables:
+      - density
+      - velocity
+      - magnetic_field
+  Gmag:
+    input_dists: []
+    input_observables:
+      - velocity
+      - magnetic_field

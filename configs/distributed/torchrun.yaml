@@ -1,0 +1,3 @@
+# Several processes started by torchrun: rank, world size and master come from its environment.
+is_distributed: true
+is_slurm: false

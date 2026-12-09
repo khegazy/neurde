@@ -1,0 +1,53 @@
+# A circularly polarised Alfvén wave on a two-dimensional grid, an exact solution of ideal MHD
+# at any amplitude: the field along the wave vector, the transverse field rotating in the
+# plane and along z, 0.5 of the uniform field. The wave vector is oblique to the grid, one
+# cycle along each axis. The wave needs u_z and B_z, so the case states `dimension: 3` (D2Q9,
+# three components). The state is scaled so that its fastest wave crosses `cfl` cells a step.
+# The Alfvén speed is then 0.0515 cells a step, and the wave crosses its wavelength of
+# 64 / sqrt(2) cells in 880 steps. The reference of the group
+# (`simulations/compressible_mhd/reference.py`) is the exact wave at the time of the rollout.
+# BGK damps it at (tau - 1/2) theta (1 - a^2 / theta) k^2, with `a` the Alfvén speed.
+#
+# Run:
+#   python -m neurde.apps.simulate case=compressible_mhd/alfven_wave launch.device=cuda
+defaults:
+  - /physics: compressible_mhd
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: short
+equilibrium_closure:
+  F: flux_mass
+  Gmom: flux_momentum
+  G: flux_energy
+  Gmag: mhd_g
+id: alfven_wave
+group: compressible_mhd
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 64
+      - 64
+    resolution: 1
+  temporal:
+    grid: 880
+    resolution: 1
+physics:
+  parameters:
+    dimension: 3
+    relaxation_excess: 0.0034
+initial_conditions:
+  cfl: 0.1
+  mode: circular
+  plasma_beta: 1.0
+  amplitude: 0.5
+  cycles:
+    - 1
+    - 1
+  field_angle_deg: 0.0
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y

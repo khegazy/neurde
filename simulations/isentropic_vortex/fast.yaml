@@ -1,0 +1,43 @@
+# Finite-volume isentropic vortex carried at Mach 3 (boost (3, 2) against a sound speed of 1.18) —
+# 2D, gamma=1.4. At t = 10 it has gone three times round in x and twice in y, so it is the
+# initial state again. The flow outruns the sound, which the fixed gauge does not resolve
+# (docs/notes/issues/finite_volume_cases_that_need_a_moving_frame.md).
+#
+# Run: python -m neurde.apps.simulate case=isentropic_vortex/fast
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: periodic_2d
+
+id: fast
+group: isentropic_vortex
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [100, 100]
+    length: [10.0, 10.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 200000
+    length: 10.0
+    unit: "-"
+
+physics:
+  parameters:
+    dimension: 2
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 1.0e-05
+
+initial_conditions:
+  density: 1.0
+  pressure: 1.0
+  strength: 5.0
+  radius: 1.0
+  center: [0.5, 0.5]
+  boost: [3.0, 2.0]

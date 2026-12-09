@@ -1,0 +1,6 @@
+# Composable random-mode solenoidal forcing (parameters calibrated per case).
+type: random_modes
+seed: 1729
+correlation_time: 4.0
+variance: 1.0e-8
+maximum_mode: 2.0

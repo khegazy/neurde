@@ -1,0 +1,81 @@
+# Freestream past a stationary continuum-IBM cylinder (Peskin-4 + Guo).
+#
+# Uniform inlet stream; markers enforce u_d = 0. This is the meaningful IBM
+# smoke (a quiescent ambient makes |F|~0 and auto-scaled viz look like
+# checkerboard noise from AbsorbingLayer corners / roundoff).
+#
+# Run:
+#   python -m neurde.apps.simulate case=ibm/cylinder_stationary
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: cylinder_stationary
+group: ibm
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [240, 120]
+    resolution: 1
+  temporal:
+    grid: 400
+    resolution: 1
+
+lattice:
+  # Co-move with freestream (~Ma cs ≈ 0.053). Zero shift seeds a growing
+  # λ≈2 streamwise density/pressure checkerboard with Inlet+Neumann (shared
+  # by IBM and link_wall — see cylinder_link_wall baseline).
+  shifts: [0.05, 0.01]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 0.1
+    reynolds: 100
+    freestream_hold: reynolds
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+
+boundary_conditions:
+  x:
+    low:
+      type: inlet
+    high:
+      type: neuman
+  y:
+    low:
+      type: neuman
+    high:
+      type: neuman
+
+obstacles:
+  - kind: Cylinder
+    enforcement: continuum_ibm
+    control_id: body
+    center: { cell: [60, 60] }
+    radius: 12
+    ibm:
+      delta: peskin_4
+      # blanked: inactive solid reservoir (fixed ρ,u,T + eq). Compare with
+      # fluid (porous) and volume_forced (Eulerian interior force).
+      interior: blanked
+      marker_spacing: 1.0
+      stiffness: 1.0
+      # Prefer t_passive on compressible F+G so force work enters G; momentum-only
+      # (`none`) is thermodynamically inconsistent at the IB (see continuum_ibm.md).
+      thermal: t_passive

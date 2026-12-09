@@ -1,0 +1,23 @@
+# Local execution (no SLURM).
+#
+# Runs the app in-process on the local machine. Used by local sweeps and smoke
+# tests.
+device: cuda
+seed: 2025
+compile: true
+num_data_workers: 4
+num_prefetch: 2
+train_micro_batch_size: null
+tracker:
+  enabled: false
+  backend: wandb
+  project: neurde
+  entity: null
+  run_name: null
+  group: null
+  tags: []
+  interactive_plots: false
+  # MLflow-only (used when backend=mlflow):
+  tracking_uri: null
+  insecure_tls: false
+  username: null

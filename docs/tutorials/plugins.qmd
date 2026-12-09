@@ -1,0 +1,167 @@
+---
+title: "Extending Neurde with plugins"
+date: 2026-11-23
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+A physics, a closure, a collision, a forcing law or a solver that Neurde does not ship is a
+class. The class registers itself with the registry of its kind, for example with
+`@register_physics("name")`. A **plugin** is the module that holds the class. Importing the
+module registers what it registers, and the module needs nothing else. This page says how
+the apps and the library import a plugin, with a physics as the example.
+`tests/simulation/test_plugin_physics.py` runs the same code.
+
+## The example: a gas with a name of its own
+
+A physics has two halves, a class and the config model of the `physics:` block that selects it
+by its `type`. Both register:
+
+```python
+# my_gas.py
+from typing import Literal
+
+from neurde.api.physics import (
+    PHYSICS_CONFIGS,
+    CompressibleFluids,
+    CompressibleFluidsPhysicsConfig,
+    register_physics,
+)
+
+
+@PHYSICS_CONFIGS.register
+class MyGasConfig(CompressibleFluidsPhysicsConfig):
+    type: Literal["my_gas"] = "my_gas"
+
+
+@register_physics("my_gas")
+class MyGas(CompressibleFluids):
+    pass
+```
+
+The `type` of the config model is a `Literal` of the tag, as for every block that selects
+its model by its `type`. A model that answers to several tags lists them all. The two names
+must agree. The registry finds the class by the tag that the block names.
+
+This is the smallest physics, kept here to show the packaging. [Physics in Python](../api/physics.qmd#extend-it)
+holds the tested recipe, with a class that checks its own state. A new physics subclasses
+`BasePhysics` and has its own `PhysicsBlockConfig`. See
+[Physics authoring](physics-authoring.qmd).
+
+## Getting the module imported
+
+There are three ways. The smallest comes first.
+
+**From Python**, import the module before you build the run. A library user does nothing
+more:
+
+```python
+import my_gas  # registers
+
+config = validate_physics_config({"type": "my_gas", "parameters": {...}})
+```
+
+**From a project**, name the module in `plugins:` of `configs/config.yaml`. The entries are
+modules that you can import from the project root. Neurde imports them before it composes
+anything.
+
+```yaml
+plugins: [my_gas]
+```
+
+The apps then run a case that names the physics, with no import anywhere in the case:
+
+```yaml
+# configs/physics/my_gas.yaml: a copy of compressible_fluids.yaml with
+type: my_gas
+```
+
+```yaml
+# simulations/sod/mine.yaml: a copy of sod/default.yaml with
+defaults:
+  - /physics: my_gas
+```
+
+```bash
+python -m neurde.apps.simulate case=sod/mine
+```
+
+The copy keeps `id: default`. The `initialize.py` of `sod` registers its initial state under the case
+ids that it lists, and `mine` is not one of them.
+
+Neurde reads `plugins:` from the file before Hydra composes. So a command-line override has no
+effect, and `compose_run_config` and every app refuse it.
+
+**From an installed package**, name the module in the `neurde.plugins` entry-point group of
+its `pyproject.toml`:
+
+```toml
+[project.entry-points."neurde.plugins"]
+my_gas = "my_package.my_gas"
+```
+
+After `pip install`, any app or library call of any Neurde registry finds the module.
+
+Neurde loads the entry-point plugins and the `plugins:` of the project once, on the first
+lookup in any registry, after its own modules. A plugin that fails to import raises an
+`ImportError`. The error names the plugin and the place that lists it.
+
+A lookup that finds no class refuses the tag with one message. It lists the registered tags and names these two places, the entry point and `plugins:`.
+
+Neurde imports its own classes with their package. So these registries are full at once: surrogate models, sensors, equilibria, collisions, stabilizers, eddy closures and effective viscosities.
+
+Five registries fill at the first lookup. They are the solvers, the physics classes, the forcing laws, the finite-volume faces and the metric terms. Their package cannot import its classes without an import cycle. A lookup such as `get_solver_class`, `get_physics_class` or `forcing_law_class` fills them. A script that reads one of the four directly first calls `ensure_package_plugins("neurde.solver")` from `neurde.config.plugins`. The argument for the others is `neurde.physics_schemes`, `neurde.forcing`, `neurde.solver.finite_volume.boundaries` or `neurde.evaluation.metrics`.
+
+## What a plugin can add
+
+A registry takes a class from any module. Each row below is one kind of part. The guide of
+its module has a recipe that a test runs, under "Extend it".
+
+| Part                                           | Registers with                                                                                                       | Config model registers with    | Guide                                                 |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ----------------------------------------------------- |
+| Physics                                        | `register_physics`, `register_grid_optimizer`                                                                        | `PHYSICS_CONFIGS`              | [Physics](../api/physics.qmd#extend-it)               |
+| Numeric equilibrium closure                    | `register_equilibrium`                                                                                               | `CLOSURE_CONFIGS`              | [Closures](../api/closures.qmd#extend-it)             |
+| Learned equilibrium method and renormalization | `register_equilibrium_method`, `register_equilibrium_renormalization`, `register_vector_equilibrium_renormalization` | `METHOD_CONFIGS`               | [Closures](../api/closures.qmd#extend-it)             |
+| Collision                                      | `register_collision`                                                                                                 | `COLLISION_CONFIGS`            | [Collisions](../api/collisions.qmd#extend-it)         |
+| Stabilizer                                | `register_stabilizer`                                                                                                 | `STABILIZER_CONFIGS`            | [Collisions](../api/collisions.qmd#extend-it)         |
+| Forcing law                                    | `register_forcing`                                                                                                   | `FORCING_CONFIGS`              | [Forcing](../api/forcing.qmd#extend-it)               |
+| Calculator                                     | `register_calculator`                                                                                                | `CALCULATOR_CONFIGS`           | [Calculators](../api/calculators.qmd#writing-one)     |
+| Gradient operator, eddy closure                | `register_gradient_operator`, `register_eddy_closure`                                                                | none                           | [Subgrid](../api/subgrid.qmd#extend-it)               |
+| Effective viscosity                            | `register_effective_viscosity`                                                                                       | `EFFECTIVE_VISCOSITY_CONFIGS`  | [Subgrid](../api/subgrid.qmd#extend-it)               |
+| Shock viscosity                                | `register_shock_viscosity`                                                                                           | `SHOCK_VISCOSITY_CONFIGS`      | [Subgrid](../api/subgrid.qmd#extend-it)               |
+| Boundary face                                  | `register_lbm_boundary`, `register_finite_volume_face`                                                                        | `FACE_CONFIGS`                 | [Boundaries](../api/boundaries.qmd#extend-it)         |
+| Solver                                         | `register_solver`                                                                                                    | `SOLVER_CONFIGS`               | [Solvers](../api/solvers.qmd#extend-it)               |
+| Surrogate network                              | `register_surrogate_model`                                                                                           | `SURROGATE_MODEL_CONFIGS`      | [Solvers](../api/solvers.qmd#extend-it)               |
+| Reconstruction scheme, slope limiter, tableau  | `register_reconstruction`, `register_limiter`, `register_tableau`                                                    | none                           | [Solvers](../api/solvers.qmd#extend-it)               |
+| Curriculum                                     | `register_curriculum`                                                                                                | none                           | [Runtime](../api/runtime.qmd#extend-it)               |
+| Rollout file backend                           | `register_rollout_backend`                                                                                           | none                           | [Runtime](../api/runtime.qmd#extend-it)               |
+| Loss and evaluation term                       | `register_metric_term`                                                                                               | none                           | [Evaluation](../api/evaluation.qmd#extend-it)         |
+| Runtime-control track                          | `register_track`                                                                                                     | none                           | [Config](../api/config.qmd#extend-it)                 |
+| Initial state of a case                        | `initializer`                                                                                                        | none                           | [Initialization](../api/initialization.qmd#extend-it) |
+
+A block that selects its model by `type` needs a config model. The config model registers
+with the `Variants` of the block, as the third column names
+([`Variants`](https://github.com/khegazy/kinet/blob/main/neurde/config/variants.py) holds the
+mechanism). A part with `none` there has no config model in a `Variants`. A metric term
+takes a `MetricParams` model in its decorator, and an initial state takes an
+`InitialConditions` model. The `initializer` decorator registers nothing in a global
+registry, and a group serves it to its case ids.
+[The public API](../api/index.qmd) lists every name.
+
+A boundary face that a plugin adds registers its config model in `FACE_CONFIGS`. It
+registers its lattice class with `register_lbm_boundary`, its finite-volume behaviour with
+`register_finite_volume_face`, or both.
+
+Two blocks stay closed, because each is more than a name. The finite-volume transport is two
+different schemes with their own limits. The task is an app entry.
+
+A model in an open block serializes as the model it is. So the plugin's own fields reach
+`config.yaml` and the run's identity.

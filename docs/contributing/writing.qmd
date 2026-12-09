@@ -1,0 +1,198 @@
+---
+title: "Writing documentation"
+date: 2026-11-24
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+This page sets the rules for the words, the docstrings and the module headers of Neurde.
+A reader must understand a sentence the first time. The rules make that the normal case.
+
+The word rules come from [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/).
+Neurde uses the sentence rules of the standard. It does not use the approved dictionary,
+because the standard does not allow its redistribution.
+
+## Words
+
+These rules apply to docstrings, comments, module headers, `.qmd` pages and error messages.
+
+| Rule | Write | Do not write |
+| ---- | ----- | ------------ |
+| One concept, one word. The word is the name the code uses (class, config key). | "The collision relaxes the populations." Then "population" every time. | "population", "distribution" and "species" for one object. |
+| Use the active voice. Name the actor. | "The solver rejects a stale file." | "A stale file is rejected." |
+| Use the present tense for behaviour and the imperative for an instruction. | "The writer flushes the queue." "Set `io.backend` to `hdf5`." | "The queue will be flushed." "The queue has been flushed." |
+| One idea in each sentence. At most 25 words to describe, 20 to instruct. | Two short sentences. | A sentence with a semicolon and a second clause. |
+| Keep every article and verb. | "The function returns the mean of the field." | "Returns field mean." (The summary line of a docstring is the one exception.) |
+| State the condition. Do not hedge. | "If `dt` exceeds the CFL limit, the step fails." | "The step may fail if `dt` is typically too large." |
+| No semicolons, no "i.e.", "e.g.", "etc.", "cf.". Keep a parenthesis to a few words. | "For example, `cylinder`." | "(e.g. `cylinder`, etc.)" |
+| At most three nouns in a row. | "the velocity set weights" | "the lattice velocity set weight table lookup" |
+| No marketing words: simple, easy, robust, flexible, powerful, seamless, just. | The measured fact. | "A simple, flexible interface." |
+| Give a number with its unit, a tensor with its shape, an option with its default. | "`dt`, in lattice units, default 1." | "`dt`, the time step." |
+
+"Must" states a requirement. "Can" states a capability. Do not use "should" for either.
+
+Before and after, from this repository:
+
+> **Before.** Everything else is internal and may change in any release, whatever its
+> name looks like.
+>
+> **After.** Everything else is internal. Any release can change it, whatever its name.
+
+A rewrite changes the words and not the claims. Keep every condition, qualifier and scope
+of the original. If a shorter form loses one, split the sentence in two instead.
+A person reviews every rewritten statement of physics. In physics prose, introduce each
+symbol where it first appears. The rules above apply to the sentences around the equations.
+The 25-word limit counts the words outside an equation. A citation does not count as words,
+and its semicolons separate the keys of a group.
+
+## Docstrings
+
+Docstrings use the [Google style](https://google.github.io/styleguide/pyguide.html#38-comments-and-docstrings).
+Annotations carry the types, so a docstring does not repeat them.
+
+```python
+def rescale(field: Tensor, factor: float) -> Tensor:
+    """
+    Scale a field by a constant factor.
+
+    The scaling is exact in the run's precision. It does not change the shape.
+
+    Args:
+        field: Density, shape ``(..., Nx, Ny)``, in lattice units.
+        factor: Positive multiplier. A value of 1 returns a copy.
+
+    Returns:
+        The scaled density, same shape and units as ``field``.
+
+    Raises:
+        ValueError: If ``factor`` is not positive.
+    """
+```
+
+### Format
+
+- A docstring of one line stays on one line: `"""Return the mean."""`. A longer docstring has
+  its opening `"""` alone on its line, and the summary starts on the next line.
+  A name without a leading underscore that takes a parameter or returns a value needs
+  `Args:` and `Returns:`, so its docstring is never one line.
+- The summary is one line of at most 88 columns, indentation included, and ends with a
+  period. A blank line follows it. `tests/contracts/test_docstrings.py` holds the width.
+  Docformatter does not wrap a summary (`wrap-summaries = 0` in `pyproject.toml`), because
+  a wrapped summary has no blank line after it. A summary that does not fit is shortened,
+  and the detail goes in the body. A summary has no abbreviation with a period (`et al.`, `Eq.`),
+  because docformatter splits the line there.
+- A function or method summary starts with a verb in the base form: "Return the mean."
+  A class or property summary is a noun phrase: "One capacity point's manifest columns."
+  A module summary is a noun phrase or a verb phrase that names what the file does.
+- The sections come in this order: `Args:`, `Returns:` or `Yields:`, `Raises:`, then free sections such as
+  `Examples:` and `References:`. The closing `"""` stands alone on its line.
+- `Args:` lists every parameter, in signature order, as `name: description.`
+  Write `*args` and `**kwargs` with their stars.
+- `Returns:` says what the value is. For a tuple, list each element.
+  A function that returns `None` has no `Returns:` section.
+- `Raises:` lists the exceptions that the function raises itself, each with its condition.
+  An exception that a called function raises goes in the body, as a sentence.
+- A class documents its constructor parameters in the class docstring under `Args:`.
+  An `__init__` and a `__post_init__` have no docstring: the `Raises:` of a `__post_init__`
+  goes in the class docstring. A dataclass documents its fields as `Args:` and not as attribute
+  docstrings, and a field with `init=False` goes under `Attributes:`.
+  A configuration model documents each field with a comment above the field.
+  A dataclass that inherits fields documents its own and those it sets. The base class
+  documents the rest. A `TypedDict`, a `NamedTuple` and a plain class document their
+  public attributes under `Attributes:`. A module constant can have a docstring or a
+  comment under it. A nested function needs no docstring.
+- `Examples:` holds doctest code: `>>>` lines with the output below them. The examples of a
+  name in `PUBLIC_API` run in a test. Nothing runs those of any other name, so only a
+  listed name has them. An example imports what it uses, from public names only, and
+  starts with its own `import` lines. It runs on a CPU in a fraction of a second, so one
+  that builds a solver goes on a tutorial page instead. Print a Python value, such as
+  a rounded number or a `tolist()`. The printout of a tensor can change with a torch
+  release. Show a refusal the reader can meet with the `Traceback` form, or
+  with `print(error.errors()[0]["msg"])` for a pydantic `ValidationError`. A line of
+  prose between examples says what the next one shows.
+
+### Content
+
+An entry adds what the name and the annotation do not say: the unit, the shape, the valid
+range, what `None` means, or who owns the object. "`x`: The x." breaks the rule.
+Review catches this. A linter cannot.
+
+### What each name needs
+
+| Name | Needs |
+| ---- | ----- |
+| In `PUBLIC_API` (`neurde/public.py`) | Every section that applies. An `Examples:` section when a few lines show the use and run on a CPU at once. A tutorial page when the use needs a built solver. |
+| Any other name without a leading underscore | A summary and every section that applies. |
+| A name with a leading underscore | A one-line summary is enough. Add a body when the code is not obvious. A docstring of more than one line follows the sections like any other. |
+| A dunder method or a property | A summary only. |
+| An `@override` method | No docstring when it behaves as its base method does. A full docstring that states the difference when it does not. A docstring of more than one line has `Returns:` and `Raises:` like any other. |
+| A method that implements an abstract or protocol method without `@override` | A full docstring, as for a new method. Put `@override` on it, and the rule above applies. |
+
+The leading underscore already means "internal to this class or module" (see `CLAUDE.md`).
+A name without one is an interface that other modules read, so it is documented as one.
+
+## Module headers
+
+Every module starts with a docstring that answers two questions.
+
+1. **What is in this file?** One sentence.
+2. **Why is it a separate file?** One or two sentences. Name who imports it, which layer or
+   convention puts it here, or what a merge with a neighbour would break.
+
+```python
+"""
+Import the forcing implementations so that their decorators register them.
+
+Each package factory loads this module on its first call. It is a separate file so
+that importing the registry does not import every implementation.
+"""
+```
+
+A header can follow with a list of the main names or a `References:` section when the file
+implements a published method. Each line of the section is `- [@Key, Eq. 9]: what the code
+takes from it`.
+
+If you cannot write the second answer, the file probably does not need to exist. Merge it
+into the module that uses it. `plugins.py`, `registry.py` and `__main__.py` exist by
+convention. Their headers say what they register or run.
+
+## Citations
+
+Every source is an entry of `docs/references.bib`, and every citation is its key in a
+Pandoc citation: `[@Guo2002a]`, with a locator after a comma (`[@Guo2002a, Eq. 20]`) and
+several sources in one group (`[@Guo2002a; @Krueger2017]`). The same form works in a page,
+a docstring, a comment and a YAML comment. The docs build resolves the keys and numbers them
+in the APS style, so the reader sees a number that links to the entry.
+
+A citation stands alone. Do not write the authors or `et al.` beside it, and do not write the
+year. Keep a name that is part of the name of a thing, such as the Guo forcing or the Ladd
+correction. A new entry comes from the metadata of the DOI or the arXiv record. A source
+that the bibliography lacks is added there first. `tests/contracts/test_citations.py` fails
+on a key that has no entry and on an `et al.` beside a citation.
+
+## Enforcement
+
+- `ruff` checks the format with the `D` rules (Google convention, summary on the second line)
+  and, for a docstring of more than one line, the `Returns:`, `Yields:` and `Raises:` sections with the `DOC` rules.
+- `tests/contracts/test_docstrings.py` checks what ruff does not: the second paragraph of a module header,
+  an `Args:` section that names every parameter in signature order, and a `Returns:` or `Yields:`
+  section for every name without a leading underscore that returns a value.
+- `tests/contracts/test_doctests.py` runs the `Examples:` of every name in `PUBLIC_API`
+  with an empty namespace and holds them to the public names. It fails on an example in
+  the docstring of a name that is not listed, because nothing would run it.
+- `python scripts/docs_lint.py` reads the `.qmd` pages and counts the sentences that break a
+  word rule that a program can see: more than 25 words, a semicolon, a Latin abbreviation, a
+  marketing word, a hedge, the future tense and the passive voice. It is advisory and exits
+  with 0. `--show` prints the sentences, and `--rule long` shows one rule. The passive
+  check is a guess and flags some correct sentences. A person decides each one.
+- The contract test covers `neurde/`, `simulations/`, `mesh_editor/`, `scripts/` and
+  `experiments/`. Tests are exempt. No package is excused: a new module meets every rule
+  when it is added.

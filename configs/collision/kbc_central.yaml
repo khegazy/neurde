@@ -1,0 +1,8 @@
+# Entropic multi-relaxation (KBC) collision with the stress taken about the velocity of
+# the populations (relative to the lattice's shift), the analogue of the KBC-C models
+# [@Bosch2015]: the shear part includes the third and fourth
+# order departure that follows the stress with the flow. Otherwise as kbc.
+#
+# Selected via: collision@case.collision=kbc_central
+type: KBC
+basis: central_hermite

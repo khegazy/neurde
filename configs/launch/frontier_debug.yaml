@@ -1,0 +1,27 @@
+# Frontier GPU — debug queue, 1 node, 2 hours.
+#
+# OLCF Frontier (AMD MI250X). The bash submit script handles ROCm/MPI setup.
+device: cuda
+seed: 2025
+compile: true
+num_data_workers: 4
+num_prefetch: 2
+train_micro_batch_size: null
+# An HPC run is logged: the root default (launch=cuda) has the tracker off.
+tracker:
+  enabled: true
+  backend: wandb
+  project: neurde
+  entity: null
+  run_name: null
+  group: null
+  tags: []
+  interactive_plots: false
+slurm:
+  script: slurm_scripts/submit_frontier.sh
+  nodes: 1
+  gpus_per_node: 8
+  time: "02:00:00"
+  qos: debug
+  partition: batch
+  poll_interval_s: 30.0

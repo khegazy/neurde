@@ -1,0 +1,114 @@
+---
+title: "Domain Decomposition"
+date: 2026-06-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+# Domain Decomposition for Data Generation
+
+The data-generation solver supports spatial domain decomposition (DD) across distributed ranks. The `domain_decomposition` block of the run config sets DD (`DomainDecompositionConfig`, in `neurde/config/components/domain_decomposition.py`). The presets are in `configs/domain_decomposition/`.
+
+## What is supported
+
+- ND Cartesian rank layouts through `mesh_shape`, for example `[1,8]`, `[2,4]` and `[2,2,2]`. The config has no `dims` field. Without `mesh_shape` (default `null`), `axis` puts all ranks on one axis. With neither, the code infers the shape from the grid.
+- Per-axis halo exchange for sharded axes.
+- Pluggable output backend through `io.backend`:
+  - `hdf5` (default). It supports parallel shared-file writes through `io.parallel_hdf5: true`.
+  - `adios2`: step-wise BP writes, with engine and parameter passthrough (`io.adios2`).
+- Topology debug printing (`print_topology`).
+
+## Core DD config fields
+
+```yaml
+domain_decomposition:
+  enabled: true
+  mesh_shape: [1, 8] # product must equal world_size (number of gpus/devices)
+  halo_width: 1 # scalar; can also be a list, e.g. [0, 1]
+
+  print_topology: true # master rank prints its slice of the decomposition
+```
+
+For parallel shared-file output:
+
+```yaml
+io:
+  backend: hdf5
+  parallel_hdf5: true
+```
+
+For ADIOS2 output:
+
+```yaml
+io:
+  backend: adios2
+  adios2:
+    engine: BP5
+    parameters:
+      Threads: "1"
+```
+
+Halo naming: configure halos with `halo_width` only.
+
+- `halo_width: 1` applies one halo cell on every sharded axis.
+- `halo_width: [1, 0]` sets per-axis halo widths directly.
+
+## Mesh strategy guidelines
+
+- **1 rank per device:** execution currently assumes that one distributed rank is bound to one device.
+- **Mesh product must match ranks:** `prod(mesh_shape) == world_size`.
+- **Shard only physically large axes:** do not shard tiny helper axes.
+- **Halo vs local size:** halo width on each sharded axis must be `<=` local shard width.
+- **Prefer balanced compute:** choose mesh factors that keep local volumes similar and, where possible, minimize cross-node edges.
+
+## Examples
+
+**1D physics stored on D2Q9 lattice (SOD-like, grid `[3001, 5]`, as in `sod/subsonic`)**
+
+- Good on 8 ranks: `mesh_shape: [8, 1]` (shard long axis only). `mesh_shape[d]` counts the ranks along axis `d` of the grid.
+- Avoid `mesh_shape: [2, 4]`, because splitting the short `5` axis creates tiny shards.
+
+```yaml
+domain_decomposition:
+  enabled: true
+  mesh_shape: [8, 1]
+  halo_width: 1
+```
+
+**2D problem (for example `1024 x 1024`) on 8 ranks**
+
+- Reasonable: `mesh_shape: [2, 4]` or `[4, 2]`.
+
+```yaml
+domain_decomposition:
+  enabled: true
+  mesh_shape: [2, 4]
+  halo_width: [1, 1]
+```
+
+**3D problem (for example `256 x 256 x 256`) on 8 ranks**
+
+- Natural: `mesh_shape: [2, 2, 2]`.
+
+```yaml
+domain_decomposition:
+  enabled: true
+  mesh_shape: [2, 2, 2]
+  halo_width: [1, 1, 1]
+```
+
+## Notes on compilation and DD
+
+The LBM solver compiles its `step` (`LBMSolver.compile_core`). The halo exchange of the collided populations (`_exchange_collided`) stays in eager mode, through `torch.compiler.disable`. Dynamo graph-breaks at that call between collide and advect. A run on one rank with no collided hook makes no such call, and stays one graph. This keeps the compile speedups where they help and avoids distributed graph-capture issues.
+
+`@torch.compiler.disable` tags both iterative numerical solvers, `EntropicNewtonRaphson.stabilize` and the `equilibrium` method of the maximum-entropy closures such as `Levermore`. So their Newton-Raphson iterations run eagerly, while the rest of the compiled step graph stays compiled. A solver with an iterative equilibrium compiles only `single_step_collide_advect`.
+
+**Compile cache on Frontier.** `scripts/dependencies/frontier/export_env.sh` points `TORCHINDUCTOR_CACHE_DIR` and `TRITON_CACHE_DIR` at `/tmp` for each job and rank by default (`/tmp/torchinductor-<job>-<rank>` and `/tmp/triton-<job>-<rank>`). To use a shared location, set `NEURDE_COMPILE_CACHE_ROOT`. The script then uses `NEURDE_COMPILE_CACHE_ROOT/torchinductor-<job>-<rank>` and `NEURDE_COMPILE_CACHE_ROOT/triton-<job>-<rank>`. Cold compile of a config can take 10+ minutes. MIOpen caches stay per-rank on `/tmp` because MIOpen has real cross-process races.

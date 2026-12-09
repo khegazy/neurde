@@ -1,0 +1,1712 @@
+{
+ "AbsorbingSponge": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "sigma_max": {
+     "type": "number"
+    },
+    "width": {
+     "exclusiveMinimum": 0,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "width",
+    "sigma_max"
+   ],
+   "type": "object"
+  }
+ },
+ "AxisFaces": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    },
+    "BoundaryFace": {
+     "additionalProperties": false,
+     "properties": {
+      "absorbing": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/AbsorbingSponge"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "high": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BoundaryFace"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "low": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BoundaryFace"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "BaseBoundary": {
+  "abstract": [],
+  "init": "(N_spatial_dims: int, dimensions: Sequence[int], boundaries: Sequence[int], numeric: Numeric) -> None",
+  "kind": "class",
+  "methods": {
+   "create_mask": "(self, spatial_grid: Sequence[int]) -> None",
+   "driven_face_value": "(self, face: FaceSpec, param: str, fallback: Fallback) -> float | Fallback",
+   "from_face_specs": "classmethod(cls, N_spatial_dims: int, faces: Sequence[FaceSpec], *, numeric: Numeric, **kwargs: object) -> Self",
+   "iter_configured_face_refs": "(self) -> Iterable[DomainFaceRef]",
+   "iter_owned_face_refs": "(self, solver: LBMSolver) -> Iterable[DomainFaceRef]",
+   "refresh_from_solver": "(self, solver: LBMSolver) -> None",
+   "set_driven": "(self, axis: str, side: str, param: str, value: float) -> None",
+   "spatial_update": "(self, spatial_grid: Sequence[int], streaming: StandardStream) -> StandardStream"
+  }
+ },
+ "BoundaryConditions": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    },
+    "AxisFaces": {
+     "additionalProperties": false,
+     "properties": {
+      "high": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/BoundaryFace"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "low": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/BoundaryFace"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "AxisName": {
+     "enum": [
+      "x",
+      "y",
+      "z"
+     ],
+     "type": "string"
+    },
+    "BoundaryFace": {
+     "additionalProperties": false,
+     "properties": {
+      "absorbing": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/AbsorbingSponge"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "PeriodicAxes": {
+     "additionalProperties": false,
+     "properties": {
+      "axes": {
+       "items": {
+        "$ref": "#/$defs/AxisName"
+       },
+       "minItems": 1,
+       "type": "array"
+      }
+     },
+     "required": [
+      "axes"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "Periodic": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/PeriodicAxes"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "x": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AxisFaces"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "y": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AxisFaces"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "z": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AxisFaces"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "BoundaryDisplayStyle": {
+  "abstract": [],
+  "init": "(key: str, label: str, color: str, hatch: str | None = None, fill_interior: bool = False) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "BoundaryFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "BoundaryState": {
+  "abstract": [],
+  "init": "(faces: dict[str, tuple[GhostSpec, GhostSpec]] = <factory>) -> None",
+  "kind": "class",
+  "methods": {
+   "face": "(self, axis: int, side: FaceSide) -> GhostSpec"
+  }
+ },
+ "CharacteristicOutflowFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "advance": {
+     "default": "euler",
+     "enum": [
+      "euler",
+      "rk4"
+     ],
+     "type": "string"
+    },
+    "enforce": {
+     "default": "neep_unknown",
+     "enum": [
+      "neep_unknown",
+      "neep",
+      "equilibrium"
+     ],
+     "type": "string"
+    },
+    "p_inf": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "relax_length": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "relax_sigma": {
+     "default": 0.25,
+     "type": "number"
+    },
+    "rhs": {
+     "default": "lodi",
+     "enum": [
+      "lodi",
+      "lodi_relax",
+      "cbc",
+      "cbc_relax"
+     ],
+     "type": "string"
+    },
+    "type": {
+     "const": "characteristic_outflow",
+     "default": "characteristic_outflow",
+     "type": "string"
+    },
+    "viscous": {
+     "default": false,
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "ConvectiveOutflowFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "speed": {
+     "default": "local",
+     "enum": [
+      "local",
+      "mean",
+      "fixed"
+     ],
+     "type": "string"
+    },
+    "speed_value": {
+     "default": 0.0,
+     "type": "number"
+    },
+    "type": {
+     "const": "convective_outflow",
+     "default": "convective_outflow",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "DomainFaceRef": {
+  "abstract": [],
+  "init": "(face: FaceSpec, n_spatial_dims: int) -> None",
+  "kind": "class",
+  "methods": {
+   "cache_key": "property(self) -> str",
+   "dim_idx": "property(self) -> int",
+   "from_lbm": "classmethod(cls, dim: int, bnd: int, n_spatial_dims: int) -> DomainFaceRef",
+   "n_out": "property(self) -> float"
+  }
+ },
+ "ExpandedFaceBehaviour": {
+  "abstract": [
+   "resolve"
+  ],
+  "init": "()",
+  "kind": "class",
+  "methods": {
+   "ghost_primitives": "(self, spec: FaceT, observables: Mapping[str, Tensor], ctx: GhostContext) -> tuple[Tensor, Tensor, Tensor]",
+   "resolve": "(self, spec: FaceT, *, face: FaceSpec, freestream: FreestreamContext, label: str, nested: Callable[[NestedSpec], GhostSpec]) -> GhostSpec"
+  }
+ },
+ "FACE_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "FINITE_VOLUME_FACE_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "FaceBC": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "FaceSpec": {
+  "abstract": [],
+  "init": "(axis: int, side: FaceSide) -> None",
+  "kind": "class",
+  "methods": {
+   "boundary_index": "property(self) -> int"
+  }
+ },
+ "FiniteVolumeBoundObstacle": {
+  "abstract": [],
+  "init": "(geometry: BaseObstacle, spec: WallSpec, solid: Tensor, *, wall_velocity: Tensor | None = None, driven: dict[str, float] = <factory>) -> None",
+  "kind": "class",
+  "methods": {
+   "drive": "(self, velocity: Tensor | None, *, name: str) -> None",
+   "stops_mass": "property(self) -> bool"
+  }
+ },
+ "FiniteVolumeFaceBehaviour": {
+  "abstract": [
+   "ghost_primitives"
+  ],
+  "init": "()",
+  "kind": "class",
+  "methods": {
+   "children": "(self, spec: FaceT) -> tuple[BoundaryFace, ...]",
+   "ghost_moments": "(self, spec: FaceT, edges: DomainEdges, near: Layers, ctx: GhostContext) -> Layers",
+   "ghost_primitives": "(self, spec: FaceT, observables: Mapping[str, Tensor], ctx: GhostContext) -> tuple[Tensor, Tensor, Tensor]",
+   "in_solver_units": "(self, spec: FaceT, scales: SolverScales) -> FaceT",
+   "resolve": "(self, spec: FaceT, *, face: FaceSpec, freestream: FreestreamContext, label: str, nested: Callable[[NestedSpec], GhostSpec]) -> GhostSpec",
+   "states": "(self, spec: FaceT) -> Mapping[str, tuple[float, ...]]"
+  }
+ },
+ "FixedStateFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "state": {
+     "items": {
+      "type": "number"
+     },
+     "minItems": 3,
+     "type": "array"
+    },
+    "type": {
+     "const": "fixed_state",
+     "default": "fixed_state",
+     "type": "string"
+    }
+   },
+   "required": [
+    "state"
+   ],
+   "type": "object"
+  }
+ },
+ "FixedStripFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    },
+    "BoundaryFace": {
+     "additionalProperties": false,
+     "properties": {
+      "absorbing": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/AbsorbingSponge"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "coord_max": {
+     "type": "number"
+    },
+    "coord_min": {
+     "type": "number"
+    },
+    "fallback": {
+     "$ref": "#/$defs/BoundaryFace",
+     "default": {
+      "absorbing": null,
+      "type": "outflow"
+     }
+    },
+    "state": {
+     "items": {
+      "type": "number"
+     },
+     "minItems": 3,
+     "type": "array"
+    },
+    "type": {
+     "const": "fixed_strip",
+     "default": "fixed_strip",
+     "type": "string"
+    }
+   },
+   "required": [
+    "coord_min",
+    "coord_max",
+    "state"
+   ],
+   "type": "object"
+  }
+ },
+ "GhostContext": {
+  "abstract": [],
+  "init": "(kinetics: Kinetics, axis: int = 0, tangents: tuple[Tensor | None, ...] = (), time: float | Tensor = 0.0, dt: float | Tensor = 0.0, spacing: float = 1.0) -> None",
+  "kind": "class",
+  "methods": {
+   "tangential_coord": "property(self) -> Tensor | None"
+  }
+ },
+ "GhostWalls": {
+  "abstract": [],
+  "init": "(bound_obstacles: Sequence[FiniteVolumeBoundObstacle], *, kinetics: Kinetics, numeric: Numeric) -> None",
+  "kind": "class",
+  "methods": {
+   "from_obstacles": "classmethod(cls, obstacles: Sequence[BaseObstacle], *, kinetics: Kinetics, numeric: Numeric, units: Units) -> GhostWalls",
+   "ghost_moments": "(self, fields: Fields, moments: Mapping[str, Moments], frames: FrameMap, *, radius: int) -> dict[str, Moments]",
+   "ghost_neighbours": "(self, observables: Mapping[str, Tensor], axis: int, beyond: Neighbours, *, periodic: bool) -> Neighbours",
+   "ghost_observables": "staticmethod(rho: Tensor, u: Tensor, T: Tensor, spec: WallSpec, *, reversed_axes: Sequence[int], floor: float, wall_velocity: Tensor | None) -> tuple[Tensor, Tensor, Tensor]",
+   "ghost_state": "(self, source: Mapping[str, Tensor], spec: WallSpec, *, normal_axis: int, floor: float, wall_velocity: Tensor | None = None) -> dict[str, Tensor]",
+   "mirror_stencil": "(self, normal: Mapping[str, NormalStencilSlots], tangents: Sequence[Mapping[str, TangentStencilOneAxis]], *, labels: Sequence[str], normal_axis: int) -> tuple[dict[str, NormalStencilSlots], list[dict[str, TangentStencilOneAxis]], WallFaces | None]",
+   "move": "(self, *, centers: Mapping[str, Mapping[str, float]], params: Mapping[str, Mapping[str, float]], velocities: Mapping[str, Mapping[str, float]], layout: DomainDecomposition) -> CellTransfer",
+   "reflect": "(self, source: Mapping[str, Tensor], target: Mapping[str, Tensor], obstacle: FiniteVolumeBoundObstacle, use: Tensor, *, normal_axis: int) -> dict[str, Tensor]",
+   "reflected_moments": "(self, fields: Fields, frames: FrameMap, mirrored: Tensor, obstacle: FiniteVolumeBoundObstacle) -> dict[str, Moments]",
+   "refuse_for_semi_lagrangian": "(self) -> None",
+   "reindex": "(self) -> None",
+   "rest": "(self, observables: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "restore": "(self, poses: Mapping[str, ObstaclePose]) -> None",
+   "transfer_gas": "(self, observables: MutableMapping[str, Tensor], transfer: CellTransfer) -> Tensor",
+   "wall_faces": "(self, axis: int, *, periodic: bool) -> WallFaces"
+  }
+ },
+ "InletFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "R_specific": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "density": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mach": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mass": {
+     "default": "fixed",
+     "enum": [
+      "fixed",
+      "free"
+     ],
+     "type": "string"
+    },
+    "pressure": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "specific_heat_ratio": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "state": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "inlet",
+     "default": "inlet",
+     "type": "string"
+    },
+    "velocity": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "LBM_BOUNDARY_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "MovingMachShockFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "front0": {
+     "type": "number"
+    },
+    "postshock": {
+     "items": {
+      "type": "number"
+     },
+     "minItems": 3,
+     "type": "array"
+    },
+    "preshock": {
+     "items": {
+      "type": "number"
+     },
+     "minItems": 3,
+     "type": "array"
+    },
+    "shock_angle_deg": {
+     "type": "number"
+    },
+    "shock_normal_speed": {
+     "type": "number"
+    },
+    "time_offset_fraction": {
+     "default": 0.0,
+     "type": "number"
+    },
+    "transition_cells": {
+     "default": 0.0,
+     "type": "number"
+    },
+    "type": {
+     "const": "moving_mach_shock",
+     "default": "moving_mach_shock",
+     "type": "string"
+    }
+   },
+   "required": [
+    "preshock",
+    "postshock",
+    "front0",
+    "shock_angle_deg",
+    "shock_normal_speed"
+   ],
+   "type": "object"
+  }
+ },
+ "NESTED_FACE_CONFIGS": {
+  "kind": "value",
+  "type": "Subset"
+ },
+ "NestableFace": {
+  "abstract": [],
+  "init": "()",
+  "kind": "class",
+  "methods": {}
+ },
+ "NestedSpec": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "NeumanFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "neuman",
+     "default": "neuman",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "OutflowFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "outflow",
+     "default": "outflow",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "PeriodicAxes": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AxisName": {
+     "enum": [
+      "x",
+      "y",
+      "z"
+     ],
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "axes": {
+     "items": {
+      "$ref": "#/$defs/AxisName"
+     },
+     "minItems": 1,
+     "type": "array"
+    }
+   },
+   "required": [
+    "axes"
+   ],
+   "type": "object"
+  }
+ },
+ "PressureOutletFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "corner_mode": {
+     "default": "equilibrium",
+     "enum": [
+      "equilibrium",
+      "face"
+     ],
+     "type": "string"
+    },
+    "mass": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "periodic_dimensions": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "pressure": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "tau_floor": {
+     "default": 0.55,
+     "minimum": 0.5,
+     "type": "number"
+    },
+    "temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "pressure_outlet",
+     "default": "pressure_outlet",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "RecordingGeometry": {
+  "abstract": [],
+  "init": "(fluid: ndarray, solid: ndarray, blanked: ndarray, overlays: tuple[RecordingOverlayLayer, ...]) -> None",
+  "kind": "class",
+  "methods": {
+   "validate": "(self) -> None"
+  }
+ },
+ "RecordingOverlayLayer": {
+  "abstract": [],
+  "init": "(mask: ndarray, key: str, label: str, color: str, hatch: str | None, kind: str, fill_interior: bool) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "ReflectiveFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "reflective",
+     "default": "reflective",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "RiemannOutflowFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mass": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "riemann_outflow",
+     "default": "riemann_outflow",
+     "type": "string"
+    },
+    "velocity": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "velocity"
+   ],
+   "type": "object"
+  }
+ },
+ "RobinFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "equilibrium_temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "face_distance": {
+     "default": 0.5,
+     "exclusiveMinimum": 0.0,
+     "maximum": 1.0,
+     "type": "number"
+    },
+    "reaction_rate": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "robin",
+     "default": "robin",
+     "type": "string"
+    },
+    "wall_flux": {
+     "default": 0.0,
+     "type": "number"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "SolverScales": {
+  "abstract": [],
+  "init": "(mass: float, velocity: float, pressure: float, length: float, time: float) -> None",
+  "kind": "class",
+  "methods": {
+   "of": "classmethod(cls, table: Units, conversion: ConversionFactors, *, mass_observable: str) -> SolverScales",
+   "state": "(self, state: Sequence[float]) -> tuple[float, ...]"
+  }
+ },
+ "SplitFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    },
+    "BoundaryFace": {
+     "additionalProperties": false,
+     "properties": {
+      "absorbing": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/AbsorbingSponge"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "above": {
+     "$ref": "#/$defs/BoundaryFace"
+    },
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "below_or_equal": {
+     "$ref": "#/$defs/BoundaryFace"
+    },
+    "threshold": {
+     "type": "number"
+    },
+    "type": {
+     "const": "split",
+     "default": "split",
+     "type": "string"
+    }
+   },
+   "required": [
+    "threshold",
+    "below_or_equal",
+    "above"
+   ],
+   "type": "object"
+  }
+ },
+ "WallConditionConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "apply_ladd_correction": {
+     "default": false,
+     "type": "boolean"
+    },
+    "density": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "equilibrium_temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "geometry": {
+     "default": "halfway",
+     "enum": [
+      "halfway",
+      "bouzidi"
+     ],
+     "type": "string"
+    },
+    "interior": {
+     "default": "active",
+     "enum": [
+      "active",
+      "fixed_equilibrium"
+     ],
+     "type": "string"
+    },
+    "interpolation_degree": {
+     "default": 1,
+     "maximum": 3,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "magnetic": {
+     "anyOf": [
+      {
+       "enum": [
+        "conducting",
+        "insulating"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "momentum": {
+     "default": "stationary_noslip",
+     "enum": [
+      "stationary_noslip",
+      "free_slip"
+     ],
+     "type": "string"
+    },
+    "reaction_rate": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "reconstruction": {
+     "default": "halfway",
+     "enum": [
+      "halfway",
+      "grad"
+     ],
+     "type": "string"
+    },
+    "temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "thermal": {
+     "anyOf": [
+      {
+       "enum": [
+        "none",
+        "isothermal",
+        "adiabatic",
+        "robin"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "default": "solid_wall",
+     "enum": [
+      "solid_wall",
+      "link_bounce_back",
+      "fixed_equilibrium"
+     ],
+     "type": "string"
+    },
+    "velocity": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "wall_field": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "wall_flux": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "wall_temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "WallFace": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "absorbing": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AbsorbingSponge"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "wall",
+     "default": "wall",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "WallSpec": {
+  "abstract": [],
+  "init": "(momentum: Literal['stationary_noslip', 'free_slip'], thermal: Literal['adiabatic', 'isothermal'], wall_temperature: float | None, reconstruction: Literal['halfway', 'grad']) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "register_finite_volume_face": {
+  "kind": "function",
+  "signature": "(tag: str) -> Callable[[T], T]"
+ },
+ "register_lbm_boundary": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[T], T]"
+ }
+}

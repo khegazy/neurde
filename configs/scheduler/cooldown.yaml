@@ -1,0 +1,10 @@
+# Step-stepped constant LR followed by a 1 - sqrt(t/T) cooldown tail.
+type: cooldown
+
+# The share of the span that the 1 - sqrt(t/T) tail covers; the rest holds optimizer.lr.
+# Without `cooldown_to_step` it scales the span instead.
+cooldown_fraction: 1.0
+# The tail starts at the step the scheduler is built at (the start of training) and ends
+# after cooldown_fraction x (the current epoch + 1) epochs. Set cooldown_from_step and
+# cooldown_to_step, or cooldown_from_epoch and cooldown_to_epoch, or cooldown_steps or
+# cooldown_epochs to place the span another way. A bound is set in steps or in epochs.

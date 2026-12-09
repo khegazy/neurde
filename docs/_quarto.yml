@@ -1,0 +1,337 @@
+project:
+  type: website
+  output-dir: _site
+  resources: assets
+  # The working notes and the contributor README are read on GitHub, not on the site.
+  render:
+    - "**/*.qmd"
+    - "**/*.md"
+    - "!notes/"
+    - "!README.md"
+
+# The sources of the whole site: one BibTeX file and the APS style. A page cites a source
+# as [@Key]. The style file is a CC BY-SA 3.0 file of the Citation Style Language project.
+bibliography: references.bib
+csl: aps.csl
+
+format:
+  html:
+    theme: darkly
+    toc: true
+    citations-hover: true
+    link-citations: true
+    # The body is wider than Quarto's 800 px so that the figures, tables and code of the
+    # walkthroughs fit; the sidebar and the margin keep their defaults.
+    grid:
+      sidebar-width: 270px
+      body-width: 1050px
+      margin-width: 250px
+      gutter-width: 2em
+    css:
+      - reference/_styles-quartodoc.css
+      - assets/navbar.css
+      - assets/hero.css
+
+# Links from a name in a docstring role or a type annotation to the pages of the reference
+# and to the docs of Python, NumPy, PyTorch and Pydantic. Autolink is off: it would link a
+# field named `type` or `time` to the builtin or the module. The filter needs `quarto add machow/quartodoc`, and
+# `quartodoc interlinks` downloads the inventories of the sources into `_inv/`.
+filters:
+  - interlinks
+
+interlinks:
+  fast: true
+  sources:
+    python:
+      url: https://docs.python.org/3/
+    numpy:
+      url: https://numpy.org/doc/stable/
+    torch:
+      url: https://pytorch.org/docs/stable/
+    pydantic:
+      url: https://docs.pydantic.dev/latest/
+
+# tell quarto to read the generated sidebar
+metadata-files:
+  - reference/_sidebar.yml
+
+website:
+  title: "Neurde"
+  llms-txt: true
+  description: "A framework for exploring kinetic theory/machine learning hybrid models."
+  repo-url: https://github.com/khegazy/kinet
+  repo-actions: [issue]
+  page-navigation: true
+  navbar:
+    background: primary
+    pinned: true
+    search: true
+    left:
+      - text: "Start"
+        menu:
+          - text: "Quickstart"
+            href: tutorials/quickstart.qmd
+          - text: "Authoring configs"
+            href: tutorials/authoring-configs.qmd
+          - text: "Using Neurde from Python"
+            href: tutorials/library.qmd
+          - text: "Randomized pretraining"
+            href: tutorials/random-pretraining.qmd
+          - text: "Forcing and immersed boundaries"
+            href: tutorials/forcing-and-ibm.qmd
+      - text: "Gallery"
+        href: gallery/index.qmd
+      - text: "Walkthroughs"
+        menu:
+          - text: "All walkthroughs"
+            href: walkthroughs/index.qmd
+          - text: "Physics"
+          - text: "Sod shock tube"
+            href: walkthroughs/sod.qmd
+          - text: "Taylor–Green decay"
+            href: walkthroughs/taylor-green.qmd
+          - text: "Equilibria at high Mach number"
+            href: walkthroughs/equilibria.qmd
+          - text: "Velocity sets"
+            href: walkthroughs/velocity-sets.qmd
+          - text: "Conservation"
+            href: walkthroughs/conservation.qmd
+          - text: "Acoustic references"
+            href: walkthroughs/acoustic.qmd
+          - text: "Neurde"
+          - text: "Grid and units"
+            href: walkthroughs/grid-and-units.qmd
+          - text: "The immersed boundary"
+            href: walkthroughs/immersed-boundary.qmd
+          - text: "Control tracks"
+            href: walkthroughs/control-tracks.qmd
+          - text: "Run, record, read back"
+            href: walkthroughs/record-and-read.qmd
+      - text: "Theory"
+        menu:
+          - text: "Foundations"
+          - text: "Lattice"
+            href: kinetic-theory/lattice.qmd
+          - text: "Fields"
+            href: kinetic-theory/fields.qmd
+          - text: "The solver and its run"
+            href: kinetic-theory/solver-and-run.qmd
+          - text: "Physics parameters"
+            href: kinetic-theory/parameters.qmd
+          - text: "Units"
+            href: utils/units.qmd
+          - text: "Normalization"
+            href: utils/normalization.qmd
+          - text: "Units reference"
+            href: units/index.qmd
+          - text: "Time channels and the clock"
+            href: units/time-channels.qmd
+          - text: "Pressure convention"
+            href: units/pressure-convention.qmd
+          - text: "Startup validation"
+            href: units/validation.qmd
+          - text: "Discretization"
+            href: units/discretization.qmd
+          - text: "Normalization coefficients"
+            href: units/normalization-coefficients.qmd
+          - text: "---"
+          - text: "Physics"
+          - text: "Overview"
+            href: kinetic-theory/physics.qmd
+          - text: "Acoustic medium"
+            href: kinetic-theory/acoustic.qmd
+          - text: "Compressible fluids"
+            href: kinetic-theory/compressible.qmd
+          - text: "Magnetohydrodynamics"
+            href: kinetic-theory/mhd.qmd
+          - text: "Compressible MHD"
+            href: kinetic-theory/compressible-mhd.qmd
+          - text: "Shallow water"
+            href: kinetic-theory/shallow.qmd
+          - text: "Weakly compressible fluids"
+            href: kinetic-theory/weakly-compressible.qmd
+          - text: "---"
+          - text: "Closures and forcing"
+          - text: "Subgrid closures"
+            href: kinetic-theory/subgrid.qmd
+          - text: "Forcing terms"
+            href: kinetic-theory/forcing.qmd
+          - text: "Forcing laws"
+            href: kinetic-theory/forcing-laws.qmd
+          - text: "DUGKS compressible forcing"
+            href: kinetic-theory/dugks-compressible-forcing.qmd
+          - text: "Immersed boundary"
+            href: kinetic-theory/immersed-boundary.qmd
+      - text: "Methods"
+        menu:
+          - text: "Lattice Boltzmann"
+          - text: "Collision operators"
+            href: lattice-boltzmann/collisions.qmd
+          - text: "Subgrid-scale closures"
+            href: lattice-boltzmann/eddy-viscosity.qmd
+          - text: "Boundary conditions (overview)"
+            href: lattice-boltzmann/boundary-conditions.qmd
+          - text: "Domain boundaries"
+            href: lattice-boltzmann/domain-boundaries.qmd
+          - text: "Obstacle walls"
+            href: lattice-boltzmann/obstacle-walls.qmd
+          - text: "Mesh obstacles"
+            href: lattice-boltzmann/meshes.qmd
+          - text: "Mechanical forcing"
+            href: lattice-boltzmann/forcing.qmd
+          - text: "Homogenized media"
+            href: lattice-boltzmann/homogenized-media.qmd
+          - text: "Continuum IBM"
+            href: lattice-boltzmann/continuum-ibm.qmd
+          - text: "Adaptive mesh refinement"
+            href: lattice-boltzmann/amr.qmd
+          - text: "---"
+          - text: "Finite volume"
+          - text: "The finite-volume solver"
+            href: finite-volume/solver.qmd
+          - text: "Reconstruction"
+            href: finite-volume/reconstruction.qmd
+          - text: "Walls"
+            href: finite-volume/walls.qmd
+          - text: "Adaptive mesh refinement"
+            href: finite-volume/amr.qmd
+          - text: "---"
+          - text: "Learned closure"
+          - text: "Equilibrium closures"
+            href: learned-closures/learned-closure.qmd
+          - text: "Stabilizers"
+            href: learned-closures/stabilizer.qmd
+          - text: "Numeric stabilizers"
+            href: learned-closures/stabilizer-numeric.qmd
+          - text: "Learned stabilizers"
+            href: learned-closures/stabilizer-learned.qmd
+          - text: "Learned architectures"
+            href: learned-closures/architectures.qmd
+          - text: "Renormalizations"
+            href: learned-closures/renormalizations.qmd
+          - text: "Population representation"
+            href: learned-closures/representation.qmd
+          - text: "Windowed surrogates"
+            href: learned-closures/windowed-surrogates.qmd
+      - text: "Guides"
+        menu:
+          - text: "Run"
+          - text: "Optimize the grid"
+            href: campaigns/optimize-grid.qmd
+          - text: "Campaigns"
+            href: campaigns/index.qmd
+          - text: "Grids"
+            href: campaigns/grids.qmd
+          - text: "Sweeps"
+            href: campaigns/sweeps.qmd
+          - text: "Scaling"
+            href: campaigns/scaling.qmd
+          - text: "Runtime control"
+            href: utils/runtime-control.qmd
+          - text: "Domain decomposition"
+            href: utils/domain-decomp.qmd
+          - text: "Profiling with Nsight Systems"
+            href: utils/profiling.qmd
+          - text: "---"
+          - text: "Check and extend"
+          - text: "Case verification"
+            href: utils/verification.qmd
+          - text: "Exact acoustic reference"
+            href: utils/acoustic-reference.qmd
+          - text: "Physics authoring"
+            href: tutorials/physics-authoring.qmd
+          - text: "Extending Neurde with plugins"
+            href: tutorials/plugins.qmd
+          - text: "---"
+          - text: "Experiments"
+          - text: "Entropic learned closure"
+            href: experiments/entropic-learned-closure.qmd
+          - text: "Neural equilibria"
+            href: experiments/neural-equilibria.qmd
+      - text: "Tools"
+        menu:
+          - text: "Data and analysis"
+          - text: "Input and output"
+            href: utils/io.qmd
+          - text: "Coarse graining"
+            href: utils/coarse-graining.qmd
+          - text: "Geometric augmentation"
+            href: utils/augmentation.qmd
+          - text: "Periodic-flow diagnostics"
+            href: utils/diagnostics.qmd
+          - text: "Conservation monitoring"
+            href: utils/conservation.qmd
+          - text: "Tracking and logging backends"
+            href: utils/tracking.qmd
+      - text: "Python API"
+        menu:
+          - text: "Overview: the public API"
+            href: api/index.qmd
+          - text: "---"
+          - text: "The model"
+          - text: "Case and run configuration"
+            href: api/config.qmd
+          - text: "Physics"
+            href: api/physics.qmd
+          - text: "Collisions and stabilizers"
+            href: api/collisions.qmd
+          - text: "Equilibrium closures"
+            href: api/closures.qmd
+          - text: "Subgrid closures"
+            href: api/subgrid.qmd
+          - text: "Forcing"
+            href: api/forcing.qmd
+          - text: "Calculators"
+            href: api/calculators.qmd
+          - text: "---"
+          - text: "The domain"
+          - text: "Boundary faces"
+            href: api/boundaries.qmd
+          - text: "Obstacles and the immersed boundary"
+            href: api/obstacles.qmd
+          - text: "Initial states"
+            href: api/initialization.qmd
+          - text: "---"
+          - text: "Running"
+          - text: "Solvers"
+            href: api/solvers.qmd
+          - text: "Running and reading a run"
+            href: api/runtime.qmd
+          - text: "Evaluation and diagnostics"
+            href: api/evaluation.qmd
+          - text: "---"
+          - text: "Support"
+          - text: "Analytic references"
+            href: api/reference.qmd
+          - text: "Building blocks"
+            href: api/core.qmd
+      - text: "Reference"
+        menu:
+          - text: "Configuration"
+            href: config/index.qmd
+          - text: "Configuration: case blocks"
+            href: config/case-blocks.qmd
+          - text: "Configuration: finite volume"
+            href: config/finite-volume.qmd
+          - text: "Configuration: training"
+            href: config/training.qmd
+          - text: "Configuration: launch, IO and runs"
+            href: config/run.qmd
+          - text: "Configuration: plots"
+            href: config/plots.qmd
+          - text: "API reference"
+            href: reference/index.qmd
+          - text: "Glossary"
+            href: contributing/glossary.qmd
+          - text: "Bibliography"
+            href: bibliography.qmd
+      - text: "Development"
+        menu:
+          - text: "Writing documentation"
+            href: contributing/writing.qmd
+          - text: "Working notes (GitHub)"
+            href: https://github.com/khegazy/kinet/tree/main/docs/notes
+    right:
+      - icon: github
+        href: https://github.com/khegazy/kinet
+        aria-label: Neurde on GitHub

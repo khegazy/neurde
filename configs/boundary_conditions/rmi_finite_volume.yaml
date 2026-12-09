@@ -1,0 +1,15 @@
+# Richtmyer-Meshkov (heavy to light) on the finite-volume solver: periodic in y, a fixed (rho, ux, uy, p) state
+# on x-low, zero-gradient x-high. Used by rmi_heavy_to_light/default.
+Periodic:
+  axes:
+    - y
+x:
+  low:
+    type: fixed_state
+    state:
+      - 3.33333
+      - 2.07063
+      - 0.0
+      - 7.125
+  high:
+    type: neuman

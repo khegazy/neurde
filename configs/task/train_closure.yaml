@@ -1,0 +1,9 @@
+# The task that trains the equilibrium closure of one population (`task.population`). Its
+# training recipe (the loop) is the `task/train_closure` choice, `recipe=<name>`.
+# Select it with `task=train_component`.
+defaults:
+  - /task/train_closure@train: default
+  - _self_
+name: train_component
+target: closure
+population: null

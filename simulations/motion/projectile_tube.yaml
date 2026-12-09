@@ -1,0 +1,99 @@
+# Translating projectile in open ambient — runtime_control pose (ALD track A).
+#
+# Ambient gas at rest; Cylinder ``bullet`` center is driven by
+# ``runtime_control`` → ``obstacles.bullet.pose.center.x``. Wall velocity is
+# auto-derived as Δx/Δt (no ``wall_velocity`` autodriver). Absorbing
+# sponges on all faces. ``mach`` only sizes Re → viscosity in the calculator.
+#
+# Pose slope matches Ma·c_s at dt=1: (y1-y0)/(t1-t0) ≈ 1.2·√(1.4·0.2).
+#
+# Run:
+#   python -m neurde.apps.simulate case=motion/projectile_tube
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: projectile_tube
+group: motion
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    # Long open domain; ny leaves room above/below the slug + sponges.
+    grid: [700, 120]
+    resolution: 1
+  temporal:
+    grid: 800
+    resolution: 1
+
+# lattice.shifts: stable window at this Mach, with no population clamp: docs/notes/research/lattice_shift_dissipation.md
+lattice:
+  shifts: [0.2, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 1.2
+    convection_velocity: mach
+    reynolds: 400
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    R_specific: 1.0
+    reference:
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+
+# Absolute center schedule; engine auto-sets wall_velocity = Δx/Δt.
+runtime_control:
+  tracks:
+    bullet_x:
+      type: linear
+      time: accepted_step
+      t0: 0
+      t1: 700
+      y0: 100.5 # the middle of cell 100, where the bullet starts
+      y1: 544.99
+  bindings:
+    - track: bullet_x
+      target: obstacles.bullet.pose.center.x
+
+boundary_conditions:
+  x:
+    low:
+      type: neuman
+      absorbing: { width: 40, sigma_max: 0.25 }
+    high:
+      type: neuman
+      absorbing: { width: 40, sigma_max: 0.35 }
+  y:
+    low:
+      type: neuman
+      absorbing: { width: 20, sigma_max: 0.25 }
+    high:
+      type: neuman
+      absorbing: { width: 20, sigma_max: 0.25 }
+
+obstacles:
+  - kind: Cylinder
+    enforcement: link_wall
+    control_id: bullet
+    center: { cell: [100, 60] }
+    radius: 20
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: isothermal
+      wall_temperature: 0.2
+      interior: fixed_equilibrium
+      apply_ladd_correction: true

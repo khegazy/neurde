@@ -1,0 +1,17 @@
+# Convolutional neural operator (``solver.type: surrogate``).
+#
+# Compose derives ``n_dim``, ``channels``, and ``observables`` from the case when omitted.
+# The network predicts a correction to the current frame (``output: residual``). A periodic
+# network needs a grid of at least ``4 * 2 ** n_levels`` cells on each side, and the solver
+# pads the input up to a multiple of ``2 ** n_levels``.
+#
+# CLI: surrogate.channel_multiplier=16 surrogate.n_levels=4 surrogate.n_res=4
+#      surrogate.use_bn=false surrogate.use_periodic_bc=false surrogate.output=direct
+type: cno
+channel_multiplier: 16
+n_levels: 4
+n_res: 4
+n_res_neck: 4
+use_bn: true
+output: residual
+use_periodic_bc: true

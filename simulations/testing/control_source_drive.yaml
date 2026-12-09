@@ -1,0 +1,64 @@
+# Multipole sources whose time dependence runtime control drives.
+#
+# Each source's time dependence is a `drive:` block: its waveform (`gain`), its direction
+# as a turning angle, its position as straight-line motion. The three sources exercise
+# each of them: a pulsed monopole, a spinning dipole, a chirping quadrupole that glides.
+#
+# Run: python -m neurde.apps.simulate case=testing/control_source_drive
+
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: entropic
+id: control_source_drive
+group: testing
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid: [64, 64]
+    resolution: 1
+  temporal:
+    grid: 40
+    resolution: 1
+physics:
+  parameters:
+    kinematic_viscosity: 0.00033333333333333365
+    reference:
+      density: 1.0
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: monopole
+        control_id: pulse
+        position: { cell: [20, 20] }
+        amplitude: 0.01
+        width: 2.0
+        drive:
+          gain: { type: sinusoid, omega: 0.121, ramp_periods: 2.0 }
+      - type: dipole
+        control_id: spinner
+        position: { cell: [44, 20] }
+        amplitude: 0.02
+        width: 2.0
+        direction: [1, 0]
+        drive:
+          gain: { type: sinusoid, omega: 0.121, ramp_periods: 2.0 }
+          angle: { type: drift, origin: 0.0, velocity: 0.175 }
+      - type: longitudinal_quadrupole
+        control_id: glider
+        position: { cell: [20, 44] }
+        amplitude: 0.02
+        width: 2.0
+        direction: [1, 0]
+        drive:
+          gain: { type: sinusoid, omega: 0.121, chirp_rate: 0.001, ramp_periods: 2.0 }
+          position: { type: drift, origin: { cell: [20, 44] }, velocity: [0.1, 0.0], start: 5.0 }
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y

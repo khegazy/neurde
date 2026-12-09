@@ -1,0 +1,217 @@
+---
+title: "The public API"
+date: 2026-11-23
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+This page lists what a project, a plugin or a script can import from Neurde and rely on.
+Everything else is internal. Any release can change it, whatever its name.
+
+The list is `PUBLIC_API` in [`neurde/public.py`](https://github.com/khegazy/kinet/blob/main/neurde/public.py). It gives the
+module to import each public name from. The package root holds the factories. Each concept has a
+module in `neurde.api`, as in `from neurde.api.forcing import ForcingLaw`. Neurde promises only that
+path. The module that defines a name can move, because the module of `neurde.api` only imports it.
+The list holds three kinds of name.
+The first kind is the names that the project's own code (`simulations/`, `experiments/`, `campaigns/`)
+and the tutorials import. The second kind is the names that [the library tutorial](../tutorials/library.qmd)
+builds a run with. The third kind is the parts of each concept that a user names in a case or
+extends. They are the base class, the `register_*` decorator and the config models.
+
+## Versions
+
+`neurde.__version__` and `neurde --version` give the `version` of `pyproject.toml`, a
+[semantic version](https://semver.org). Until 1.0 the versions are interim. A minor
+release (`0.1` to `0.2`) can break any name that this page lists. A patch release (`0.1.0` to
+`0.1.1`) does not.
+
+A run writes versions of its own: `states_schema_version` of a simulation checkpoint, the
+manifest of a rollout and the identity key of a dataset. They are not tied to the version
+of the package.
+
+## Adding a name
+
+Add a name to `PUBLIC_API` on purpose. Put it in the module of its concept
+in `neurde/api/`, in the `__all__` there, and in the section of this page. The module is the
+concept that the name belongs to, such as `forcing` for a forcing law and its config models.
+`tests/contracts/test_public_api.py` fails in these cases:
+
+- A listed name does not resolve.
+- The project's code or a tutorial imports a Neurde name that is not listed.
+- A listed module is missing from this page.
+- A module of `neurde.api` does not hold what the list holds for it, or does not import alone.
+
+`tests/contracts/test_public_snapshot.py` holds what each name accepts. It compares the JSON schema of every
+public config model and the signature of every public callable with the files of
+`tests/contracts/public_api_snapshot/`. A change to the API fails it. Run `python scripts/public_snapshot.py`,
+and the diff of the files in review is the list of what changed.
+
+`tests/contracts/test_public_concepts.py` holds the concepts. It fails when a registry, a
+`register_*` function or a tagged union exists that its table does not name. It also fails
+when a part of a concept is not listed.
+
+Moving or removing a listed name is a breaking change. Bump the minor version.
+
+## Factories and the version
+
+| Module  | Names                                         |
+| ------- | --------------------------------------------- |
+| `neurde` | `__version__`, `build_solver`, `get_model` |
+
+## Case and run configuration
+
+`neurde.api.config`: the configuration of a case and a run, as the models that a composed config becomes.
+
+Guide: [Case and run configuration in Python](config.qmd).
+
+A project reads a case with `CaseConfig` and `NeurdeRunConfig`. The blocks of a case that belong to one concept are in the facade of that concept.
+
+`AssetSpec`, `CaseConfig`, `CharacteristicScalesConfig`, `DiscretizationConfig`, `FigureOutputConfig`, `FrontEndConfig`, `FundamentalUnitsConfig`, `GeometricAugmentationConfig`, `NeurdeRunConfig`, `LatticeConfig`, `OptimalDerivationConfig`, `PatchConfig`, `PlotCorrelationMatrixConfig`, `PlotForecastConfig`, `PlotSimulateCellMapsConfig`, `PlotSimulateConfig`, `PlotTrainingConfig`, `PlotVideoConfig`, `PlotsConfig`, `PrecisionConfig`, `Project`, `SolverRunConfig`, `SpatialDiscretizationConfig`, `TemporalDiscretizationConfig`, `TrackKind`, `UnitsConfig`, `register_track`
+
+## Physics
+
+`neurde.api.physics`: the supported physics, their parameters and the base classes of a physics you add.
+
+Guide: [Physics in Python](physics.qmd).
+
+A case names a physics by its `type`. A plugin registers one with `register_physics` and its parameters with `PHYSICS_CONFIGS`.
+
+`Acoustic`, `AcousticFieldMedium`, `AcousticFieldSource`, `AcousticLayer`, `AcousticMedium`, `AcousticParameters`, `AcousticPhysicsConfig`, `AcousticReferenceSpec`, `BaseGridOptimizer`, `BaseParameters`, `BasePhysics`, `BasePhysicsParameters`, `CompressibleFluids`, `CompressibleFluidsParameters`, `CompressibleFluidsPhysicsConfig`, `CompressibleMhd`, `CompressibleMhdParameters`, `CompressibleMhdPhysicsConfig`, `CompressibleMhdPhysicsParameters`, `CompressibleMhdReferenceSpec`, `CompressibleMhdReferenceState`, `CompressibleReferenceSpec`, `FreestreamContext`, `MhdParameters`, `MhdPhysicsConfig`, `MhdReferenceSpec`, `MomentSource`, `PHYSICS_CONFIGS`, `ParametersHookContext`, `PhysicsBlockConfig`, `PhysicsRunPolicies`, `PorousMedium`, `PorousMediumConfig`, `PressureConvention`, `Realizability`, `ReferenceState`, `ShallowWater`, `ShallowWaterParameters`, `ShallowWaterPhysicsConfig`, `ShallowWaterReferenceSpec`, `StatedByPressure`, `WeaklyCompressibleIsothermalFluids`, `WeaklyCompressibleParameters`, `WeaklyCompressiblePhysicsConfig`, `WeaklyCompressibleReferenceSpec`, `apply_freestream_closure`, `constant_temperature`, `freestream_speed`, `lattice_variance`, `obstacle_characteristic_radius`, `register_grid_optimizer`, `register_physics`, `with_reference_length`
+
+## Collisions and stabilizers
+
+`neurde.api.collisions`: the collision of the lattice solver, its stabilizers and how to add one.
+
+Guide: [Collisions and stabilizers in Python](collisions.qmd).
+
+A collision relaxes the populations toward the equilibrium. A plugin registers one with `register_collision` and a stabilizer with `register_stabilizer`.
+
+`BGKCollision`, `BGKStabilizerConfig`, `BaseCollision`, `BaseStabilizer`, `CNNStabilizerConfig`, `COLLISION_CONFIGS`, `CollideStep`, `CollisionConfig`, `CollisionConfigBase`, `DEQSolverConfig`, `DEQStabilizerConfig`, `EntropicBGKCollision`, `EntropicStabilizerConfig`, `EntropyLimiterStabilizerConfig`, `EntropyRootDEQStabilizerConfig`, `FilterConfig`, `KBCCollision`, `KBCStabilizerConfig`, `LearnedCollisionConfig`, `LearnedStabilizer`, `MLPStabilizerConfig`, `MRTBasis`, `MRTCollision`, `NativeDEQStabilizerConfig`, `NumericStabilizer`, `PaperEntropyRootDEQStabilizerConfig`, `PiecewiseStabilizerConfig`, `STABILIZER_CONFIGS`, `NUMERIC_STABILIZER_CONFIGS`, `StabilizerConfig`, `StabilizerConfigBase`, `NumericStabilizerConfig`, `SwinStabilizerConfig`, `UNetStabilizerConfig`, `ViTStabilizerConfig`, `register_collision`, `register_stabilizer`
+
+## Equilibrium closures
+
+`neurde.api.closures`: the equilibrium closures, numeric and learned, and the learned methods.
+
+Guide: [Equilibrium closures in Python](closures.qmd).
+
+A closure gives the equilibrium population from the moments. A plugin registers one with `register_equilibrium` and a learned method with `register_equilibrium_method`.
+
+`BaseEquilibrium`, `CLOSURE_CONFIGS`, `CNNLambdaMethodConfig`, `ClosureConfigBase`, `EntropicClosure`, `EquilibriumMethod`, `EquilibriumRenormalization`, `ExtendedClosure`, `GradClosure`, `LambdaWarmStart`, `LearnedClosure`, `LevermoreClosure`, `LevermoreIsothermalClosure`, `LinearFluxClosure`, `METHOD_CONFIGS`, `MLPMethodConfig`, `MethodConfigBase`, `MhdFClosure`, `MhdGClosure`, `MhdGPercompCoeffMethodConfig`, `MhdGSharedCoeffVecHeadMethodConfig`, `MhdGTraceless2x2MethodConfig`, `PolynomialClosure`, `VECTOR_RENORMALIZATION_REGISTRY`, `VectorEquilibriumRenormalization`, `ViTLambdaMethodConfig`, `register_equilibrium`, `register_equilibrium_method`, `register_equilibrium_renormalization`, `register_vector_equilibrium_renormalization`
+
+## Forcing
+
+`neurde.api.forcing`: the forcing laws of a run, the config models of its terms and how to add a law.
+
+Guide: [Forcing in Python](forcing.qmd).
+
+A forcing law adds momentum or energy to the flow. A plugin registers one with `register_forcing` and its config model with `FORCING_CONFIGS`.
+
+`CenteredForcingTermConfig`, `ConstantForcingTermConfig`, `DarcyForchheimerForcingTermConfig`, `FORCING_CONFIGS`, `ForcingLaw`, `ForcingTermConfig`, `ForcingTermConfigBase`, `LEAF_FORCING_CONFIGS`, `LeafForcingTerm`, `LeafForcingTermConfig`, `LinearForcingTermConfig`, `MultipoleSourceConfig`, `MultipoleSourcesForcingTermConfig`, `RandomModesForcingTermConfig`, `SumForcingTermConfig`, `UniformEnergyForcingTermConfig`, `register_forcing`
+
+## Calculators
+
+`neurde.api.calculators`: the derived fields that a run computes from its state, and how to add one.
+
+Guide: [Calculators in Python](calculators.qmd).
+
+A calculator reads `Fields` and returns fields of its own. A plugin registers one with `register_calculator` and its config model with `CALCULATOR_CONFIGS`.
+
+`AnyCalculatorConfig`, `BaseCalculator`, `CALCULATOR_CONFIGS`, `CalculatorConfig`, `CalculatorContext`, `ChannelDims`, `CurrentDensityConfig`, `DepartureMomentsConfig`, `DilatationConfig`, `HellingerConfig`, `HfunctionConfig`, `Input`, `MachConfig`, `MagneticFieldGradientsConfig`, `MhdRegimeConfig`, `MomentumFluxTensorConfig`, `NeqConfig`, `Output`, `PermeabilityConfig`, `PorosityGradientConfig`, `VorticityConfig`, `register_calculator`
+
+## Subgrid closures
+
+`neurde.api.subgrid`: the subgrid closures: eddy viscosity, effective viscosity and shock viscosity.
+
+Guide: [Subgrid closures in Python](subgrid.qmd).
+
+A case names a closure by its `type`. A plugin registers a closure and its config model with the registry of its kind.
+
+`BaseEddyClosure`, `BruggemanEffectiveViscosity`, `DucrosSensor`, `EFFECTIVE_VISCOSITY_CONFIGS`, `EddyConfig`, `EffectiveViscosity`, `EffectiveViscosityConfig`, `EffectiveViscosityConfigBase`, `GRADIENT_OPERATORS`, `GradientOperator`, `PressureSensor`, `SHOCK_VISCOSITY_CONFIGS`, `SHOCK_VISCOSITY_REGISTRY`, `ShockConfig`, `ShockViscosityConfigBase`, `ShockViscositySensor`, `SubgridConfig`, `TauNetEffectiveViscosity`, `register_eddy_closure`, `register_effective_viscosity`, `register_gradient_operator`, `register_shock_viscosity`
+
+## Boundary faces
+
+`neurde.api.boundaries`: the boundary faces of a domain, for the lattice and the finite-volume solver.
+
+Guide: [Boundary faces in Python](boundaries.qmd).
+
+A case names a face by its `type`. A plugin registers the config model of a face with `FACE_CONFIGS`, and its behaviour with `register_lbm_boundary` or `register_finite_volume_face`.
+
+`AbsorbingSponge`, `AxisFaces`, `BaseBoundary`, `BoundaryConditions`, `BoundaryDisplayStyle`, `BoundaryFace`, `BoundaryState`, `CharacteristicOutflowFace`, `ConvectiveOutflowFace`, `DomainFaceRef`, `ExpandedFaceBehaviour`, `FACE_CONFIGS`, `FaceBC`, `FaceSpec`, `FixedStateFace`, `FixedStripFace`, `GhostContext`, `GhostWalls`, `InletFace`, `LBM_BOUNDARY_REGISTRY`, `MovingMachShockFace`, `NESTED_FACE_CONFIGS`, `NestableFace`, `NestedSpec`, `NeumanFace`, `OutflowFace`, `FINITE_VOLUME_FACE_REGISTRY`, `PeriodicAxes`, `FiniteVolumeBoundObstacle`, `FiniteVolumeFaceBehaviour`, `PressureOutletFace`, `RecordingGeometry`, `RecordingOverlayLayer`, `ReflectiveFace`, `RiemannOutflowFace`, `RobinFace`, `SolverScales`, `SplitFace`, `WallConditionConfig`, `WallFace`, `WallSpec`, `register_lbm_boundary`, `register_finite_volume_face`
+
+## Obstacles and the immersed boundary
+
+`neurde.api.obstacles`: the obstacles of a case and the immersed-boundary operators.
+
+Guide: [Obstacles and the immersed boundary in Python](obstacles.qmd).
+
+An obstacle has a geometry, a pose and a motion. The immersed boundary couples it to the flow in the lattice and the finite-volume solver.
+
+`BaseObstacle`, `Box`, `CaseObstacles`, `ContinuumIBMObstacle`, `ContinuumIBMSpec`, `Cylinder`, `DeltaKernel`, `MlsStencil`, `get_delta_kernel`, `interpolate_at_markers`, `load_mesh_geometry`, `sprint_error`
+
+## Initial states
+
+`neurde.api.initialization`: the initial state of a case: the hooks that paint it and the states neurde ships.
+
+Guide: [Initial states in Python](initialization.qmd).
+
+A case writes its initial state as a function of the cell centres. `initializer` registers it, and `paint_observables` writes it into a solver.
+
+`CaseInitialConditions`, `DoubleShearLayerIC`, `InitialConditions`, `InitializeContext`, `InitializeResult`, `Initializer`, `IsentropicVortexIC`, `RiemannIC`, `RiemannState`, `Verifier`, `ambient_observables`, `box_fractions`, `cells_from_middle`, `initial_state`, `initializer`, `paint_double_shear_layer`, `paint_observables`, `paint_riemann`, `paint_vortex`, `reference_state`, `run_initialize`, `verifier`
+
+## Solvers
+
+`neurde.api.solvers`: the solvers and their config.
+
+Guide: [Solvers in Python](solvers.qmd).
+
+A solver family registers with `register_solver`. A solver runs a case and records the rollout.
+
+`BaseSolver`, `BlockCNNSurrogateModelConfig`, `ButcherTableau`, `CNOSurrogateModelConfig`, `CellMapProducer`, `CompileLayout`, `ComponentState`, `ConservationLedger`, `ConservationMonitor`, `ConservationTotals`, `ConvolutionalSurrogateModelConfig`, `DomainEdges`, `DugksFacePCConfig`, `DugksReconstructionConfig`, `DugksTransportConfig`, `EquilibriumLookup`, `FNOSurrogateModelConfig`, `InterpolationKernelConfig`, `KineticSolver`, `KineticTransformerSurrogateModelConfig`, `Kinetics`, `LBMSolver`, `LBMSolverConfig`, `LIMITER_CLASSES`, `LearnedComponent`, `MetricKinds`, `MetricsAccumulator`, `ModelConfig`, `PendingSample`, `FiniteVolumeSolverConfig`, `PopulationLatticeMap`, `Profile`, `RECONSTRUCTIONS`, `Reconstruction`, `RolloutControl`, `RolloutEntry`, `SOLVER_CONFIGS`, `SURROGATE_MODEL_CONFIGS`, `SemiLagrangianTransportConfig`, `SimulationStatistics`, `SlopeLimiter`, `SolverConfig`, `SolverConfigBase`, `SolverRuntime`, `StageSchemeConfig`, `StandardStream`, `StatisticsOwner`, `Step`, `StepResult`, `StepSample`, `SurrogateModelConfig`, `SurrogateModelConfigBase`, `SurrogateSolver`, `SurrogateSolverConfig`, `TABLEAUX`, `TransformerSurrogateModelConfig`, `TransportConfig`, `UNetSurrogateModelConfig`, `VanillaTransformerSurrogateModelConfig`, `register_limiter`, `register_reconstruction`, `register_solver`, `register_surrogate_model`, `register_tableau`
+
+## Running, reading and the machine
+
+`neurde.api.runtime`: compose, launch, record and read a run, and the campaigns that run many.
+
+Guide: [Running and reading a run in Python](runtime.qmd).
+
+The facade holds the Hydra compose entry, the process and decomposition config, the rollout readers and writers, the curricula and the grid and sweep manifests.
+
+`AlarmConfig`, `AlarmRegionConfig`, `AnalyzePeriodicFlowTaskConfig`, `AsyncDrainConfig`, `AxisNeighbors`, `BindingConfig`, `CURRICULUM_REGISTRY`, `CheckpointSite`, `CoarseGrainTaskConfig`, `ComponentTrainConfig`, `ConservationMonitorConfig`, `Curriculum`, `CurriculumBuilder`, `CurriculumConfig`, `CurriculumUpdate`, `DatasetTrainConfig`, `DistributedComplexFFT`, `DistributedConfig`, `DomainDecomposition`, `DomainDecompositionConfig`, `EvalTaskConfig`, `FlopEstimateConfig`, `GradientClippingConfig`, `GridManifest`, `GroupedRolloutReader`, `GroupedRolloutWriter`, `IOConfig`, `NeurdeProcessLog`, `LaunchConfig`, `MANIFEST_FILENAME`, `MixtureMember`, `OptimizeGridTaskConfig`, `OptimizerConfig`, `PairedForecastWriter`, `PathsConfig`, `PlannedPoint`, `PointState`, `Predecessor`, `ProcessConfig`, `ProcessConfigOverrides`, `ROLLOUT_BACKEND_REGISTRY`, `RecordingBackend`, `ResultRecorder`, `RolloutBackendRegistration`, `RuntimeControlConfig`, `RuntimeLoggingConfig`, `SchedulerConfig`, `SignalConfig`, `SimulateTaskConfig`, `SlurmLaunchConfig`, `TaskConfig`, `TrackConfig`, `TrackReference`, `TrackerConfig`, `TrainComponentTaskConfig`, `TrainSolverTaskConfig`, `TrainSurrogateTaskConfig`, `TrainerTrainConfig`, `TrainingLoopConfig`, `VerifyTaskConfig`, `VisualizeTaskConfig`, `WhenConfig`, `build_domain_decomposition`, `compose_run_config`, `global_mode_index`, `local_fftfreq_grid`, `make_process_config`, `partner_mode_index`, `redistribute_from_lbm_brick`, `redistribute_to_lbm_brick`, `register_curriculum`, `register_rollout_backend`, `require_mpi4py_fft`, `single_process_config`
+
+## Evaluation and diagnostics
+
+`neurde.api.evaluation`: the scores of a run, the evaluation config, and the diagnostics of a forecast.
+
+Guide: [Evaluation and diagnostics in Python](evaluation.qmd).
+
+A metric term scores a rollout against a reference. A plugin registers one with `register_metric_term`.
+
+`ComponentEvalConfig`, `EvalDatasetBaseConfig`, `EvalDatasetSubsetConfig`, `EvalEnvelope`, `EvalTerm`, `EvaluateConfig`, `ForecastConfig`, `ForecastScores`, `ForecastTimesConfig`, `LossEnvelope`, `LossTerm`, `METRIC_TERM_REGISTRY`, `MetricParams`, `MetricTermRegistration`, `TrainingEvalConfig`, `VerifyArtifacts`, `VerifyCaseFn`, `VerifyCfg`, `forecast_scores`, `register_metric_term`, `relative_l2_error`, `run_periodic_flow_analysis`, `strain_rate_tensor`
+
+## Analytic references
+
+`neurde.api.reference`: the analytic references that a run is checked against.
+
+Guide: [Analytic references in Python](reference.qmd).
+
+The module holds the exact acoustic field of a layered half-space, the exact Riemann solution of an ideal gas and Shu's isentropic vortex.
+
+`Emitter`, `FdtdField`, `Field`, `IdealGasState`, `Interface`, `Layer`, `LayeredHalfSpace`, `Wall`, `exact_riemann`, `exact_riemann_field`, `fdtd`, `isentropic_vortex`, `solve`, `star_pressure`, `viscous_monopole`
+
+## Building blocks
+
+`neurde.api.core`: the building blocks of a run: fields, grid, lattice, units and context.
+
+Guide: [Building blocks in Python](core.qmd).
+
+A user reads them from a solver and rarely builds them. They are the types that the other facades take and return.
+
+`CellSet`, `CheckResult`, `ConversionFactors`, `DynamicWeights`, `Fields`, `FlowReference`, `Gauge`, `GradPopulationContract`, `Identity`, `NeurdeContext`, `Lattice`, `LinkFrame`, `Moment`, `Numeric`, `ObstacleSpeeds`, `OptimalScalesResult`, `Patch`, `Population`, `PopulationModel`, `RecordPolicy`, `RecordingPayload`, `Reload`, `ScaleReport`, `SimilarityParameters`, `SpatialGrid`, `StagingPool`, `StagingSlot`, `Term`, `TimeAxis`, `ToleranceConfig`, `UnitDimension`, `UnitSystem`, `Units`, `VariableCatalog`, `VariableSpec`, `Variables`, `VelocitySet`, `conversion_factor`, `tensor_to_numpy`, `velocity_set`

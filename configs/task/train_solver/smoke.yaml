@@ -1,0 +1,9 @@
+# One one-step epoch: composes and runs end to end in seconds (tests, wiring checks).
+defaults:
+  - default
+  - _self_
+loop:
+  curriculum:
+    type: explicit
+    pred_lengths: [1]
+    N_epochs: [1]

@@ -1,0 +1,9 @@
+# Weakly compressible isothermal fluids physics.
+#
+# Selected via: defaults: [physics: weakly_compressible_isothermal_fluids]
+# Cases must set parameters.reynolds and mach. Profile knobs
+# (lambda, epsilon, k, …) live under case initial_conditions.
+type: weakly_compressible_isothermal_fluids
+parameters:
+  reference:
+    density: 1.0

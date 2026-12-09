@@ -1,0 +1,720 @@
+---
+title: "Acoustic references: the exact field, the FDTD oracle and the lattice"
+date: 2026-11-27
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A lattice-Boltzmann (LBM) run of sound waves gives a pressure field, and you want to know that the field is right.
+Neurde ships exact and oracle answers to check it against, for a medium of layers.
+This page solves a medium of two layers exactly, checks a finite-difference (FDTD) oracle against that exact field, and checks an LBM run against it.
+It shows one feature of Neurde: you can check a run against an analytic or oracle solution that ships with Neurde.
+You run nothing. The site runs the cells when it builds, and a test runs them too.
+
+## What you will see
+
+- The first figure (@fig-field) shows the pressure of a point source over an interface. A slider moves the interface through five depths.
+- The second figure (@fig-coefficients) shows a plane pulse at an interface for ten impedance ratios, next to the closed-form coefficients of reflection and transmission.
+- The third figure (@fig-fdtd) compares the FDTD field with the exact field at five receivers. A menu picks the receiver.
+- The fourth figure (@fig-lbm) does the same for an LBM run.
+- The fifth figure (@fig-errors) gives the error of both runs at each receiver.
+
+Every figure is interactive. Hover for values and drag to zoom.
+
+## Step 1: set up the media
+
+The first cell loads the packages and sets the look of every figure on the page once, as the [Sod walkthrough](sod.qmd) does.
+Plotly draws the figures on a transparent background with the dark template of the site.
+
+```{python}
+#| label: setup
+import math
+
+import numpy as np
+import plotly.graph_objects as go
+import plotly.io as pio
+import torch
+from plotly.subplots import make_subplots
+
+import neurde
+from neurde.api.boundaries import (
+    AbsorbingSponge,
+    AxisFaces,
+    BoundaryConditions,
+    NeumanFace,
+    PeriodicAxes,
+)
+from neurde.api.closures import PolynomialClosure
+from neurde.api.collisions import BGKCollision
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.forcing import MultipoleSourceConfig, MultipoleSourcesForcingTermConfig
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    AcousticLayer,
+    AcousticMedium,
+    AcousticParameters,
+    AcousticPhysicsConfig,
+    AcousticReferenceSpec,
+)
+from neurde.api.reference import (
+    Emitter,
+    Interface,
+    Layer,
+    LayeredHalfSpace,
+    fdtd,
+    gaussian_monopole,
+    normal_incidence_coefficients,
+    ricker,
+    solve,
+    viscous_monopole,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import LBMSolverConfig
+
+# One look for every figure of the page: the dark template of the site theme on a
+# transparent background, so that a figure sits on the page.
+pio.templates["neurde"] = go.layout.Template(
+    layout={
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "margin": {"l": 55, "r": 20, "t": 95, "b": 45},
+        "title": {"x": 0.0, "xanchor": "left", "y": 0.97, "yanchor": "top"},
+    }
+)
+pio.templates.default = "plotly_dark+neurde"
+```
+
+The top layer has the sound speed of the D2Q9 lattice, `c = 1/sqrt(3)`, and density 1. The bottom layer has twice that speed and the same density.
+A `Layer` has an impedance `Z = rho c`.
+At normal incidence an interface reflects the pressure by `R = (Z_b - Z_t) / (Z_b + Z_t)` and transmits `T = 1 + R`.
+The function `normal_incidence_coefficients` gives both.
+
+```{python}
+#| label: media
+C = 1 / math.sqrt(3)
+TOP = Layer(sound_speed=C, density=1.0)
+BOTTOM = Layer(sound_speed=2 * C, density=1.0)
+reflection, transmission = normal_incidence_coefficients(TOP, BOTTOM)
+closed_form = (BOTTOM.impedance - TOP.impedance) / (BOTTOM.impedance + TOP.impedance)
+print(f"impedances {TOP.impedance:.4f} and {BOTTOM.impedance:.4f}")
+print(f"R = {reflection:.4f}, T = {transmission:.4f}, closed form {closed_form:.4f}")
+```
+
+The impedances are 0.5774 and 1.1547, so R is 0.3333 and T is 1.3333. The closed form gives the same R.
+
+## Step 2: a point source over an interface
+
+The function `solve` computes the exact pressure of sources in a layered half-space.
+It is the reflectivity method of seismology [@Fuchs1971; @Kennett1983].
+It solves every frequency in closed form and steps nothing in space or time, so the field has no grid dispersion and no boundary reflection.
+The source is a Gaussian monopole with a Ricker wavelet. The functions `gaussian_monopole` and `ricker` build it.
+The cell solves the problem with no interface and with the interface at five depths.
+It records the pressure at step 80 and at three receivers at every step.
+
+```{python}
+#| label: field
+FIELD_FREQUENCY = 0.06
+SHAPE = (72, 48)
+FIELD_STEPS = 160
+FRAME = 80
+SOURCE = (12, 24)
+RECEIVERS = {
+    "above the source": (4, 24),
+    "beside the source": (12, 44),
+    "below the interface": (60, 24),
+}
+DEPTHS = [18.5, 23.5, 28.5, 33.5, 38.5]
+
+wavelet, _ = ricker(FIELD_FREQUENCY)
+point = gaussian_monopole(
+    SOURCE[0], wavelet, amplitude=1.0, width=2.0, reach=4, lateral=SOURCE[1], layer=TOP
+)
+
+
+def solve_field(depth):
+    interface = None if depth is None else Interface(depth, BOTTOM)
+    return solve(
+        LayeredHalfSpace(TOP, interface),
+        [point],
+        shape=SHAPE,
+        dx=1.0,
+        dt=1.0,
+        steps=FIELD_STEPS,
+        frame_steps=[FRAME],
+        receivers=list(RECEIVERS.values()),
+    )
+
+
+free = solve_field(None)
+fields = {depth: solve_field(depth) for depth in DEPTHS}
+direct_peak = int(free.receivers[:, 0].abs().argmax())
+print("fields", tuple(free.wavefields.shape), "receivers", tuple(free.receivers.shape))
+print(f"direct pulse peaks at step {direct_peak} at the first receiver")
+echo = {}
+for depth, field in fields.items():
+    change = (field.receivers[:, 0] - free.receivers[:, 0]).abs()
+    path = (depth - SOURCE[0]) + (depth - RECEIVERS["above the source"][0])
+    extra = (path - (SOURCE[0] - RECEIVERS["above the source"][0])) / C
+    echo[depth] = (int(change.argmax()), direct_peak + extra)
+    print(
+        f"interface at {depth}: echo peaks at step {echo[depth][0]}, "
+        f"ray estimate {echo[depth][1]:.1f}"
+    )
+```
+
+The direct pulse peaks at step 54 at the first receiver, which sits 8 cells above the source.
+The echo is the change that the interface makes at that receiver. It peaks at steps 76, 93, 111, 128 and 145.
+A ray from the source down to the interface and up to the receiver predicts 76.5, 93.8, 111.2, 128.5 and 145.8.
+
+```{python}
+#| label: fig-field
+#| fig-cap: "Pressure of a point source over an interface at five depths."
+#| fig-alt: "Left: a map of pressure at step 80 with depth downward and a horizontal line at the interface. Right: pressure at three receivers against the step. A slider moves the interface down."
+SCALE = float(free.receivers[:, 0].abs().max())
+
+
+def sig(values):
+    return np.array([float(f"{value:.4g}") for value in np.asarray(values).ravel()])
+
+
+def field_traces(depth):
+    field = fields[depth]
+    z = np.round(field.wavefields[0].numpy() / SCALE, 3)
+    traces = [go.Heatmap(z=z), go.Scatter(x=[0, SHAPE[1] - 1], y=[depth, depth])]
+    for k in range(len(RECEIVERS)):
+        traces.append(go.Scatter(y=sig(field.receivers[:, k].numpy() / SCALE)))
+    return traces
+
+
+fig_field = make_subplots(
+    rows=1, cols=2, column_widths=[0.4, 0.6], horizontal_spacing=0.1,
+    subplot_titles=("pressure at step 80", "pressure at the receivers"),
+)  # fmt: skip
+first = field_traces(DEPTHS[0])
+first[0].update(
+    x=np.arange(SHAPE[1]), y=np.arange(SHAPE[0]), colorscale="RdBu_r", zmid=0,
+    zmin=-0.8, zmax=0.8, showscale=False, hovertemplate="depth %{y}, lateral %{x}: %{z:.3f}<extra></extra>",
+)  # fmt: skip
+first[1].update(mode="lines", line={"color": "white", "dash": "dot"}, name="interface")
+fig_field.add_trace(first[0], row=1, col=1)
+fig_field.add_trace(first[1], row=1, col=1)
+steps_axis = np.arange(FIELD_STEPS)
+fig_field.add_scatter(
+    x=steps_axis, y=sig(free.receivers[:, 0].numpy() / SCALE), mode="lines",
+    name="no interface, above the source", line={"color": "gray", "dash": "dash"}, row=1, col=2,
+)  # fmt: skip
+for k, name in enumerate(RECEIVERS):
+    fig_field.add_scatter(x=steps_axis, y=first[2 + k].y, mode="lines", name=name, row=1, col=2)
+fig_field.frames = [
+    go.Frame(name=f"{depth}", traces=[0, 1, 3, 4, 5], data=field_traces(depth))
+    for depth in DEPTHS
+]
+fig_field.update_layout(
+    height=540,
+    legend={"orientation": "h", "y": -0.2},
+    sliders=[
+        {
+            "active": 0,
+            "currentvalue": {"prefix": "interface depth = "},
+            "pad": {"t": 110},
+            "steps": [
+                {
+                    "label": frame.name,
+                    "method": "animate",
+                    "args": [[frame.name], {"mode": "immediate", "frame": {"duration": 0, "redraw": True}}],
+                }
+                for frame in fig_field.frames
+            ],
+        }
+    ],
+)
+fig_field.update_yaxes(autorange="reversed", title_text="depth", row=1, col=1)
+fig_field.update_xaxes(title_text="lateral", row=1, col=1)
+fig_field.update_xaxes(title_text="step", row=1, col=2)
+fig_field
+```
+
+Drag the slider. The interface line moves down and the echo at the first receiver moves later.
+Each 5 cells of depth add 17 or 18 steps, and a ray predicts `2 * 5 / c`, which is 17.3 steps.
+
+## Step 3: the coefficients of the interface
+
+The point source shows when the echo arrives. A plane pulse shows how large it is.
+A row of emitters across a periodic strip makes a plane wave, so the pulse meets the interface head on.
+The keyword `lateral_period` of `solve` makes the strip periodic.
+A probe above the interface records the direct pulse and the echo. A probe below it records the transmitted pulse.
+The cell fits each pulse with the Ricker wavelet at the delay that its path gives.
+The fitted amplitude of the echo over the amplitude of the direct pulse is `R`. The same ratio for the transmitted pulse is `T`.
+Ten bottom layers span the impedance ratio from 0.1 to 10.
+Seven change the density at the sound speed of the top layer. Three change the sound speed at the density of the top layer.
+
+```{python}
+#| label: plane
+PERIOD = 8
+PLANE_STEPS = 260
+PLANE_SOURCE, PROBE_TOP, INTERFACE_AT, PROBE_BOTTOM = 30.0, 60, 80.5, 100
+plane_wavelet, _ = ricker(0.06)
+row = Emitter(
+    depth=torch.full((PERIOD,), PLANE_SOURCE, dtype=torch.float64),
+    lateral=torch.arange(PERIOD, dtype=torch.float64),
+    weight=torch.ones(PERIOD, dtype=torch.float64),
+    waveform=plane_wavelet,
+)
+times = torch.arange(PLANE_STEPS, dtype=torch.float64)
+
+
+def amplitude(trace, delay):
+    shape = plane_wavelet(times - delay)
+    return float((trace * shape).sum() / (shape * shape).sum())
+
+
+def plane_case(bottom):
+    medium = LayeredHalfSpace(TOP, Interface(INTERFACE_AT, bottom))
+    record = solve(
+        medium, [row], shape=(120, PERIOD), dx=1.0, dt=1.0, steps=PLANE_STEPS,
+        receivers=[(PROBE_TOP, 3), (PROBE_BOTTOM, 3)], lateral_period=PERIOD,
+    ).receivers  # fmt: skip
+    to_interface = (INTERFACE_AT - PLANE_SOURCE) / TOP.sound_speed
+    direct = amplitude(record[:, 0], (PROBE_TOP - PLANE_SOURCE) / TOP.sound_speed)
+    back = to_interface + (INTERFACE_AT - PROBE_TOP) / TOP.sound_speed
+    through = to_interface + (PROBE_BOTTOM - INTERFACE_AT) / bottom.sound_speed
+    return {
+        "record": record.numpy(),
+        "R": amplitude(record[:, 0], back) / direct,
+        "T": amplitude(record[:, 1], through) / direct,
+    }
+
+
+# Z_b / Z_t of each case: a density change at the sound speed of the top layer, or a speed change at its density.
+cases = {}
+for density in (0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 10.0):
+    cases[(density, "density")] = Layer(C, density)
+for factor in (0.5, 2.0, 4.0):
+    cases[(factor, "speed")] = Layer(factor * C, 1.0)
+cases = dict(sorted(cases.items(), key=lambda item: (item[1].impedance / TOP.impedance, item[0][1])))
+measured = {key: plane_case(bottom) for key, bottom in cases.items()}
+closed = {key: normal_incidence_coefficients(TOP, bottom) for key, bottom in cases.items()}
+for key, result in measured.items():
+    ratio = cases[key].impedance / TOP.impedance
+    print(
+        f"Z_b / Z_t {ratio:5.2f} ({key[1]:7s}): R {result['R']:+.5f} vs {closed[key][0]:+.5f}, "
+        f"T {result['T']:.5f} vs {closed[key][1]:.5f}"
+    )
+worst = max(
+    max(abs(result["R"] - closed[key][0]), abs(result["T"] - closed[key][1]))
+    for key, result in measured.items()
+)
+energy = [
+    result["R"] ** 2 + result["T"] ** 2 * TOP.impedance / cases[key].impedance
+    for key, result in measured.items()
+]
+print(f"largest difference from the closed form: {worst:.1e}")
+print(f"R^2 + T^2 Z_t / Z_b: from {min(energy):.5f} to {max(energy):.5f}")
+```
+
+The solved pulses match the closed forms to better than `1e-12` in all ten cases.
+A density change and a speed change at the same ratio give the same `R` and `T`, so only the ratio counts.
+The reflected and transmitted pressure carry the energy of the incident pulse: `R^2 + T^2 Z_t / Z_b` is 1.00000 in every case.
+
+```{python}
+#| label: fig-coefficients
+#| fig-cap: "A plane pulse at an interface for ten impedance ratios, and R and T against the ratio."
+#| fig-alt: "Left: pressure of a plane pulse at two probes against the step, one above the interface and one below it. Right: reflection and transmission coefficients against the impedance ratio on a log axis, a closed-form curve with measured markers. A slider picks one of ten cases."
+ratios = np.geomspace(0.1, 10.0, 61)
+curve = [normal_incidence_coefficients(TOP, Layer(C, ratio)) for ratio in ratios]
+unit = float(np.abs(measured[(1.0, "density")]["record"][:, 0]).max())
+labels = [f"{cases[key].impedance / TOP.impedance:g} ({key[1]})" for key in measured]
+ratio_of = [cases[key].impedance / TOP.impedance for key in measured]
+steps_plane = np.arange(PLANE_STEPS)
+
+
+def probe_traces(key):
+    record = measured[key]["record"] / unit
+    return [go.Scatter(y=sig(record[:, 0])), go.Scatter(y=sig(record[:, 1]))]
+
+
+fig_coefficients = make_subplots(
+    rows=1, cols=2, column_widths=[0.5, 0.5], horizontal_spacing=0.1,
+    subplot_titles=("plane pulse at two probes", "coefficients"),
+)  # fmt: skip
+fig_coefficients.add_scatter(
+    x=ratios, y=[r for r, _ in curve], mode="lines", name="R = (Zb - Zt) / (Zb + Zt)", row=1, col=2
+)
+fig_coefficients.add_scatter(x=ratios, y=[t for _, t in curve], mode="lines", name="T = 1 + R", row=1, col=2)
+fig_coefficients.add_scatter(
+    x=ratio_of, y=[m["R"] for m in measured.values()], mode="markers", name="R of the solved pulse",
+    marker={"symbol": "circle-open", "size": 9}, row=1, col=2,
+)  # fmt: skip
+fig_coefficients.add_scatter(
+    x=ratio_of, y=[m["T"] for m in measured.values()], mode="markers", name="T of the solved pulse",
+    marker={"symbol": "circle-open", "size": 9}, row=1, col=2,
+)  # fmt: skip
+first_key = next(iter(measured))
+for name in ("R", "T"):
+    fig_coefficients.add_scatter(
+        x=[ratio_of[0]], y=[measured[first_key][name]], mode="markers", showlegend=False,
+        marker={"symbol": "circle", "size": 14, "color": "white"}, row=1, col=2,
+    )  # fmt: skip
+for trace, name in zip(probe_traces(first_key), ("above the interface", "below the interface")):
+    trace.update(x=steps_plane, mode="lines", name=name)
+    fig_coefficients.add_trace(trace, row=1, col=1)
+fig_coefficients.frames = [
+    go.Frame(
+        name=label,
+        traces=[4, 5, 6, 7],
+        data=[
+            go.Scatter(x=[ratio_of[i]], y=[measured[key]["R"]]),
+            go.Scatter(x=[ratio_of[i]], y=[measured[key]["T"]]),
+            *probe_traces(key),
+        ],
+    )
+    for i, (key, label) in enumerate(zip(measured, labels))
+]
+fig_coefficients.update_layout(
+    height=560,
+    legend={"orientation": "h", "y": -0.2},
+    sliders=[
+        {
+            "active": 0,
+            "currentvalue": {"prefix": "Z_b / Z_t = "},
+            "pad": {"t": 120},
+            "steps": [
+                {
+                    "label": frame.name,
+                    "method": "animate",
+                    "args": [[frame.name], {"mode": "immediate", "frame": {"duration": 0, "redraw": True}}],
+                }
+                for frame in fig_coefficients.frames
+            ],
+        }
+    ],
+)
+fig_coefficients.update_xaxes(type="log", title_text="Z_b / Z_t", row=1, col=2)
+fig_coefficients.update_xaxes(title_text="step", row=1, col=1)
+fig_coefficients.update_yaxes(range=[-2, 2], title_text="pressure / direct pulse", row=1, col=1)
+fig_coefficients.update_yaxes(title_text="coefficient", row=1, col=2)
+fig_coefficients
+```
+
+Drag the slider. The left panel shows the pulse at the two probes, and the right panel marks the case on the curves.
+The echo flips sign when the ratio falls below 1.
+
+## Step 4: check the FDTD oracle against the exact field
+
+The function `fdtd` steps a finite-difference field of a medium, for the case where no exact field exists.
+Before it stands in for an exact field, the page checks it against one.
+The test medium has two lossy layers, as a BGK lattice with relaxation times 1.0 and 0.6 gives them.
+The viscoacoustic LBM [@Xia2022] derives this medium.
+The function `Layer.relaxing` builds a layer from its sound speed, density and relaxation time.
+The cell prints the longitudinal viscosity of each layer and its quality factor `Q = c^2 / (omega eta)` at the frequency of the wavelet.
+
+```{python}
+#| label: fdtd
+FREQUENCY = 0.03
+LOSSY_TOP = Layer.relaxing(C, 1.0, tau=1.0)
+LOSSY_BOTTOM = Layer.relaxing(2 * C, 1.0, tau=0.6)
+for name, layer in (("top", LOSSY_TOP), ("bottom", LOSSY_BOTTOM)):
+    quality = layer.sound_speed**2 / (2 * math.pi * FREQUENCY * layer.longitudinal_viscosity)
+    print(f"{name}: viscosity {layer.longitudinal_viscosity:.4f}, Q {quality:.1f} at f = {FREQUENCY}")
+
+NAMES = [
+    "above the source",
+    "beside the source",
+    "above the interface",
+    "below the interface",
+    "deep below",
+]
+FDTD_SIZE, FDTD_STEPS = (150, 141), 150
+FDTD_RECEIVERS = [(40, 70), (56, 110), (80, 70), (100, 70), (116, 70)]
+layered = LayeredHalfSpace(LOSSY_TOP, Interface(88.5, LOSSY_BOTTOM))
+oracle_source = viscous_monopole(
+    56, FREQUENCY, amplitude=1e-3, width=2.0, layer=LOSSY_TOP, lateral=70, periods=1.5
+)[0]
+
+
+def peak_error(measured, exact):
+    return float(np.abs(measured - exact).max() / np.abs(exact).max())
+
+
+exact_oracle = solve(
+    layered, [oracle_source], shape=FDTD_SIZE, dx=1.0, dt=1.0, steps=FDTD_STEPS + 1,
+    receivers=FDTD_RECEIVERS,
+).receivers.numpy()  # fmt: skip
+speed, viscosity = layered.rasterize(FDTD_SIZE)
+oracle = fdtd(
+    speed, viscosity, oracle_source, steps=FDTD_STEPS, frame_steps=list(range(FDTD_STEPS + 1))
+).pressure.numpy()  # fmt: skip
+fdtd_series = np.stack([oracle[:, z, x] for z, x in FDTD_RECEIVERS], axis=1)
+fdtd_errors = [peak_error(fdtd_series[:, k], exact_oracle[:, k]) for k in range(len(NAMES))]
+for name, error in zip(NAMES, fdtd_errors):
+    print(f"{name:20s} error {error:.2%} of the exact peak")
+```
+
+The wavelet has the frequency 0.03, so the quality factors are 5.3 and 26.5.
+The function `viscous_monopole` builds the source as the BGK scheme delivers it, and `fdtd` takes the first emitter of the pair.
+The method `rasterize` samples the medium on the grid of `fdtd`. The edges of the FDTD box are zero walls, and the exact field has none.
+The cell solves both fields on 150 by 141 nodes. It records the FDTD pressure at every step and reads the five receivers from it.
+The error is the largest difference over the largest exact value, the measure of the paper.
+The FDTD field stays within 3.8% of the exact peak at all five receivers, and the errors run from 2.13% to 3.77%.
+
+```{python}
+#| label: fig-fdtd
+#| fig-cap: "The FDTD field against the exact field at five receivers."
+#| fig-alt: "Top: pressure against the step at one receiver, the exact field as a line and the FDTD field as markers. Bottom: their difference. A menu picks one of five receivers."
+def receiver_figure(exact, run, errors, run_name):
+    fig = make_subplots(
+        rows=2, cols=1, shared_xaxes=True, row_heights=[0.68, 0.32], vertical_spacing=0.08
+    )
+    steps_axis = np.arange(exact.shape[0])
+    for k, name in enumerate(NAMES):
+        shown = k == 0
+        fig.add_scatter(
+            x=steps_axis, y=sig(exact[:, k]), mode="lines", name="exact", visible=shown, row=1, col=1
+        )
+        fig.add_scatter(
+            x=steps_axis, y=sig(run[:, k]), mode="markers", marker={"size": 4},
+            name=f"{run_name}: error {errors[k]:.2%} of the peak", visible=shown, row=1, col=1,
+        )  # fmt: skip
+        fig.add_scatter(
+            x=steps_axis, y=sig(run[:, k] - exact[:, k]), mode="lines", name=f"{run_name} - exact",
+            visible=shown, row=2, col=1,
+        )  # fmt: skip
+    menu = [
+        {
+            "label": name,
+            "method": "update",
+            "args": [{"visible": [i // 3 == k for i in range(3 * len(NAMES))]}],
+        }
+        for k, name in enumerate(NAMES)
+    ]
+    fig.update_layout(
+        height=480,
+        updatemenus=[{"buttons": menu, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+        legend={"orientation": "h", "y": -0.18},
+    )
+    fig.update_xaxes(title_text="step", row=2, col=1)
+    fig.update_yaxes(title_text="pressure", exponentformat="e", row=1, col=1)
+    fig.update_yaxes(title_text="difference", exponentformat="e", row=2, col=1)
+    return fig
+
+
+fig_fdtd = receiver_figure(exact_oracle, fdtd_series, fdtd_errors, "FDTD")
+fig_fdtd
+```
+
+Pick a receiver in the menu. The legend gives its error, and the lower panel gives the difference from the exact field.
+
+## Step 5: check the lattice against the exact field
+
+The last check runs the lattice itself.
+The case below states an `acoustic` physics on a D2Q9 lattice in Python, as [Using Neurde from Python](../tutorials/library.qmd) does.
+The box is 104 cells deep and 64 cells wide. A sponge of 12 cells closes each end of the depth axis, and the lateral axis is periodic.
+The `AcousticMedium` holds the two layers and the interface at depth 58.5. Each layer states its kinematic viscosity `nu`, which is half of the longitudinal viscosity `eta` of the reference layer of Step 4.
+The `drive` block of the source gives its gain the Ricker wavelet of the reference, a `ricker` track of the frequency 0.03.
+A case written in Python states a `drive` as a case from a file does.
+The config folds it into a track and a binding.
+[Runtime control](../utils/runtime-control.qmd) lists the tracks and the drivable names.
+
+```{python}
+#| label: lbm
+LBM_GRID, LBM_STEPS, SPONGE = (104, 64), 150, 12
+LBM_SOURCE, LBM_INTERFACE = 28, 58.5
+LBM_RECEIVERS = [(18, 32), (28, 52), (50, 32), (68, 32), (80, 32)]
+
+
+def lbm_run():
+    source = MultipoleSourceConfig(
+        type="monopole", control_id="source", amplitude=1e-3, width=2.0,
+        position=[LBM_SOURCE + 0.5, LBM_GRID[1] // 2 + 0.5],
+        drive={"gain": {"type": "ricker", "frequency": FREQUENCY}},
+    )  # fmt: skip
+    medium = AcousticMedium(
+        axis=0,
+        interfaces=[LBM_INTERFACE],
+        layers=[
+            AcousticLayer(fluid_sound_speed=C, density=1.0, kinematic_viscosity=LOSSY_TOP.longitudinal_viscosity / 2),
+            AcousticLayer(fluid_sound_speed=2 * C, density=1.0, kinematic_viscosity=LOSSY_BOTTOM.longitudinal_viscosity / 2),
+        ],
+    )  # fmt: skip
+    sponge = AbsorbingSponge(width=SPONGE, sigma_max=0.3)
+    case = CaseConfig(
+        id="acoustic_walkthrough",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=list(LBM_GRID), resolution=1),
+            temporal=TemporalDiscretizationConfig(grid=LBM_STEPS, resolution=1),
+        ),
+        physics=AcousticPhysicsConfig(
+            parameters=AcousticParameters(
+                kinematic_viscosity=LOSSY_TOP.longitudinal_viscosity / 2,
+                reference=AcousticReferenceSpec(density=1.0),
+                medium=medium,
+            ),
+            forcing_term=MultipoleSourcesForcingTermConfig(sources=[source]),
+        ),
+        lattice=LatticeConfig(type="D2Q9"),
+        solver=LBMSolverConfig(),
+        collision=BGKCollision(),
+        equilibrium_closure={"F": PolynomialClosure()},
+        boundary_conditions=BoundaryConditions(
+            x=AxisFaces(low=NeumanFace(absorbing=sponge), high=NeumanFace(absorbing=sponge)),
+            Periodic=PeriodicAxes(axes=["y"]),
+        ),
+    )  # fmt: skip
+    return SolverRunConfig(case=case)
+
+
+def at_rest(x, y):
+    x, y = torch.meshgrid(x, y, indexing="ij")
+    return {
+        "density": torch.ones_like(x),
+        "velocity": torch.zeros(*x.shape, 2, dtype=x.dtype),
+        "temperature": torch.full_like(x, C**2),
+    }
+
+
+lbm = lbm_run()
+lattice = neurde.build_solver(
+    lbm, logger=NeurdeProcessLog.null("acoustic"), process_config=single_process_config(device="cpu")
+)
+with torch.no_grad():
+    stepped = lattice(
+        initial_state(lattice, lbm, at_rest), pred_length=LBM_STEPS, save_results=False, record_forecast=True
+    )
+density = stepped.observables["density"][0, 0].numpy()
+print(type(lattice).__name__, type(lattice.physics).__name__, density.shape)
+print("source gain track:", sorted(lbm.runtime_control.tracks), "bound to", lbm.runtime_control.bindings[0].target)
+print(f"density from {density.min():.6f} to {density.max():.6f}")
+```
+
+One call with `pred_length=150` and `record_forecast=True` steps the run and keeps the density of every step.
+The default Ricker track peaks at `1.5 / f`, and the reference matches it with `periods=1.5`.
+
+The reference needs both emitters of `viscous_monopole`. In a BGK fluid the mass source also drives the viscous stress [@Viggen2013a].
+The lateral period of the exact field is the 64 cells of the box, so the exact field has the images of the periodic lattice.
+The pressure of the lattice is `c^2 (rho - 1)` with the `c^2` of the layer that holds the receiver.
+
+```{python}
+#| label: lbm-exact
+lbm_layered = LayeredHalfSpace(LOSSY_TOP, Interface(LBM_INTERFACE, LOSSY_BOTTOM))
+pair = viscous_monopole(
+    LBM_SOURCE, FREQUENCY, amplitude=1e-3, width=2.0, layer=LOSSY_TOP,
+    lateral=LBM_GRID[1] // 2, periods=1.5,
+)  # fmt: skip
+exact_lbm = solve(
+    lbm_layered, pair, shape=LBM_GRID, dx=1.0, dt=1.0, steps=LBM_STEPS,
+    receivers=LBM_RECEIVERS, lateral_period=LBM_GRID[1],
+).receivers.numpy()  # fmt: skip
+squared = [(LOSSY_TOP if z < LBM_INTERFACE else LOSSY_BOTTOM).sound_speed ** 2 for z, _ in LBM_RECEIVERS]
+lbm_series = np.stack(
+    [(density[:, z, x] - 1.0) * c2 for (z, x), c2 in zip(LBM_RECEIVERS, squared)], axis=1
+)
+lbm_errors = [peak_error(lbm_series[:, k], exact_lbm[:, k]) for k in range(len(NAMES))]
+for name, error in zip(NAMES, lbm_errors):
+    print(f"{name:20s} error {error:.2%} of the exact peak")
+```
+
+The lattice field stays within 6.4% of the exact peak at all five receivers. The errors run from 3.92% to 6.32%.
+The lattice has a dispersion of its own, and it differs from the scalar reference in its shear stress at an interface.
+[Exact acoustic reference](../utils/acoustic-reference.qmd) measures where the two differ.
+
+```{python}
+#| label: fig-lbm
+#| fig-cap: "The lattice field against the exact field at five receivers."
+#| fig-alt: "Top: pressure against the step at one receiver, the exact field as a line and the lattice field as markers. Bottom: their difference. A menu picks one of five receivers."
+fig_lbm = receiver_figure(exact_lbm, lbm_series, lbm_errors, "lattice")
+fig_lbm
+```
+
+The menu works as in the last figure. The receivers lie in the order of the arrival of their pulses.
+
+```{python}
+#| label: fig-errors
+#| fig-cap: "The error of the FDTD field and of the lattice field at each receiver."
+#| fig-alt: "A bar chart with two bars for each of five receivers. The bars give the largest difference from the exact field as a percent of its largest value."
+fig_errors = go.Figure()
+fig_errors.add_bar(x=NAMES, y=[100 * e for e in fdtd_errors], name="FDTD", text=[f"{100 * e:.1f}" for e in fdtd_errors])
+fig_errors.add_bar(x=NAMES, y=[100 * e for e in lbm_errors], name="lattice", text=[f"{100 * e:.1f}" for e in lbm_errors])
+fig_errors.update_layout(
+    title="Largest difference from the exact field, percent of its peak",
+    yaxis_title="error (%)", barmode="group", height=380,
+)
+fig_errors
+```
+
+The bars repeat the numbers of the last two steps. The two runs use different boxes, so the bars compare the sizes of the errors.
+
+## What to look for
+
+- **The echo.** Its time follows the ray from the source to the interface and back to the receiver. The two differ by less than 1 step at all five depths.
+- **The coefficients.** The solved pulses give `R` and `T` of the closed form, and only the impedance ratio counts. The energy balance holds in all ten cases.
+- **The oracle.** The FDTD field is within 3.8% of the exact peak at five receivers in a lossy two-layer medium.
+- **The lattice.** The LBM run is within 6.4% of the exact peak at five receivers. Its error rises from 3.92% at the first receiver to 6.32% at the last.
+
+## Try it
+
+The cell below runs the FDTD solver in a lossless medium at three frequencies. A higher frequency has fewer cells per wavelength.
+A sponge of 20 cells absorbs the outgoing wave, and the error counts the nodes inside the sponge.
+To try other changes, set `DEPTHS` in the field cell or a relaxation time in the FDTD cell. Then run the page again.
+
+```{python}
+#| label: refine
+EDGE = 20
+
+
+def dispersion_error(frequency):
+    steps = round(2 / frequency)
+    source = viscous_monopole(50, frequency, amplitude=1e-3, width=2.0, layer=TOP, periods=1.5)[0]
+    medium = LayeredHalfSpace(TOP)
+    exact = solve(
+        medium, [source], shape=(101, 101), dx=1.0, dt=1.0, steps=steps + 1, frame_steps=[steps]
+    ).wavefields[0]  # fmt: skip
+    speed, viscosity = medium.rasterize((101, 101))
+    approx = fdtd(
+        speed, viscosity, source, steps=steps, frame_steps=[steps], sponge=EDGE
+    ).pressure[0]  # fmt: skip
+    inside = (slice(EDGE, -EDGE), slice(EDGE, -EDGE))
+    return peak_error(approx.numpy()[inside], exact.numpy()[inside])
+
+
+dispersion = {}
+for frequency in (0.02, 0.03, 0.04):
+    dispersion[frequency] = dispersion_error(frequency)
+    print(f"f = {frequency}: {C / frequency:4.1f} cells per wavelength, FDTD error {dispersion[frequency]:.2%}")
+print(f"the error grows by {dispersion[0.04] / dispersion[0.02]:.1f} as the cells per wavelength halve")
+```
+
+The error grows from 1.35% at 28.9 cells per wavelength to 4.12% at 14.4 cells per wavelength.
+It grows by a factor of 3.1 when the cells per wavelength halve.
+The module docstring of `fdtd` names this error as the dispersion of a second-order scheme.
+
+## Where this lives in Neurde
+
+- [Analytic references in Python](../api/reference.qmd) lists `solve`, `fdtd`, `Layer`, `LayeredHalfSpace`, `viscous_monopole` and the other names of this page.
+- [Exact acoustic reference](../utils/acoustic-reference.qmd) gives the method, the checks against other answers and the limits of the exact field.
+- [Acoustic media](../kinetic-theory/acoustic.qmd) describes the acoustic physics, its layers and the shipped cases `xia-homogeneous` and `xia-layered`.
+- [Physics in Python](../api/physics.qmd) lists `AcousticPhysicsConfig` and `AcousticMedium`.
+- [Forcing in Python](../api/forcing.qmd) lists `MultipoleSourceConfig`.
+- [Runtime control](../utils/runtime-control.qmd) explains the tracks and the bindings that drive a source.
+- [Case verification](../utils/verification.qmd) lists the gates that a run passes beside the exact field.
+- The [Sod walkthrough](sod.qmd) checks a finite-volume run against an exact solution in the same way.

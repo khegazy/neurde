@@ -1,0 +1,358 @@
+---
+title: "Grid Campaigns"
+date: 2026-11-12
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+# Grid Campaigns
+
+A **grid campaign** runs one case and task for each point of a design of Hydra overrides. A design is, for example, a
+Reynolds ladder of datasets, a collision against a grid size or a seed replicate. It has no
+objective and no search. The campaign enumerates the points, launches them and tabulates them. For a search
+that decides its next point from the last result, see [Sweeps](sweeps.qmd).
+
+Several grids can run as a [pipeline](#pipelines). A pipeline holds stages that wait on one another. Examples are
+a simulation, the training that reads it, and a training that starts from the weights of the
+one before.
+
+A grid spec is **not** a Hydra compose root. It names a case (`case: doubly_periodic/shear_layer`)
+and emits override strings per point, as a sweep does.
+
+## Quick start
+
+```bash
+# Plan the points, compose each one (a bad override fails here), print the commands
+python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml \
+    case=testing/minimal --dry-run
+
+# Run what has not run, one point after another on this machine
+python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml \
+    case=testing/minimal launch=local_cuda
+
+# On Perlmutter: one Slurm job per point, all submitted at once
+python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml \
+    case=doubly_periodic/shear_layer \
+    launch=perlmutter_regular io.save_results=true
+
+# The table of the manifest of an earlier plan or run, without running anything
+python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml \
+    case=testing/minimal --status
+```
+
+The grid applies every override on the command line other than `case=` and `launch=` to every
+point.
+
+## The spec
+
+```yaml
+name: re_ladder
+case: null                     # required on CLI: case=<group>/<case>
+task: simulate                 # simulate, or a training task
+launch: local                  # a preset of configs/launch/
+fixed_overrides: []            # applied to every point
+
+axes:                          # the points are the product of these factors
+  - case.physics.parameters.reynolds: [50000, 62500, 75000]
+  - zip:                       # keys that vary together (equal lengths)
+      case.discretization.spatial.grid: [[256, 256], [512, 512]]
+      launch.slurm.time: ["02:00:00", "08:00:00"]
+  - points:                    # an explicit list of points
+      - {case.physics.parameters.mach: 0.05, case.discretization.temporal.grid: 400}
+      - {case.physics.parameters.mach: 0.1, case.discretization.temporal.grid: 200}
+
+exclude:                       # drop the points that match every key of an entry
+  - {case.physics.parameters.reynolds: 75000, case.physics.parameters.mach: 0.1}
+
+run_root: outputs/grids        # <run_root>/<name>/ holds the points and the results
+report: [stop_reason, accepted_steps, wall_time_s]
+```
+
+| Field | Role |
+| ----- | ---- |
+| `name` | Label of the campaign: its output directory and Slurm job names |
+| `case`, `task`, `launch`, `fixed_overrides` | As in a sweep: the case, the app (`simulate` runs `neurde.apps.simulate`, a training task `neurde.apps.train`), the launch preset and the overrides every point shares |
+| `axes` | A list of factors. The points are every combination of one option of each factor, and the last factor varies fastest |
+| `exclude` | Entries of keys and values. A point that matches every key of an entry is dropped. The grid refuses an entry that matches no point or names a key that no axis varies |
+| `run_root` | Output root (default `outputs/grids`) |
+| `report` | Keys of each point's `metrics` shown beside its parameters |
+
+A key is a Hydra override path, so group swaps work (`collision@case.collision` with
+`[bgk, regularized]`). An override that adds a key takes the `++` prefix in the key
+(`++case.x.y`). A key must appear in only one factor. There are three kinds of factor:
+
+- **`key: [v1, v2, …]`** one axis. A value can itself be a list (`[[256, 256], [512, 512]]`
+  is two values of a grid).
+- **`zip: {key_a: […], key_b: […]}`** keys that move together, for example a Reynolds number
+  with the grid it needs. The lists must have one length.
+- **`points: [{…}, {…}]`** explicit points. Every entry must state the same keys.
+
+A zipped or listed factor multiplies the other factors like an axis does.
+
+## Points
+
+A point's name comes from its parameters alone (`p` and eight hex digits of their hash).
+Growing the grid (another value, another axis) therefore keeps the name, the output directory and the
+result of every point that the grid already had. A point writes to `<run_root>/<name>/<point id>/`.
+
+`<run_root>/<name>/manifest.json` records the points. It holds the parameters, the run directory and
+the Slurm job that the campaign submitted for the point. For a simulate point it also holds the
+dataset directory that the point files its rollout under (named by its identity key). Planning composes every point. An override that does
+not compose (a typo, an unknown group value) therefore fails before anything launches, and the error names the
+point.
+
+## Running
+
+A point is in one of five states. Only a pipeline sets `blocked`:
+
+| State | Meaning |
+| ----- | ------- |
+| `complete` | A simulate point that saves its rollout is complete when the dataset of its identity key has run to its end (the manifest published it and no checkpoint is left). Any other point is complete when its `run_result.json` says `completed` |
+| `failed` | Its result says `failed` or `timeout`. The campaign records a run that dies before it can report as failed, and a Slurm point whose job ended without completing (see [Slurm launch](#slurm-jobs-that-end-badly)) |
+| `submitted` | It has Slurm jobs and no final result yet. A result that says `interrupted` is not final: a run that a shutdown request stopped (the walltime of its job) is `submitted` while its continuation jobs run |
+| `pending` | None of these |
+| `blocked` | A point that it waits on failed or is blocked. See [Running a pipeline](#running-a-pipeline) |
+
+A run launches the `pending` points. `--retry-failed` adds the `failed` ones, and
+`--resubmit` adds the `submitted` ones whose jobs Slurm does not report.
+`--max-points N` caps the launch, `--max-queued N` caps the jobs in the Slurm queue (see below), `--plan-only` writes the manifest and stops, and
+`--dry-run` prints each command and launches nothing. It writes no manifest.
+
+**Completeness is the dataset's, not the campaign's.** The campaign does not launch a simulate point whose rollout is
+already complete under its identity key. This holds whichever grid or campaign made the rollout.
+A second grid that overlaps the first therefore reuses its data.
+
+- **Local launch** (`launch=local`, `local_cuda`): the points run as subprocesses one after
+  another. Each runs on the preset's one device, so two simulations never share it.
+- **Slurm launch** (a preset with a `launch.slurm` block): the campaign submits every point at once
+  as its own job through the machine script, without waiting. The manifest records the job
+  ids.
+
+The command prints a markdown table with these columns:
+
+- The point.
+- One column per parameter.
+- Its state.
+- The `identity_key` of the dataset that a simulation or coarse-grain point writes.
+- The keys of `report`.
+
+The command also writes the table as `<run_root>/<name>/results.csv`. It rewrites that file after every point, so an interrupted
+campaign keeps what finished.
+
+**Looking a dataset up.** A hash names a dataset directory. Each case directory
+(`{data_root}/{group}/{case_id}/`) therefore also gets an `index.csv` at the end of a run and on `--status`.
+It has one row per identity key. A row gives the case's physics parameters, grid and steps, collision, precision,
+the tiers the dataset holds and whether it is complete. A row also gives any other leaf of the case in which the datasets
+of the case differ. The campaign rebuilds the file each time from the directories' own `config.yaml` and `manifest.yaml`.
+It never appends to the file, so the file cannot go stale. `python -m neurde.io.dataset.index <data_root>`
+rebuilds all of them.
+
+## Simulation grids
+
+`campaigns/grid/simulate.yaml` is the generic template. It runs one case per point, for questions of
+the form "which collision, limiter or grid keeps this case stable". The simulate app writes
+`metrics/run_result.json` whether the rollout finishes, aborts or raises. The `metrics` are
+`stop_reason`, `accepted_steps`, `rejects` and `wall_time_s`. A diverged point is therefore a row of
+the table, and not the end of the campaign. The template sets `io.save_results=false`, so a study
+of stability writes no rollouts. Leave that setting out to generate datasets, one per point, under
+`{paths.data_root}/{group}/{case_id}/{identity}`.
+
+## Cases that derive their grid
+
+A case that authors `discretization.optimal` gets its grid from its physics
+([Optimize the grid](optimize-grid.qmd)). A point that changes the physics (a Reynolds
+axis) therefore changes the grid. Planning runs `optimize_grid` for each such point, into the point's
+own `<run_root>/<name>/<point id>/preprocessing/`. It launches the point with
+`paths.preprocessing_dir` set to that directory (recorded as `preprocessing_dir` in `manifest.json`). So
+no point overwrites another's grid or the case's shared file under `simulations/`. The app
+gets only the overrides that reach the case and the launch (`case…`, `collision@case…`,
+`launch…`), and not the task, the model or the io. It is cheap (seconds on a CPU), so it runs on
+the machine that plans, also for a Slurm launch. Planning keeps a grid already derived from the same
+physics. It derives a grid again when the physics differ. `--dry-run` derives too,
+because the planner cannot compose the points without their grids.
+
+A point whose grid the optimizer cannot derive fails the plan, and the error names the point. An example is a constraint that
+the optimizer cannot meet, such as a `max_grid` too small for the Reynolds number.
+
+## Pipelines {#pipelines}
+
+A pipeline is a list of grids (stages) that run in order. The points of each stage wait on the points
+of another. A pipeline file has `stages:`. A file without it is a pipeline of one stage.
+
+```yaml
+name: ladder
+launch: perlmutter_regular      # a stage may state its own
+fixed_overrides: [launch.compile=true]
+
+stages:
+  - name: data
+    task: simulate
+    axes:
+      - case: [group/dpsl_50k, group/dpsl_100k]
+      - case.discretization.spatial.grid: [[64, 64], [32, 32]]
+  - name: stabilizer
+    task: train_component
+    fixed_overrides: [model=stabilizer_deq_fneq]
+    axes:
+      - case: [group/dpsl_50k, group/dpsl_100k]
+      - launch.seed: [1, 2, 3, 4]
+    after:
+      - stage: data
+        match: [case]
+  - name: solver
+    task: train_solver
+    launch: frontier_batch
+    fixed_overrides: [model=learned_closure_mlp_f]
+    axes:
+      - case: [group/dpsl_50k, group/dpsl_100k]
+      - launch.seed: [1, 2, 3, 4]
+      - case.discretization.spatial.grid: [[64, 64], [32, 32]]
+    after:
+      - stage: stabilizer                  # the head of each chain starts from the
+        match: [case, launch.seed]        # stabilizer ...
+        link: weights.stabilizer
+        first_of: case.discretization.spatial.grid
+      - chain: case.discretization.spatial.grid
+        link: weights.solver              # ... and the rest from the solver before
+```
+
+A stage is a grid (the fields above). It takes the pipeline's `case` and `launch` unless it states
+its own. Its `fixed_overrides` follow those of the pipeline. It writes
+under `<run_root>/<pipeline>/<stage>/`. `case` can be an axis key, so one stage can span
+several cases (`case: [a, b]`, or `points:` for a different list of grids per case). The
+campaign's `case=` fills in a stage that has no case axis.
+
+### What a stage waits on
+
+An `after:` entry names the points that one point waits on, in one of two ways, and can carry a
+`link`:
+
+- **`stage: <name>`** waits on the points of an earlier stage that match this
+  point on the `match` keys (by default the keys both stages vary). A point with nothing to wait
+  on in that stage is an error, because its inputs would not exist.
+- **`chain: <key>`** waits on the point that differs only in the previous value of *key*, with the
+  values in the order the stage lists them. A chain therefore runs finest to coarsest if you list it
+  that way. Each (case, seed, …) is its own chain, and the first value waits on nothing. Chains
+  need no `stage`, because they are within the stage.
+- **`first_of: <key>`** restricts a `stage` entry to the points that are the first value of
+  *key* in their chain. The head of a chain starts from another stage's weights, and the
+  rest start from the point before.
+- **`link_dataset: <override key>`** gives the key the rollout file that the point waited on writes (its
+  tier of its dataset, `paths.dataset_path`). It is for a run whose own identity does not name that dataset.
+  A surrogate's identity includes its solver, which is not the one that wrote the data. The waited
+  stage must write a dataset, and exactly one point of it matches.
+- **`link: <override key>`** gives the key the run directory of the point waited on.
+  `weights.solver=<run dir>` starts a run from the weights that run trained.
+  [weights](../config/training.qmd#component-pretrain) names the keys `weights.stabilizer`,
+  `weights.G` and `weights.solver`. A link needs exactly one point to wait on. An entry without
+  a link only orders the runs and can wait on several.
+
+Planning composes every point before it knows what the point waits on. The reason is that compose
+resolves a `weights` ref to a checkpoint that does not exist until the run before has trained.
+The campaign therefore finds a bad link key when the run starts, and not at planning.
+
+### Running a pipeline
+
+The command is the grid's. The stages launch in the order the file lists them. A point
+launches when every point it waits on is complete:
+
+- **Local launch:** the points run one at a time, so a point's predecessors have finished or
+  failed by then. A point whose predecessor failed (or is itself blocked) is **blocked**. The
+  campaign does not run it, and it affects nothing else. `--retry-failed` runs the failed point again and
+  releases what waited on it.
+- **Slurm launch:** the campaign submits every point at once. Each job carries `--dependency afterok:<job ids>` on
+  the jobs of the points it waits on that are still in the queue (a complete predecessor is no
+  dependency), and `--kill-on-invalid-dep=yes`, so that Slurm cancels a job whose predecessor did not end well and
+  does not leave it pending for ever. The campaign submits a point that starts from
+  weights without the pre-flight check, which would fail on weights that do not
+  exist yet. The manifest records every job of a point, the job and its continuation jobs. See
+  [Slurm jobs that end badly](#slurm-jobs-that-end-badly).
+- **`--max-queued N`** keeps the jobs of the campaign in the Slurm queue to N, for a machine that limits the jobs of a
+  user (Frontier allows 100). A job counts while it waits or runs, and a job that waits on one that did not end well counts until Slurm cancels it. The command asks `squeue`
+  once for the jobs of the user and counts those that the manifests name, so the jobs of another campaign or of a
+  hand-submitted run do not count: give N the limit less the jobs that you submit otherwise. A point takes `launch.slurm.repeat` jobs and
+  is submitted whole, in the order of the stages and the design, while its jobs fit. A point that does not fit waits, and
+  so does what waits on it, for a later run, which goes on from the manifest: the command does not wait for the queue to
+  drain, so run it again as jobs end. A local stage takes no room. The command refuses an N below the jobs of one point and a
+  pipeline with no Slurm stage, and a launch that cannot ask `squeue` stops, because a guessed count could pass the limit.
+  A dry run that cannot ask says so and counts none.
+- **`--stage <name>`** (repeatable) launches only the points of that stage. A point whose
+  predecessor is neither complete nor in this run waits for a later run.
+- **`--dry-run`** prints every command in order. A point that waits on one the same dry run
+  would launch names it (`--dependency <stage>/<point id>`) in place of a job id.
+- **`--status`** records the points whose Slurm jobs ended (see below), then prints the table of each stage. Every stage has its own `manifest.json` and
+  `results.csv`. Before any run has written a manifest it prints a line that says so and exits with status 1.
+
+### What a stage can run
+
+A stage runs `simulate`, `coarse_grain`, a training task or an evaluation task
+(`eval`). Every one of those apps writes
+`metrics/run_result.json` in its run directory (completed, interrupted by a shutdown request, or failed with the
+error). A point is complete when its result says `completed`, with two exceptions:
+
+- A **simulate** point that saves its rollout is complete when the dataset of its identity key
+  is complete (see above).
+- A **coarse-grain** point is complete when two things hold. The manifest of the dataset it reads publishes the tier it builds
+  (`task.targets_spatial`, else the case's `coarse_grain.targets_spatial`), and the file is there.
+  A tier built by any earlier run, in or outside a campaign, is therefore not
+  built again.
+
+A coarse-grain point finds its dataset the way the app does, from the case and its overrides.
+It must therefore compose the same case overrides as the simulate stage it waits on (the identity key
+names the dataset). A training or evaluation point reads the tier it asks for
+(`data_tier`). An evaluation point starts from the weights of a training point through a `link`
+(`weights.solver`).
+
+### Slurm jobs that end badly {#slurm-jobs-that-end-badly}
+
+A job that Slurm ends at its time limit, kills for memory or cancels writes no result, so
+the files of its point cannot say that it ended. Slurm leaves a job that waits on it with `afterok`
+pending for ever, because `afterok` needs a job that ended `COMPLETED`. Before a launch and before
+`--status`, the campaign therefore asks Slurm (`squeue`, and `sacct` for a job that left the queue) about
+every `submitted` point and records what it finds:
+
+- A job that ended `TIMEOUT` or `DEADLINE` gives the result `timeout`. A job that ended `FAILED`,
+  `OUT_OF_MEMORY`, `NODE_FAIL`, `BOOT_FAIL`, `PREEMPTED` or `CANCELLED`, or that waits on a job that did not end well
+  (`DependencyNeverSatisfied`), gives `failed`. The error names the job and its state. The point keeps the
+  metrics, the objective and the checkpoint of an earlier `interrupted` result. It is `failed`, and
+  `--retry-failed` launches it, and then the points that waited on it, after its new job.
+- A point whose every job ended `COMPLETED` and whose result is `interrupted` or missing is `failed` as well: no job
+  is left to continue the run.
+- A point whose jobs run or wait is left alone. So is a point whose job Slurm does not report (the machine may keep
+  no accounting, or the job may be old). The campaign never takes an unknown state for an end, and the table names the
+  job. `--resubmit` launches such a point.
+- A point whose result says `completed` is complete, whatever Slurm calls its job: a job that Slurm kills
+  while its tracker finishes has written the result first. A point that was submitted after it with `afterok`
+  never starts. The campaign records that point as `failed`, and `--retry-failed` launches it without a
+  dependency.
+- A machine without `squeue` records nothing and says so. The campaign reads the result files again before it
+  writes, and it never replaces a final result.
+
+### Runs longer than one allocation
+
+`launch.slurm.repeat: N` splits each run of a Slurm launch over N jobs. The first job starts the
+run. Each later job, submitted with `--dependency` on the one before, resumes it
+(`paths.resume_from`, no pre-flight). What waits on the point waits on the last job. A
+continuation of a run that already finished resumes it and stops, so N can be generous.
+A job that stops for its walltime saves a checkpoint, writes the result `interrupted` and ends well, so that the next
+job starts. The point stays `submitted` while the chain runs, and the job that finishes the run writes `completed`.
+A job that Slurm kills instead leaves the jobs after it unable to start. The campaign then records the point as failed.
+`--dry-run` prints the first command and how many continuations follow it.
+
+## Limits
+
+- A point is one job (or a chain of `repeat` jobs). The campaign does not use a job array.
+
+## Related
+
+- [Campaigns](index.qmd): grids, sweeps and scaling campaigns side by side.
+- [Sweeps](sweeps.qmd): adaptive search over a space.
+- [Quickstart](../tutorials/quickstart.qmd): Slurm and the single-case pipeline.

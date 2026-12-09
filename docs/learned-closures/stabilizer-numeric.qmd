@@ -1,0 +1,290 @@
+---
+title: "Numeric stabilizers"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+This page describes the numeric stabilizers: the entropic $\alpha$, the KBC $\gamma$ and the limiters. A numeric model has no weights, so it needs no training run.
+It is a separate page because its reader picks a collision rule and does not train a network.
+The [stabilizer page](stabilizer.qmd) holds the table of types and what numeric and learned models share. The learned models are on [Learned stabilizers](stabilizer-learned.qmd).
+
+## Numeric entropic $\alpha$
+
+`type: entropic` solves the Ansumali–Karlin isoentropy condition
+
+$$
+H\!\left(f + \alpha(f_{\mathrm{eq}}-f)\right) = H(f).
+$$
+
+The nontrivial root is strictly over-relaxed ($\alpha>1$) and recovers BGK near
+equilibrium ($\alpha\to 2$). Discrete positivity on the ELBM segment
+$f+\alpha(f_{\mathrm{eq}}-f)\ge 0$ is the portable invariant. For a linear
+collide scale, that set is equivalent to a state-dependent
+$\alpha\le\alpha_{\max}(F,F_{\mathrm{eq}})$ (Ansumali–Karlin). The
+hot path, however, enforces it in **population space** via
+`project_alpha_positive_populations` and does not clamp to a precomputed
+bound $\alpha_{\max}(F,F_{\mathrm{eq}})$.
+
+The sums over the populations ($H$, $\partial H/\partial\alpha$, $S_2$, $S_3$) take
+one channel at a time in an eager run that records no graph, so no $(B,Q,\ldots)$
+temporary is alive. On a large $D3Q27$ brick this uses over an order of magnitude less
+memory. The sums take the whole population in a compiled run, where the kernel fuses them.
+They also take the whole population when the run records an autograd graph, where the code
+saves the same tensors either way. `population_channels` in `neurde/kinetic/entropy.py`
+makes the choice. It is not a setting.
+
+The step finds each cell's $\alpha$ from its own populations and carries nothing
+over from the previous step. With $d=f_{\mathrm{eq}}-f$ and $\varepsilon$
+the working-dtype machine epsilon, the cell first forms
+
+$$
+S_2=\sum_i \frac{d_i^2}{f_{\mathrm{eq},i}},\qquad
+S_3=-\sum_i \frac{d_i^3}{f_{\mathrm{eq},i}^2}.
+$$
+
+- **Series.** Where $S_2\le S_c\,\rho$, the nonequilibrium is too small for the
+  entropy balance to resolve. Then
+
+  $$
+  \alpha = 2-\frac{S_3}{3S_2}+O(e^2),
+  $$
+
+  Here $e$ is the relative departure of the populations from equilibrium. The
+  threshold is $S_c=\min(\varepsilon/10^{-8},\,10^{-4})$ (`ELBM_ALPHA_PRECISION`,
+  `ELBM_SERIES_S2_MAX` in `neurde/constants.py`), about $2\times10^{-8}$ in
+  float64. The series uses only $S_2$ and $S_3$. It never uses a conserved moment of
+  $d$, whose rounding is what the entropy balance is made of (see below).
+
+- **Newton on the cancellation-free residual.** Elsewhere $\alpha$ is the root of
+
+  $$
+  R(\alpha)=D_0+\frac1\alpha\sum_i f_i\,\phi\!\left(1+\frac{\alpha d_i}{f_i}\right),
+  \qquad D_0=\sum_i d_i\left(\ln\frac{f_i}{w_i}+1\right),
+  \quad \phi(y)=y\ln y-y+1,
+  $$
+
+  This residual is $G(\alpha)/\alpha$ for $G(\alpha)=H(f+\alpha d)-H(f)$, rewritten
+  exactly. Every term of the sum is positive and $O(e^2)$. $R$ is monotone.
+  Dividing by $\alpha$ removes the trivial root $\alpha=0$ that Newton on $G$
+  can jump to. Newton starts from the series value
+  (`entropy_alpha` in `neurde/solver/lbm/collisions/entropic/numeric/entropy_root.py`).
+  `tol` is a tolerance on the Newton step in $\alpha$, not on a residual. A cell
+  is converged when its step falls below `tol`, and a series cell always is. A cell
+  that has not converged after `max_iterations` keeps its last iterate. The convergence
+  statistics count it, and the code does not replace it by BGK.
+
+The code enforces discrete positivity on the ELBM segment in population
+space, as before. The series value and every Newton proposal go through
+`project_alpha_positive_populations`. That function backtracks toward the previous
+iterate (BGK $\alpha=2$ for the series) when the mirror
+$f+\alpha(f_{\mathrm{eq}}-f)$ has a negative population. It also remaps undershoot
+of the classical over-relax edge ($\alpha\le 1+\varepsilon$) to $\alpha=2$
+rather than onto $1+\varepsilon$ (full relaxation to $f_{\mathrm{eq}}$). Cells
+that already have a negative population cannot define $H$. They relax straight
+to $f_{\mathrm{eq}}$ with $\alpha=2\tau$. Learned DEQ surrogates
+(`entropy_root_deq`, `deq`) use the same population guard for physics hints and
+public $\alpha$. The configurable head boxes $[\alpha_{\min},\alpha_{\max}]$ are
+separate. The surrogates do not use `entropy_alpha`. Their hints come from the
+residual $G(\alpha)$ and $H'(\alpha)$ of the old formulation
+(`calculate_entropy_alpha` and a Newton direction on $G$). See `deq.py` and
+`entropy_root_core.py`, which `entropy_root_deq` and `native_deq` share.
+
+See [@Ansumali2002] for the entropy function and the entropic collision.
+
+A forcing that shifts the macroscopic state changes what the stabilizer sees. [Sources and the stabilizer's equilibrium](stabilizer.qmd#sources-and-the-stabilizers-equilibrium) describes the equilibrium that the model reads in that case.
+
+### Why $\alpha$ is erratic near equilibrium
+
+A probe that is not part of the repository measured the numbers of this section. They entered the page on 2026-10-05, the date of the commit that added them.
+The cases are `testing/minimal_weakly`, random D2Q9 states, a Taylor–Green vortex, a multipole check and the doubly periodic `Re-50k` shear layer.
+
+The previous implementation was Newton on $G$ itself. It started from the value of the
+last step, converged on $|G(\alpha)|\le\mathrm{tol}$ and had a BGK fallback. It
+gave exactly $\alpha=2$ in a uniform fluid and close to 2 in a developed flow.
+In a nearly quiet flow (`testing/minimal_weakly`, 48×48, 30 steps from a
+Gaussian density bump) it scattered over 1.07–2.82 in a fifth of the cells:
+
+| bump | `stability_scale` min | max      | cells within 1e-3 of 2 |
+| ---- | --------------------- | -------- | ---------------------- |
+| 0    | 2.000000              | 2.000000 | 100 %                  |
+| 1e-4 | 1.0006                | 3.659    | 80 %                   |
+| 1e-2 | 1.0006                | 3.127    | 93 %                   |
+
+A Taylor–Green vortex ($\mathrm{Re}=1000$, 48×48, 600 steps) was unaffected
+(decay rate 7.568e-5 entropic against 7.563e-5 BGK).
+
+**Why it matters.** The collision is $f'=f+(\alpha/2\tau)(f_{\mathrm{eq}}-f)$, so
+its relaxation time is $2\tau/\alpha$ and $\nu=c_s^2(2\tau/\alpha-1/2)$. A change
+$\delta\alpha$ moves the viscosity by
+
+$$
+\frac{\delta\nu}{\nu}=-\frac{\tau\,\delta\alpha}{2(\tau-\tfrac12)},
+$$
+
+The factor $\tau/(2(\tau-\tfrac12))$ is 5000 at $\mathrm{Re}=37500$
+($\tau-\tfrac12=5\times10^{-5}$). Weak waves in a quiet fluid and the cells
+around a source showed it. With the entropic collision the multipole
+far-field amplitude came out 1.5–4 % below the Green's function (BGK
+0.5–1.2 %).
+
+**The expansion.** Write $f=f_{\mathrm{eq}}(1+e)$. With mass and momentum
+conserved, $\sum f_{\mathrm{eq}}e=0$. With $\ln(f_{\mathrm{eq}}/w)$ linear in
+the conserved velocities (what makes $f_{\mathrm{eq}}$ the entropy minimizer),
+the linear terms of $G$ drop:
+
+$$
+\frac{G(\alpha)}{\alpha}=\tfrac12 S_2(\alpha-2)
++\tfrac16 S_3\,(3-3\alpha+\alpha^2)+O(e^4),
+$$
+
+Here $S_2=\sum f_{\mathrm{eq}}e^2$ and $S_3=\sum f_{\mathrm{eq}}e^3$, so
+$\alpha=2-S_3/(3S_2)+O(e^2)$. This is the textbook statement that a resolved
+simulation has $\alpha=2$ (the entropy is then its second-order form). See [@Karlin2011] and [@Atif2022], whose closed-form
+$\alpha$ also tends to 2. The statement here has the first correction made explicit: ELBM is BGK
+up to $O(e)$, and that $O(e)$ is its adaptive dissipation. The table holds the result in 60-digit
+arithmetic, for random exactly conserving D2Q9 states of size $e$ rounded to
+float64. It gives the median over 40 states of $|\alpha-\alpha_{\mathrm{exact}}|$, with
+$\tau-\tfrac12=8.3\times10^{-3}$:
+
+| $e$  | exact $\lvert\alpha-2\rvert$ | old Newton on $G$ | $\alpha=2$ | series $2-S_3/(3S_2)$ |
+| ---- | ---------------------------- | ----------------- | ---------- | --------------------- |
+| 1e-6 | 8.6e-8                       | 8.6e-8            | 8.6e-8     | 7e-15                 |
+| 1e-4 | 8.1e-6                       | 2.5e-8            | 8.1e-6     | 7e-11                 |
+| 1e-3 | 7.6e-5                       | 4e-10             | 7.6e-5     | 6e-9                  |
+| 1e-2 | 1.1e-3                       | 4e-12             | 1.1e-3     | 1.2e-6                |
+| 1e-1 | 9.6e-3                       | 3e-14             | 9.6e-3     | 8e-5                  |
+
+On well-posed data the old iteration was not wrong. It was accurate from
+$e=10^{-4}$ and returned exactly 2 below, within $10^{-6}$ of the root, with
+$|\alpha-2|\approx0.09\,e$.
+
+**The failure.** $G$ is $O(e^2)$, a difference of two $O(1)$ entropies. Its
+derivative $dH/d\alpha=\sum(f_{\mathrm{eq}}-f)(\ln(f_{\mathrm{new}}/w)+1)$ carries
+the term $1\cdot\sum(f_{\mathrm{eq}}-f)$. That term is zero by mass conservation, but it is
+$2\times10^{-16}$ to $6\times10^{-16}$ in the captured run. The cells that came
+out erratic had a median $S_2\approx6\times10^{-16}$ ($e\sim3\times10^{-8}$).
+The cells that stayed at 2 had the same ($9\times10^{-16}$). That is the noise level of
+$G$ and $G'$, not a property of the cell. The trace below is for one cell ($S_2=8.4\times10^{-16}$,
+$\sum(f_{\mathrm{eq}}-f)=1.9\times10^{-16}$):
+
+```
+alpha 2.0000  G = -4.7e-16  G' = -1.0e-15  ->  Newton alpha 1.5434
+alpha 1.5434  G = +1.1e-17  < eps (2.2e-16)  ->  "converged"
+```
+
+One step of noise over noise moves $\alpha$ by 0.46. The absolute test
+$|G|<\varepsilon$ accepts the landing point, since any $\alpha$ in a wide band
+has $|G|<\varepsilon$ when $S_2$ is this small. A cold start on the captured
+populations reproduces the scatter, so it is not a warm-start artefact. The same
+data with exactly conserving moments (the table) do not scatter.
+
+Near a source the cause is not rounding. The equilibrium takes the
+source-corrected velocity, so $\sum(f_{\mathrm{eq}}-f)c=F/2$. The linear
+term of the entropy balance is about $F/2$ times the velocity gradient of
+$\ln f_{\mathrm{eq}}$, which gives $10^{-6}$. It exceeds $S_2$ ($10^{-7}$). The root is then no
+longer an ELBM root. The measurement found 128 cells within 7 cells of a dipole of amplitude
+$10^{-3}$ with $|\alpha-2|>10^{-2}$ ($\alpha$ from 1.5 to 2.7). The
+[state equilibrium](stabilizer.qmd#sources-and-the-stabilizers-equilibrium) removes this.
+
+**Why a series rather than $\alpha=2$.** Setting $\alpha=2$ below a threshold is
+the cheap standard answer. It gives up the $O(e)$ term, a viscosity error of
+$\tau\cdot0.09\,e/(2(\tau-\tfrac12))$. The error is $3\times10^{-6}$ at $e=10^{-6}$ for the
+$8.3\times10^{-3}$ case above. At $\mathrm{Re}=37500$ it is about $430\,e$, which is 1 % at
+$e\sim2\times10^{-5}$. That choice is safe only below an $e$ set by $\tau-\tfrac12$, not
+by a constant. The series gives the same cell the $O(e)$ term for free and is
+immune to the rounding, since it needs only $S_2$ and $S_3$.
+
+**Result.** With the series and the cancellation-free Newton, the cells around a
+multipole source and the quiet fluid come out as with BGK. The multipole
+far-field check on the entropic collision runs at the BGK numbers (dipole
+0.990–0.997, quadrupoles 0.988–0.995, monopole 1.001–1.007). In that check $\alpha$ stays within
+$3\times10^{-4}$ of 2, and no cell lies beyond $10^{-2}$ (it was 46–84 cells in
+1.2–2.12). The check takes about 3 s a source instead of 17–37 s. On the doubly periodic
+`Re-50k` shear layer (256×256, $\tau-\tfrac12=8.9\times10^{-4}$, 10000 steps)
+the vorticity differs from the old stabilizer's by $10^{-7}$ to $10^{-5}$
+(relative $L^2$). Kinetic energy, enstrophy and spectra agree to the digits
+printed. $\alpha$ stays within $2\times10^{-3}$ of 2 in both. A flow with no
+quiet cell never reaches the noise floor. BGK with $\alpha=2$ pinned blows up at
+step ~3800 on the same case. The $2\times10^{-3}$ of $\alpha$ prevents that: at
+this $\tau$ a $\delta\alpha$ of $10^{-3}$ is a 28 % change of viscosity. The
+checks are in `tests/solver/lbm/collisions/entropic/numeric/test_entropy_alpha.py` and
+`tests/solver/lbm/forcing/test_multipole_relaxation.py`. The first holds the exact
+60-digit roots and the captured quiet-run populations. The second checks that the scale is
+the same with the source on or off for the same populations.
+
+## The KBC stabilizer
+
+The KBC collision (`docs/lattice-boltzmann/collisions.qmd`) relaxes what is left of a departure, once
+the conserved moments and the shear stress are out, at a rate $\beta\gamma$, with $\beta = 1/(2\tau)$.
+$\gamma$ is the scale of a stabilizer, as $\alpha$ is. In `stability_scale`, 2 is BGK, and a
+learned model (whose chart is centred on 2) takes the place of the numeric one. What differs is what the
+scale does. $\alpha$ scales the relaxation of the whole departure. $\gamma$ scales only the relaxation of the part outside the
+stress. A model trained on the teacher of one collision is therefore not a model of the other.
+
+`collision/stabilizer@case.collision.stabilizer=kbc` is the entropy's $\gamma$
+[@Bosch2015, Eq. 39]. It comes from the two entropic scalar products that the collision hands over, $\langle\Delta s|\Delta h\rangle$
+and $\langle\Delta h|\Delta h\rangle$. These are all of the collision's partition that a $\gamma$ depends
+on. They are Q-independent, so a model of them is not tied to a lattice. Composition refuses a KBC run with a
+stabilizer that is the scale of another collision (`entropic`, `piecewise`, `entropy_limiter`). With none, the run
+uses the scale of plain BGK, $\gamma = 2$.
+
+The ratio is of two small numbers where $\Delta h$ is at noise level. Then $\gamma$ leaves $(0, 2)$
+(to $-35$ and $34$ on the doubly periodic case) while the entropy hardly moves. The formula [@Bosch2015, Eq. 39] is therefore a poor
+regression target there. In the central frame it is the constant $1/\beta$ to three digits. A learned
+$\gamma$ is better trained on a dissipation statistic than on this teacher (`docs/notes/plans/subgrid_dissipation_plan.md`).
+The options are `rule: regularized` ($\gamma = 1/\beta$) and `bound: contraction` ($0 \le \beta\gamma \le 2$). The bound gives the rates at
+which the higher-order part is not amplified, and the paper [@Bosch2015] does not have it.
+A probe that is not part of the repository measured the range of $\gamma$ above. It entered the page on 2026-10-14.
+
+## Limiters
+
+`piecewise` and `entropic` react to how far the populations of a cell are from equilibrium.
+That distance cannot tell a numerical shock from a thick viscous one. A sensor reads the flow
+instead, the curvature of the pressure or the compression of the velocity. It adds a
+viscosity where a shock is. That is a shock viscosity, a closure of the viscous time
+and not a stabilizer. The case block `case.subgrid.shock` authors it
+([subgrid closures](../kinetic-theory/subgrid.qmd#shock-viscosity)).
+
+**`entropy_limiter`** [@Brownlee2008] scales the departure of a cell from equilibrium by $\phi$ before the
+collision. That factor is a function of $\delta S = \sum_i (f_i - f^*_i)^2/|f^*_i|$. `trim`
+equilibrates a cell above `threshold` ($\phi = 0$). `homothety` scales it back to the
+departure of the threshold. `median` scales it to the median departure of its neighbours when that is
+smaller, and it leaves a uniform excursion alone. `smooth` uses
+$1/(1 + \text{steepness}\,\delta S^{\text{exponent}})$ everywhere. The limiters of that paper [@Brownlee2008]
+that follow the mean of the domain or a histogram of $\delta S$ need a reduction over the
+domain. Neurde does not implement them. The limiter writes the same `stability_scale`, so it works with any
+collision that reads it. It refuses a decomposed domain. The `median` mode reads the
+neighbours of a cell, and the code refuses the other modes alike.
+
+### Mach 2 cylinder (`ibm/cylinder_ma2`, Re 300)
+
+The sensors ran as stabilizers when this was measured. The arithmetic is the one that
+`case.subgrid.shock` applies. The table gives the standoff $\Delta_{shock}/D$ against the paper's 0.72 (Cd 1.60), from `verify` with
+`task.protocol=spinup`, 150·$D/\Delta x$ steps (600 for the $D/\Delta x$ = 80 screens).
+The numbers entered the page on 2026-10-12, the date of the commit that added them:
+
+| $D/\Delta x$ | Model                                                         | Result                                                      |
+| ------------ | ------------------------------------------------------------- | ----------------------------------------------------------- |
+| 20           | `piecewise` (default)                                         | 0.87                                                        |
+| 20           | `pressure_sensor`, $s_c$ = 0.5 / 1 / 2                        | 0.59 / 0.62 / 0.67                                          |
+| 20           | `ducros_sensor`, $C_\beta$ = 0.5 / 2                          | 0.58 / 0.63                                                 |
+| 20           | `entropy_limiter` `trim` 0.1 / `smooth` 10                    | 0.72 / 0.73                                                 |
+| 40           | `piecewise` (default)                                         | 1.02                                                        |
+| 40           | `pressure_sensor` $s_c$ = 1 / 2                               | stops after about 120 / 200 steps                           |
+| 40           | `pressure_sensor` $s_c$ = 3, `trim` 0.1                       | 0.95, 0.94 (complete)                                       |
+| 80           | `pressure_sensor` 3, `trim` 0.1, `ducros_sensor`, `trim` 0.01 | stop within about 100 steps                                 |
+| 80           | `pressure_sensor` 10 and `piecewise` + `pressure_sensor` 10   | survive 600 steps (0.715 and 0.727, the second not settled) |
+
+Only the heavier settings survive the impulsive start as the grid is refined. The
+runs that complete at $D/\Delta x$ = 40 settle near 0.95--1.0 whatever the model. The
+paper-resolution run (12000 steps) did not finish. From step 150 the Levermore solve
+reached `iter_max` 50, and the step went from 60 to 450 ms. A later run with the default stabilizer and $T_0$ = 0.15 completed 3000 steps at $D/\Delta x$ = 80 (header of `simulations/ibm/cylinder_ma2.yaml`).

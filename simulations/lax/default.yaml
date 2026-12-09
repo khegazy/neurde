@@ -1,0 +1,37 @@
+# The finite-volume solver Lax shock tube — 1D.
+#
+# Run: python -m neurde.apps.simulate case=lax/default
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: open_ends
+
+id: default
+group: lax
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [600]
+    length: [1.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 200000
+    length: 0.14
+    unit: "-"
+
+physics:
+  parameters:
+    dimension: 1
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 1.0e-05
+
+initial_conditions:
+  interface: 0.5
+  left: { density: 0.445, velocity: 0.698, pressure: 3.528 }
+  right: { density: 0.5, pressure: 0.571 }

@@ -1,0 +1,160 @@
+---
+title: "Using Neurde from Python"
+date: 2026-11-23
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+The apps, such as `python -m neurde.apps.simulate`, compose a run with Hydra from
+`simulations/`, `models/` and `configs/`. Underneath, a run is a typed
+[`SolverRunConfig`](https://github.com/khegazy/kinet/blob/main/neurde/config/run_models.py). Its `case` is a [`CaseConfig`](https://github.com/khegazy/kinet/blob/main/neurde/config/case_models.py).
+Everything that builds and steps a solver takes a `SolverRunConfig`, not the
+`NeurdeRunConfig` of the apps. A `NeurdeRunConfig` is a `SolverRunConfig` with the task, the
+data, the process layout, the paths, the launch and the plots of one app invocation added.
+
+This page builds and steps a solver from Python, with no Hydra, no YAML and no
+`simulations/` directory. `tests/contracts/test_tutorial_cells.py` runs every cell of this page.
+
+## A case written in Python
+
+A case is a `CaseConfig`. Its `group` is `None`. A group names a directory of
+`simulations/` that holds the `initialize.py` of its cases, and a case of yours has no such
+directory. Every config model in a tagged union (a boundary face, a physics, a closure)
+names its own tag. So `NeumanFace()` is the `neuman` face.
+
+```{python}
+#| label: imports
+import neurde
+import torch
+from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    PrecisionConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    CompressibleFluidsParameters,
+    CompressibleFluidsPhysicsConfig,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import FiniteVolumeSolverConfig
+```
+
+```{python}
+#| label: case
+case = CaseConfig(
+    id="library_sod",
+    group=None,
+    units="lattice",
+    discretization=DiscretizationConfig(
+        spatial=SpatialDiscretizationConfig(grid=[16], length=[1.0], unit="-"),
+        temporal=TemporalDiscretizationConfig(
+            type="adaptive", grid=200, length=0.2, unit="-"
+        ),
+    ),
+    physics=CompressibleFluidsPhysicsConfig(
+        parameters=CompressibleFluidsParameters(
+            dimension=1, specific_heat_ratio=1.4, dynamic_viscosity=1e-5
+        ),
+    ),
+    lattice=LatticeConfig(type="D2Q16", shifts=[0.0, 0.0], use_static_weights=True),
+    solver=FiniteVolumeSolverConfig(cfl=0.2),
+    boundary_conditions=BoundaryConditions(
+        x=AxisFaces(low=NeumanFace(), high=NeumanFace())
+    ),
+)
+run_cfg = SolverRunConfig(case=case)
+```
+
+A model owns its defaults. So this case equals the composed `sod/default` in its physics, its
+solver and its boundary conditions. The grid, the step count and the initial condition differ.
+The Prandtl number, the reference density and the temperature average of the face corrector
+are the ones that `configs/` states. A test holds the base presets equal to their models.
+
+The case states what the model requires: the specific heat ratio of the gas, the CFL
+number and the velocity set. The `precision` of a run is double, unless the run sets
+another one (`SolverRunConfig(case=case, precision=PrecisionConfig(dtype="float32"))`).
+
+## Build, paint, step
+
+```{python}
+#| label: step
+solver = neurde.build_solver(
+    run_cfg,
+    logger=NeurdeProcessLog.null("example"),
+    process_config=single_process_config(device="cpu"),
+)
+
+
+def sod(x):
+    left = x < 0.5
+    return {
+        "density": torch.where(left, 1.0, 0.125),
+        "velocity": torch.zeros_like(x),
+        "pressure": torch.where(left, 1.0, 0.1),
+    }
+
+
+with torch.no_grad():
+    stepped = solver(
+        initial_state(solver, run_cfg, sod), pred_length=20, save_results=False
+    )
+density = stepped.observables["density"]
+print(f"{int(stepped.observables['time_index'])} steps, density from "
+      f"{density.min().item():.3f} to {density.max().item():.3f}")
+```
+
+`initial_state` takes a function of the cell centers. The function takes one argument per
+axis, in the precision of the run. Each argument is a 1D vector of the centers of that axis,
+with shape `(N_axis,)`, in every dimension. The function returns the observables of the physics
+by name. These are the mass (`density` of a gas, `height` of shallow water), `velocity` and
+`temperature`, and any other field that the physics declares. In 2D and 3D the function
+builds the grid-shaped fields itself, for example from `torch.meshgrid`. Each field has the
+shape of the grid. `velocity` can
+have a trailing component axis (`(*grid, 2)`). A gas can give `pressure` in place of
+`temperature`. The call is the same for every solver family.
+
+You need nothing else before the first step:
+
+- `initial_state` stages the domain boundary that the case states on the solver.
+- The torch default dtype is the precision of the run while your function runs. So a bare
+  `torch.tensor(1.0)` in it has the right dtype.
+- The solver seeds the populations from the observables, in its own units, when the rollout
+  starts.
+
+The call advances the state that you give it. `solver(state, ...)` returns that same
+`Fields`, and it rebinds the entries of `state.observables` to the stepped tensors, so
+the painted state is gone afterwards. Clone the entries that you need before the call. A
+second call on the returned state continues the clock, for every solver family. The one
+exception is a call with `record_forecast=True`, which leaves the recorded frames on the
+carrier in place of the state. Training and evaluation use it to read their predictions.
+
+A case of `simulations/` gets a state of the same kind from the `initialize.py` of its
+group. [Initial states in Python](../api/initialization.qmd#extend-it) shows how a group
+registers a painter.
+
+## What is not here yet
+
+- A finite-volume transport or a task of your own cannot register: both stay closed. A plugin can add
+  the other parts that [the public API](../api/index.qmd) lists. See
+  [Extending Neurde with plugins](plugins.qmd#what-a-plugin-can-add).
+- A Hydra run of your own case needs a **project**: `configs/`, `models/` and
+  `simulations/`, made with `neurde init`. A case of your own written in Python, as above,
+  needs none. See the [quickstart](quickstart.qmd#a-project-to-run-in).

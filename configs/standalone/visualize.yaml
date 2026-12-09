@@ -1,0 +1,14 @@
+# Hydra root of ``python -m neurde.apps.visualize`` (no physics ``case``).
+defaults:
+  - task: visualize
+  - rollout_plots: default
+  - _self_
+
+paths:
+  run_dir: null
+
+hydra:
+  searchpath:
+    - file://${oc.env:NEURDE_CONFIGS_DIR}
+  run:
+    dir: outputs/visualize/${now:%Y-%m-%d_%H-%M-%S}

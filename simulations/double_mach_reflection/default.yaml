@@ -1,0 +1,44 @@
+# The finite-volume solver Double Mach Reflection — 2D (stabilized DMR).
+#
+# Run: python -m neurde.apps.simulate case=double_mach_reflection/default
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: dmr_finite_volume
+
+id: default
+group: double_mach_reflection
+units: lattice
+N_simulations: 1
+
+runtime_logging:
+  every_n: 200
+
+discretization:
+  spatial:
+    type: provided
+    # Physical [nx, ny] / [Lx, Ly] (wide shock tube in x).
+    grid: [1000, 250]
+    length: [4.0, 1.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 200000
+    length: 0.2
+    unit: "-"
+
+physics:
+  parameters:
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 0.01
+
+# The face corrector as tuned for this case: the iteration budget, the arithmetic
+# temperature average; telemetry on. Not shown to be needed over the preset.
+solver:
+  transport:
+    face_pc:
+      seed: average
+      temperature_average: linear
+  stabilizer_telemetry: true

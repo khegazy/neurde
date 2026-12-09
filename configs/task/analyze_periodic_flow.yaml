@@ -1,0 +1,22 @@
+# The task of python -m neurde.apps.analyze_periodic_flow (root:
+# standalone/analyze_periodic_flow.yaml): spectra and statistics of a periodic flow from a
+# simulate rollout, `input_file` (required). See docs/utils/diagnostics.qmd.
+name: analyze_periodic_flow
+input_file: ???
+output_dir: null
+backend: auto
+make_plots: true
+sim: 0
+sample_every: 1
+spectrum_steps: null
+kinematic_viscosity: null
+spacing: null
+time_step: 1.0
+output_prefix: flow
+structure_steps: null
+structure_max_separation: null
+structure_orders: [2, 4]
+correlation_steps: null
+correlation_max_separation: null
+energy_transfer_rate: null
+enstrophy_transfer_rate: null

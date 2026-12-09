@@ -1,0 +1,14 @@
+# D3Q64 lattice — 3D Gauss-Hermite-4 product (D1Q4 ⊗ D1Q4 ⊗ D1Q4).
+#
+# Required for the finite-volume solver 3D rollouts (hermite_order >= 4).
+# Selected via: defaults: [/lattice: d3q64]
+type: D3Q64
+# A constant offset added to every velocity of the set, one per axis (0: the standard set).
+# The finite-volume solver requires zeros.
+shifts:
+  - 0.0
+  - 0.0
+  - 0.0
+# true: the equilibrium weights are those of the lattice's reference temperature at every
+# temperature; false: they follow the cell's temperature.
+use_static_weights: true

@@ -1,0 +1,86 @@
+# Freestream past a stationary IBM cylinder on the finite-volume solver (t_passive thermal).
+#
+# High-Ma freestream is the point of the finite-volume solver (LBM twin: ibm/cylinder_ma2 @ Ma=2).
+# Default Ma=1.4 with CFL=0.1 and ibm.stiffness=0.5. Freestream viscosity uses
+# the diameter 2·R (obstacle lengths are in the case's length units). Blanked solids overwrite
+# ft/gt from feq after each advect so Grad negatives inside the obstacle do not
+# trip trial reject / CFL collapse. Rollout IO writes geometry/masks
+# (fluid/solid/blanked) plus styled overlays; observables stay finite on disk.
+# Do not "fix" instability by dropping to subsonic Ma — tune CFL / κ /
+# policy instead.
+#
+# Run (short smoke):
+#   python -m neurde.apps.simulate case=ibm/cylinder_finite_volume \
+#     ++case.discretization.temporal.grid=80 launch.device=cuda
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: inlet_neuman_2d
+
+id: cylinder_finite_volume
+group: ibm
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    # Physical order [nx, ny] / [Lx, Ly] (same as LBM / IBM centers).
+    grid: [500, 300]
+    length: [2.5, 1.5]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 2000
+    length: 1.00
+    unit: "-"
+
+# Milder than the preset's CFL=0.2 while the IBM rim settles (still high-Ma capable);
+# the face corrector as the DMR case runs it.
+solver:
+  cfl: 0.1
+  transport:
+    face_pc:
+      seed: average
+      temperature_average: linear
+
+physics:
+  parameters:
+    mach: 1.4
+    reynolds: 300
+    freestream_hold: reynolds
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      density: 1.0
+      temperature: 1.0
+
+boundary_conditions:
+  x:
+    low:
+      type: inlet
+    high:
+      type: neuman
+  y:
+    low:
+      type: neuman
+    high:
+      type: neuman
+
+obstacles:
+  - kind: Cylinder
+    enforcement: continuum_ibm
+    control_id: body
+    # In physical (x, y) order: the cell (250, 150) of the grid above, and a radius (in the
+    # case's length units) of 10 cells (dx = 0.005).
+    center: { cell: [250, 150] }
+    radius: 0.05
+    ibm:
+      delta: peskin_4
+      interior: blanked
+      marker_spacing: 1.0
+      # Match LBM ibm/cylinder_ma2: κ=1 overshoots noslip DF at high Ma.
+      stiffness: 0.5
+      thermal: t_passive

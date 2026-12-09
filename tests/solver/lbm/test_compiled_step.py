@@ -1,0 +1,91 @@
+# Copyright (c) 2025-2026 The Neurde authors
+# SPDX-License-Identifier: Apache-2.0
+"""A compiled LBM step is whole: nothing a step does makes Dynamo split it into graphs
+(each split is a graph of its own, with eager code and a gradient sum between them), and
+the FLOPs it counts are the eager run's. Dynamo alone captures here, so no compiler
+toolchain is needed (`tests.support.externals.dynamo_graphs`)."""
+
+from __future__ import annotations
+
+import pytest
+from tests.support.cases import compose_case
+from tests.support.externals import RecordingTracker, dynamo_graphs
+from tests.support.rollout_files import simulate
+
+# No cadence log inside the run: a log reads the statistics and so settles the FLOPs that
+# the run half would otherwise settle every step.
+SMALL = ("case.discretization.spatial.grid=[8,8]", "runtime_logging.every_n=1000")
+CASES = {
+    "bgk": ("testing/minimal", *SMALL),
+    "shallow-water": ("testing/minimal_swe", *SMALL),
+    "levermore-g": ("testing/minimal_compressible", *SMALL),
+    "sod": ("sod/subsonic", "case.discretization.spatial.grid=[16,5]", SMALL[1]),
+}
+
+
+def run_for(case: tuple[str, ...], steps: int):
+    return compose_case(
+        case[0], [*case[1:], f"case.discretization.temporal.grid={steps}"]
+    )
+
+
+@pytest.mark.parametrize("case", CASES.values(), ids=CASES.keys())
+def test_a_compiled_step_has_no_graph_break(
+    case: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The FLOP counts, the body-force read and the obstacle, face and halo stages of a
+    case that has none are all traced into the step, not skipped by it."""
+    with dynamo_graphs(monkeypatch) as graphs:
+        simulate(run_for(case, 4), compile=True)
+
+    assert graphs.breaks == {}
+
+
+@pytest.mark.parametrize("case", CASES.values(), ids=CASES.keys())
+def test_a_compiled_step_is_not_traced_again_once_it_is_warm(
+    case: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The FLOPs wait on the bag until the run half settles them each step, so the graph
+    is guarded on an empty list; counting at the call instead recompiles every step."""
+    traced = []
+    for steps in (6, 12):
+        with dynamo_graphs(monkeypatch) as graphs:
+            simulate(run_for(case, steps), compile=True)
+        traced.append(len(graphs.sizes))
+
+    assert traced[0] == traced[1]
+
+
+@pytest.mark.parametrize("case", ["bgk", "levermore-g"])
+def test_a_compiled_step_counts_the_flops_an_eager_one_does(
+    case: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def flops(*, compiled: bool) -> dict[str, float]:
+        tracker = RecordingTracker()
+        simulate(run_for(CASES[case], 5), tracker=tracker, compile=compiled)
+        return {k: v for k, v in tracker.run_scalars.items() if k.startswith("flops/")}
+
+    eager = flops(compiled=False)
+    with dynamo_graphs(monkeypatch):
+        compiled = flops(compiled=True)
+
+    assert eager["flops/cumulative"] > 0
+    assert compiled == eager
+
+
+@pytest.mark.parametrize("case", CASES.values(), ids=CASES.keys())
+def test_a_compiled_step_is_traced_once(
+    case: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    The first steps of a run write leaves that the initial state lacks and move the ones
+    that a step deletes and writes again, and the consistent seed builds a carrier of
+    its own for each iterate.
+
+    A step compiled at once is traced again for each of them, and a graph that is traced
+    again has the node count it had before.
+    """
+    with dynamo_graphs(monkeypatch) as graphs:
+        simulate(run_for(case, 8), compile=True)
+
+    assert len(graphs.sizes) == len(set(graphs.sizes))

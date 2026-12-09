@@ -1,0 +1,4 @@
+# Entropic BGK collision operator — entropy-stable relaxation.
+#
+# Selected via: defaults: [collision: entropic_bgk]
+type: entropic_BGK

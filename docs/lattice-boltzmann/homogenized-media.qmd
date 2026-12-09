@@ -1,0 +1,304 @@
+---
+title: "Homogenized media"
+date: 2026-11-09
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+---
+
+A grid that does not resolve the grains of a porous medium sees each cell as a mix of fluid
+and solid. Averaging the Navier--Stokes equations over a representative elementary volume
+(REV) of the pore space gives equations for the volume-averaged velocity. Three terms
+in these equations are not closed [@Whitaker1986; @Whitaker1996]. The generalized model [@Guo2002b, Eqs. 1--2] writes the equations out. Neurde closes them in three places. One field drives all three, the cell's fluid
+fraction $\epsilon$ (the `porosity` observable of `case.porous_medium`):
+
+| Term of the volume-averaged momentum equation | In Neurde | Literature name |
+| --- | --- | --- |
+| Inertia and pressure: $\epsilon$ in $\partial_t \mathbf v + \nabla\!\cdot(\mathbf v\mathbf v/\epsilon) = -\epsilon\nabla p/\rho + \dots$ | `porous_medium`, with both steps carrying the mass per bulk volume $\epsilon\rho$ and the pore velocity $\mathbf u/\epsilon$ ([the pore variables](#the-pore-variables)) | porosity |
+| Drag of the solid on the fluid, $-(\epsilon\nu/K)\mathbf u - (\epsilon F_\epsilon/\sqrt K)\lvert\mathbf u\rvert\mathbf u$ | `forcing_term: darcy_forchheimer` ([forcing](../kinetic-theory/forcing-laws.qmd#darcy-forchheimer-drag-of-a-porous-medium)) | Darcy and Forchheimer terms; permeability $K$ |
+| Viscous term, with a viscosity $\nu_e \ne \nu$ | **`subgrid.effective`** ([subgrid closures](../kinetic-theory/subgrid.qmd)) | Brinkman term; effective viscosity $\nu_e$, ratio $J = \nu_e/\nu$ |
+
+The drag is a momentum sink and not a relaxation time. Whatever $\tau$ a cell has, a
+collision conserves momentum. The effective viscosity is the part that does change $\tau$,
+as the other [subgrid closures](../kinetic-theory/subgrid.qmd) do, and it composes with them.
+
+## Where the code is
+
+A physics knows nothing of a medium. The data of the medium is the `porous_medium` block of the
+case (`neurde.config`, `neurde.grid` and `neurde.context`). The rest is in `neurde/porous/`. When a
+case states a medium, the solver builds the *porous variant* of its physics, a class that
+extends the family class of the physics (`neurde.porous.physics.porous_family`). The variant
+holds what depends on the scheme: the map between the stated and the pore variables and the
+pressure that the physics records, and on the lattice step the force of the walls of the pores.
+A physics with no variant is refused at build. The variant of each physics is one file in
+`neurde/porous/schemes/`, and a plugin adds one with `register_porous_physics`.
+
+## The medium
+
+```yaml
+porous_medium:
+  path: ${oc.env:NEURDE_COARSE_FILE}   # or: value: 0.8
+```
+
+See [the calculators page](../api/calculators.qmd#calculators-of-a-porous-medium). A closure
+reads `porosity` from it. The build refuses a case with a closure and no medium.
+
+## The pore variables
+
+Both steps carry the conserved mass per bulk volume $M = \epsilon\rho$ and the pore velocity
+$\mathbf w = \mathbf u/\epsilon$ for the superficial velocity $\mathbf u$ [@Gusev2026, Eqs. 2-4]. They
+are the variables of a duct of area $\epsilon$. The mass equation is exact, and the momentum
+equation of the volume-averaged model [@Whitaker1969] is
+
+$$
+\partial_t (M\mathbf w) + \nabla\!\cdot(M\mathbf w\mathbf w + \epsilon p\,I) = p\nabla\epsilon + \dots
+$$
+
+for the pressure $p$ of the fluid. The inertia $\mathbf w\mathbf w M = \mathbf u\mathbf u\rho/\epsilon$ is the
+$1/\epsilon$ of the model and needs no term of its own. A case states the superficial density
+and velocity. The solver converts them when it seeds the populations
+(`KineticSolver.to_pore_variables`) and converts them back when it records a state. A
+forcing law reads the stated variables (`KineticSolver.stated_observables`).
+
+**The lattice step.** The populations are those of the plain isothermal LBM at the mass $M$.
+All collisions work on them as they are, the entropic and KBC ones included. Their equilibrium
+has the pressure $c_s^2 M$, and the momentum flux of the model is $\epsilon p$, with
+$p = c_s^2(\rho - \rho_0)$. The walls of the pores take the difference, the force
+$p\nabla\epsilon$ (`LBMPorousPhysics.wall_force`).
+
+**The medium at rest.** The mass of a fluid at rest is $\epsilon\rho_0$, which varies in space,
+and the stream moves it. The stream gives that state the momentum $-c_s^2\nabla M$, which no force
+can cancel exactly, because a force is streamed with the populations. The solver therefore
+builds the offset $f_{\rm rest} - \mathrm{stream}(f_{\rm rest})$ once for the grid
+(`LBMSolver.build_rest_offset`) and adds it to every stream. The stream then moves only the
+departure from the rest state, and the force is $p\nabla\epsilon$ of that departure. A fluid at rest is at
+rest to roundoff over a porosity that steps in one cell.
+
+**The viscous stress.** A relaxation of the populations gives the stress
+$\nu\,[\partial_j(\epsilon w_i) + \partial_i(\epsilon w_j)]\rho$ (the stress follows the gradient of the
+momentum density), which is the stress of the volume-averaged model for $\mathbf u = \epsilon\mathbf w$.
+The lattice step has no viscous force of the medium. The finite-volume step's relaxation gives the stress
+of $M\nabla\mathbf w$, and a force corrects it (`PorousViscosity`). An effective viscosity
+$\nu_e = J\nu$ (`subgrid.effective`) is a relaxation time per cell on both steps.
+
+**The pore velocity.** For a uniform $\epsilon$ the model for $\mathbf u$ is the plain
+Navier-Stokes equation for $\mathbf w = \mathbf u/\epsilon$, so the LBM at porosity
+$\epsilon$ is the plain LBM at the Mach number of the pore flow, $\mathrm{Ma}/\epsilon$. The
+weakly compressible physics' `rollout_checks` reads $\max|\mathbf w|$ off the state (`u_pore`: WARN
+above 0.1, FAIL at the sound speed, see [the units README](../units/index.qmd)).
+
+**Rest.** On both steps a fluid at a uniform pressure is at rest to roundoff in any medium. On
+the finite-volume step it is also at rest between any two faces (wall, outflow, a stated state, an
+inlet of `mass: free`). The face flux of a cell at rest is zero, so no reconstruction, limiter or
+boundary has anything to cancel. The measurements and the forms that did not work are in
+[porous_medium_on_finite_volume](https://github.com/khegazy/kinet/blob/main/docs/notes/research/porous_medium_on_finite_volume.md).
+These results come from the DUGKS face pass. The semi-Lagrangian transport has not been run in a medium.
+
+**Open.** These items are open:
+
+* the semi-Lagrangian transport (its ghost layers read a stated state in the superficial
+  variables, and the `fixed_velocity` face has no moment ghost there),
+* the pressure outlet's analogue of the fixed flux,
+* moving walls once the convention (superficial or pore) is chosen for both steps,
+* the learned viscosity (`tau_net`),
+* 3-D,
+* the AMR patch (it has no porosity, so refinement refuses a medium).
+
+## Obstacles and faces
+
+**Obstacles.** A medium takes an obstacle at rest that states no density or velocity of its own,
+link wall or immersed, on both steps. `refuse_in_a_medium` refuses two kinds of obstacle
+when the obstacles are loaded. The first kind is a moving obstacle (a runtime-control binding on its pose or
+its geometry, a wall velocity, a spin, a growing radius). The second kind is an obstacle that holds a state (a
+fixed-equilibrium volume, a blanked immersed interior). The case authors a wall's velocity and a held state in one of the two
+conventions of a medium, the superficial velocity and the pore one. Neither step has a
+validated form of them.
+The porosity the case states in a solid cell is the field the pressure force differentiates.
+So in the file, continue the fluid's porosity into the solid. In a uniform medium at low Reynolds
+number, the volume-averaged equations are the clear fluid's for the superficial velocity. A
+wall or an immersed body at rest then sees the clear flow on both steps to $5\times10^{-3}$. Outside the
+body, the steps are 1 % apart, as they are in a clear fluid.
+
+**Faces.** On the finite-volume step the ghost of a face is made of the pore variables. An
+outflow copies the adjacent cell, and a reflective face flips its normal velocity, whatever the
+porosity. A face that states a state (`fixed_state`, an inlet, a strip, a split, a shock) states
+it in the superficial variables. Its ghost is that state's pore variables at the porosity of
+the adjacent cell. A state stated by its density and velocity is not a Darcy inflow of a prescribed flux. Both are
+prescribed, and the interior pressure leaves the flux what the face's Riemann problem gives.
+
+**A fixed flux.** An `inlet` with `mass: free` and a `velocity`, as on the lattice step, states the
+superficial velocity alone (the Darcy flux). Its ghost is the stated velocity over the porosity
+beside it. The ghost has the mass and the temperature of the cell beside it (`fixed_velocity`, what the
+inlet resolves to). Through a uniform medium with the drag law (16 cells, $\epsilon = 0.5$), the flux is
+the stated one at every cell to 1 % (the first cell to $4\times10^{-4}$). The pressure gradient is
+Darcy's $-\nu U/K$ to 1 %. The face is a characteristic one. The flux it delivers is the stated
+velocity's only to the extent that the interior cell's velocity is the same. So the flux through a medium
+whose drag has not yet built its pressure is less than $U$. It reaches it as the pressure does (a
+time of $L^2/D$, $D = c_s^2 K/\nu$, long in a tight medium). The face takes the finite-volume step's
+DUGKS face pass, and the semi-Lagrangian transport refuses it.
+
+**Lattice faces.** The conditions that hold in a medium on the lattice step are the wall, the
+Neumann, the convective outflow, the inlet and the pressure outlet
+(`BaseBoundary.holds_in_a_medium`). The run refuses any other, because it states a far field in the
+variables of a clear fluid. The cells hold the pore variables, so an inlet converts the superficial
+velocity and density that it states with the porosity of its face, and a pressure outlet holds
+the mass $\epsilon(\rho_0 + p/c_s^2)$ of the pressure $p$ that it states. The wall, the Neumann and the
+convective outflow copy or reflect the cells beside them.
+
+## Shallow water
+
+The porous variant of `shallow_water` runs on both steps. The porosity is the fraction of the
+plane that the water fills. The depth-averaged equations are those of a channel of width
+$\epsilon$. Both steps carry the mass $\epsilon h$ per bulk area and the pore velocity $u$. A
+case states the depth $h$ and the superficial velocity $\epsilon u$.
+
+The momentum flux is $\epsilon(h u u + g h^2/2)$. The walls of the channel take the force
+$g h^2 \nabla\epsilon/2$.
+
+**The finite-volume step.** The face flux holds the force of the walls (`through_the_pores`),
+as it does for the isothermal fluid. The frame temperature $g h/2$ and the viscous time read the
+depth of the water and not the mass $\epsilon h$ that a cell carries (`Kinetics.fluid_observables`).
+
+**The lattice step.** The shifted equilibrium of the `lattice` pressure split has the constant
+pressure $\theta_0 M$ of the mass $M = \epsilon h$, and the rest of the pressure is a force. The
+momentum flux of the duct is $g M^2/(2\epsilon)$, so the force of the pressure is
+$-\nabla\!\left(g M^2/(2\epsilon) - \theta_0 M\right)$, and the walls add
+$(g h^2/2 - \theta_0 H)\nabla\epsilon$ for the reference depth $H$. The offset of the stream holds
+the lake of the depth $H$ at rest, as it does for the isothermal fluid
+([the pore variables](#the-pore-variables)). The `hydrostatic` pressure split puts $g h$ in the
+equilibrium, where the porosity would enter the closure, and the lattice step refuses it in a
+medium. The offset holds a flat bed.
+
+## Compressible gas
+
+The porous variant of `compressible_fluids` runs on both steps. The matrix is rigid, at
+rest and thermally insulating, so that the porosity $\epsilon$ is geometric, and the gas is the gas
+of a duct of area $\epsilon$. The step carries the mass $\epsilon\rho$, the pore velocity $\mathbf w$
+and the energy $\epsilon E$ per bulk volume. A case states the density, the superficial velocity
+and the temperature of the gas. The temperature is intensive, so the step gives it back as it is
+($E/\rho = \epsilon E/\epsilon\rho$).
+
+The momentum flux is $\epsilon(\rho\mathbf w\mathbf w + pI)$ for the pressure $p = \rho R T$ of the
+gas. The walls take $p\nabla\epsilon$ on the momentum and do no work on the energy, whose flux
+$\epsilon(E + p)\mathbf w$ has no source. The face flux (`through_the_pores`) holds both. It keeps the
+conserved moments of each population weighted by the porosity of the face: the mass, the momentum
+and the energy, the energy being the trace of the second moment of `ft` and the zeroth moment of `gt`.
+The flux of the pressure that it takes out is that of the cell at rest, on the nodes of the cell
+at rest, and the energy of that flux, $\mathbf w\cdot p$, is taken out of `gt` again, because the walls
+do no work. The viscous time reads the density of the gas
+(`Kinetics.fluid_observables`), and the viscous force reads its dynamic viscosity
+(`PorousPhysics.dynamic_viscosity`).
+
+**The drag.** The Darcy--Forchheimer law takes the kinematic viscosity $\mu/\rho$ of the gas, so that
+its force $\epsilon\mu\mathbf u/K$ does not depend on the density. The force does its work on the
+energy by itself, which for the drag is negative. The power that the drag takes from the flow is heat
+that stays in the gas, and the law states it as the energy source $\rho(\epsilon\nu/K+\dots)|\mathbf u|^2/\epsilon$. The total energy of the gas then stays, and the
+temperature rises by the kinetic energy that the drag took over the heat capacity.
+
+**The lattice step.** The populations `F` and `G` carry the mass $\epsilon\rho$ and the energy $\epsilon E$.
+Their equilibrium has the pressure $M R T = \epsilon p$ of the mass $M$ and the temperature $T$, which is the
+momentum flux of the duct, so that the walls need only the force $(p - p_0)\nabla\epsilon$ for the pressure
+$p_0 = R\rho_0 T_0$ of the gas at rest. The offset of the stream holds the gas at rest in both populations. The
+energy equilibrium of the maximum-entropy closure (`levermore`) has a defect $2\rho(RT)^2$ in the flux of its flux,
+which the collision compensates by its divergence. Where the mass $\epsilon\rho_0$ varies the divergence does not vanish,
+so the step leaves out its value at rest (`LBMPorousPhysics.bind_rest`, `hold_rest`). The lattice step has no
+forcing law for a gas, so a medium on it has no Darcy--Forchheimer drag. The relaxation reads the pressure of the
+density of the gas, so the viscous time is $\mu/p$ of the gas.
+
+## Verified
+
+`tests/porous/test_physics.py` checks the variants and the refusal.
+
+`tests/porous/test_shallow_water.py` checks:
+
+* the pore variables of a depth and their inverse,
+* a lake at rest over a smooth and over a stepped porosity holds to $10^{-12}$, on both steps,
+* a long wave across a step in the width: the transmitted elevation is $2\epsilon_1/(\epsilon_1+\epsilon_2)$
+  of the pulse to 3 % (4 % on the lattice step) and the reflected one is
+  $(\epsilon_1-\epsilon_2)/(\epsilon_1+\epsilon_2)$ of it to 8 % (6 %), for a step to a wider and to a
+  narrower channel, with $\sum\epsilon h$ conserved.
+
+`tests/porous/test_compressible_fluids.py` checks:
+
+* the pore variables and the pressure of the fluid,
+* a gas at rest at a uniform pressure and temperature over a smooth and a stepped porosity holds to $10^{-12}$, on both steps,
+* a sound wave across a step in the porosity: the transmitted pressure is $2\epsilon_1/(\epsilon_1+\epsilon_2)$ of the
+  pulse to 3 % and the reflected one $(\epsilon_1-\epsilon_2)/(\epsilon_1+\epsilon_2)$ of it to 8 % on the finite-volume step, and to 10 % on the lattice step,
+  for a step to a wider and to a narrower area,
+* a steady flow through a contraction is the nozzle of the quasi-one-dimensional flow: $\epsilon\rho w$ is the same at every cell to 2 %, the
+  stagnation enthalpy to 0.2 % and the entropy to 0.1 % on the finite-volume step (1 %, 1 % on the lattice step, averaged over its ringing, and $10^{-3}$ for the mass flux),
+* the drag slows a gas at the rate $\epsilon\mu/(\rho K)$, keeps its total energy and heats it by the kinetic energy that it took (finite-volume step).
+
+`tests/solver/lbm/forcing/test_porous_variables.py` checks:
+
+* the variables of a seed and of a record,
+* a uniform flow in a uniform medium is a fixed point of every collision,
+* the refusals,
+* the pore velocity against the sound speed,
+* a double shear layer in a uniform medium (BGK, entropic BGK and KBC, no drag
+  law) within a third of the way from the volume-averaged model
+  (`tests/support/porous.py`, solved pseudo-spectrally) to the same flow with the inertia of
+  clear fluid, and in a medium with ramps within a third of the way to the model with Guo and
+  Zhao's pressure.
+
+`tests/solver/lbm/forcing/test_porous_pressure.py` checks:
+
+* the force is $p'\nabla\epsilon$ and a clear fluid has none,
+* a fluid at a uniform pressure stays at rest (BGK, entropic BGK, KBC),
+* a medium at rest holds by the offset of the stream and drifts without it,
+* Darcy's law through layers in series,
+* the Brinkman equation through layers in parallel,
+* a pulse through a step in porosity, whose reflection and transmission of the
+  fluid's pressure are the impedance ratio's.
+
+`tests/solver/lbm/subgrid/effective_viscosity/test_effective_viscosity.py` checks:
+
+* the ratio of both closures: a quarter of the porosity at exponent 1/2 doubles the viscosity,
+  a blocked cell is floored, an untrained `tau_net` is $\tau_0$ and stays above $\tfrac12$ under large weights,
+  and a backward pass reaches it,
+* the closure through BGK, MRT, regularized, entropic BGK and KBC,
+* the order against the eddies' closure,
+* the refusals.
+
+With a drag law, the channel matches
+Eq. 20 [@Guo2002b] with $\nu_e = \nu/\epsilon$
+(`tests/solver/lbm/forcing/test_darcy_forchheimer.py`).
+
+`tests/solver/finite_volume/test_porous_medium.py` checks:
+
+* the pore variables and their inverse,
+* the seed and the record,
+* the viscous force (against central differences in numpy) where it acts, staged alone
+  (the area term is in the flux),
+* a cell's relaxation time $J\tau_0$,
+* a fluid at a uniform pressure at rest to roundoff in ramps four and sixteen cells wide and in a smooth medium,
+* a double shear layer in a medium with ramps within 8 % of Whitaker's model (`tests/support/porous.py`).
+
+`tests/solver/finite_volume/test_porous_drag.py` checks:
+
+* a linear drag in a uniform medium relaxes at its rate to
+  $10^{-4}$, at a fifth of a step and at five steps per step,
+* a quadratic one decays as its Riccati equation to $10^{-3}$,
+* the mean flux of Darcy's law through layers in series stays at
+  $G/(\nu\langle 1/K\rangle)$ to $2\times10^{-3}$ (the local velocity carries the ramp's discrete
+  balance, so the mean is what is held),
+* the Brinkman profile along layers, with the Bruggeman
+  viscosity, is a fixed point to $3\times10^{-3}$ at both exponents while the profile of
+  $\nu_e\,\partial_{yy} v$ is not.
+
+## Sources
+
+The notes read [@Guo2002b] in full.
+They read [@Gusev2026, Sec. 3.4.1] through the boundary densities, and not the benchmarks or the appendices.
+They read only the abstracts of [@Durlofsky1987; @Martys2001; @Whitaker1986; @Whitaker1996].
+The paper read in full cites Martys for the effective viscosity.
+They hold only the bibliographic details of [@Brinkman1949; @Bruggeman1935].
+
+The project's notes elsewhere cite three works from memory, without a reading.
+One is the book *The Method of Volume Averaging* [@Whitaker1999].
+Another is the edited volume *Homogenization and Porous Media* [@Hornung1997].
+The third is the generalized model [@Nithiarasu1997], which the paper read in full adopts.

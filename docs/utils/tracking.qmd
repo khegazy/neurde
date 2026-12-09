@@ -1,0 +1,156 @@
+---
+title: "Tracking/Logging Backends"
+date: 2026-06-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+# Logging
+
+Install optional tracker dependencies with:
+
+```bash
+uv sync --extra tracking
+```
+
+Simulate and train share one factory (`neurde.logging.trackers.factory.tracker_from_config`),
+which `launch.tracker` drives. The backends are mutually exclusive for each run: `wandb`, `mlflow` or `none`.
+
+```yaml
+# configs/launch/local.yaml (excerpt)
+tracker:
+  enabled: false   # on in the HPC presets; launch.tracker.enabled=true turns it on
+  backend: wandb   # or mlflow | none
+  project: neurde
+  entity: null
+  run_name: null
+  group: null
+  tags: []
+  interactive_plots: false
+  tracking_uri: null      # MLflow
+  insecure_tls: false     # MLflow
+  username: null          # MLflow; password via MLFLOW_TRACKING_PASSWORD
+```
+
+Hydra overrides:
+
+```bash
+python -m neurde.apps.train case=… model=<model> task=train_solver \
+  launch.tracker.enabled=true \
+  launch.tracker.backend=wandb \
+  launch.tracker.project=neurde \
+  launch.tracker.entity=my-entity
+
+python -m neurde.apps.simulate case=… \
+  launch.tracker.enabled=true \
+  launch.tracker.backend=mlflow \
+  launch.tracker.project=neurde \
+  launch.tracker.tracking_uri=http://localhost:5000
+```
+
+When `paths.run_dir` is set, simulate writes `tracker_run.json` with
+`{backend, id, name}`, for local resume and the scaling export.
+
+## Wandb
+
+Weights & Biases uses `project`, `entity`, `run_name`, `group` and `tags`.
+Train enriches the tags from the model and train config. Simulate sets the tags to
+`case:<id>` and `task:<name>` when `tags` is empty.
+
+W&B is part of CoreWeave. CoreWeave acquired it in 2025-05. Since 2026-09-30, its SaaS accounts sign
+in through CoreWeave Forge. The `wandb` package, its imports and `WANDB_API_KEY` are
+unchanged, and `api.wandb.ai` still works. From SDK 0.31, the default endpoint is
+`api.forge.coreweave.com`, and the link of a run reads
+`https://forge.coreweave.com/wandb/<entity>/<project>/runs/<id>`. Nothing in Neurde builds
+or matches a W&B host. Neurde reads the id of a run from `tracker_run.json` or from the
+`/runs/<id>` of a logged link, whatever the host. The tests run with SDK 0.30 and 0.31. The
+documentation is now at <https://docs.coreweave.com>.
+
+Without a connection, `WANDB_MODE=offline` writes the run (tables included) under
+`$WANDB_DIR/wandb/offline-run-*`. Upload it later with `wandb sync`.
+
+## MLflow
+
+The same `project` and `run_name` fields map to the MLflow experiment and run name.
+Set `tracking_uri` for a remote server, for example `http://localhost:5000` after
+`mlflow server --port 5000`. Optional TLS and auth:
+
+- `insecure_tls: true` sets `MLFLOW_TRACKING_INSECURE_TLS`.
+- `username` with the env variable `MLFLOW_TRACKING_PASSWORD`.
+
+## Where a value goes
+
+| Call | Lands in | Use for |
+| --- | --- | --- |
+| `log_metrics(metrics, step)` | the step timeline (`history`) | what changes over the run: loss, `train/grad_norm`, cumulative FLOPs, the batch sizes |
+| `log_run_scalars(metrics)` | the run summary | what the run measured once: a rollout's totals, a generation time |
+| `log_run_config(values)` | W&B `config`, MLflow params | what is known before the first step and never changes: `n_parameters` |
+
+The default workspace of W&B (a project without a saved one) draws a chart for every key.
+It takes the keys from the summary or history of any run. A key that only a summary holds has no curve, so its chart
+is empty. So Neurde does not log a constant that is also on the timeline as a summary
+scalar. The batch sizes are `train/global_batch_size` and `train/per_rank_batch_size`.
+A constant that is not on the timeline is a config entry.
+
+## What the training counters count
+
+`train/samples_seen` is `global_step * train/global_batch_size`. The loader drops its last
+batch, so a step consumes exactly that many samples. `flops/cumulative_*` add, for each optimizer
+step, the analytical estimate of the work of the batch of that step on this rank
+(`TrainingFlopEstimator`). Neither depends on how the free memory of the device splits the batch
+into micro-batches. That split changes between epochs when another job shares the GPU.
+
+What a solver step books depends on its targets (`AccumulationPlan.consecutive_map`):
+
+| Targets | Booked |
+| --- | --- |
+| consecutive, `n` steps | `n` steps with a graph: forward (times `train_step_forward_multiplier`) and backward (`backward_multiplier` forwards) each |
+| spaced, `n` targets over a horizon of `H` (IPTA) | the rollout of `H` steps without a graph (one plain forward each), then `n` steps with a graph |
+| a stage-1 closure or a stabilizer alone | one evaluation with a graph |
+
+A step of a solver counts every learned component that it evaluates: the learned closures and a
+learned stabilizer. A step of a surrogate counts the network. The count runs the network once on
+zeros, under `torch.utils.flop_counter.FlopCounterMode`, so it holds the matrix products, convolutions
+and attention of any architecture and no pointwise operation. A block surrogate (`block_size` above 1)
+books one network evaluation for each sample. A multi-rank run books the work of one rank. Multiply by the number of ranks
+for the work of the run. The count excludes validation. It includes the cost of the optimizer only with
+`include_optimizer_overhead`.
+
+## Tables
+
+`ExperimentTracker.log_table(key, columns, rows)` logs a table of scalar cells (a `None`
+cell is empty). In W&B the table is a `wandb.Table` under `key`. In MLflow it is the JSON artifact `<key>.json`
+(`{"columns": [...], "data": [[...], ...]}`).
+
+A forecast eval (`task.eval.forecast`) logs the table `forecast/t0-<start>` for each start,
+one row per recorded horizon:
+
+| Column | Meaning |
+| --- | --- |
+| `horizon` | steps from the start |
+| `<observable>/rel_l2` | Relative L2 error against the target at that horizon. Absent for an open-loop forecast, empty past the dataset. |
+| `<observable>/min`, `<observable>/max` | Range of the prediction over every cell and component. A rollout leaves the physical range (a temperature above the hottest state of the case) before it goes non-finite. |
+| `<diagnostic>/pred`, `<diagnostic>/target` | each name of `forecast.diagnostics` |
+
+A value that is not finite is an empty cell. The run summary holds
+`forecast/t0-<start>/accepted_steps`, `.../horizons_requested` and `.../horizons_reached`.
+A rollout that stops early reaches fewer horizons than the forecast requested, and the rows
+after it are absent. The eval logs the tables after it writes the forecast file, so a
+tracker that fails does not cost the forecast.
+
+An eval starts a tracker only when it has a forecast to report. The eval names and tags the tracker as a
+simulate run (`case:<id>`, `task:<name>`, group the case id). The eval does not write
+`tracker_run.json`. It shares its run directory with the training that it scores.
+The file of that training is the one that a resume or the scaling export reads.
+
+Neurde does not use the Eval Table of W&B (`wandb.EvalTable`):
+[why](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/wandb_eval_tables_not_used.md).

@@ -1,0 +1,84 @@
+# A circular cylinder driven across a stream at the frequency of its own vortex street: the
+# forced vibration of [@Williamson1988], at the lock-in end of the range.
+#
+# The cylinder (D = 40 cells) stands in a stream at Re = 200 and Mach 0.2 (U = 0.115 cells a
+# step), in a box 7 diameters tall with periodic top and bottom. With the cylinder fixed
+# the wake sheds at a period of 2915 steps (measured on the cross-stream velocity 160 cells
+# behind the cylinder, Strouhal 0.12: the confinement and the low Reynolds number
+# lower it). Its center follows a cosine in y of 14 cells (0.35 diameters) and a period of
+# 2915 steps, through `runtime_control`. The engine takes the wall velocity from the change
+# of the center a step (at most 0.030 cells a step, 0.05 of the sound speed). The cylinder
+# starts at its highest point, at rest, so the wall velocity has no jump at the first step.
+#
+# Thirty thousand steps are four crossings of the box and ten periods of the motion.
+#
+# Run:
+#   python -m neurde.apps.simulate case=flow_around_objects/cylinder_oscillating launch.device=cuda
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+equilibrium_closure:
+  F: extended
+id: cylinder_oscillating
+group: flow_around_objects
+features: [wake]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 700
+      - 280
+    resolution: 1
+  temporal:
+    grid: 30000
+    resolution: 1
+physics:
+  parameters:
+    reynolds: 200
+    mach: 0.2
+    reference:
+      density: 1.0
+      length: 40.0 # the diameter: the Reynolds number is that of the cylinder
+  output_variables:
+    - all
+    - vorticity
+boundary_conditions:
+  Periodic:
+    axes:
+      - y
+  x:
+    low:
+      type: inlet
+    high:
+      type: neuman
+      absorbing:
+        width: 30
+        sigma_max: 0.5
+obstacles:
+  - kind: Cylinder
+    enforcement: link_wall
+    control_id: body
+    center: { cell: [140, 154] } # 14 cells above the middle of the stream
+    radius: 20
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: none
+      interior: fixed_equilibrium
+      apply_ladd_correction: true
+runtime_control:
+  tracks:
+    heave:
+      type: sine
+      time: accepted_step
+      amp: 14.0
+      omega: 0.002155 # 2 pi / 2915 steps
+      phase: 1.5707963 # a cosine: the cylinder starts at its highest point, at rest
+      center: 140.5 # the middle of cell 140
+  bindings:
+    - track: heave
+      target: obstacles.body.pose.center.y

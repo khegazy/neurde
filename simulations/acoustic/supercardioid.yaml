@@ -1,0 +1,49 @@
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: entropic
+id: supercardioid
+group: acoustic
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 700
+      - 700
+    resolution: 1
+  temporal:
+    grid: 1000
+    resolution: 1
+physics:
+  parameters:
+    kinematic_viscosity: 0.00033333333333333365
+    reference:
+      density: 1.0
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: dipole
+        control_id: dipole
+        position: { cell: [350, 350] }
+        amplitude: 0.044
+        width: 0.2
+        direction: [1, 0]
+        drive:
+          gain: { type: sinusoid, omega: 0.121, ramp_periods: 1.0 }
+      - type: longitudinal_quadrupole
+        control_id: quadrupole
+        position: { cell: [350, 350] }
+        amplitude: 0.01
+        width: 0.2
+        direction: [1, 0]
+        drive:
+          gain: { type: sinusoid, omega: 0.121, ramp_periods: 1.0 }
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y

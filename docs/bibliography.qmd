@@ -1,0 +1,23 @@
+---
+title: "Bibliography"
+date: 2026-11-27
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+nocite: |
+  @*
+---
+
+This page lists every source that the pages and the docstrings of Neurde cite.
+A page cites a source by its number.
+The number links to the entry here, and the entry links to its DOI.
+
+::: {#refs}
+:::

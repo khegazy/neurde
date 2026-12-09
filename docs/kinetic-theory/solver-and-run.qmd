@@ -1,0 +1,584 @@
+---
+title: "The solver and its run"
+---
+
+A run is one object, the **solver**. It has two halves. The step half takes one
+step: `step`, `trial` and what a family adds. The run half is everything around
+the step: the loop, the recording, the checkpoints, the unit bracket and the
+tracker. Both halves are methods of `BaseSolver`. This page says which half is
+which, and what a new solver family must provide.
+
+## Where is the main loop?
+
+The main loop is in `BaseSolver.forward`. Its `while should_continue_rollout(...)` runs once
+per accepted step. The app reaches it in four calls, and it reaches the physics in
+three more:
+
+| #   | Symbol                                                                                                                      | What it does                                                                                                                                                                                                    |
+| --- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `neurde.apps.simulate.main`                                                                                                  | the Hydra app: composes the run, starts the process and the tracker                                                                                                                                             |
+| 2   | `neurde.simulation.run_from_config.generate_data_from_run_config`                                                            | builds the solver and the initial state, then calls the solver on it                                                                                                                                      |
+| 3   | `neurde.solver.base.solver.BaseSolver.forward`                                                                               | **the loop**: resets the statistics, opens the solver family's session and takes one accepted step for each repeat of its `while`. Every family runs the same loop, and the entry only brackets it. It stops on a signal, a control action, a non-finite state, walltime or a step the solver could not take |
+| 4   | `neurde.solver.base.rollout.KineticRollout.session` (LBM, the finite-volume solver) or `neurde.solver.surrogate.rollout.SurrogateRollout.session` | the family's entry, a context manager around the loop. On entry it opens the recorder and states the rollout's limits and cadence. On exit it closes the output, reports and checkpoints, or aborts on an error |
+| 5   | `neurde.solver.base.solver.BaseSolver.advance`                                                                               | one accepted step inside the unit bracket (the case's units to the solver's and back)                                                                                                                           |
+| 6   | `neurde.solver.base.solver.BaseSolver.step`                                                                                  | the same for every family: takes trials until the time-stepping policy accepts one or gives up                                                                                                                  |
+| 7   | `neurde.solver.base.kinetic_solver.KineticSolver.trial` (LBM, the finite-volume solver) or `neurde.solver.surrogate.solver.SurrogateSolver.trial` | one attempt at the step. A physical trial is `begin_trial`, collide and advect, domain faces, post-stream, post-advect, `judge`. A surrogate's is one network evaluation                                        |
+
+Some words are hard to tell apart. An _accepted step_ is what rows 3, 5 and 6 mean by "step".
+A _trial_ is one attempt at it (row 7), and only a family with an adaptive step refuses one. What
+other codes call the integrator is the _time-stepping policy_
+(`neurde.solver.base.protocols.TimeSteppingPolicy`). `neurde.solver.base.timestepping.FixedStep`
+is the policy of the lattice. `neurde.solver.finite_volume.timestepping.policy.FiniteVolumeTimeStepping` is the policy of the
+finite-volume family. That policy sets the step from the CFL number and judges each trial. There
+is no class called an integrator. The time-stepping policy decides the step, and `trial` takes
+it. `tests/contracts/test_main_loop_map.py` checks that every symbol in this table resolves.
+
+## One object, two halves
+
+`BaseSolver` is one class with two halves. The step half is what a family changes. A new way of taking a step is a new subclass of
+`BaseSolver` with a `trial` method. The run half is shared by every family: the loop,
+the recording, the checkpoints, the walltime preemption and the experiment tracker. A
+new family does not copy any of it.
+
+## Where things live
+
+| Folder                               | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `neurde/simulation/`                  | the run around a solver: `lifecycle.py` (interrupt and checkpoint stops), `scales.py` (the scale report and its startup checks), `access.py` (the solver inside whatever a caller holds), `rollout_control.py`, `rollout_state.py`, `rollout_entry.py` (what a rollout is asked to do and keeps, and the protocol a family's `rollout.py` follows)                                                                                                  |
+| `neurde/solver/base/`                 | the base classes: `solver.py` (`BaseSolver`: the step half and the run half, with `StepResult`, the result of its `step`, and `from_run`, which builds a solver from a run and binds it to the run), `kinetic_solver.py` (`KineticSolver`, the parent of LBM and the finite-volume solver), `rollout.py` (`KineticRollout`, the rollout of both), and the contract (`protocols.py`: `ComponentState` and `TimeSteppingPolicy`). `base/timestepping.py` holds `FixedStep`, the default policy, and `finite_volume/timestepping/` holds the finite-volume one |
+| `neurde/solver/{lbm,finite_volume,surrogate}/` | the solver families, each with its `solver.py`. The finite-volume solver has the `rollout.py` that bounds a run by an end time. The other kinetic family runs the base one                                                                                                                                                                                                                                                                                                                                                                |
+
+The path from the app to the loop, hop by hop, is [the table above](#where-is-the-main-loop).
+
+## The run half of `BaseSolver`
+
+The run half owns what does not depend on how a trial is taken:
+
+| Concern   | What it holds                                                                                                                                                               |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Units     | the case's unit system, the conversions out of it, the scale report and its validation                                                                                      |
+| Obstacles | the case's obstacles and continuum-IBM obstacles, built once by `build_context` and stepped by the solver                                                          |
+| Context   | binding the `NeurdeContext` its caller built to every model underneath, and sealing its units                                                                                |
+| Recording | the rollout's `ResultRecorder` (it reads the grid, identity, units and scales from the solver's context, not from copies), and the geometry masks a file records |
+| Rollout   | the open `RolloutState`, the accepted-step loop's limits and cadence                                                                                                        |
+| Control   | the Hydra `runtime_control` engine, the stop reason, checkpoint requests                                                                                                    |
+| Tracking  | the experiment tracker and the scalars a run reports                                                                                                                        |
+
+`BaseSolver` is a `Normalize`, and its `advance` is where the conversion bracket opens.
+The code below is the core of that method. The real method also opens a compile scope and counts the step.
+
+```python
+def advance(self, fields: Fields, *, t_end: float | None = None) -> StepResult:
+    applied = self.normalize(fields)
+    try:
+        return self.step(fields, t_end=t_end)
+    finally:
+        self.denormalize(fields, applied)
+```
+
+The bracket opens in `advance`, outside the compiled `step`. The step half works only in
+the solver's units.
+
+A compiled LBM step guards on the leaves of its `Fields` and their order
+(`Fields.signature`). The first steps of a run write leaves that the initial state does
+not have and move the ones that a step deletes and writes again. The solver therefore runs
+a step eagerly until an accepted step returns the signature that it took. `advance` then
+adds that signature to `solver.settled_layouts`, and the compiled step runs on it. The
+consistent seed builds a new carrier for each of its steps, so it never settles and stays
+eager. Dynamo traces the step once for a run that does not change its layout again. The
+first compiled step pays the compile, and the rollout log reports it.
+
+## How a run's context is built, in five stages
+
+A `NeurdeContext` ([`neurde/context/context.py`](https://github.com/khegazy/kinet/blob/main/neurde/context/context.py))
+holds what a run resolved to, one value per fact. The facts are:
+
+- the numeric policy,
+- the physics class,
+- the units and variables,
+- the grid,
+- the physics parameters,
+- the identity,
+- the case's initial conditions as authored (what a physics reads to resolve a reference from the
+  painted state, such as the pressure a weakly compressible run records about),
+- the domain layout, the porous medium and the case's assets.
+
+Nothing else from the configuration reaches it: no run, no config object, no reloaded dataset's
+raw attributes. One function, `build_context`
+([`neurde/context/build.py`](https://github.com/khegazy/kinet/blob/main/neurde/context/build.py)), builds it once, when
+`build_solver` or `get_model` constructs a model. A model is built for one grid and is never
+moved to another. The models are the fifth stage: each is constructed on the
+finished context and binds it.
+
+1. **Things with no dependencies.** The stage builds these in order:
+
+   - The numeric policy (`precision.dtype`, the device).
+   - The velocity set that the lattice config names (`get_velocity_set`). It builds no tensors. See
+     [the velocity set](#the-velocity-set-lives-on-the-kinetic-solver).
+   - The grid: the resolved discretization, read once into a `SpatialGrid` record. An `optimal`
+     case's grid comes from the `optimize_grid` preprocessing app at compose.
+   - The **physics dimension**: `physics.parameters.dimension` when the case states
+     one, else the grid's dimension. The grid holds both numbers: `SpatialGrid.D` is the
+     number of mesh axes, and `SpatialGrid.physical_dimension` is the dimension of the
+     problem. The physical dimension sets what a volume is, so density is mass over
+     `length ** physical_dimension`. It can be below `D`: a 1-D shock tube on a strip of
+     3001 by 5 cells has `D = 2` and `physical_dimension = 1`. It can be above `D` only
+     for a physics with out-of-plane components (`BaseParameters.out_of_plane`). Then it
+     can be 3 on a two-dimensional grid. `SpatialGrid.components` is the length of the
+     last axis of every vector, `max(physical_dimension, D)`. It follows the mesh on a
+     strip and the physics out of plane. A streaming (lattice Boltzmann) lattice must
+     match the grid, while a finite-volume grid can be narrower than its velocity set.
+   - The physics class.
+   - The case's obstacles at step zero on the grid.
+   - The `complete_parameters` of `neurde/physics_schemes/base/parameters.py`. It completes the authored parameters (the freestream
+     closure, a reference length from the obstacles or the domain). It raises, naming
+     what is missing, before any model exists.
+
+   The stage builds the obstacles once. The parameters hook sees them, and `build_context` returns them so that the solver
+   steps the same objects. Once stage 2 has the scales, Neurde builds the completed parameters as tensors
+   (`PhysicsParameters.from_case_parameters`), in the case's units.
+
+2. **The units table.** The four characteristic scales come from the grid and
+   the units config (a reload's stored scales win). The physics' equation of state pins the temperature
+   when the physics has one. Neurde asks for every volumetric factor with the physics dimension. The table starts with the core quantities
+   and the quantities of the physics. The context holds the physics' parameters, so it holds their
+   units from the start.
+3. **The identity.** `Identity.from_run(run_cfg)` builds it from config alone. A context built from
+   a grid with no case behind it (`lattice_context`) has none, so nothing it does is
+   recorded as a run's data. After the build, the context's identity is the one that the
+   run states. The recorder stamps a rollout file from it by reading the solver's `context`, and the manifest of the file
+   records its key. The simulate drivers check, before they build anything, that the
+   identity of the config names the directory that they write to
+   (`require_simulation_dir_of_run`). Compose names that directory
+   from the same function on the same config, because the train and eval tasks need it
+   before any context exists.
+4. **The context.** It holds the three stages' results. Three of its members move,
+   together, with the normalization bracket (below). Nothing else is ever
+   reassigned.
+5. **The models.** `build_solver` constructs a solver (LBM, the finite-volume solver or surrogate) and
+   `get_model` a standalone closure or stabilizer, on the context. A model takes the context as a required constructor
+   argument and keeps it for good. There is no second bind. Its constructor calls
+   `declare_units()`, which adds what the model introduces to the context (`ctx.declare`: its
+   class's `variables`, which state the dimension of each variable, its `unit_dimensions` for the other names, and anything named after the instance).
+   A model with submodels builds each one. `from_run` seals the units and variables once they all
+   have declared (`ctx.seal()`). A carrier cannot be built on unsealed ones.
+
+```python
+context, obstacles = build_context(run_cfg, discretization=..., device=..., reload=...)
+solver = SolverCls.from_run(run_cfg, context=context, obstacles=obstacles, ...)
+#   SolverCls.__init__ builds the solver from the run, on the case's obstacles:
+#       LBMSolver.__init__: declares its units, builds the physics (in the
+#       context), then the equilibria, the link walls, stabilizer, collision,
+#       advection, forcing and the IBM obstacles -- each declares its quantities
+#   then from_run declares runtime control's driven tracks and the iteration
+#   counts and seals the units and variables: context.seal()
+```
+
+### Precision and device: `Numeric`
+
+`context.numeric` (`neurde/context/numeric.py`) is the run's dtype and device and the
+guards that follow from the dtype. The two guards differ in size. `eps` is the gap between 1
+and the next float (2.2e-16 in float64), and `floor` is the smallest normal number
+(2.2e-308). What the guard protects chooses the guard. A positive state variable
+(density, temperature, pressure, a population) takes `floor`, even as a divisor. This way
+the guard leaves every legitimate small value unchanged (an `eps` clamp would lift a density of 1e-16).
+A computed magnitude (a norm, a weight sum, a step, a relative-error denominator) takes
+`eps`. Below `eps` it is noise (a `floor` divisor would let the quotient overflow).
+Everything built with the context takes it at construction. That covers a physics, a
+model, a boundary, a collision, a stream, a manager, a velocity set and an obstacle. None keeps a `dtype` or `device`
+of its own. The `Numeric` also makes the tensors, so a caller cannot give the dtype and the device
+separately and forget one of them:
+
+| Instead of                                                 | Write                                                                                                    |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `torch.tensor(x, dtype=…, device=…)`                       | `numeric.tensor(x)` (scalar, sequence or tensor), `numeric.optional(x)` for a value that a case can omit |
+| `torch.zeros / ones / full / arange(…, dtype=…, device=…)` | `numeric.zeros(shape)`, `ones(shape)`, `full(shape, value)`, `arange(…)`                                 |
+| `x.clamp_min(eps)` / `x.clamp(min=floor)`                  | `numeric.clamp_eps(x)` / `numeric.clamp_floor(x)`                                                        |
+
+`*_like(x)` and `x.to(other)` stay. They match a tensor that you received. A free
+tensor kernel that has no `Numeric` takes its guard from its input with
+`dtype_eps(x)` / `dtype_tiny(x)`. A net that computes in another dtype
+(`Normalize.to(dtype=…)`) gets its own `Numeric`. A contract test forbids restating
+the dtype and device in a constructor call.
+
+### The bracket moves the context, and a rollout opens it first
+
+The context's grid, time axis and parameters are in the case's units outside a
+bracket and in the solver's inside one. The outermost `normalize` moves them
+(`NeurdeContext.to_solver_units`), and its `denormalize` brings them back
+(`to_case_units`). A model nested in another's bracket finds the context already
+moved and leaves it to the one that moved it. The grid, the time axis and the parameters are `Framed` records
+(`neurde.units.framed`). A converted record keeps the record that it came from, in the
+case's units. It is the `case` of the converted one: `context.grid.case`,
+`context.time.case` and `context.physics_parameters.case`. The restore assigns that record.
+It is exact at every precision, because division has no exact inverse in floating
+point. Any code can read an authored number exactly, in or out of a bracket.
+
+The physics reads `physics_parameters` from the context, so it holds no copy in
+either unit system. What it derives from them moves with `enter_solver_units` /
+`leave_solver_units`: the convective reference speed, and the
+multipole sources' amplitude, position and width. The solver calls them right after the context moved and
+right before it moves back.
+
+A lattice-Boltzmann rollout opens the bracket first. It:
+
+- moves the context,
+- lets the solver move its derived values and refresh the grid-dependent scales
+  (`refresh_spatial`),
+- prepares the forcing,
+- converts the carrier inside, nested.
+
+The exit runs in a `finally`, on a resume and on an exception too. A
+finite-volume rollout runs the same `KineticRollout` and opens the same bracket. It has no `begin_rollout` step. A surrogate rollout
+reads its clock in the case's units, then moves the context for the whole loop and
+brings it back in a `finally`. Its solver still converts the carrier at every step,
+where it hands the carrier to the network. A seed called outside a rollout opens
+the bracket itself, with the solver's derived values.
+
+The physics parameters are fixed for the run. Nothing patches them after the
+context is built, and a physics keeps no relaxation time beside them. A collision
+therefore reads the time from the parameters when it asks.
+
+## `BaseSolver` — what takes a step
+
+`neurde.solver.base.BaseSolver` owns the run context, the field
+catalog, the accepted-step clock hooks, and the `step` contract. One
+call of `step` is one accepted step. It does **not** own a velocity set, a physics, a
+time-stepping policy or a copy of the grid (see [the grid](#the-grid-lives-on-the-context)
+below).
+
+The run half never inspects a solver for what it has. It asks, and a family answers
+for itself (a family with none of a thing keeps the default):
+
+| The run half needs                                                                                                             | Ask                                                                                  | Default                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| what carries state across steps, by checkpoint section name                                                                     | `stateful_components()`                                                              | none                                                                                              |
+| every module that keeps step statistics and counts FLOPs                                                                        | `statistics_owners()`                                                                | the solver itself                                                                                 |
+| variables a run's logging, IO or plot settings need, before the table seals                                                     | `declare_run_variables(runtime_logging, io, plots)`                                  | the cell map of each `CellMapProducer` among the statistics owners, when the run keeps them |
+| the obstacles the run steps: moved, resized, saved and restored by runtime control and resume, and recorded by the rollout file | `obstacles` (`Obstacles`: `walls` and `immersed`, `geometries()`, `poses()`)         | `None`; a surrogate steps them only when its network reads `fluid_mask` (`SurrogateObstacles`) |
+| the solid mask and overlays a rollout file records                                                                              | `recording_geometry()`                                                               | empty; a surrogate that reads `fluid_mask` records the cells of its obstacles                     |
+| whoever records, told that an obstacle moved or a mask was rebuilt                                                              | `recording_geometry_changed()`, which tells the recorder of the open rollout | no one                                                                                            |
+
+`lattice`, `physics` and `obstacles` are on the base. They are `None` where a family has none
+(a surrogate binds a lattice and a physics only to project the observables it extracts).
+The run half therefore reads them without asking what kind of solver it is.
+`kinetic_method` says whether a rollout file describes them. A surrogate's file
+does not, even when the surrogate has bound them. `settles_scales` says whether the solver builds
+the family's scale report.
+
+`neurde.solver.base.KineticSolver` adds the velocity set, which it
+builds itself (see [below](#the-velocity-set-lives-on-the-kinetic-solver)), the
+physics, and the physical trial template. `BaseSolver.step` takes trials until
+the policy accepts one or gives up, for every family. `trial` is one of them:
+
+```text
+step:
+  step_policy.begin_step
+  repeat:
+    trial:
+      step_policy.begin_trial
+        collide -> halo exchange -> advect
+        domain faces -> post stream
+        post advect (observables + equilibria)
+      step_policy.judge
+    refused -> step_policy.on_reject, step_policy.log_reject; stop if the policy says so
+  -> StepResult(accepted, fields, dt, rejects, stop_reason)
+```
+
+Two families implement the trial layer today:
+
+- `neurde.solver.lbm.solver.LBMSolver` — collide, lattice-shift
+  stream, boundaries, project. Every trial is an accepted step.
+- `neurde.solver.finite_volume.solver.FiniteVolumeSolver` — the finite-volume populations, moved by DUGKS face fluxes or a semi-Lagrangian read. It
+  proposes a CFL time step and can refuse the candidate.
+
+The difference between them, as the trial loop sees it, is one object: the
+[`TimeSteppingPolicy`](https://github.com/khegazy/kinet/blob/main/neurde/solver/base/protocols.py). Lattice Boltzmann uses
+`FixedStep` (`base/timestepping.py`, the default of every solver). The finite-volume family uses `FiniteVolumeTimeStepping`, which
+snapshots, judges and recovers. The run half never sees a trial. It reads the
+`rejects` and `stop_reason` that a step reports.
+
+### A refined patch is a trial of its own
+
+A kinetic solver can carry a `refinement`
+([`Refinement`](https://github.com/khegazy/kinet/blob/main/neurde/solver/base/protocols.py)): a refined patch of its grid and the
+solver that steps it. Its composite step is a trial. Without a refinement, `BaseSolver.step` takes its trials from
+the solver's own `trial`. With one, it takes them from the refinement's. It
+asks the refinement, not the policy, what a refusal means. The hierarchy calls each level's own
+`trial`. The carrier of the run is still the coarse level's. The patch's carrier is the refinement's.
+It is a component (`patch`, and `patch/<name>` for what the patch's solver carries). A checkpoint
+holds the component, and a resume puts it back. A rollout that is not a resume starts without it, and the rollout
+seeds it from the coarse carrier. Nothing in `advance`, `forward` or `KineticRollout` knows there are levels.
+See [a refined patch](../config/case-blocks.qmd#refinement) for what a run does with one.
+
+### The spatial and the temporal parts of a step
+
+A kinetic solver has two kinds of part. The **spatial** parts say how populations,
+or the moments of a cell, move between points of the grid. The **temporal** parts say
+what the size of a step is. They also say how the step centers a force or a collision over it, and
+whether the result becomes an accepted step.
+
+| Part                                   | LBM                                                                                            | finite-volume solver (DUGKS, semi-Lagrangian)                                                                                                                       |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spatial: movement (`solver.transport`) | `lbm/stream/` (node to node, or an interpolated fractional shift)                              | `finite_volume/transport/` (DUGKS face fluxes, a semi-Lagrangian flux read)                                                                                  |
+| Spatial: profile of a cell             |                                                                                                | `finite_volume/reconstruction/` (limited slopes, `parabolic3`, `teno<K>`, `mp<K>`), `neurde/subgrid/` (flow sensors, shock viscosity; see [subgrid closures](subgrid.qmd))      |
+| Spatial: grid and edges                | `lbm/boundaries/` (domain faces, obstacles)                                                    | `finite_volume/boundaries/` (ghost states of the domain faces, walls) and the context's `grid` (`neurde/grid/`)                                               |
+| Temporal: step size and acceptance     | `base/timestepping.py` (`FixedStep`): the lattice step, every trial accepted                   | `finite_volume/timestepping/` (`FiniteVolumeTimeStepping`: the CFL step, judge, restore)                                                                             |
+| Temporal: collision over a step        | `lbm/collisions/` at the lattice step, and the time scale the closures raise in `lbm/subgrid/` | `finite_volume/collision/` (the collide, the BGK trapezoid in `relaxation.py`), and the viscosity the closures add in `finite_volume/subgrid/`                        |
+| Temporal: forcing over a step          | `lbm/forcing/` (Guo)                                                                           | `finite_volume/forcing/` (`force_centering`: `explicit`, `midpoint`, `trapezoid`, `trapezoid_corrector`, `characteristic`)                                   |
+
+Neither family separates the two inside a step. The lattice streams over the lattice step.
+The DUGKS face flux reconstructs at the half step, and the semi-Lagrangian read takes its
+departure points over the step. Solvers share no time integrator. The
+size of an accepted step is the one thing that the `TimeSteppingPolicy` decides. The note on
+[dual-time stepping](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/dual_time_stepping.md) covers a step that is
+not the lattice step, with the spatial operator kept as it is.
+
+### The velocity set lives on the kinetic solver
+
+Every family that advances by a physical trial steps on a velocity set, and only
+those families do. The set therefore belongs to `KineticSolver` and not to the
+context. Its `__init__` builds `lattice` once from the run's lattice config
+(`get_lattice`), in the context's precision and on its device. The solver hands that one object
+to the physics and to every component that the family builds (equilibria, stabilizer, stream, boundaries,
+forcing). The solver has no precision or device of its own, so it cannot ask
+for another. It does not rebuild the set under components
+that already hold it.
+
+The context reads a few **class** facts from `Lattice` without building a set.
+The physics dimension defaults from the grid (`grid.D`), not from `lattice.D`,
+so pseudo-1D problems stay 1-D on a higher-dimensional grid. The context checks `lattice.D`
+only against the grid: streaming lattices must match it, and finite-volume sets must cover it.
+`reference_temperature` (`T_L`) is passed at lift time for isothermal physics.
+`D` on the built set is the velocity-set dimension (quadrature or stencil). It is distinct
+from the physics dimension when they differ.
+`Q` and `T_L` are facts of the `VelocitySet` that the name denotes:
+
+- `1/3` for the integer-node sets built on D1Q3 (D2Q9, D3Q27),
+- `1` for the Gauss-Hermite sets that the finite-volume solver and DUGKS use (D1Q4, D2Q16, D3Q64).
+
+The context reads them from the config
+without building tensors. No config states one except where the mathematics leaves it free
+(see [the lattice](lattice.qmd#the-velocity-set-is-its-name)).
+
+A learned surrogate builds a set only when it binds a physics (`bind_observable_physics`), for the
+moment projection that it performs after each prediction.
+
+### Why the clock is an observable
+
+The clock is a set of entries on `fields.observables` in the carrier's lattice frame:
+`time`, `dt` and `time_index`. A kinetic family adds `time_convection` where the physics has a convective reference. One rule
+advances it for every family. The loop adds `dt` to `time` after each accepted step
+(`neurde/simulation/clock.py::advance_clock`), after runtime control, so runtime control
+evaluates a track at `t^n`. A family says only what its step is. For Lattice Boltzmann the step
+is the temporal resolution in lattice units. For the finite-volume family it is the
+CFL step that its time-stepping policy writes on acceptance. For a surrogate it is the
+temporal resolution of its model grid.
+`derive_time_channels(fields)` is the hook for what follows from `time`, which for
+a kinetic family is `time_convection`.
+
+It lives on the carrier, not on the solver, because a value that a class
+returns belongs on the carrier with its unit. `time` and `dt` carry the time
+dimension, so the recorder converts them on the way to disk.
+Every reader in the case's units asks `clock_in_case_units`. The finite-volume kernels still need
+the step partway through a trial, before the policy accepts it. That is the trial's own
+working value, `FiniteVolumeSolver.work.dt`, not the clock. See
+[`docs/units/time-channels.qmd`](../units/time-channels.qmd) ("One clock, on the carrier").
+
+### The grid lives on the context
+
+Everything a run knows about its grid is on the context, in three members and the two
+records that they were authored as. Neither the solver nor the physics
+keeps a copy. A solver reads `self.context.grid`, and a physics is handed the grid when it
+is settled. A copy is a second source of truth, and the two drift. A factory that
+patched the solver's grid after construction, without rebuilding the context, was the
+concrete case that prompted this rule.
+
+| Member                   | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grid`                   | The frozen `SpatialGrid` ([`neurde/grid/grid.py`](https://github.com/khegazy/kinet/blob/main/neurde/grid/grid.py)): counts over the **whole** domain, lengths, cell size, the unit label and the `link_frame` (the length of each cell's links). In the case's units outside a bracket, and in the solver's inside one. `grid.D` is its dimension, and it sets every field's layout, including the number of velocity components. The _physics_ dimension sets how a volumetric quantity converts. It is `physics_parameters.dimension` (`units.conversion.dim`) and can be smaller, as in a one-dimensional problem on a two-dimensional strip. The lattice class's `D` is read only to check the two. |
+| `time`                   | The frozen `TimeAxis` ([`neurde/grid/time.py`](https://github.com/khegazy/kinet/blob/main/neurde/grid/time.py)): steps, duration, step, unit and type, in the same units as `grid`. `time.fixed_dt` is the step, refused for an adaptive axis.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `layout`                 | This rank's view of the grid under domain decomposition (`DomainDecomposition`); the one-rank layout otherwise. It is built from `grid` (`for_grid`), and a decomposed layout of another grid is refused. `layout.local_grid` is this rank's brick, `layout.global_grid` the extent it partitions.                                                                                                                                                                                                                                                                                                                                                                                             |
+| `grid.case`, `time.case`, `physics_parameters.case` | The records as authored, in the case's units, at any time: what the bracket restores to, and what the recorder writes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `geometry`               | The rank's brick with its global start and the domain's lengths, as a `SpatialGeometry`, for forcing, sponges and anything that needs global coordinates.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+
+Tensors are rank-local, so anything that allocates or indexes one uses
+`layout.local_grid`. Flow-wide scales (Reynolds number, viscosity, the convective time)
+use the global `grid`, which is what `update_spatial_variables(grid)` receives.
+
+Components size themselves from the context too. Equilibria and stabilizer
+models take the run's `NeurdeContext` in their constructor, build their networks there, bind the context
+and read `context.grid`.
+A standalone one is built in the context of the run that it is trained for. A helper
+that receives a tensor takes its rank from the tensor instead.
+
+A model is built for one grid. At each rollout entry, after the context moved
+into the solver's units, the solver's `refresh_spatial(moved=False)` rebuilds
+the physics' grid-dependent scales from the context. Domain decomposition calls it
+with `moved=True` once, after it localizes the obstacles, to rebuild the stream
+indices and the bulk mask as well.
+
+## Learned components
+
+A component whose parameters a run trains is a `LearnedComponent`
+(`neurde/solver/base/learned.py`), and the class is the only statement of
+that. A caller asks `isinstance(x, LearnedComponent)` and never a flag, and a numeric
+component carries none of what follows. There are four: `LearnedEquilibrium` (a learned closure
+closure), `LearnedStabilizer`, `LearnedCollision` and `SurrogateSolver`. The numeric siblings of the
+first two are their base classes (`BaseEquilibrium`, `BaseStabilizer`).
+
+What every learned component has, whatever it computes:
+
+- `checkpoints`, its `ComponentCheckpoints` (a no-op without a checkpoint directory).
+- `precision`, `supports_autocast`, `apply_precision` and `network_autocast`: the policy
+  arms the network's dtype through `arm_network`, and the physics keeps its own.
+- `compile_core()`, which compiles what the component holds as a network and returns the
+  `CompileLayout`. A stabilizer declares `compile_targets`, and the dict handling, front
+  end and chart around them stay eager.
+- `needs_fit`, false unless the kind fits something to a train split (a stabilizer
+  model's front end and chart).
+
+What belongs to one kind stays on its class. `LearnedEquilibrium` has the method and
+renormalization. `LearnedStabilizer` has `front_end`, `chart`, `observe`, `fit` and the feature build.
+Both take their input from an `InputSpec` (a numeric model has one
+too, to name the dists it reads).
+
+A solver lists the learned components it holds in `learned_components()`, keyed by
+the name a run's `weights` gives them (`stabilizer`, a population's label). Loading and
+saving a simulation checkpoint, applying a precision policy and counting flops loop over it,
+so a new slot is declared once there. The registries have one dict per kind. A
+registered class is learned when it subclasses `LearnedComponent`.
+
+## `RolloutState` — one invocation of the loop
+
+`neurde.simulation.rollout_state.RolloutState` holds a rollout's recorder, its telemetry, its
+limits and its cadence. The counts (accepted steps, rejects, trials) are the solver's
+`rollout_stats`, which `advance` keeps. It opens at rollout entry, lives on the solver as
+`rollout_state` for the duration, and is released afterwards. The accepted-step loop
+that advances it is the `while` in `BaseSolver.forward`.
+
+It asks this of the solver, and nothing more:
+
+```text
+step(fields, t_end)    one accepted step, leaving its dt on observables["dt"], or
+                       a step not taken, with the reason the run has to stop
+derive_time_channels(fields)       channels derived from time, after the loop advances it
+record_step(recorder, accepted_step, fields, pred_length)
+on_rollout_finished(recorder, stop_reason=..., fields=...)
+```
+
+A solver may also offer the optional surfaces of `neurde.simulation.protocols`. The rollout
+helpers ask `isinstance` for each and skip a solver that lacks it. One of them is
+`rollout_snapshot_suffix(...)`: the text that ends the first line of the observable snapshot
+(`t_unit=… t_conv=…` for an LBM solver, `dt=… cfl=…` for the finite-volume solver).
+
+## `RolloutEntry` — how a family opens and closes a rollout
+
+The loop is shared. What happens on either side of it is the solver's rollout entry,
+a plain object that takes the solver it drives. `BaseSolver.forward` is the single
+entry point. It opens the `session` of whichever entry the solver declared as its `rollout`
+class variable. The `session` is a context manager, and `forward` runs the loop inside the `with` block. The entry
+sets the rollout up when the block opens and closes it when the block ends.
+
+Both kinetic families run `neurde.solver.base.rollout.KineticRollout`. It:
+
+- moves the context into the solver's units,
+- converts the carrier,
+- seeds an observable-only initial condition with populations,
+- opens the run's statistics (the conservation monitor, the iteration
+  maps, the FLOP counts) and its recorder.
+
+When the loop has run, it merges and summarizes the
+output. The family says what it adds in two places:
+
+- the solver's hooks, all defaulting to nothing on `BaseSolver`:
+  - `begin_rollout` (the LBM prepares a forced run's law and lands the obstacles' masks on the first carrier),
+  - `enable_dd_debug`,
+  - `begin_step_statistics`,
+  - `prepare_initial_state`.
+- a subclass that bounds the run differently. A fixed-step run (the LBM) reserves exactly
+  `pred_length` recording slots and refuses an adaptive time axis.
+  `neurde.solver.finite_volume.rollout.FiniteVolumeRollout` estimates a time axis from the CFL
+  condition, and a physical end time can bound it instead of a step count
+  (`RolloutBounds`).
+
+A learned surrogate has no physics frame and converts its carrier at every step, so it
+keeps `neurde.solver.surrogate.rollout.SurrogateRollout`.
+
+## Adding a solver family
+
+A plugin registers a config model and a class under one tag. The recipe, with a runnable
+example, is in [Solvers in Python](../api/solvers.qmd#a-solver-family).
+The steps below list the rest.
+
+1. For a physical family, subclass `KineticSolver` and implement `collide`,
+   `advect`, `compute_equilibrium_populations` and `compile_core`. For a learned family,
+   subclass `BaseSolver`, implement `trial`, and set `rollout` to the entry
+   class the family uses.
+2. Register the class with `@register_solver("<name>")`. A family of the repository imports
+   its module from `neurde/solver/plugins.py`.
+3. Declare the variables the family introduces, each with its dimension (`None` for a
+   pure number), and the dimension of each other name as the `variables` /
+   `unit_dimensions` classmethods that `Normalize` defines. Override `declare_units` for anything named after the
+   instance, and call `super().declare_units()` first. A kinetic family's `__init__`
+   builds the velocity set, declares its units, checks the set and builds the physics
+   (`KineticSolver.__init__`). The family then builds its own components. Its constructor takes the case's `obstacles` and
+   `continuum_ibm` obstacles from the run and refuses any it cannot step. A solver
+   is whole when its constructor returns. Nothing attaches to it afterwards. The
+   finite-volume solver builds its forcing once its obstacles are attached, and it takes
+   its abort controls from the `FiniteVolumeSolverConfig` that it receives.
+4. Implement `trial`. A family whose every trial is an accepted step keeps the default
+   `TimeSteppingPolicy`, `FixedStep`. A family that can refuse a trial states a policy of its own
+   as `self.step_policy`.
+
+5. Take the run in `__init__(run_cfg, *, context, process_config, obstacles, logger, site)` and read from it
+   what the family builds from. Every family has this signature. `from_run` calls the constructor and then binds the solver to the run.
+   A family with a class for each model overrides `class_for(solver_config)`, which `get_solver_class` calls, and returns the class of the model.
+   Override `log_built` where the family has something to say there. The base one does nothing.
+
+`build_solver` resolves `solver.type` from the case to the registered class and calls
+that class's `from_run`. It does the rest. There is one construction path. LBM, DUGKS and
+surrogate runs all go `build_solver` -> `from_run`, and the run-level blocks (`runtime_control`,
+`conservation_monitor`, `pred_length`, `plots`) reach every family's solver.
+
+## Two kinds of solver
+
+`BaseSolver` is what every family shares: a context, the field catalog, the recording and
+rollout hooks, and the step. The step takes trials until the time-stepping policy accepts one. Its one
+abstract member is `trial`.
+
+`KineticSolver` adds what a family needs to advance by taking a **physical
+trial**:
+
+- the velocity set it builds,
+- a physics,
+- the time-stepping policy that judges each trial,
+- the `collide` / `advect` / `compute_equilibrium_populations` hooks, which `trial`
+  calls in order.
+  `LBMSolver` and `FiniteVolumeSolver` are both of these.
+
+`SurrogateSolver` (`neurde/solver/surrogate/solver.py`) is the other kind. It
+advances by evaluating a learned model. One network call is one accepted step, so
+its `trial` is that network call, always accepted, and it keeps the default policy. It builds a
+velocity set and a physics only for the observables projection that a teacher-trained
+surrogate performs after each prediction. `FNOWrapper`
+and `BlockCNNSolver` are surrogates.
+
+That split is the point of the seam. The same pieces drive a family without a velocity set and the physical ones:
+
+- the run half of `BaseSolver`,
+- the accepted-step loop,
+- the recorder,
+- the walltime preemption,
+- the step loop.
+
+A family without a velocity set is not asked to define
+the three methods of a physical trial that it would never run.
+
+### What a lattice-free rollout records
+
+A surrogate's rollout file carries no lattice attrs, because there is no velocity
+set to describe. The readers that need one
+(`reference_sound_speed_from_attrs`, `lattice_config_from_attrs`) raise and say
+so. A surrogate rollout is therefore unusable as a simulation source. This is the honest
+answer, and better than stamping a velocity set that nothing stepped on.

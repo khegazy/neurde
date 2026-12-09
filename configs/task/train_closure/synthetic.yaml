@@ -1,0 +1,9 @@
+# On-the-fly synthetic equilibrium stream (dataloader learned_closure_synthetic): the step budget is
+# the length of the run, and an epoch is the whole stream.
+defaults:
+  - default
+  - override /dataloader@dataset: learned_closure_synthetic
+  - _self_
+loop:
+  max_steps: 625000
+  epochs: 1

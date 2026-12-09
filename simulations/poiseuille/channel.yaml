@@ -1,0 +1,60 @@
+# Plane Poiseuille flow between two no-slip domain walls: the exact steady profile.
+#
+# The same flow as ``poiseuille/plates``, with the walls as the domain's own faces
+# (``type: wall``, halfway bounce-back) instead of solid obstacles on the grid edge: the grid
+# is the channel, every cell is fluid, and the no-slip plane is half a cell outside the first and
+# last row, at y = -1/2 and y = N_y - 1/2. A uniform body force g along x drives the gas
+# at rest; at low Mach number and in the steady state nu u'' = -g with u = 0 on both walls,
+#
+#   u(y) = g / (2 nu) (y - y_a) (y_b - y),    u_max = g H^2 / (8 nu),
+#
+# ``simulations/poiseuille/analytic.py`` (H = N_y = 16 cells). The viscosity is the
+# physics' nu = Ma c_s N_x / Re with the first axis as the length (8 cells), 0.0462, so the
+# gap settles in about H^2 / (pi^2 nu) = 560 steps; u_max = 0.021.
+#
+# Run:
+#   python -m neurde.apps.simulate case=poiseuille/channel
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: short
+
+equilibrium_closure:
+  F: polynomial
+id: channel
+group: poiseuille
+features: []
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [8, 16]
+    resolution: 1
+  temporal:
+    grid: 4500
+    resolution: 1
+
+lattice:
+  shifts: [0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 0.1
+    reynolds: 10
+    reference:
+      density: 1.0
+  forcing_term:
+    type: constant
+    force: [3.0e-5, 0.0]
+
+boundary_conditions:
+  Periodic:
+    axes: [x]
+  y:
+    low:
+      type: wall
+    high:
+      type: wall

@@ -1,0 +1,12 @@
+# Default plotting config — matplotlib backend, no training/forecast plots.
+# Cases select a richer preset via their defaults: list, or CLI overrides plots.*.
+backend: matplotlib
+output:
+  format: png # png | jpg | svg | pdf
+  dpi: 150 # raster formats; a figure is laid out at 100 px per inch
+# training, forecast, video default to null (no plots generated).
+simulate:
+  cell_maps:
+    enabled: false
+    log_tracker: true
+    tracker_prefix: sim_stats/cell_maps

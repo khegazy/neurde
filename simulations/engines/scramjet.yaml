@@ -1,0 +1,102 @@
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: scramjet
+group: engines
+features: [shocks]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 600
+      - 300
+    resolution: 1
+  temporal:
+    grid: 1000
+    resolution: 1
+# lattice.shifts: stable window at this Mach, with no population clamp: docs/notes/research/lattice_shift_dissipation.md
+lattice:
+  shifts:
+    - 0.55
+    - 0.0
+  use_static_weights: false
+physics:
+  parameters:
+    reynolds: 300
+    # The Re length is the inlet's narrowest transverse gap, not an obstacle diameter.
+    freestream_length: min_transverse
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    mach: 1.8
+    reference:
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+boundary_conditions:
+  x:
+    low:
+      type: inlet
+    high:
+      type: neuman
+  y:
+    low:
+      type: neuman
+    high:
+      type: neuman
+obstacles:
+  - kind: Mesh
+    enforcement: link_wall
+    path: assets/scramjet.glb
+    node: solid_0
+    translate:
+      - 354.75
+      - 260.0
+      - 0.0
+    scale: 1.0
+    rotate_deg:
+      - 0.0
+      - 0.0
+      - 0.0
+    wall: &id001
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: isothermal
+      wall_temperature: 0.2
+      interior: fixed_equilibrium
+  - kind: Mesh
+    enforcement: link_wall
+    path: assets/scramjet.glb
+    node: solid_0_my
+    translate:
+      - 354.75
+      - 40.0
+      - 0.0
+    scale: 1.0
+    rotate_deg:
+      - 0.0
+      - 0.0
+      - 0.0
+    wall: *id001
+  - kind: Mesh
+    enforcement: link_wall
+    path: assets/scramjet.glb
+    node: solid_2
+    translate:
+      - 366.0
+      - 149.83333333333334
+      - 0.0
+    scale: 1.0
+    rotate_deg:
+      - 0.0
+      - 0.0
+      - 0.0
+    wall: *id001

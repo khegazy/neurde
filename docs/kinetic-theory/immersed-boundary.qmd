@@ -1,0 +1,134 @@
+---
+title: "Immersed boundary method"
+date: 2026-09-14
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+  - name: Kareem Hegazy
+---
+
+Neurde has a Peskin-style **continuum immersed-boundary** method (IBM). Lagrangian
+markers enforce no-slip conditions, and optionally thermal conditions, by spreading a
+direct force onto the Eulerian grid. This is **not** link-based obstacle
+bounce-back ([LBM boundary conditions](../lattice-boltzmann/boundary-conditions.qmd),
+[mesh obstacles](../lattice-boltzmann/meshes.qmd)).
+
+| Page                                                                                                                            | Role                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| This page                                                                                                                       | Shared continuum contract; LBM vs DUGKS application    |
+| [LBM continuum IBM](../lattice-boltzmann/continuum-ibm.qmd)                                                                     | Kernels, thermal modes, hybrid Neumann, Couette verify |
+| [DUGKS compressible forcing](dugks-compressible-forcing.qmd)                                                                    | Population $S^f$/$S^g$ after IBM assemble              |
+| [Continuum IBM leftovers](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/continuum_ibm.md)                         | DD assemble, 3D cylinder ghosts, soft-$T$ notes        |
+| [DUGKS forcing follow-ups](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/dugks_compressible_forcing_followups.md) | Dual lattices, HIT, campaign cylinder                  |
+
+Primary method reference: [@Lerogeron2025].
+Classic surveys: [@Peskin2002; @Mittal2005].
+
+## Continuum idea
+
+1. **Markers** sample the solid surface (or volume) with spacing tied to
+   $\Delta x$.
+2. **Interpolate** Eulerian $(\rho,\mathbf u[,T])$ onto markers with a
+   regularized $\delta$ kernel.
+3. **Direct force** (optionally accelerated or multi-direct) from the
+   velocity residual and, optionally, the thermal residual.
+4. **Spread** the force density back to nearby Eulerian nodes.
+5. The fluid solver applies that continuum field as a **body force** and,
+   optionally, an **energy** source. The solver does not reflect populations on discrete
+   fluid–solid links as the primary wall law.
+
+The config is under `obstacles:`, with `enforcement: continuum_ibm` and an
+`ibm:` block. The block holds the delta kernel, the thermal mode, the transfer and the interior policy,
+among other options.
+[LBM continuum IBM](../lattice-boltzmann/continuum-ibm.qmd) has the full YAML tables.
+
+## Shared assembly contract
+
+The marker-to-Eulerian assembly does not depend on the solver
+(`neurde/ibm/`). `assemble_sources` returns:
+
+| Continuum field          | Contents                                               | Must not                    |
+| ------------------------ | ------------------------------------------------------ | --------------------------- |
+| Momentum $\boldsymbol F$ | Spread surface / volume force only                     | Include mechanical work $W$ |
+| Energy $S$               | $W[+Q]$ from `force_work_lagrangian` (+ optional heat) | Be treated as $Q$ alone     |
+
+So the right-hand side of the energy equation is $\boldsymbol u_*\!\cdot\!\boldsymbol F+Q$ at the
+**law / IBM** layer. This matches the named `energy` key in
+[Forcing terms](forcing.qmd). Solvers must not add $W$ again on the
+momentum population channel.
+
+```mermaid
+flowchart LR
+  M[markers] --> I[interpolate]
+  I --> L[direct force / heat]
+  L --> S[spread δ]
+  S --> F["F (momentum)"]
+  S --> E["W+Q (energy)"]
+  F --> App[solver application]
+  E --> App
+```
+
+## LBM application
+
+| Step        | Behaviour                                                                                                                                                                    |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pre-collide | Reads the state that the populations hold, assembles the sources, reads the observables again with the half step of the new sources, then refreshes the equilibria           |
+| Collide     | Applies the Guo discrete term on **F** and the energy on **G** via $\Phi_i=2 w_i S$. Each delivers $(1-1/2\tau)$ of its source, and the populations hold back the half step. |
+| Post-stream | Optional blanked interior fill. Hybrid Neumann and Dirichlet ghost $T$.                                                                                                      |
+
+The physics are `compressible_fluids` (momentum and thermal), and `weakly_compressible_isothermal_fluids` and `acoustic` (momentum only).
+These are the physics that take the Guo body force (`GuoBodyForceTarget`).
+The others refuse a continuum obstacle at build. The Guo source and the half step of the force on the reported
+momentum, $\rho u = \sum f c + F/2$, go together. A step delivers $F$ only with both.
+[LBM continuum IBM](../lattice-boltzmann/continuum-ibm.qmd) has the details, the kernels and the verify gates.
+
+## DUGKS application
+
+| Step               | Behaviour                                                                                                                                                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pre-collide        | Merges the IBM continuum sources with the optional `forcing_term`, then stages $S^f$ and $S^g$                                                                                                                                      |
+| Population sources | Wu $S^f$ plus the force on the non-equilibrium stress. $S^g=w_i S$.                                                                                                                                                       |
+| Observables        | The solver recovers them from the transformed populations with the half-step shift of the staged sources                                                                                                                            |
+| Collide / bar      | Uses the scratch `grid_sf` and `grid_sg` with the Wu collide and bar coefficients                                                                                                                                                   |
+| Finite volume               | The same spine. Mild forcing does not inflate the transform-repair faces. Weakly compressible fluid and shallow water take momentum-only obstacles. They refuse a thermal mode (`tests/solver/finite_volume/test_continuum_ibm_physics.py`). |
+
+The zeroth-moment energy uses $\alpha=1$ (DUGKS moment recovery), **not** the factor 2 of the
+LBM. [DUGKS compressible forcing](dugks-compressible-forcing.qmd) has the full discrete policy.
+
+### LBM vs DUGKS at a glance
+
+| Concern                  | LBM                                                                             | DUGKS                                                     |
+| ------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Momentum discrete source | Guo on **F**                                                                    | Wu on `ft`, plus the stress term                          |
+| Energy discrete source   | $2 w_i S$ on **G** (default)                                                    | $w_i S$ on `gt`                                           |
+| Half-force $u_*$         | Assembles it from the state that the populations hold, then reads the half step | The recovery shift of the transformed populations         |
+| Thermal IBM              | Guo and energy_ibm                                                              | The same sources, with `W+Q` on `gt`                      |
+| Hybrid Neumann ghosts    | Yes (LBM post-stream)                                                           | Hybrid thermal fills on the DUGKS mixin. See the manager. |
+
+## Config sketch
+
+```yaml
+obstacles:
+  - kind: Cylinder
+    enforcement: continuum_ibm
+    control_id: cyl
+    center: [0.0, 0.0]
+    radius: 0.5
+    ibm:
+      delta: cosine_1_5
+      interior: fluid
+      thermal: t_passive # none | t_passive | isothermal | hybrid_*
+      # wall_temperature: …  # isothermal / hybrid_dirichlet
+```
+
+On DUGKS compressible cases, thermal obstacles stage the same population sources
+as any other force (`W+Q` on `gt`). The LBM Couette verification is
+`python -m neurde.apps.verify case=ibm/thermal_couette …`
+([Case verification](../utils/verification.qmd)).
+
+## Open leftovers
+
+Open work on the continuum method is in two notes:
+[Continuum IBM leftovers](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/continuum_ibm.md) and
+[DUGKS forcing follow-ups](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/dugks_compressible_forcing_followups.md).
+The [LBM continuum IBM page](../lattice-boltzmann/continuum-ibm.qmd) states the current limits.

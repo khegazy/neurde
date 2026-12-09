@@ -1,0 +1,795 @@
+---
+title: "Calculators in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A **calculator** derives a field from the populations and observables of `Fields`.
+Examples: the non-equilibrium part of a population, the vorticity, the entropy $H$ and the standardized
+moments of the departure of a cell from equilibrium. A case asks for calculators by name in three
+places, and all three run the same code:
+
+- The `output_variables` of a physics: diagnostics that the rollout records. It lists calculator names only.
+- The `input_dists` and `input_observables` of a learned model: features that Neurde concatenates
+  into the input of the network.
+- The `output_dists` of an equilibrium: derived populations. Neurde computes them after the closure writes its
+  equilibrium and holds them on the live fields. A collision or a stabilizer can read them in the run.
+  A rollout file does not record them. To record the non-equilibrium part, list `neq` in the `output_variables`
+  of the physics.
+
+The module `neurde.api.calculators` holds both halves of the concept. It has the config models that a
+case names, one for each built-in calculator. It also has the base classes, the descriptors of a field, the
+runner of a set and the registries that a new calculator uses. A script validates a calculator block and a
+plugin package adds a calculator. A case's `initialize.py` does not need the module.
+
+```python
+from neurde.api.calculators import CALCULATOR_CONFIGS, BaseCalculator, register_calculator
+```
+
+This page maps the module, runs five examples and shows the recipe of a plugin calculator.
+`tests/contracts/test_guide_calculators.py` runs this page, and the recipe in it.
+
+## What the module holds
+
+A `type` names every config model. A tag selects one model among the registered ones, so
+`{type: neq, variations: [L2]}` is a `NeqConfig`.
+
+### The calculators of a case
+
+Each model reads one calculator. Its fields are the knobs of the calculator. The `variations` of a model list the
+outputs that a case asks for, as [Configuring one](#configuring-one) says.
+
+| Name                           | Tag                    | Emits                                               | What it is for                                                                                                                        |
+| ------------------------------ | ---------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `NeqConfig`                    | `neq`                  | `<dist_label>neq`, or `<dist_label>neq_<reduction>` | The departure $F - F_{eq}$ of the population `dist_label` (default `F`) from its equilibrium. The default emits `Fneq` and `Fneq_L2`. |
+| `DepartureMomentsConfig`       | `departure_moments`    | `departure_moments_<name>`                          | The size `rms` and the standardized moments `m3`, `m4` and `m5` of that departure. All four are the default.                          |
+| `HellingerConfig`              | `hellinger`            | `hellinger`                                         | The Hellinger distance between a population and its equilibrium.                                                                      |
+| `HfunctionConfig`              | `h_function`           | `h_function`                                        | The Boltzmann $H$ of a population. It reads the `temperature` observable and the velocity set.                                        |
+| `MomentumFluxTensorConfig`     | `momentum_flux_tensor` | `momentum_flux_tensor`                              | The momentum flux of the non-equilibrium part, a symmetric matrix. It also takes `trace` and `deviatoric`.                            |
+| `MachConfig`                   | `mach`                 | `mach`                                              | The local Mach number. It needs the specific heat ratio of the physics.                                                               |
+| `VorticityConfig`              | `vorticity`            | `vorticity`                                         | The curl of the velocity, by the host's spatial derivative.                                                                           |
+| `CurrentDensityConfig`         | `current`              | `current`                                           | The curl of the magnetic field, by the host's spatial derivative.                                                                     |
+| `DilatationConfig`             | `dilatation`           | `dilatation`                                        | The divergence of the velocity, by the host's spatial derivative.                                                                     |
+| `MagneticFieldGradientsConfig` | `mhd_b_gradients`      | `current`, `divergence_b`                           | The current and the divergence of the magnetic field from one stencil pass.                                                           |
+| `MhdRegimeConfig`              | `mhd_regime`           | `sonic_mach`, `alfven_mach`, `plasma_beta`          | The three numbers that place a cell of a compressible MHD flow in the parameter space.                                                |
+| `PorosityGradientConfig`       | `porosity_gradient`    | `porosity_gradient`                                 | The size of the gradient of the porosity, by the host's spatial derivative.                                                           |
+| `PermeabilityConfig`           | `permeability`         | `permeability`                                      | The Kozeny–Carman shape factor of the permeability. Its `open_cutoff` (default `1e-3`, between 0 and 1) floors $1-\epsilon$.          |
+
+The sections [Calculators of a compressible MHD flow](#calculators-of-a-compressible-mhd-flow) and
+[Calculators of a porous medium](#calculators-of-a-porous-medium) say what the last six compute.
+Where each one runs is in [Where a calculator runs](#where-a-calculator-runs).
+
+### Base classes and descriptors
+
+| Name                    | What it is for                                                                                                                                                                                |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CalculatorConfig`      | The base of every calculator config. It has the field `type`, forbids extra keys and is frozen. A subclass sets `differentiates = True` when it takes a spatial derivative.                   |
+| `BaseCalculator`        | The base class of a calculator. A subclass implements `outputs`, `requires` and `compute`.                                                                                                    |
+| `SingleFieldCalculator` | The base class of a calculator of one field and its reductions. A subclass gives `kind`, `requires` and `evaluate`, and the `variations` of its config select the reductions.                 |
+| `Kind`                  | The enum of what a field is: `SCALAR`, `VECTOR`, `PSEUDOVECTOR`, `POPULATION`, `MATRIX` and `SYMMETRIC_MATRIX`. Its method `channels` counts the channels of a field.                       |
+| `Output`                | A field that a calculator emits: a `label` and a `kind`.                                                                                                                                      |
+| `Input`                 | A field that a calculator reads: the `partition` of `Fields` that holds it and its `name`.                                                                                                    |
+| `ChannelDims`           | The spatial dimension `D` and the population count `Q` that fix the channel count of a field.                                                                                                 |
+| `CalculatorContext`     | The protocol of the host that `compute` receives. The host has a `lattice` that can be `None` and a `context`.                                                                                |
+| `SpatialDerivativeHost` | The abstract base of a host that differentiates over its own grid. A subclass implements `partials(field)`. The LBM and a surrogate take the lattice stencil, finite-volume solver takes central differences. |
+
+`BaseCalculator` also has methods that a subclass can override. `require_physics` refuses a physics that the
+calculator has no meaning for, and it accepts every physics by default. `from_stored` derives the outputs from a
+dataset that stores the base field, and it returns `None` by default. `needs_grid` tells whether the
+calculator needs a host with a grid. `unit_dimensions` declares the unit of each output, and it declares none by
+default. `labels` and `output_channels(dims)` follow from `outputs`.
+
+### Registries and helpers
+
+| Name                  | What it is for                                                                                                                                                                                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CALCULATOR_CONFIGS`  | The registry of the config models by `type`. `CALCULATOR_CONFIGS.register` adds a model. `.models` maps tag to model.                                                                                                                                                                                                    |
+| `CALCULATOR_REGISTRY` | The `dict` of the calculator classes by tag. `register_calculator` fills it, and `build_calculator` reads it. Importing `neurde.api.calculators` registers the built-in classes.                                                                                                                                          |
+| `register_calculator` | The decorator that registers a `BaseCalculator` subclass under a tag. It raises `ValueError` when the tag differs from the one its `Config` carries, or when another class holds it.                                                                                                                                     |
+| `AnyCalculatorConfig` | The annotated type of a calculator block. It validates a mapping into the model that its `type` selects.                                                                                                                                                                                                                 |
+| `build_calculator`    | The function that builds the calculator that a config asks for. It loads the plugins, looks up the `type` tag and raises `KeyError` for a tag that no class holds.                                                                                                                                                       |
+| `host_partials`       | The function `host_partials(solver, field)` that a differentiating calculator calls. It returns `partial(i, j)`, the derivative of channel `j` along axis `i`, from the host's own `partials`. It raises `TypeError` for a host with no grid. See [A calculator that differentiates](#a-calculator-that-differentiates). |
+| `gradient`            | The function `gradient(field, *, periodic, spacing)` that returns the gradient of a scalar field `(B, 1, *spatial)` as `(B, D, *spatial)` by central differences. A flag in `periodic` wraps its axis, and an open axis is one-sided at its two edge cells.                                                              |
+| `LatticeStencil`      | The reads of the lattice grid: the cells around a cell, and the gradient, divergence and curl from them. It wraps the axes that the case makes periodic, and a solid mask replaces a wall cell by the cell that reads it.                                                                                                |
+| `Calculator`          | The runner of a list of entries. It builds each entry, refuses a label that two entries emit and computes all outputs. Its `unit_dimensions()` collects the units that the entries declare. A bare string that is no calculator names a stored field.                                                                         |
+
+Two registries stand behind one tag. `CALCULATOR_CONFIGS` holds the config model, and `CALCULATOR_REGISTRY`
+holds the calculator class. A contract test checks that the built-in ones agree. Both hold the built-in
+entries after the import, because the package `neurde.calculators` imports the modules of the built-in calculators. A
+plugin calculator joins both registries when its module runs.
+The reference holds the fields and the docstring of each name: see the [API reference](../reference/index.qmd).
+
+## Configuring one
+
+A typed model configures each calculator, one model for each calculator. The
+`type` tag tells the models apart (`neurde/config/components/calculators.py`). A bare string that is a tag
+selects that calculator with its defaults. Any other string is a stored field and needs no calculator.
+
+```yaml
+input_dists:
+  - F # stored
+  - type: neq # F - Feq, reduced to its L2 norm over the populations
+    variations: [L2]
+  - type: departure_moments
+    variations: [rms, m3]
+input_observables:
+  - density
+  - vorticity # the calculator, with its defaults
+```
+
+`variations` lists the outputs that the case asks for. Its type depends on the calculator:
+
+- `neq` takes `abs`, `L1` and `L2`.
+- `momentum_flux_tensor` also takes `trace` and `deviatoric`.
+- `departure_moments` takes `rms`, `m3`, `m4` and `m5`.
+
+So a misspelt or misplaced name fails when Neurde reads the config.
+
+### Where `variations` can be asked for
+
+Only a configured entry (`type: neq` with `variations`) names reductions. Two of the three
+places take one:
+
+| place                                                     | takes                        |
+| --------------------------------------------------------- | ---------------------------- |
+| `input_dists` and `input_observables` of a learned model  | a name or a configured entry |
+| `output_dists` of an equilibrium closure                  | a name or a configured entry |
+| `output_variables` of a physics, and of a surrogate model | a name only                  |
+
+The `output_variables` list holds tags. `output_variables: [vorticity]` records `vorticity` and no
+reduction of it. The entry `{type: vorticity, variations: [L2]}` there fails when Neurde reads the
+config. Ask for a reduction in the input list of a model, where `vorticity_L2` becomes a feature, or in
+`output_dists`. The `function` of the `filter_config` of an MLP stabilizer also takes one configured
+entry. The filter runs in a model with no grid, so Neurde refuses a calculator that takes a spatial
+derivative there, such as `vorticity`.
+
+## What a calculator declares
+
+Each calculator declares what it reads and what it emits, and computes exactly that in
+one pass from the live `Fields`:
+
+|                           |                                                              |
+| ------------------------- | ------------------------------------------------------------ |
+| `outputs()`               | The labels it emits, each with a `Kind`                      |
+| `requires()`              | The fields of `Fields` that it reads, as `(partition, name)` |
+| `compute(fields, solver)` | Exactly the declared outputs, by label                       |
+
+A `Kind` is what the field _is_. The kinds are:
+
+- `scalar`.
+- `vector`.
+- `pseudovector` (a curl: one component in 2-D, $D$ in 3-D).
+- `population` (one channel per velocity).
+- `matrix`.
+- `symmetric_matrix`.
+
+The channel count that a model sizes its first layer from follows from the
+kind and the $(D, Q)$ of the run alone. The model flattens a featurized matrix and reduces a symmetric one to its
+$D(D+1)/2$ unique entries. There is no second table. A test computes every
+registered calculator and holds the computed shape to the declared one. The kind is also
+what a symmetry augmentation needs: how the field transforms under a reflection or a
+rotation.
+
+The error names a missing input: `calculator 'neq' reads ['dists.Feq'], which the fields do not
+hold (name it in the loader's input populations)`.
+
+## Calculators of a compressible MHD flow
+
+`compressible_mhd` records two kinds of field under `physics.output_variables`. The first kind is the
+fields that are not pointwise functions of its six state channels. The second kind is the numbers that say where a
+cell is in the parameter space:
+
+| calculator        | emits                                      | what it is                                                                                                                            |
+| ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `vorticity`       | `vorticity`                                | $\partial_x u_y - \partial_y u_x$ by the host's spatial derivative                                                                    |
+| `dilatation`      | `dilatation`                               | $\nabla\cdot\mathbf{u}$, large and negative in a shock                                                                                |
+| `mhd_b_gradients` | `current`, `divergence_b`                  | $J = \partial_x B_y - \partial_y B_x$ and $\nabla\cdot\mathbf{B}$, one stencil pass                                                   |
+| `mhd_regime`      | `sonic_mach`, `alfven_mach`, `plasma_beta` | $\lvert u\rvert / c_s$, $\lvert u\rvert / v_A$ and $2p / \lvert B\rvert^2$ ($c_s^2 = \gamma p/\rho$, $v_A^2 = \lvert B\rvert^2/\rho$) |
+
+The first three are derivatives, so a model that sees one cell cannot form them from its
+inputs. The regime numbers are pointwise and dimensionless. They are not independent. Cell
+by cell, $\beta = (2/\gamma)(M_A / M_s)^2$ wherever $\lvert u\rvert > 0$. So they hold two
+numbers of information at a given $\gamma$ (the plasma beta is the one defined in a gas at
+rest). Ask for `mhd_regime` as a feature of a model, not as a recorded field, when the
+dataset does not need it on disk.
+
+## Calculators of a porous medium
+
+A homogenized medium has no grains. Its geometry is the `porosity` $\epsilon$ observable
+that [coarse-graining](../utils/coarse-graining.qmd#a-porous-medium) writes. A case states it as
+`porous_medium`, either a uniform `value` or the `path` of a rollout file that records it.
+The file is the coarse-grained file, on the case's own grid. `observable` names the field, with the default
+`porosity`:
+
+```yaml
+porous_medium:
+  path: ${oc.env:NEURDE_COARSE_FILE}
+```
+
+The porous medium is a fact of the run. Neurde reads it once, at the first recorded time of the file.
+Four things follow:
+
+- The context holds it (`NeurdeContext.grid.porous_medium`).
+- Neurde makes every `Fields` with the `porosity` observable. A state that brings its own, such as a
+  dataset's, keeps it.
+- Neurde records it like any observable.
+- Nothing in a step writes it.
+
+A decomposed run reads its own brick. Neurde refuses at build a component that states it reads `porosity`
+(`subgrid.effective: bruggeman`) when the case has none. A case
+with none does not change, and its identity key does not change.
+
+A pointwise model cannot tell the inside of a packing from its edge by $\epsilon$ alone.
+These two calculators derive what it needs:
+
+| calculator          | emits               | what it is                                                                                                                                                                                                                                                                                  |
+| ------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `porosity_gradient` | `porosity_gradient` | $\lvert\nabla\epsilon\rvert$ by the host's spatial derivative, per cell: where the medium changes                                                                                                                                                                                           |
+| `permeability`      | `permeability`      | $\epsilon^3/(1-\epsilon)^2$, the Kozeny–Carman shape factor [@Carman1937], up to the grain size squared and the constant, which the [`darcy_forchheimer`](../kinetic-theory/forcing-laws.qmd#darcy-forchheimer-drag-of-a-porous-medium) drag law states. `open_cutoff` floors $1-\epsilon$. |
+
+## Where a calculator runs
+
+A _host_ computes a calculator. The host is the solver whose fields the calculator reads. The pointwise ones
+(`mach`, `mhd_regime`, `permeability`) need only the fields. The derivative ones (`vorticity`,
+`current`, `dilatation`, `mhd_b_gradients`, `porosity_gradient`) ask the host for the partial
+derivatives of a field (`host_partials`, which calls `SpatialDerivativeHost.partials`). Each solver differentiates over its own
+grid. The LBM and a surrogate use the isotropic lattice stencil of their grid (`LatticeStencil`), with
+the halo exchange of a decomposed grid. The stencil wraps the axes that the case makes periodic. On
+any open face, whatever its condition, it reads the edge cell again, so the derivative on the face
+layer is one-sided. The finite-volume
+solver uses central differences, which wrap on a periodic axis and are one-sided at an open face
+(`neurde.utils.differences.finite_difference`). A host with no grid to differentiate over
+(a closure) refuses them by name. The population calculators (`neq`, `departure_moments`,
+`h_function`, `hellinger`, `momentum_flux_tensor`) read the populations and the velocity set of the LBM,
+and stay with it.
+
+`mach` and `mhd_regime` take the specific heat ratio $\gamma$ of the physics
+(`SpecificHeatRatio`: the compressible gas and compressible MHD list it). The Mach
+number is $\lvert u\rvert / \sqrt{\gamma p / \rho}$, with the recorded pressure and density. The
+finite-volume MHD solver records the variance of its nodes as `temperature`, which is not
+the temperature of the gas. A case that asks for either calculator of a physics without a specific heat
+ratio fails when Neurde builds it. Such physics are the isothermal fluid, isothermal MHD, shallow water and acoustics. On compressible
+MHD, `mach` is the `sonic_mach` of `mhd_regime`.
+
+## Use it
+
+The first cell reads calculator blocks. It lists the tags, validates a block and refuses four bad ones. The model
+of each block is a frozen `pydantic` model, so a misspelt reduction fails when Neurde reads it.
+
+```{python}
+#| label: configs
+from pydantic import TypeAdapter, ValidationError
+
+from neurde.api.calculators import (
+    CALCULATOR_CONFIGS,
+    CALCULATOR_REGISTRY,
+    AnyCalculatorConfig,
+    NeqConfig,
+    PermeabilityConfig,
+    VorticityConfig,
+)
+
+print("calculators of a case:", sorted(CALCULATOR_CONFIGS.models))
+same_tags = sorted(CALCULATOR_REGISTRY) == sorted(CALCULATOR_CONFIGS.models)
+print("one class for each tag:", same_tags)
+print("the class of neq:", CALCULATOR_REGISTRY["neq"].__name__)
+
+block = TypeAdapter(AnyCalculatorConfig).validate_python(
+    {"type": "neq", "variations": ["L2"]}
+)
+print(type(block).__name__, block.dist_label, block.variations)
+print("takes a derivative:", NeqConfig.differentiates, VorticityConfig.differentiates)
+
+refusals = {
+    "unknown reduction": lambda: NeqConfig(variations=["L3"]),
+    "misplaced reduction": lambda: VorticityConfig(variations=["trace"]),
+    "cutoff above one": lambda: PermeabilityConfig(open_cutoff=1.5),
+    "unknown tag": lambda: TypeAdapter(AnyCalculatorConfig).validate_python(
+        {"type": "nope"}
+    ),
+}
+for name, build in refusals.items():
+    try:
+        build()
+    except ValidationError as error:
+        print(f"{name}: {error.errors()[0]['msg'][:60]}")
+```
+
+The tags of the two registries are the same. The tag `nope` fails with the list of the registered tags, which the cell cuts at 60 characters. A `variations` entry that
+one calculator takes and another does not, such as `trace` for the vorticity, fails the same way.
+
+The second cell writes a calculator and computes it, without a run. A calculator declares what it reads and
+emits, and `compute` returns exactly the outputs by label. The class below stays out of every registry, so the
+cell leaves nothing behind.
+
+```{python}
+#| label: contract
+from types import SimpleNamespace
+from typing import Literal
+
+import torch
+
+from neurde.api.calculators import (
+    BaseCalculator,
+    CalculatorConfig,
+    ChannelDims,
+    Input,
+    Kind,
+    Output,
+)
+from neurde.api.core import Fields
+
+
+class MomentumConfig(CalculatorConfig):
+    type: Literal["momentum"] = "momentum"
+
+
+class Momentum(BaseCalculator[MomentumConfig]):
+    Config = MomentumConfig
+
+    def outputs(self):
+        return (Output("density_twice", Kind.SCALAR), Output("momentum", Kind.VECTOR))
+
+    def requires(self):
+        return (Input("observables", "density"), Input("observables", "velocity"))
+
+    def compute(self, fields, solver):
+        density = fields.observables["density"]
+        velocity = fields.observables["velocity"]
+        return {"density_twice": 2 * density, "momentum": density * velocity}
+
+
+calculator = Momentum(MomentumConfig())
+fields = Fields.build(
+    catalog=None,
+    observables={"density": torch.ones(1, 1, 4, 4), "velocity": torch.zeros(1, 2, 4, 4)},
+)
+host = SimpleNamespace(lattice=None, context=None)
+computed = calculator.compute(fields, host)
+
+print("kinds:", [str(output.kind) for output in calculator.outputs()])
+print("reads:", [(item.partition, item.name) for item in calculator.requires()])
+print("labels:", calculator.labels())
+print({label: tuple(value.shape) for label, value in computed.items()})
+for dims in (ChannelDims(D=2, Q=9), ChannelDims(D=3, Q=27)):
+    print(f"D={dims.D}, Q={dims.Q}: {calculator.output_channels(dims)} channels")
+print("needs a grid:", calculator.needs_grid(set()), "| from stored:", calculator.from_stored({}))
+```
+
+The channel count of a field follows from its kind and from `D` and `Q` alone. A scalar has one channel and a
+vector has `D`. So the two outputs have 3 channels in 2-D and 4 in 3-D. The host is a stand-in here, because this
+calculator reads no lattice.
+
+The third cell builds registered calculators. `build_calculator` takes a config and returns the calculator that
+its tag names. `Calculator` takes the list that a case writes. The entries below are the bare tag `neq`, the
+configured `neq` with the reduction `L2` and the stored name `density`. The fields hold a population `F`
+and its equilibrium `Feq`, with three populations on a 4 by 4 grid.
+
+```{python}
+#| label: composite
+from neurde.api.calculators import Calculator, NeqConfig, build_calculator
+
+neq = build_calculator(NeqConfig(variations=["L2"]))
+print(type(neq).__name__, neq.labels(), neq.requires())
+print("from the registry:", type(neq) is CALCULATOR_REGISTRY["neq"])
+print("momentum registered:", "momentum" in CALCULATOR_REGISTRY)
+
+population = Fields.build(
+    catalog=None,
+    dists={"F": torch.rand(1, 3, 4, 4), "Feq": torch.rand(1, 3, 4, 4)},
+    observables={"density": torch.ones(1, 1, 4, 4)},
+)
+runner = Calculator(["density", "neq", NeqConfig(variations=["L2"])])
+runner_computed = runner.compute(population, host)
+print("features:", runner.feature_labels)
+print("computed:", {label: tuple(value.shape) for label, value in runner_computed.items()})
+population_dims = ChannelDims(D=2, Q=3)
+print({label: runner.channels(label, population_dims) for label in runner.feature_labels})
+
+for name, build in {
+    "a label twice": lambda: Calculator(["neq", "neq"]),
+    "a tag no class holds": lambda: build_calculator(MomentumConfig()),
+}.items():
+    try:
+        build()
+    except (KeyError, ValueError) as error:
+        print(f"{name}: {type(error).__name__}: {str(error)[:60]}")
+```
+
+The runner lists `density` among its features and computes the two outputs of `neq`. The label `Fneq` has 3
+channels, one for each of the three populations. The label `Fneq_L2` has 1. A stored name has no
+calculator, so `channels` returns `None` for `density`. The first refusal comes from `Calculator`, which names the
+label that two entries emit. The second comes from `build_calculator`, because `CALCULATOR_REGISTRY` holds no class
+for the tag of `MomentumConfig`. The class `Momentum` of the second cell stays out of every registry.
+
+The fourth cell asks a run for a calculator. A physics lists calculator tags in `output_variables`, and the solver
+records them. The cell builds a one-dimensional finite-volume gas in Python, as the
+[library tutorial](../tutorials/library.qmd) does. The gas has density 1, pressure 1 and specific heat ratio 1.4,
+and it moves at the speed 0.5. The Mach number of a uniform flow is $u / \sqrt{\gamma p / \rho}$.
+
+```{python}
+#| label: run
+import neurde
+from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    CompressibleFluidsParameters,
+    CompressibleFluidsPhysicsConfig,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import FiniteVolumeSolverConfig
+
+SPEED = 0.5
+GAMMA = 1.4
+
+
+def calculated_run(variables):
+    case = CaseConfig(
+        id="calculators_guide",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[16], length=[1.0], unit="-"),
+            temporal=TemporalDiscretizationConfig(
+                type="adaptive", grid=200, length=0.2, unit="-"
+            ),
+        ),
+        physics=CompressibleFluidsPhysicsConfig(
+            parameters=CompressibleFluidsParameters(
+                dimension=1, specific_heat_ratio=GAMMA, dynamic_viscosity=1e-5
+            ),
+            output_variables=variables,
+        ),
+        lattice=LatticeConfig(type="D2Q16", shifts=[0.0, 0.0], use_static_weights=True),
+        solver=FiniteVolumeSolverConfig(cfl=0.2),
+        boundary_conditions=BoundaryConditions(
+            x=AxisFaces(low=NeumanFace(), high=NeumanFace())
+        ),
+    )
+    return SolverRunConfig(case=case)
+
+
+def moving_gas(x):
+    return {
+        "density": torch.ones_like(x),
+        "velocity": torch.full_like(x, SPEED),
+        "pressure": torch.ones_like(x),
+    }
+
+
+def step_with(variables, steps=4):
+    run_cfg = calculated_run(variables)
+    solver = neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("example"),
+        process_config=single_process_config(device="cpu"),
+    )
+    with torch.no_grad():
+        stepped = solver(
+            initial_state(solver, run_cfg, moving_gas),
+            pred_length=steps,
+            save_results=False,
+        )
+    return stepped.observables
+
+
+observables = step_with(["mach"])
+mach = observables["mach"]
+print("recorded:", sorted(observables))
+print("mach shape:", tuple(mach.shape))
+print(f"mach {mach.mean().item():.6f}, u / c = {SPEED / (GAMMA**0.5):.6f}")
+
+try:
+    calculated_run([{"type": "mach", "variations": ["L2"]}])
+except ValidationError as error:
+    print("a configured entry in output_variables:", error.errors()[0]["msg"])
+try:
+    step_with(["mach", "mach"])
+except ValueError as error:
+    print("a label twice:", error)
+```
+
+The recorded field `mach` has one channel and one value for each of the 16 cells. The list `output_variables` takes
+tags only, so a configured entry fails when Neurde reads the config. Two calculators that emit the same label fail
+when Neurde builds the run, because a later output would overwrite an earlier one.
+
+## Writing one
+
+Most calculators are _a field and its reductions_. Subclass `SingleFieldCalculator` and give its `kind`,
+`requires()` and `evaluate()`. The reductions (`abs`, `L1`, `L2`, and for matrices
+`trace`, `deviatoric`) and the featurized layout then come with it. A calculator that emits several
+related fields from shared intermediates subclasses `BaseCalculator` and returns them
+together. `departure_moments` forms the weights and $M_2$ once for all its outputs.
+`mhd_b_gradients` shares one stencil pass between the current and the divergence.
+
+The next cell writes a calculator of one field. The field is twice the velocity, a vector. The config model
+lists the reductions that a case can ask for in `variations`. The class stays out of every registry, so its
+class attribute `label` gives the name of the output.
+
+```{python}
+#| label: single-field
+from neurde.api.calculators import SingleFieldCalculator
+
+
+class DoubledConfig(CalculatorConfig):
+    type: Literal["doubled"] = "doubled"
+    variations: list[Literal["abs", "L1", "L2"]] = []
+
+
+class Doubled(SingleFieldCalculator[DoubledConfig]):
+    Config = DoubledConfig
+    kind = Kind.VECTOR
+    label = "doubled"
+
+    def requires(self):
+        return (Input("observables", "velocity"),)
+
+    def evaluate(self, fields, solver):
+        return 2 * fields.observables["velocity"]
+
+
+flow = Fields.build(
+    catalog=None, observables={"velocity": torch.full((1, 2, 4, 4), 3.0)}
+)
+for variations in ([], ["L2"], ["abs", "L2"]):
+    doubled = Doubled(DoubledConfig(variations=variations))
+    result = doubled.compute(flow, host)
+    print(
+        doubled.labels(),
+        [str(output.kind) for output in doubled.outputs()],
+        {label: tuple(value.shape) for label, value in result.items()},
+        doubled.output_channels(ChannelDims(D=2, Q=9)),
+    )
+print("L2 of (6, 6):", round(result["doubled_L2"].mean().item(), 4))
+print("kind channels:", Kind.VECTOR.channels(ChannelDims(D=3, Q=27), featurized=False))
+```
+
+With no `variations` the calculator emits the field under its label. With some it emits each reduction under
+`<label>_<reduction>` and not the field. A norm is a scalar, so `doubled_L2` has one channel. A reduction
+such as `abs` keeps the kind of the field. The method `Kind.channels` gives the channel count that a kind implies.
+
+The recipe below subclasses `BaseCalculator` and returns its one output itself. It computes the
+kinetic energy density of the flow, `scale` times the density times the squared speed. The config model carries
+the tag and the knob `scale`. The class carries the config model, the outputs, the inputs and the unit of
+its output. The unit is an energy density, mass times length to the power $2 - D$ over time squared.
+
+```python
+# plugin: kinetic_energy
+from typing import Literal
+
+import torch
+from pydantic import Field
+
+from neurde.api.calculators import (
+    CALCULATOR_CONFIGS,
+    BaseCalculator,
+    CalculatorConfig,
+    CalculatorContext,
+    Input,
+    Kind,
+    Output,
+    register_calculator,
+)
+from neurde.api.core import Fields, UnitDimension
+
+
+@CALCULATOR_CONFIGS.register
+class KineticEnergyConfig(CalculatorConfig):
+    type: Literal["kinetic_energy"] = "kinetic_energy"
+    scale: float = Field(default=0.5, gt=0.0)
+
+
+@register_calculator("kinetic_energy")
+class KineticEnergy(BaseCalculator[KineticEnergyConfig]):
+    Config = KineticEnergyConfig
+
+    def outputs(self) -> tuple[Output, ...]:
+        return (Output("kinetic_energy", Kind.SCALAR),)
+
+    def unit_dimensions(self) -> dict[str, UnitDimension | None]:
+        energy_density = UnitDimension(
+            mass=1, length=(2, -1), time=-2, composite="energy"
+        )
+        return {"kinetic_energy": energy_density}
+
+    def requires(self) -> tuple[Input, ...]:
+        return (Input("observables", "density"), Input("observables", "velocity"))
+
+    def compute(
+        self, fields: Fields, solver: CalculatorContext
+    ) -> dict[str, torch.Tensor]:
+        del solver
+        density = fields.observables["density"]
+        speed_squared = fields.observables["velocity"].square().sum(dim=1, keepdim=True)
+        return {"kinetic_energy": self.config.scale * density * speed_squared}
+```
+
+Write the config as a `CalculatorConfig` with a `type: Literal["kinetic_energy"] = "kinetic_energy"` tag.
+Register it with `@CALCULATOR_CONFIGS.register`, which a case then names by `type: kinetic_energy`. A
+built-in calculator has its config in `neurde/config/components/calculators.py` and its module
+imported in the `__init__.py` of the package. A contract test fails in these cases:
+
+- A tag has no registered class.
+- A class has no tag.
+- A class registers under a tag that its config does not carry.
+
+The calculator is now what a case names, as it names `neq`. The bare tag `kinetic_energy` selects it with `scale` at
+its default `0.5`, and `{type: kinetic_energy, scale: 2.0}` configures it in a place that takes a configured entry. A
+`scale` of 0 or below fails when Neurde reads the block. `build_calculator` and `Calculator` find the plugin by its tag, as
+they find `neq`. `register_calculator` raises `ValueError` when the tag of the
+config differs from the label, and when another class already holds the label.
+
+Both registries are plain `dict`s. After the recipe, `CALCULATOR_REGISTRY["kinetic_energy"]` is the class and
+`CALCULATOR_CONFIGS.models["kinetic_energy"]` is the config model. A test of a plugin removes the tag
+from both with `pop`, so that the plugin does not stay for the rest of the session.
+`tests/contracts/test_guide_calculators.py` does this.
+
+A plugin calculator serves as the input of a model, and a run can record it. The list `output_variables`
+of a physics records a label only when the unit table of the run holds a unit for it. The table holds the
+labels of the built-in calculators. A calculator that writes another label declares its unit with
+`unit_dimensions()`. The method returns the dimension of each label by name, or `None` for a pure number.
+The recipe declares an energy density with `UnitDimension`, so a case can list `kinetic_energy` in
+`output_variables`. The run of the page below does so:
+
+```python
+# run: kinetic_energy
+observables = step_with(["kinetic_energy"])
+energy = observables["kinetic_energy"]
+print(tuple(energy.shape), f"{energy.mean().item():.4f}")
+```
+
+The block uses the function `step_with` of the run cell. The gas has the density 1 and the speed 0.5, so
+the recorded field is `0.5 * 1 * 0.5**2`. The block prints `(1, 1, 16) 0.1250`. Without the declaration the
+build refuses the label. It names the variable `kinetic_energy` and says that `case.output_variables` declares
+no unit for it. The rules of `unit_dimensions()` are these:
+
+- Every key is a label of `outputs()`. `Calculator.unit_dimensions()` raises `ValueError` for a key that the
+  calculator does not emit, and it names the class.
+- A reduction of a quantity that the table holds, `<quantity>_<reduction>` such as `vorticity_L2`, has the
+  dimension of that quantity and needs no entry.
+- A label that the table already holds needs no entry. An entry that differs from the table raises when the
+  run declares it.
+- A dimension makes the frame policy of the variable `convert`, so it changes with the unit system of the
+  run. `None` makes it `passthrough`.
+
+The block returns one tensor with the shape of the density. The batch axis comes first and the spatial axes
+come last, and the channel axis of a scalar has size 1.
+
+### A calculator that differentiates
+
+A calculator that differentiates sets `differentiates = True` on its config model. It asks the host for the
+partial derivatives of a field with `host_partials(solver, field)`. The call returns a function
+`partial(i, j)`, the derivative $\partial_i$ of channel $j$ of the field, with the shape `(B, 1, *spatial)`. The host
+takes the derivative over its own grid, as [Where a calculator runs](#where-a-calculator-runs) says. So the same
+calculator runs on the LBM and on the finite-volume solver.
+
+The recipe below records the slope of the density along the first axis:
+
+```python
+# plugin: density_slope
+from typing import Literal
+
+import torch
+
+from neurde.api.calculators import (
+    CALCULATOR_CONFIGS,
+    BaseCalculator,
+    CalculatorConfig,
+    CalculatorContext,
+    Input,
+    Kind,
+    Output,
+    host_partials,
+    register_calculator,
+)
+from neurde.api.core import Fields
+
+
+@CALCULATOR_CONFIGS.register
+class DensitySlopeConfig(CalculatorConfig):
+    type: Literal["density_slope"] = "density_slope"
+    differentiates = True
+
+
+@register_calculator("density_slope")
+class DensitySlope(BaseCalculator[DensitySlopeConfig]):
+    Config = DensitySlopeConfig
+
+    def outputs(self) -> tuple[Output, ...]:
+        return (Output("density_slope", Kind.SCALAR),)
+
+    def requires(self) -> tuple[Input, ...]:
+        return (Input("observables", "density"),)
+
+    def compute(
+        self, fields: Fields, solver: CalculatorContext
+    ) -> dict[str, torch.Tensor]:
+        partial = host_partials(solver, fields.observables["density"])
+        return {"density_slope": partial(0, 0)}
+```
+
+The calculator has no stencil code of its own. A host that has no grid, such as the stand-in of the
+second cell, makes `host_partials` raise `TypeError`. A stabilizer has no grid, so
+`FilterConfig` refuses `density_slope` in its `function`, as it refuses `vorticity`.
+
+The block below checks the calculator on the finite-volume gas of the run cell. The density is
+$1 + 0.1\sin(2\pi x)$ on 16 cells, so the exact slope is $0.2\pi\cos(2\pi x)$. The central difference of the host
+gives $0.1\sin(2\pi\Delta x)/\Delta x\,\cos(2\pi x)$ in the cells that have two neighbours. The case has open faces, so the first and the last cell use a one-sided difference.
+
+```python
+# run: density_slope
+import math
+
+from neurde.api.calculators import host_partials
+
+slope_run = calculated_run(["mach"])
+slope_solver = neurde.build_solver(
+    slope_run,
+    logger=NeurdeProcessLog.null("example"),
+    process_config=single_process_config(device="cpu"),
+)
+
+
+def wave(x):
+    return {
+        "density": 1 + 0.1 * torch.sin(2 * math.pi * x),
+        "velocity": torch.zeros_like(x),
+        "pressure": torch.ones_like(x),
+    }
+
+
+wave_state = initial_state(slope_solver, slope_run, wave)
+slope = Calculator(["density_slope"]).compute(wave_state, slope_solver)
+centers = (torch.arange(16, dtype=torch.float64) + 0.5) / 16
+exact = 0.2 * math.pi * torch.cos(2 * math.pi * centers)
+interior = (slope["density_slope"][0, 0] - exact)[1:-1]
+print(tuple(slope["density_slope"].shape), f"{interior.abs().max().item():.4f}")
+try:
+    host_partials(host, wave_state.observables["density"])
+except TypeError as error:
+    print(error)
+```
+
+The block prints `(1, 1, 16) 0.0157` and `SimpleNamespace has no grid to take derivatives over`. The largest
+error of the interior cells is 2.5 % of the largest exact slope, 0.616. It is the error of the central difference
+with 16 cells for one wave.
+
+A project loads the module that holds this code before it builds a run. How a project, an entry
+point or a script imports it is in [Extending Neurde with plugins](../tutorials/plugins.qmd).
+
+## Departure moments
+
+[Learned stabilizers](../learned-closures/stabilizer-learned.qmd) describe `departure_moments` and its use as the input of a pointwise MLP.
+
+## See also
+
+- [Learned stabilizers](../learned-closures/stabilizer-learned.qmd): `departure_moments` as the input of a pointwise MLP.
+- [Coarse graining](../utils/coarse-graining.qmd#a-porous-medium): the `porosity` observable that the porous calculators read.
+- [Homogenized media](../lattice-boltzmann/homogenized-media.qmd): the closures that use the porous medium.
+- [Forcing laws](../kinetic-theory/forcing-laws.qmd#darcy-forchheimer-drag-of-a-porous-medium): the drag law that states the constants of the permeability.
+- [Compressible fluids](../kinetic-theory/compressible.qmd) and [magnetohydrodynamics](../kinetic-theory/mhd.qmd): the physics that hold `mach`, `mhd_regime` and the MHD gradients.
+- [Case blocks](../config/case-blocks.qmd) and [the config guide](../config/index.qmd): where a case states `output_variables`.
+- [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
+- [Using Neurde from Python](../tutorials/library.qmd): the build of a run that this page copies.
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.calculators`.

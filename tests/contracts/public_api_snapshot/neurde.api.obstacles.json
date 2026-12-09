@@ -1,0 +1,444 @@
+{
+ "Airfoil": {
+  "abstract": [],
+  "init": "(naca: str, chord: float, leading_edge: Sequence[float], spatial_grid: Sequence[int], numeric: Numeric, boundary_spec: WallConditionConfig, angle_of_attack_deg: float = 0.0, pitch_pivot: float = 0.25, span: float = inf, closed_trailing_edge: bool = False, points: int = 1200, min_section_cells: int = 2, thickness: float | None = None, *, control_id: str | None = None, name: str | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "build_section": "(self) -> AirfoilSection",
+   "characteristic_radius": "property(self) -> float",
+   "create_mask": "(self) -> None",
+   "link_fractions": "(self, nodes: Tensor, steps: Tensor) -> Tensor",
+   "localize": "(self, domain: DomainDecomposition) -> bool",
+   "outline": "(self) -> ndarray",
+   "set_param": "(self, param: str, value: float, *, component: str | None) -> None"
+  }
+ },
+ "AirfoilSection": {
+  "abstract": [],
+  "init": "(thickness: ThickForm, camber: CamberLine) -> None",
+  "kind": "class",
+  "methods": {
+   "polygon": "(self, points: int, *, dtype: dtype, device: device) -> Tensor",
+   "surfaces": "(self, x: Tensor) -> tuple[Tensor, Tensor]"
+  }
+ },
+ "BaseObstacle": {
+  "abstract": [],
+  "init": "(*, spatial_grid: Sequence[int], numeric: Numeric, boundary_spec: WallConditionConfig, control_id: str | None = None, name: str | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "apply_params": "(self, params: Mapping[str, float]) -> None",
+   "characteristic_radius": "property(self) -> float",
+   "create_mask": "(self) -> None",
+   "in_cells": "classmethod(cls, params: Mapping[str, Any], cell_size: float) -> dict[str, Any]",
+   "interior_mask": "(self, shrink: float) -> Tensor",
+   "link_fractions": "(self, nodes: Tensor, steps: Tensor) -> Tensor",
+   "localize": "(self, domain: DomainDecomposition) -> bool",
+   "rotation_center": "(self) -> Tensor",
+   "set_param": "(self, param: str, value: float, *, component: str | None) -> None"
+  }
+ },
+ "BoundObstacle": {
+  "abstract": [],
+  "init": "(geometry: BaseObstacle, *, wall_velocity: Tensor | None = None, driven: dict[str, float] = <factory>) -> None",
+  "kind": "class",
+  "methods": {
+   "pose": "(self) -> ObstaclePose",
+   "restore_geometry": "(self, pose: ObstaclePose) -> None"
+  }
+ },
+ "Box": {
+  "abstract": [],
+  "init": "(low: Sequence[int], high: Sequence[int], spatial_grid: Sequence[int], numeric: Numeric, boundary_spec: WallConditionConfig, *, control_id: str | None = None, name: str | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "create_mask": "(self) -> None",
+   "interior_mask": "(self, shrink: float) -> Tensor",
+   "link_fractions": "(self, nodes: Tensor, steps: Tensor) -> Tensor",
+   "rotation_center": "(self) -> Tensor",
+   "set_param": "(self, param: str, value: float, *, component: str | None) -> None"
+  }
+ },
+ "CamberLine": {
+  "abstract": [],
+  "init": "(*args, **kwargs)",
+  "kind": "class",
+  "methods": {
+   "ordinate": "(self, x: Tensor) -> Tensor",
+   "slope": "(self, x: Tensor) -> Tensor"
+  }
+ },
+ "CaseObstacles": {
+  "abstract": [],
+  "init": "(link_walls: tuple[BaseObstacle, ...], continuum_ibm: tuple[ContinuumIBMObstacle, ...]) -> None",
+  "kind": "class",
+  "methods": {
+   "continuum_ibm_mask": "property(self) -> Tensor | None",
+   "link_wall_mask": "property(self) -> Tensor | None"
+  }
+ },
+ "ContinuumIBMObstacle": {
+  "abstract": [],
+  "init": "(geometry: BaseObstacle, control_id: str, ibm: ContinuumIBMSpec = <factory>, positions: Tensor | None = None, delta_s: Tensor | None = None, normals: Tensor | None = None, mls_stencil: MlsStencil | None = None, radius_dot: float = 0.0, angular_velocity: float | list[float] | Tensor | None = None, prescribed_temperature: float | None = None, prescribed_wall_temperature_gradient: float = 0.0, stated_wall_velocity: tuple[float, ...] | None = None, fixed_region: FixedEquilibriumRegion | None = None, ghost_stencil: GhostNeumannStencil | None = None, *, wall_velocity: Tensor | None = None, driven: dict[str, float] = <factory>) -> None",
+  "kind": "class",
+  "methods": {
+   "transfer_kwargs": "(self) -> dict[str, Any]"
+  }
+ },
+ "ContinuumIBMSpec": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "acceleration": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "const": "auto",
+       "type": "string"
+      }
+     ],
+     "default": 1.0
+    },
+    "angular_velocity": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "blanked_shrink": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "delta": {
+     "default": "peskin_4",
+     "type": "string"
+    },
+    "dirichlet_side": {
+     "default": "ghost",
+     "enum": [
+      "ghost",
+      "fluid"
+     ],
+     "type": "string"
+    },
+    "faces": {
+     "anyOf": [
+      {
+       "enum": [
+        "all",
+        "channel"
+       ],
+       "type": "string"
+      },
+      {
+       "items": {
+        "enum": [
+         "y_low",
+         "y_high",
+         "x_low",
+         "x_high"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "force_iterations": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "interior": {
+     "default": "fluid",
+     "enum": [
+      "fluid",
+      "volume_forced",
+      "blanked"
+     ],
+     "type": "string"
+    },
+    "marker_spacing": {
+     "default": 1.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "mls_basis": {
+     "default": "linear",
+     "enum": [
+      "constant",
+      "linear"
+     ],
+     "type": "string"
+    },
+    "mls_bound_weights": {
+     "default": false,
+     "type": "boolean"
+    },
+    "mls_psi_max": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mls_psi_min": {
+     "default": 0.0,
+     "type": "number"
+    },
+    "projection_distance": {
+     "default": 1.5,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "stiffness": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "target_reconstruction": {
+     "default": false,
+     "type": "boolean"
+    },
+    "thermal": {
+     "default": "none",
+     "enum": [
+      "none",
+      "t_passive",
+      "isothermal",
+      "hybrid_neumann",
+      "hybrid_dirichlet"
+     ],
+     "type": "string"
+    },
+    "transfer": {
+     "default": "isotropic",
+     "enum": [
+      "isotropic",
+      "onesided",
+      "onesided_solid",
+      "onesided_mls"
+     ],
+     "type": "string"
+    },
+    "wall_temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "wall_temperature_gradient": {
+     "default": 0.0,
+     "type": "number"
+    },
+    "weight_calibration": {
+     "default": "none",
+     "enum": [
+      "none",
+      "reciprocal",
+      "row_sum",
+      "diagonal"
+     ],
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "Cylinder": {
+  "abstract": [],
+  "init": "(center: Sequence[float] | Tensor, radius: float, spatial_grid: Sequence[int], numeric: Numeric, boundary_spec: WallConditionConfig, length: float = inf, *, control_id: str | None = None, name: str | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "characteristic_radius": "property(self) -> float",
+   "create_mask": "(self) -> None",
+   "interior_mask": "(self, shrink: float) -> Tensor",
+   "link_fractions": "(self, nodes: Tensor, steps: Tensor) -> Tensor",
+   "set_param": "(self, param: str, value: float, *, component: str | None) -> None"
+  }
+ },
+ "DELTA_KERNELS": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "DeltaKernel": {
+  "abstract": [],
+  "init": "(name: str, support: float, stencil_width: int, phi: Callable[[Tensor], Tensor], C_s: float) -> None",
+  "kind": "class",
+  "methods": {
+   "omega_opt": "property(self) -> float"
+  }
+ },
+ "FourDigitThickness": {
+  "abstract": [],
+  "init": "(thickness: Scalar, closed_trailing_edge: bool = False) -> None",
+  "kind": "class",
+  "methods": {
+   "half_thickness": "(self, x: Tensor) -> Tensor"
+  }
+ },
+ "Mask": {
+  "abstract": [],
+  "init": "(path: str, spatial_grid: Sequence[int], numeric: Numeric, boundary_spec: WallConditionConfig, mask: str = 'solid', invert: bool = False) -> None",
+  "kind": "class",
+  "methods": {
+   "create_mask": "(self) -> None"
+  }
+ },
+ "Mesh": {
+  "abstract": [],
+  "init": "(path: str, spatial_grid: Sequence[int], numeric: Numeric, boundary_spec: WallConditionConfig, translate: Sequence[float] = (0.0, 0.0, 0.0), scale: float | Sequence[float] = 1.0, rotate_deg: Sequence[float] = (0.0, 0.0, 0.0), invert: bool = False, node: str | None = None, exp_dir: str | Path | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "create_mask": "(self) -> None",
+   "link_fractions": "(self, nodes: Tensor, steps: Tensor) -> Tensor",
+   "localize": "(self, domain: DomainDecomposition) -> bool",
+   "rotation_center": "(self) -> Tensor"
+  }
+ },
+ "MlsStencil": {
+  "abstract": [],
+  "init": "(indices: Tensor, weights: Tensor, mask: Tensor, basis: str) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "ModifiedFourDigitThickness": {
+  "abstract": [],
+  "init": "(thickness: Scalar, max_position: Scalar, nose_index: float, closed_trailing_edge: bool = False) -> None",
+  "kind": "class",
+  "methods": {
+   "half_thickness": "(self, x: Tensor) -> Tensor"
+  }
+ },
+ "NoCamber": {
+  "abstract": [],
+  "init": "() -> None",
+  "kind": "class",
+  "methods": {
+   "ordinate": "(self, x: Tensor) -> Tensor",
+   "slope": "(self, x: Tensor) -> Tensor"
+  }
+ },
+ "ObstaclePose": {
+  "abstract": [],
+  "init": "(center: tuple[float, ...] | None = None, velocity: tuple[float, ...] | None = None, parameters: Mapping[str, float] = <factory>) -> None",
+  "kind": "class",
+  "methods": {
+   "from_checkpoint": "classmethod(cls, raw: Mapping[str, Any]) -> ObstaclePose",
+   "to_checkpoint": "(self) -> dict[str, Any]"
+  }
+ },
+ "PosedObstacle": {
+  "abstract": [],
+  "init": "(*, spatial_grid: Sequence[int], numeric: Numeric, boundary_spec: WallConditionConfig, control_id: str | None = None, name: str | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "localize": "(self, domain: DomainDecomposition) -> bool",
+   "move_to": "(self, center: Tensor) -> None",
+   "rotation_center": "(self) -> Tensor",
+   "set_param": "(self, param: str, value: float, *, component: str | None) -> None"
+  }
+ },
+ "RigidWall": {
+  "abstract": [],
+  "init": "(axis: int, position: int, start: int, end: int, spatial_grid: Sequence[int], numeric: Numeric, boundary_spec: WallConditionConfig) -> None",
+  "kind": "class",
+  "methods": {
+   "create_mask": "(self) -> None"
+  }
+ },
+ "Sphere": {
+  "abstract": [],
+  "init": "(center: Sequence[float] | Tensor, radius: float, spatial_grid: Sequence[int], numeric: Numeric, boundary_spec: WallConditionConfig, *, control_id: str | None = None, name: str | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "create_mask": "(self) -> None",
+   "interior_mask": "(self, shrink: float) -> Tensor",
+   "link_fractions": "(self, nodes: Tensor, steps: Tensor) -> Tensor"
+  }
+ },
+ "ThickForm": {
+  "abstract": [],
+  "init": "(*args, **kwargs)",
+  "kind": "class",
+  "methods": {
+   "half_thickness": "(self, x: Tensor) -> Tensor"
+  }
+ },
+ "ThreeDigitCamber": {
+  "abstract": [],
+  "init": "(design_lift: Scalar, position_index: int, reflex: bool = False) -> None",
+  "kind": "class",
+  "methods": {
+   "ordinate": "(self, x: Tensor) -> Tensor",
+   "slope": "(self, x: Tensor) -> Tensor"
+  }
+ },
+ "TwoDigitCamber": {
+  "abstract": [],
+  "init": "(max_camber: Scalar, position: Scalar) -> None",
+  "kind": "class",
+  "methods": {
+   "ordinate": "(self, x: Tensor) -> Tensor",
+   "slope": "(self, x: Tensor) -> Tensor"
+  }
+ },
+ "build_mls_stencil": {
+  "kind": "function",
+  "signature": "(positions: Tensor, normals: Tensor, *, spatial_grid: tuple[int, ...], kernel: DeltaKernel | str | None = None, basis: str = 'linear', bound_weights: bool = False, psi_min: float = 0.0, psi_max: float | None = None) -> MlsStencil"
+ },
+ "calibrate_lagrangian_weights": {
+  "kind": "function",
+  "signature": "(positions: Tensor, *, spatial_grid: tuple[int, ...], method: str = 'reciprocal', geometric_delta_s: Tensor | None = None, kernel: DeltaKernel | str | None = None, onesided: bool = False, onesided_side: str = 'fluid', normals: Tensor | None = None, mls_stencil: MlsStencil | None = None) -> Tensor"
+ },
+ "get_delta_kernel": {
+  "kind": "function",
+  "signature": "(name: str | DeltaKernel | None = None) -> DeltaKernel"
+ },
+ "interpolate_at_markers": {
+  "kind": "function",
+  "signature": "(field: Tensor, positions: Tensor, *, kernel: DeltaKernel | str | None = None, onesided: bool = False, onesided_side: str = 'fluid', normals: Tensor | None = None, mls_stencil: MlsStencil | None = None) -> Tensor"
+ },
+ "load_mesh_geometry": {
+  "kind": "function",
+  "signature": "(path: Path | str, *, node: str | None = None) -> Trimesh"
+ },
+ "parse_designation": {
+  "kind": "function",
+  "signature": "(designation: str, *, closed_trailing_edge: bool = False, thickness: Scalar | None = None) -> AirfoilSection"
+ },
+ "spread_from_markers": {
+  "kind": "function",
+  "signature": "(marker_values: Tensor, positions: Tensor, delta_s: Tensor, *, spatial_grid: tuple[int, ...], batch: int = 1, kernel: DeltaKernel | str | None = None, onesided: bool = False, onesided_side: str = 'fluid', normals: Tensor | None = None, mls_stencil: MlsStencil | None = None) -> Tensor"
+ },
+ "sprint_error": {
+  "kind": "function",
+  "signature": "(positions: Tensor, weights: Tensor, *, spatial_grid: tuple[int, ...], kernel: DeltaKernel | str | None = None, onesided: bool = False, onesided_side: str = 'fluid', normals: Tensor | None = None, mls_stencil: MlsStencil | None = None) -> Tensor"
+ }
+}

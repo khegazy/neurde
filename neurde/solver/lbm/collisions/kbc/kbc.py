@@ -1,0 +1,343 @@
+# Copyright (c) 2025-2026 The Neurde authors
+# SPDX-License-Identifier: Apache-2.0
+"""
+Entropic multi-relaxation (KBC) collision.
+
+The file holds the collision and its split of the departure. The stabilizer that
+sets ``gamma`` is in ``stabilizer.py``, so a learned model can replace it.
+``plugins.py`` registers the collision as ``KBC``.
+
+The collision splits the populations of a cell into three parts. The conserved part is
+``k``. The shear part ``s`` is the deviatoric stress. The part ``h`` carries every other
+moment, including the trace of the stress. The collision over-relaxes ``s`` at the rate
+the physics asks for. It relaxes ``h`` at one rate per cell and step, which the entropy
+fixes ([@Karlin2014; @Bosch2015, Sec. III])::
+
+    f' = f - beta (2 ds + gamma dh),    beta = 1 / (2 tau),
+
+with ``ds = s - s_eq`` and ``dh = h - h_eq = f - f_eq - ds``. The value ``gamma = 2`` is
+BGK. The stabilizer ``gamma`` is the root of the entropy condition [@Bosch2015, Eq. 37]::
+
+    sum_i dh_i ln(1 + ((1 - beta gamma) dh_i - (2 beta - 1) ds_i) / f_eq_i) = 0,
+
+The stabilizer takes the root at the first order in ``ds / f_eq`` and ``dh / f_eq``
+[@Bosch2015, Eq. 39], which is explicit::
+
+    gamma = 1 / beta - (2 - 1 / beta) <ds|dh> / <dh|dh>,    <X|Y> = sum_i X_i Y_i / f_eq_i.
+
+The shear viscosity is that of the physics, ``nu = cs^2 (tau - 1/2)``. The bulk
+viscosity ``xi = cs^2 (1 / (gamma beta) - 1/2)`` [@Bosch2015, Eq. 36] moves with ``gamma``,
+because the trace is in ``h``. These are KBC-N1 and KBC-C1 [@Bosch2015].
+
+The shear part is the Hermite expansion of the departure with the order-2 moments
+replaced by their deviator. It holds for any product velocity set of at least three
+nodes per axis
+(:func:`~neurde.solver.lbm.collisions.common.moment_bases.product_hermite`). The modes
+are the off-diagonal ones ``He_1(x_a) He_1(x_b)`` and the diagonal ones with their mean
+taken out. On D2Q9 that is the natural-moment ``D`` of [@Bosch2015], which uses the
+monomial moments ``x^p y^q``. The two projections are the same to rounding. On D3Q27
+they are not. The Hermite modes are orthogonal under the lattice weights and the
+monomials are not. So the two projections onto the same stress differ, by up to 0.14 in
+an entry of the ``(Q, Q)`` matrix. The KBC-N1 of [@Bosch2015, Table I], with its
+partition, is not what this file builds.
+
+The setting ``basis: central_hermite`` takes the stress about the velocity ``w`` of the
+populations instead, relative to the shift of the lattice. It is the analogue of the
+KBC-C models [@Bosch2015]. The moments about ``w`` of the order-2 modes are those at
+rest. The shift to ``w`` adds multiples of the mass and the momentum, which a departure
+does not have. So the shear part is the deviatoric stress at rest, carried to the
+rest-frame modes of the central one. The carrier is the triangular shift per axis by
+``-w``. The Hermite polynomials are an Appell sequence, as in the central MRT collision.
+That adds the third and fourth order departure that follows the stress with the flow.
+
+The collision needs a positive equilibrium, because the entropic scalar product divides
+by ``f_eq``. So it needs the entropic closure. Mass and momentum are conserved to
+rounding for any ``gamma``. The collision takes a single isothermal population. A Guo
+force is taken against the equilibrium of the moments of the populations themselves. The
+shift of the equilibrium by its half step relaxes at ``2 beta`` (:meth:`KBC.forward`).
+In the departure it would relax at ``beta gamma``.
+
+The stabilizer sets ``gamma``
+(:class:`~neurde.solver.lbm.collisions.kbc.stabilizer.KBCStabilizer`, or a learned one).
+The collision splits the departure and hands the model the two entropic scalar products
+that it needs, ``<ds|dh>`` and ``<dh|dh>``. They are all of the partition that a
+``gamma`` depends on. The model writes ``gamma`` as the ``stability_scale``. The value 2
+is BGK, as the scale of the entropic BGK collision is.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from math import prod
+from typing import TYPE_CHECKING, override
+
+import torch
+
+from neurde.config.common.collision import KBCCollision, MRTBasis
+from neurde.fields import Fields
+from neurde.fields.variables.spec import VariableSpec, mesoscopic
+from neurde.kinetic.populations import Relaxes
+from neurde.lattice import Lattice
+from neurde.simulation.flop_formulas import bgk_collision_flops
+from neurde.simulation.flops import add_simulation_flops
+from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.common.moment_bases import (
+    ProductHermite,
+    product_hermite,
+    shift_along_axis,
+)
+from neurde.units.relaxation import relaxation_rate
+
+if TYPE_CHECKING:
+    from neurde.context.numeric import Numeric
+
+POPULATION = "F"
+"""The one population that the collision takes: the single isothermal one."""
+
+
+def shear_modes(lattice: Lattice) -> tuple[ProductHermite, list[int], torch.Tensor]:
+    """
+    Build the shear modes of a lattice.
+
+    The ``S = D (D + 1) / 2`` rows are the Hermite modes of order 2. The diagonal ones
+    come first, then the off-diagonal ones. The deviator subtracts the mean of the
+    diagonal modes, so the trace stays in ``h``. A lattice with fewer than three nodes
+    per axis has no such mode, and the call raises ``ValueError``.
+
+    Args:
+        lattice: The velocity set. It must be a product set.
+
+    Returns:
+        The triple ``(hermite, rows, deviator)``. ``hermite`` holds the Hermite moments
+        of the lattice. ``rows`` lists the ``S`` rows of order 2. ``deviator`` is the
+        ``(S, S)`` float64 matrix that takes the moments of those rows to the deviatoric
+        stress.
+    """
+    hermite = product_hermite(lattice)
+    D = hermite.D
+    exponents = [tuple(int(k) for k in name.split("_")[1:]) for name in hermite.names]
+
+    def mode(*axes: int) -> int:
+        wanted = tuple(sum(1 for a in axes if a == d) for d in range(D))
+        if wanted not in exponents:
+            raise ValueError(
+                f"{lattice.name} has no Hermite mode {wanted}, so no stress: the KBC "
+                "collision needs at least three nodes per axis."
+            )
+        return exponents.index(wanted)
+
+    rows = [mode(a, a) for a in range(D)]
+    rows += [mode(a, b) for a in range(D) for b in range(a + 1, D)]
+    deviator = torch.eye(len(rows), dtype=torch.float64)
+    deviator[:D, :D] -= 1.0 / D
+    return hermite, rows, deviator
+
+
+@register_collision("KBC")
+class KBC(BaseCollision[KBCCollision]):
+    """
+    The KBC collision of the single isothermal population.
+
+    Args:
+        config: The ``collision:`` block. Its ``basis`` selects the stress about the
+            flow velocity.
+        numeric: The device, precision and guards of the run.
+        lattices: The lattice of each population, by label. It must hold ``F``.
+
+    Raises:
+        ValueError: If ``lattices`` has no ``F``, or the lattice has fewer than two
+            dimensions.
+
+    Attributes:
+        reads: The variables the collision reads: ``stability_scale``, which is the
+            ``gamma`` that its stabilizer leaves. It reads no other.
+        reads_state_equilibrium: True. The collision splits the departure into a shear
+            part and the rest. It takes their entropic scalar products from the
+            departure against the equilibrium of the moments of the populations. Against
+            an equilibrium that a force has shifted, the half step would fall in the
+            rest. It would relax at ``beta gamma``, where a Guo source assumes the
+            viscous rate.
+        relaxes: ``"mass"``. The split and the scalar products are defined for one mass
+            population alone. A physics with an energy or a field population is refused.
+            No two-population KBC is published, and the sources assume BGK.
+        central: Whether the stress is taken about the velocity of the populations.
+        shear_forward: The deviatoric stress modes of a departure, shape ``(S, Q)``.
+        shear_inverse: The populations of a unit of each mode. In the frame of the
+            lattice the shape is ``(Q, S)`` and the modes are the stress modes. When
+            central the shape is ``(Q, Q)`` and the modes are the Hermite modes.
+        shear_rows: The order-2 modes among the Hermite ones, shape ``(S,)``.
+        nodes: The abscissae of the lattice before its shift, shape ``(Q, D)``. The
+            central stress uses them.
+        dimension: The number of spatial axes.
+        nodes_per_axis: The number of velocity nodes along each axis.
+        inverse_root_temperature: The value ``1 / sqrt(theta)``, with ``theta`` the
+            reference temperature of the lattice.
+    """
+
+    reads = frozenset({"stability_scale"})
+
+    reads_state_equilibrium = True
+
+    relaxes: Relaxes = "mass"
+
+    central: bool
+    shear_forward: torch.Tensor
+    shear_inverse: torch.Tensor
+    shear_rows: torch.Tensor
+    nodes: torch.Tensor
+    dimension: int
+    nodes_per_axis: int
+    inverse_root_temperature: float
+
+    def __init__(
+        self,
+        config: KBCCollision,
+        numeric: Numeric,
+        lattices: Mapping[str, Lattice] | None = None,
+    ) -> None:
+        super().__init__(config, numeric, lattices)
+        if lattices is None or POPULATION not in lattices:
+            raise ValueError("The KBC collision works in moments of the lattice.")
+        lattice = lattices[POPULATION]
+        if lattice.D < 2:
+            raise ValueError("The KBC collision splits the stress, which needs D >= 2.")
+        hermite, rows, deviator = shear_modes(lattice)
+        self.central = config.basis == MRTBasis.CENTRAL_HERMITE
+        self.dimension, self.nodes_per_axis = hermite.D, hermite.n
+        self.inverse_root_temperature = hermite.inverse_root_temperature
+        self.register_buffer("shear_rows", torch.tensor(rows))
+        self.register_buffer("nodes", self.numeric.tensor(hermite.nodes))
+        inverse = hermite.inverse if self.central else hermite.inverse[:, rows]
+        self.register_buffer(
+            "shear_forward", self.numeric.tensor(deviator @ hermite.forward[rows])
+        )
+        self.register_buffer("shear_inverse", self.numeric.tensor(inverse))
+
+    @classmethod
+    @override
+    def variables(cls, D: int) -> tuple[VariableSpec, ...]:
+        del D
+        return (
+            mesoscopic("kbc_shear_ghost", owner=cls.__name__),
+            mesoscopic("kbc_ghost_ghost", owner=cls.__name__),
+        )
+
+    @override
+    def forward(
+        self,
+        fields: Fields,
+        *,
+        dist_label: str,
+        state_equilibrium: torch.Tensor | None = None,
+        stabilized: bool = True,
+    ) -> None:
+        """
+        Collide one population with the KBC split of its departure.
+
+        The result is ``f' = f - beta (2 ds + gamma dh) + 2 beta (feq - feq_state)``.
+        Here ``ds`` and ``dh`` are the shear part and the rest of the departure from
+        ``feq_state``, the equilibrium of the moments of the populations themselves.
+        ``feq_state`` is ``feq`` when no force has shifted it. The shift of ``feq`` by
+        the half step relaxes at ``2 beta``, the viscous rate that a Guo source assumes.
+        As part of ``dh`` it would relax at ``beta gamma``. The momentum delivered per
+        step would then be off by ``(gamma - 2) beta F / 2``.
+
+        The method asks the stabilizer for ``gamma`` and stores the collided population
+        as ``<dist_label>_collided``.
+
+        Args:
+            fields: The run's fields.
+            dist_label: The population to collide. It must be ``F``.
+            state_equilibrium: The equilibrium of the moments of the populations.
+                ``None`` means ``feq``.
+            stabilized: Unused.
+
+        Raises:
+            NotImplementedError: If ``dist_label`` is not ``F``.
+            ValueError: If the collision has no stabilizer.
+        """
+        del stabilized
+        if dist_label != POPULATION:
+            raise NotImplementedError(
+                f"The KBC collision takes the population {POPULATION!r} of a single "
+                f"isothermal physics; got {dist_label!r}."
+            )
+        F = fields.dists[dist_label]
+        Feq = fields.dists[dist_label + "eq"]
+        reference = Feq if state_equilibrium is None else state_equilibrium
+        departure = F - reference
+        beta = 0.5 * torch.broadcast_to(
+            relaxation_rate(fields.mesoscopic["time_scale"]),
+            (F.shape[0], 1, *F.shape[2:]),
+        )
+
+        ds = (
+            self.central_shear(F, departure)
+            if self.central
+            else torch.einsum(
+                "qs,bs...->bq...",
+                self.shear_inverse,
+                torch.einsum("sq,bq...->bs...", self.shear_forward, departure),
+            )
+        )
+        dh = departure - ds
+        fields.mesoscopic["kbc_shear_ghost"] = (ds * dh / reference).sum(
+            dim=1, keepdim=True
+        )
+        fields.mesoscopic["kbc_ghost_ghost"] = (dh * dh / reference).sum(
+            dim=1, keepdim=True
+        )
+        if self.stabilizer is None:
+            raise ValueError("The KBC collision needs a stabilizer for its gamma.")
+        self.stabilizer(fields)
+        gamma = fields.mesoscopic["stability_scale"]
+        collided = F - beta * (2.0 * ds + gamma * dh)
+        if state_equilibrium is not None:
+            collided = collided + 2.0 * beta * (Feq - state_equilibrium)
+
+        n_cells = F.shape[0] * prod(F.shape[2:])
+        Q, S = F.shape[1], self.shear_rows.numel()
+        if self.central:
+            D, n = self.dimension, self.nodes_per_axis
+            extra = 4 * S * Q + 4 * Q * Q + 2 * D * (n + 2) * Q + 12 * Q
+        else:
+            extra = 4 * S * Q + 12 * Q
+        add_simulation_flops(
+            self,
+            "collision/F/kbc",
+            bgk_collision_flops(n_spatial_points=n_cells, lattice_q=Q)
+            + n_cells * extra,
+        )
+        fields.dists[f"{dist_label}_collided"] = collided
+
+    def central_shear(self, F: torch.Tensor, departure: torch.Tensor) -> torch.Tensor:
+        """
+        Return the deviatoric stress of a departure about the flow velocity.
+
+        The velocity ``w`` is that of ``F`` over the shift of the lattice. The method
+        sets the stress at rest on its Hermite modes. It takes them to the modes of the
+        central stress by the shift by ``-w`` on each axis. It then takes the result to
+        populations.
+
+        Args:
+            F: The populations, shape ``(B, Q, *spatial)``.
+            departure: The departure from the reference equilibrium, shape
+                ``(B, Q, *spatial)``.
+
+        Returns:
+            The shear part of the departure, shape ``(B, Q, *spatial)``.
+        """
+        D, n = self.dimension, self.nodes_per_axis
+        batch, spatial = F.shape[0], F.shape[2:]
+        w = torch.einsum("bq...,qd->bd...", F, self.nodes) / F.sum(dim=1, keepdim=True)
+        scaled = w * self.inverse_root_temperature
+
+        stress = torch.einsum("sq,bq...->bs...", self.shear_forward, departure)
+        x = departure.new_zeros(departure.shape).index_copy(1, self.shear_rows, stress)
+        x = x.reshape(batch, *([n] * D), *spatial)
+        for d in range(D):
+            x = shift_along_axis(x, -scaled[:, d], 1 + d)
+        return torch.einsum(
+            "qm,bm...->bq...", self.shear_inverse, x.reshape(batch, -1, *spatial)
+        )

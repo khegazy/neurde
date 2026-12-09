@@ -1,0 +1,578 @@
+{
+ "AnyCalculatorConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "BaseCalculator": {
+  "abstract": [
+   "compute",
+   "outputs",
+   "requires"
+  ],
+  "init": "(config: C, *, featurize: bool = False) -> None",
+  "kind": "class",
+  "methods": {
+   "compute": "(self, fields: Fields, solver: CalculatorContext) -> dict[str, Tensor]",
+   "from_stored": "(self, stored: Mapping[str, Tensor]) -> dict[str, Tensor] | None",
+   "labels": "(self) -> list[str]",
+   "needs_grid": "(self, stored: Collection[str]) -> bool",
+   "output_channels": "(self, dims: ChannelDims) -> int",
+   "outputs": "(self) -> tuple[Output, ...]",
+   "require_physics": "(self, physics: BasePhysics[Any]) -> None",
+   "requires": "(self) -> tuple[Input, ...]",
+   "unit_dimensions": "(self) -> dict[str, UnitDimension | None]"
+  }
+ },
+ "CALCULATOR_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "CALCULATOR_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "Calculator": {
+  "abstract": [],
+  "init": "(config: Sequence[str | AnyCalculatorConfig], dist_label: str | None = None, featurize: bool = False) -> None",
+  "kind": "class",
+  "methods": {
+   "apply": "(self, fields: Fields, solver: CalculatorContext, *, partition: FieldPartition) -> Fields",
+   "apply_missing": "(self, fields: Fields, solver: CalculatorContext, *, partition: FieldPartition) -> Fields",
+   "channels": "(self, label: str, dims: ChannelDims) -> int | None",
+   "compute": "(self, fields: Fields, solver: CalculatorContext) -> dict[str, Tensor]",
+   "compute_missing": "(self, fields: Fields, solver: CalculatorContext, *, partition: FieldPartition) -> dict[str, Tensor]",
+   "labels": "(self) -> list[str]",
+   "labels_needing_grid": "(self, stored: Collection[str]) -> list[str]",
+   "outputs": "(self) -> list[Output]",
+   "require_physics": "(self, physics: BasePhysics[Any]) -> None",
+   "unit_dimensions": "(self) -> dict[str, UnitDimension | None]",
+   "variables": "(self, D: int, units: Units) -> tuple[VariableSpec, ...]"
+  }
+ },
+ "CalculatorConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "CalculatorContext": {
+  "abstract": [],
+  "init": "(*args, **kwargs)",
+  "kind": "class",
+  "methods": {
+   "context": "property(self) -> NeurdeContext",
+   "lattice": "property(self) -> Lattice | None"
+  }
+ },
+ "ChannelDims": {
+  "abstract": [],
+  "init": "(D: int, Q: int) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "CurrentDensityConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "Reduction": {
+     "enum": [
+      "abs",
+      "L1",
+      "L2"
+     ],
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "const": "current",
+     "default": "current",
+     "type": "string"
+    },
+    "variations": {
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/Reduction"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "DepartureMomentsConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "MomentOutput": {
+     "enum": [
+      "rms",
+      "m3",
+      "m4",
+      "m5"
+     ],
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "dist_label": {
+     "default": "F",
+     "type": "string"
+    },
+    "type": {
+     "const": "departure_moments",
+     "default": "departure_moments",
+     "type": "string"
+    },
+    "variations": {
+     "default": [
+      "rms",
+      "m3",
+      "m4",
+      "m5"
+     ],
+     "items": {
+      "$ref": "#/$defs/MomentOutput"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "DilatationConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "Reduction": {
+     "enum": [
+      "abs",
+      "L1",
+      "L2"
+     ],
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "const": "dilatation",
+     "default": "dilatation",
+     "type": "string"
+    },
+    "variations": {
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/Reduction"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "HellingerConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "Reduction": {
+     "enum": [
+      "abs",
+      "L1",
+      "L2"
+     ],
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "dist_label": {
+     "default": "F",
+     "type": "string"
+    },
+    "type": {
+     "const": "hellinger",
+     "default": "hellinger",
+     "type": "string"
+    },
+    "variations": {
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/Reduction"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "HfunctionConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "Reduction": {
+     "enum": [
+      "abs",
+      "L1",
+      "L2"
+     ],
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "dist_label": {
+     "default": "F",
+     "type": "string"
+    },
+    "type": {
+     "const": "h_function",
+     "default": "h_function",
+     "type": "string"
+    },
+    "variations": {
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/Reduction"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "Input": {
+  "abstract": [],
+  "init": "(partition: FieldPartition, name: str)",
+  "kind": "class",
+  "methods": {}
+ },
+ "Kind": {
+  "kind": "enum",
+  "members": {
+   "MATRIX": "'matrix'",
+   "POPULATION": "'population'",
+   "PSEUDOVECTOR": "'pseudovector'",
+   "SCALAR": "'scalar'",
+   "SYMMETRIC_MATRIX": "'symmetric_matrix'",
+   "VECTOR": "'vector'"
+  }
+ },
+ "LatticeStencil": {
+  "abstract": [],
+  "init": "(layout: DomainDecomposition, lattice: Lattice, periodic_axes: frozenset[int]) -> None",
+  "kind": "class",
+  "methods": {
+   "axis_derivative": "(self, field: Tensor, axis: int, *, weights: Sequence[float] = (0.5,), degree: int = 1, solid: Tensor | None = None, normal: bool = False) -> Tensor",
+   "diagonal_derivative": "(self, vector: Tensor, *, weights: Sequence[float] = (0.5,), degree: int = 1, solid: Tensor | None = None) -> Tensor",
+   "divergence": "(self, field: Tensor, solid: Tensor | None = None) -> Tensor",
+   "gradient": "(self, field: Tensor, solid: Tensor | None = None) -> Tensor",
+   "neighbours": "(self, field: Tensor, axis: int, *, solid: Tensor | None = None) -> tuple[Tensor, Tensor]",
+   "partials": "(self, field: Tensor, solid: Tensor | None = None) -> Partials",
+   "read": "(self, field: Tensor, axis: int, offset: int, *, solid: Tensor | None = None, normal: bool = False, degree: int = 0) -> Tensor",
+   "shift_indices": "(self, field: Tensor, solid: Tensor | None = None) -> list[Tensor]"
+  }
+ },
+ "MachConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "Reduction": {
+     "enum": [
+      "abs",
+      "L1",
+      "L2"
+     ],
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "const": "mach",
+     "default": "mach",
+     "type": "string"
+    },
+    "variations": {
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/Reduction"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "MagneticFieldGradientsConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "const": "mhd_b_gradients",
+     "default": "mhd_b_gradients",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "MhdRegimeConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "const": "mhd_regime",
+     "default": "mhd_regime",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "MomentumFluxTensorConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "MatrixReduction": {
+     "enum": [
+      "abs",
+      "L1",
+      "L2",
+      "trace",
+      "deviatoric"
+     ],
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "dist_label": {
+     "default": "F",
+     "type": "string"
+    },
+    "type": {
+     "const": "momentum_flux_tensor",
+     "default": "momentum_flux_tensor",
+     "type": "string"
+    },
+    "variations": {
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/MatrixReduction"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "NeqConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "Reduction": {
+     "enum": [
+      "abs",
+      "L1",
+      "L2"
+     ],
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "dist_label": {
+     "default": "F",
+     "type": "string"
+    },
+    "type": {
+     "const": "neq",
+     "default": "neq",
+     "type": "string"
+    },
+    "variations": {
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/Reduction"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "Output": {
+  "abstract": [],
+  "init": "(label: str, kind: Kind)",
+  "kind": "class",
+  "methods": {
+   "channels": "(self, dims: ChannelDims, *, featurized: bool) -> int"
+  }
+ },
+ "PermeabilityConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "Reduction": {
+     "enum": [
+      "abs",
+      "L1",
+      "L2"
+     ],
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "open_cutoff": {
+     "default": 0.001,
+     "exclusiveMaximum": 1.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "type": {
+     "const": "permeability",
+     "default": "permeability",
+     "type": "string"
+    },
+    "variations": {
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/Reduction"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "PorosityGradientConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "Reduction": {
+     "enum": [
+      "abs",
+      "L1",
+      "L2"
+     ],
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "const": "porosity_gradient",
+     "default": "porosity_gradient",
+     "type": "string"
+    },
+    "variations": {
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/Reduction"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "SingleFieldCalculator": {
+  "abstract": [
+   "evaluate",
+   "requires"
+  ],
+  "init": "(config: C, *, featurize: bool = False) -> None",
+  "kind": "class",
+  "methods": {
+   "L1": "(self, x: Tensor) -> Tensor",
+   "L2": "(self, x: Tensor) -> Tensor",
+   "abs": "(self, x: Tensor) -> Tensor",
+   "component_dims": "property(self) -> tuple[int, ...]",
+   "compute": "(self, fields: Fields, solver: CalculatorContext) -> dict[str, Tensor]",
+   "derive": "(self, primary: Tensor) -> dict[str, Tensor]",
+   "deviatoric": "(self, x: Tensor) -> Tensor",
+   "evaluate": "(self, fields: Fields, solver: CalculatorContext) -> Tensor",
+   "flatten": "(self, x: Tensor) -> Tensor",
+   "from_stored": "(self, stored: Mapping[str, Tensor]) -> dict[str, Tensor] | None",
+   "layout": "(self, x: Tensor, kind: Kind) -> Tensor",
+   "needs_grid": "(self, stored: Collection[str]) -> bool",
+   "output_label": "property(self) -> str",
+   "outputs": "(self) -> tuple[Output, ...]",
+   "reduction_kind": "(self, reduction: str) -> Kind",
+   "symmetric_unique": "(self, x: Tensor) -> Tensor",
+   "trace": "(self, x: Tensor) -> Tensor"
+  }
+ },
+ "SpatialDerivativeHost": {
+  "abstract": [
+   "partials"
+  ],
+  "init": "()",
+  "kind": "class",
+  "methods": {
+   "partials": "(self, field: Tensor) -> Partials"
+  }
+ },
+ "VorticityConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "Reduction": {
+     "enum": [
+      "abs",
+      "L1",
+      "L2"
+     ],
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "const": "vorticity",
+     "default": "vorticity",
+     "type": "string"
+    },
+    "variations": {
+     "default": [],
+     "items": {
+      "$ref": "#/$defs/Reduction"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "build_calculator": {
+  "kind": "function",
+  "signature": "(config: CalculatorConfig, *, featurize: bool = False) -> BaseCalculator[Any]"
+ },
+ "gradient": {
+  "kind": "function",
+  "signature": "(field: Tensor, *, periodic: Sequence[bool], spacing: Sequence[float]) -> Tensor"
+ },
+ "host_partials": {
+  "kind": "function",
+  "signature": "(solver: CalculatorContext, field: Tensor) -> Partials"
+ },
+ "register_calculator": {
+  "kind": "function",
+  "signature": "(label: str) -> Callable[[type[C]], type[C]]"
+ }
+}

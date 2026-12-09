@@ -1,0 +1,261 @@
+---
+title: "Physics"
+date: 2026-06-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page covers what every physics shares. The table lists the registered physics types and their typical YAML knobs.
+The sections after it describe populations, observables from moments and the half step of a source.
+They also describe the length of a Reynolds number and the completion of parameters.
+The media of `acoustic` are on [Acoustic media](acoustic.qmd). The `compressible_mhd` physics is on [Compressible MHD](compressible-mhd.qmd).
+To implement a new physics or extend an existing one, read the [Physics authoring](../tutorials/physics-authoring.qmd)
+tutorial. It covers `BasePhysics`, `variables()`, `relaxations` and the `dev` prototyping path.
+
+| `type`                                  | Purpose                        | Typical knobs                                                                                              |
+| --------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `compressible_fluids`                   | Compressible LBM, such as SOD  | `parameters`: Pr, viscosity, Ma, Re. `reference`: ρ₀, T₀. Riemann states in case `initial_conditions` |
+| `weakly_compressible_isothermal_fluids` | Weakly compressible isothermal | `parameters`: Re, Ma. `reference`: ρ₀. Profile knobs in case `initial_conditions`                    |
+| `acoustic`                              | Acoustic LBM                   | `parameters`: ν (`kinematic_viscosity`), optional `medium` ([Acoustic media](acoustic.qmd)). `reference`: ρ₀ (the sound speed is the lattice's, `sqrt(θ₀)`)       |
+| `shallow_water`                         | Shallow water                  | `parameters`: gravity, Fr, ν or Re (one of them), optional `pressure_split` (`lattice` \| `hydrostatic`) and `bulk_viscosity_ratio`. `reference`: height. Dam-break in case `initial_conditions`. A bed as the observable `bed_height` |
+| `mhd`                                   | Isothermal MHD                 | `parameters`: Ma, Re/ν, Prₘ/η. `reference`: ρ₀. See [Magnetohydrodynamics](mhd.qmd)                  |
+| `compressible_mhd`                      | Compressible ideal MHD         | `parameters`: γ (`specific_heat_ratio`) and the dissipation, stated once: `relaxation_excess` (τ − ½, with `magnetic_relaxation_excess` for the field) or `reynolds`/`kinematic_viscosity` with `prandtl_m`/`magnetic_reynolds`/`magnetic_resistivity`. The finite-volume solver only: `internal_energy_share`, `cleaning_speed`, `cleaning_damping`. See [Compressible MHD](compressible-mhd.qmd)    |
+
+## Populations
+
+A physics declares the populations that it advects once, as a `PopulationModel`
+(`neurde/kinetic/populations.py`). For each `Population` the model holds:
+
+- Its **label**, the key in `fields.dists`.
+- The key of its **equilibrium**.
+- The Grad moment **contract** under which it is reconstructed.
+- Its number of **components**, if it is vector-valued.
+
+The contract is `f` (total Hermite order 3) or `g` (order 2, which also names the velocity set that the population lives on).
+The model also holds the conserved fields as sums over the populations
+([below](#observables-from-moments)). Nothing else lists the populations. All of these read this declaration:
+
+- The unit of a population.
+- The `fields.dists` keys of a solver.
+- A rollback snapshot.
+- The vector labels of the stream operator.
+- The moments of the closure.
+
+A solver advects the same physics in more than one formulation, each with its own conventions. So a
+physics declares **one model per population kind** (`BasePhysics.population_models`), and a
+solver asks for the solver family that it steps. The LBM's `F` and `G` with equilibria `Feq` and `Geq` are
+not the `finite_volume` `ft` and `gt` with `feq` and `geq`. Their energy sums also differ. The LBM's `G`
+carries twice the energy density, and the finite-volume solver `gt` is the internal-energy complement of the
+kinetic energy of `ft`. So the two are two models, side by side on the physics. A kind with no
+entry is a formulation that the physics does not support. The kind is not the method. The
+Finite-volume solver steps the `finite_volume` populations with the finite-volume DUGKS transport (the default) or with
+the semi-Lagrangian one (`solver.transport.type`).
+
+| `type` | `lbm` populations | `finite_volume` populations |
+| --- | --- | --- |
+| `compressible_fluids` | `F`/`Feq` (`f`), `G`/`Geq` (`g`) | `ft`/`feq` (`f`), `gt`/`geq` (`g`) |
+| `acoustic` | `F`/`Feq` (`f`) | none |
+| `weakly_compressible_isothermal_fluids` | `F`/`Feq` (`f`) | `ft`/`feq` (`f`) |
+| `shallow_water` | `F`/`Feq` (`f`) | `ft`/`feq` (`f`) |
+| `mhd` | `F`/`Feq` (`f`), `Gmag`/`Gmageq` (2 components) | none |
+| `compressible_mhd` | `F`/`Feq` (density), `Gmom`/`Gmomeq` (momentum, $D$ components), `G`/`Geq` (total energy), `Gmag`/`Gmageq` (field, $D$ components) | `ft`/`feq`, `mt`/`meq` (momentum, $D$ components), `gt`/`geq`, `ht`/`heq` (field, $D$ components) and `pt`/`peq` (the cleaning scalar $\psi$), all with `flux_*` closures ([Compressible MHD on the finite-volume solver](compressible-mhd.qmd#compressible-mhd-on-finite_volume)) |
+
+A population of a finite-volume model also names its **closure** (`Population.equilibrium_closure`).
+The closure is the equilibrium component that the solver builds for the population. The closure has a closed form, because the step asks for
+equilibria cell by cell and face by face. The `compressible_fluids` and `shallow_water` `finite_volume` models declare the
+equilibria as the `grad`
+component (`neurde/equilibrium_closures/numeric/grad.py`). The component is the Grad expansion of the Maxwellian on the lattice's own nodes.
+The mass population `f` (`role: mass`) carries the Maxwellian of the density and `g` (`role: energy`) carries $(C_v - D/2)\,T$ times it.
+The component reads $C_v$ off the context at the call, so the value is in the
+units that the context is in. The expansion runs through the order of the contract of the population
+([the gas on the lattice nodes](../finite-volume/solver.qmd#gas-on-the-lattice-nodes)). The weakly compressible `finite_volume` model declares `polynomial`. These are
+the same components, registered in the same registry, that the LBM builds from the run's
+`equilibrium_closure` block. The model of the LBM names none, because it takes its closures from the
+case. `PopulationModel.equilibrium_closures_under` refuses that model. The key that a component writes is the one
+that its population declares (`Population.equilibrium`: `feq`, `geq` for DUGKS, and `Feq`, `Geq` for the
+LBM). So `ft` relaxes toward `feq`, not toward a `fteq` that the half-step-shifted variable
+does not have.
+
+A case can lay its `equilibrium_closure` over the model's, by population label
+(`case.equilibrium_closure.ft`). It sets the options of the population's own closure, such as the inputs
+that it reads and `physics_type`. It cannot replace that closure. The iterative families (`entropic`, `levermore`) keep
+warm-start regions that the face pass has no notion of. `validate_finite_volume_run` refuses a replacement,
+the energy closure on the mass population and a label with no population. An energy
+population that carries other energy (the total or internal split [@Hosseini2024]) is another model with another closure.
+
+A model refuses a contradictory declaration when it is built. A declaration is contradictory in three cases:
+
+- A label or an equilibrium name is used twice.
+- A moment sums a population that the model does not advect.
+- A population is the zeroth moment of no quantity, so it has no dimension.
+
+## Observables from moments
+
+An observable is made of the **moments** of a population. The moments are the sums over its velocity
+nodes $c_q$: the zeroth $\sum_q f_q$, the first $\sum_q f_q c_q$ and, for an energy,
+the second $\sum_q f_q |c_q|^2$. These sums are kinetic theory, the same for
+every physics (`neurde/kinetic/moments.py`). Which sums are the conserved
+fields of a physics is the declaration of that physics. It is the `moments` of its `PopulationModel`
+(`BasePhysics.population_models`), and `moments(populations)` reads them. The **closure** of the physics,
+`get_observables(moments)`, makes the velocity, temperature or pressure from
+the moments. It is algebra on the named moments alone (`u = momentum / density`, `p = R rho T`).
+Between the two, the finalize of the LBM adds the half steps of the sources and forces that its
+populations carry. These are the `half_step_moments` of the `moment_source` of the physics: Guo's $F/2$, Xiao's
+$q/2$ and $F/2$, and the trapezoid of a rotation ([below](#the-half-step-of-a-source)). They are
+the way that the LBM steps a source and are not part of any closure, so another solver takes
+the closure without them:
+
+| `type` | declared moments |
+| --- | --- |
+| `weakly_compressible_isothermal_fluids`, `acoustic` | `density` = $\sum F$, `momentum_density` = $\sum F c$ |
+| `shallow_water` | `height` = $\sum F$, `momentum_density` = $\sum F c$ ($= h u$) |
+| `compressible_fluids` | `density`, `momentum_density` of `F`, `energy_density` = $\tfrac12\sum G$ |
+| `mhd` | `density`, `momentum_density` of `F`, `magnetic_field` = $\sum_q$ `Gmag` (per component) |
+
+A moment is a name and weighted terms. `Moment("energy_density", Term("ft", 2, 0.5),
+Term("gt", 0))` is $\tfrac12\sum f|c|^2+\sum g$, the DUGKS total energy
+(the `finite_volume` model of `compressible_fluids`). The nodes of each
+population are an argument: either the nodes of a lattice or the nodes of the frame of each cell. The zeroth term
+of a population also fixes its unit. The unweighted sum carries the dimension of the
+moment's name ([Units](../utils/units.qmd#population-units-are-physics-derived)).
+
+## The half step of a source
+
+A half-force LBM stores
+populations short of the state by half of the step's source. Examples are the LBMs
+[@Guo2002a; @Xiao2025; @Hosseini2025]. This is the trapezoid rule on
+the source. The step delivers $(1-\omega/2)$ of it in the collision. The state that it reports
+puts the other half back. A physics states its sources once, as a
+`MomentSource` (`neurde/physics_schemes/base/moment_source.py`), and
+`BasePhysics.half_step_moments` reads them for every physics in the same way:
+
+- `mass`: the source $q$ of the mass moment.
+- `force`: the part $F_0$ of the momentum source that does not follow the velocity.
+- `response`: $K=\partial(F/\rho)/\partial\mathbf u$, an acceleration per unit velocity (the
+  rotation of a plane, a drag). It is a field or anything that broadcasts to $(B,D,D,\ldots)$.
+- `energy`: the source of the total energy density $\rho E$ (the $W+Q$ of an immersed obstacle), which
+  includes the work of the force. It moves `energy_density` by $\tfrac12 S$. The energy
+  population carries it as $2w_iS$, delivered at the time that the collision relaxed that population by
+  (`BasePhysics.source_time_scale`). The Prandtl number moves the heat flux of the energy population,
+  a share of it that has no sum, and not its zeroth moment.
+
+With $m=\sum f$ and $\mathbf m=\sum f\mathbf c$ the half step is
+
+$$
+\rho=m+\tfrac12 q,\qquad
+\rho\mathbf u=\mathbf m+\tfrac12\big(\mathbf F_0+q\mathbf u+\rho K\mathbf u\big),
+$$
+
+whose solution is $\mathbf u=(I-\tfrac12 rK)^{-1}(\mathbf m+\tfrac12\mathbf F_0)/m$ with
+$r=\rho/m$. This is one small solve per cell. For a rotation it is the trapezoid rule, which keeps the
+speed of the flow. The explicit rule grows the speed by $(f\,\mathrm{d}t)^2/2$ a step, and the implicit
+Euler rule damps it. Densities are floored where they divide.
+
+A source that is nonlinear in the velocity that it is read at (`MomentSource.implicit`: a
+quadratic drag, a learned one) is not one solve. `K` is its slope at the velocity where it was read,
+and the half step lands elsewhere. So `settle_half_step` reads the source again at the state
+that it found and solves again, from the same populations. It repeats until a pass moves the state by less than
+$\sqrt{\varepsilon}$ of the moments' size. Since $F_0=F-\rho K\mathbf u$ and $K$ is the slope, each
+pass is a Newton step on $\mathbf u=\mathbf m/m+\tfrac12F(\mathbf u)/\rho$, so a handful of passes reach
+roundoff. The fixed point is the trapezoid rule for any $F$. A response that is not the slope
+only slows the convergence to a linear rate. The physics' own sources are read once. The passes run eagerly,
+and the data decides their number. Only a source that says it is implicit pays for them.
+
+The solve is `solve_response`, $x=(I-hK)^{-1}(x_0+h\,b)$. The finite-volume step uses the same
+solve. Its transformed populations are short of the state by $\tfrac{\mathrm{d}t}{2}$ of the staged
+source. So the velocity that it recovers solves $\mathbf u=\tilde{\mathbf u}+\tfrac{\mathrm{d}t}{2}
+(\mathbf a+K\mathbf u)$ with the same $K$ that the physics declares in `BasePhysics.physical_source`.
+This source is the part of the sources of the physics that belongs to the physics and not to the solver.
+Under shallow water these are the bed and the rotation. The LBM adds the pressure that its equilibrium leaves out.
+
+| physics | `moment_source` |
+| --- | --- |
+| `weakly_compressible_isothermal_fluids`, `acoustic` | the Guo body force (the `momentum_source` of `fields.forcing`) and the multipole sources (`multipole_source`) |
+| `compressible_fluids` | the Guo body force and the energy source (`energy`) |
+| `shallow_water` | the pressure the equilibrium leaves out, plus `physical_source`: the bed (`force`) and the rotation (`response`) |
+| `mhd` | none (its forcing law is the solver's) |
+| `compressible_mhd` | the Powell source, in `zeroth` (`momentum_density`, `energy_density`, `magnetic_field`), and its own `half_step_moments`: the source couples the momentum and the field |
+
+## The length of a Reynolds number
+
+A Reynolds number $\mathrm{Re} = U L/\nu$ states a viscosity only with the length $L$ that it is
+measured on. The weakly compressible, MHD and shallow-water physics relax one constant
+time (`ViscousPhysics`). They take $L$ from `reference.length`, in the case's units, and
+without it from the first length of the domain (`ViscousPhysics.reynolds_length`). The compressible physics
+takes the diameter of the obstacle between the two (`docs/notes/issues/discretization_value_hierarchy.md`).
+The `compressible_mhd` physics takes the longest side of the domain without `reference.length`.
+The viscosity in the solver's units is then
+
+$$
+\nu_l \;=\; \frac{U_l\,(L / C_x)}{\mathrm{Re}},
+$$
+
+with $U_l = \mathrm{Ma}\,c_s$ and $C_x$ the length that one solver unit measures. The grid enters
+only through $C_x$. So a finer grid describes the same fluid as the whole domain when they share one $L$.
+A refined patch of a box and a rank of a decomposed domain do the same. A grid that states
+no `reference.length` describes a different fluid whenever its domain is not the same
+box. A case states the length in two situations. It runs on more than one grid, or its refined patch is built as a case of
+its own ([Adaptive mesh refinement](../finite-volume/amr.qmd#adaptive-mesh-refinement)). Each such physics logs the length at construction (`the Reynolds number 100 is
+measured on reference.length, 32`), as the compressible closure does, and a derived grid
+records it in its audit.
+
+## The acoustic medium
+
+The medium of the `acoustic` physics moved to [Acoustic media](acoustic.qmd). It covers layers, interfaces, gradients, an inclined interface, media read from files and the models [@Xia2022].
+
+## Compressible MHD
+
+The `compressible_mhd` physics moved to [Compressible MHD](compressible-mhd.qmd). It covers the lattice physics, the finite-volume solver, the semi-Lagrangian transport and supersonic flow. The isothermal `mhd` physics is on the [Magnetohydrodynamics](mhd.qmd) page.
+
+## Completing the parameters before any model exists
+
+A case authors some of its physics parameters and leaves others to follow from
+them. `build_context` completes them first, through
+`complete_parameters`
+([`neurde/physics_schemes/base/parameters.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics_schemes/base/parameters.py)). So every
+model is built from one complete set, and a case that cannot run fails before
+anything is constructed. The steps run in this order:
+
+1. **The physics dimension.** It is `physics.parameters.dimension` when the case
+   states it, else the rank of the grid. The step writes it into the completed parameters,
+   and the grid holds it (`SpatialGrid.physical_dimension`). Every volumetric unit is asked with it.
+   So a one-dimensional problem run on a two-dimensional strip (`sod/subsonic`,
+   `lodi/thermal_step`) states `dimension: 1`. The builder checks it against the
+   lattice and the grid. It must not exceed the dimension of the grid. A physics with
+   out-of-plane components (`compressible_mhd`, `BaseParameters.out_of_plane`) can state 3 on
+   a two-dimensional grid: its vectors then have three components that vary along two axes.
+   A lattice Boltzmann lattice must match the grid. A finite-volume grid can be
+   narrower than its velocity set.
+2. **The freestream closure** (`inline_freestream` in
+   [`neurde/physics_schemes/base/parameters.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics_schemes/base/parameters.py)).
+   A Mach and a Reynolds number with a reference length give the freestream
+   speed and the viscosity. The length is `reference.length` when authored. Otherwise it is
+   what the obstacles give: the first obstacle's diameter, or the narrowest transverse
+   gap for `scramjet`. The step uses the length of the domain only when a Reynolds number
+   is authored and no viscosity is. So it never overwrites an authored viscosity or length.
+3. **The case's own hook.** It is the `_target_` named by the
+   `parameters_calculator` of the case. Otherwise it is the `parameters` hook that the
+   `initialize.py` of the group registers for the case. The hook sees the parameters so far, the obstacles, the IBM obstacles,
+   the grid and the initial conditions. It can return a replacement.
+4. **Compose-closed validation.** The `*Parameters` model of the physics re-validates
+   after closure (`validate_compose_closed`). Compressible runs require `prandtl`
+   and a viscosity (authored or closed from Ma/Re). Failures are Pydantic
+   `ValidationError`s from that step.
+5. **The physics' own addition.** `finish_parameters` of the physics adds what
+   it derives. The `compressible_mhd` physics sets `reference.length` to the longest
+   side of the domain when a Reynolds number has no length.
+
+The reference length can come from the domain. So the parser requires the
+domain length to be knowable before any grid object exists. The
+`discretization.spatial` of a case is `type: data`, or states `length`, or states `grid`
+and `resolution`. An `optimal` case gets its grid from the `optimize_grid`
+preprocessing app instead.

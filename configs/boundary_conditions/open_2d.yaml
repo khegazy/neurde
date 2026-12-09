@@ -1,0 +1,11 @@
+# Zero-gradient (Neumann) open faces on all four sides of a 2-D domain.
+x:
+  low:
+    type: neuman
+  high:
+    type: neuman
+y:
+  low:
+    type: neuman
+  high:
+    type: neuman

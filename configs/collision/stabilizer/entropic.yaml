@@ -1,0 +1,16 @@
+# Entropic stability — numeric, entropy-based Newton-Raphson alpha correction.
+#
+# Selected via: collision/stabilizer@case.collision.stabilizer=entropic, which swaps it
+# into a case that ships a stabilizer (an entropic_BGK one). A case that ships none takes
+# it added with a leading +, and needs the entropic_BGK collision: BGK and MRT refuse it.
+#
+# Flat |H'| (≤ 1e-15) with unfinished entropy residual refuses the Newton
+# update (α unchanged). Convergence is on |G(α)| ≤ tol, not |Δα| or clamp.
+# Negative mirror populations (outside the log-entropy domain) fail the cell.
+#
+type: entropic
+# uint8 cell maps: max_iterations must stay <= 255 when store/record_cell_maps is on.
+max_iterations: 50
+input_dists:
+  - F
+  - Feq

@@ -1,0 +1,56 @@
+# Weakly-compressible smoke case whose grid is DERIVED, not authored.
+#
+# The `discretization.optimal` block marks the case: its spatial grid, dx and dt
+# come from the physics (Re, Ma) through the optimize_grid preprocessing app.
+# Only the duration is authored (temporal.grid steps).
+#
+# Run, in order:
+#   python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal
+#   python -m neurde.apps.simulate      case=testing/minimal_weakly_optimal
+#
+# The first writes simulations/testing/preprocessing/minimal_weakly_optimal/
+# optimal_grid.yaml; the second reads it at compose. See
+# docs/campaigns/optimize-grid.qmd.
+
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: entropic
+  - /forecast: short
+
+equilibrium_closure:
+  F: entropic
+id: minimal_weakly_optimal
+group: testing
+# A derived grid needs a physical unit system: under `lattice` every scale is 1.
+units: SI
+N_simulations: 1
+
+discretization:
+  # Knobs of the derivation; an empty block takes the defaults.
+  optimal:
+    tau_target: 0.809
+    max_grid: 512
+  # The duration only: the step comes from the derivation.
+  temporal:
+    grid: 40
+
+physics:
+  parameters:
+    mach: 0.1
+    reynolds: 100
+    # Under SI an isothermal case takes its gas identity through the reference
+    # pressure (p_ref = rho R T), which is where `fluid` and `gas_temperature` are
+    # allowed.
+    fluid: air
+    gas_temperature: 293.15
+    reference:
+      density: 1.0
+
+boundary_conditions:
+  Periodic:
+    axes: [x, y]
+
+initial_conditions:
+  k: 1

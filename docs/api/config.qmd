@@ -1,0 +1,718 @@
+---
+title: "Case and run configuration in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A run in Neurde is a typed config. The `CaseConfig` holds the physics, the grid, the lattice, the
+solver and the boundaries of one problem. The `SolverRunConfig` wraps a case with the precision and
+what a run records. The `NeurdeRunConfig` adds the task, the launch and the paths of one app call.
+Hydra composes these models from YAML. A script builds them in Python, and a plugin package adds to
+them.
+
+The module `neurde.api.config` holds the models of the case and the run. It also holds the blocks that
+belong to no other concept: the grid, the lattice, the units, the precision, the plots and a few
+more. The blocks of one concept sit in the module of that concept. The boundary faces are in
+`neurde.api.boundaries`, the forcing terms are in `neurde.api.forcing` and the runtime control is in
+`neurde.api.runtime`.
+
+```python
+from neurde.api.config import CaseConfig, SolverRunConfig, register_track
+```
+
+This page maps the module, runs examples and shows the one recipe of a plugin: a new track function.
+The YAML side of the same models is in the pages of [See also](#see-also).
+`tests/contracts/test_guide_config.py` runs this page, and the recipe in it.
+
+## What the module holds
+
+Every model of this module refuses a key that it does not declare, so a misspelt key raises an error.
+The [grid](#the-grid) cell shows it for a misspelt `resolution`.
+
+### The case and the run
+
+| Name              | What it is for                                                                                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CaseConfig`      | The `case:` block: `id`, `group`, `units`, `discretization`, `physics`, `lattice`, `solver`, `boundary_conditions` and the optional blocks. It needs a known domain length. |
+| `SolverRunConfig` | What a solver is built from: a `case`, a `precision`, `normalization`, `io`, `runtime_control`, an optional `model` and `weights`. `neurde.build_solver` takes it.     |
+| `NeurdeRunConfig`  | A `SolverRunConfig` with the `task`, `data`, `distributed`, `paths`, `launch` and `plots` of one app call. It checks that the task fits the case and the model.             |
+| `Project`         | The directory that holds `configs/`, `models/` and `simulations/`. `Project.at(root)` opens one, `Project.current()` finds the one of the process.                          |
+
+`SolverRunConfig` also checks the relations between its fields. A track must match its function. A
+binding on a source must name a declared `control_id`. A learned collision refuses a forcing term and
+a subgrid closure. Its properties `deploy`, `stabilizer`, `equilibrium_closures`,
+`learned_collisions` and `case_path` say what the run executes.
+
+A case has more blocks than this module holds. They are config models of other concepts:
+
+| Block of the case                                             | Module                     |
+| ------------------------------------------------------------- | -------------------------- |
+| `boundary_conditions`                                         | `neurde.api.boundaries`     |
+| `physics`, `porous_medium`                                    | `neurde.api.physics`        |
+| `physics.forcing_term`                                        | `neurde.api.forcing`        |
+| `collision`                                                   | `neurde.api.collisions`     |
+| `subgrid`                                                     | `neurde.api.subgrid`        |
+| `solver`, and `model` of the run                              | `neurde.api.solvers`        |
+| `initial_conditions`                                          | `neurde.api.initialization` |
+| `conservation_monitor`                                        | `neurde.api.runtime`        |
+| `runtime_control`, `io`, `launch`, `paths`, `task` of the run | `neurde.api.runtime`        |
+
+### Grid and lattice
+
+| Name                           | What it is for                                                                                                                                                       |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DiscretizationConfig`         | The `discretization:` block: a `spatial` axis, a `temporal` axis and an optional `optimal` block.                                                                    |
+| `SpatialDiscretizationConfig`  | The cells `grid`, the domain `length` and the cell size `resolution`, with a length `unit`. Two of the three give the third. `type: data` reads them from a dataset. |
+| `TemporalDiscretizationConfig` | The step count `grid`, the duration `length` and the step size `resolution`. `type: adaptive` lets the physics set each step.                                        |
+| `OptimalDerivationConfig`      | The knobs that derive a whole grid from the physics, such as `tau_target` and `resolve_kolmogorov`. The `optimize_grid` app reads them.                              |
+| `LatticeConfig`                | The velocity set by name `D{d}Q{q}`, its `shifts`, `use_static_weights` and `reference_temperature`.                                                                 |
+| `PatchConfig`                  | The box `lo` to `hi` of coarse cells and the integer `ratio` of fine cells per coarse cell.                                                                          |
+
+### Units, normalization and precision
+
+| Name                         | What it is for                                                                                                                                                  |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UnitsConfig`                | The `units:` block: the `system` (`lattice`, `SI`, `CGS`, `custom` or `none`), the scales, the tolerances and the SI factors of a custom system.                |
+| `FundamentalUnitsConfig`     | The six labels of a `custom` system: length, time, mass, temperature, pressure and energy. The labels name units and convert nothing.                           |
+| `CharacteristicScalesConfig` | The gauge scales: `density` (a number or a fluid name), `temperature`, `length` and `time`. Each is finite and above zero.                                      |
+| `FrontEndConfig`             | The transform of the features of a learned model: median, median absolute deviation and `asinh`. The `front_end` field of a learned stabilizer config holds it.  |
+| `PrecisionConfig`            | The `precision:` block: the `dtype` of the run, and the mixed precision `amp_enabled` and `amp_dtype` of learned networks. `torch_dtype` gives the torch dtype. |
+
+### Data and training blocks
+
+| Name                          | What it is for                                                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AssetSpec`                   | One external file of a case: its `url`, `sha256`, `compression` and `citation`. `filename` gives the name of the cached file. It is frozen. |
+| `GeometricAugmentationConfig` | The `translate`, `flip` and `permute` symmetries that move a training sample. The case decides which of them it allows.                     |
+
+### Plots
+
+`PlotsConfig` is the `plots:` block of the train, eval and simulate apps. Most other names are its
+parts. The visualization of a rollout file has its own top block, `RolloutPlotsConfig`, with two
+parts of its own.
+
+| Name                          | What it is for                                                                                                                            |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `PlotsConfig`                 | The top block: `backend`, `output`, `training`, `error_log_scale`, `forecast`, `video` and `simulate`. Every other field defaults to off. |
+| `FigureOutputConfig`          | The file `format` (default `png`) and `dpi` (default 150) of every static figure. `path(directory, stem)` names the file.                 |
+| `PlotTrainingConfig`          | The periodic snapshots of prediction, target and error during component training.                                                         |
+| `PlotCorrelationMatrixConfig` | The cross-direction correlation maps of the learned closure pretraining, `pearson` or `spearman`.                                                  |
+| `PlotForecastConfig`          | The eval-time forecast plots: line-outs, horizons and heatmaps.                                                                           |
+| `PlotVideoConfig`             | The video settings: `fps` (default 30), `duration_s`, `cmap`, `symmetric` and `grayscale`.                                                |
+| `PlotSimulateConfig`          | The live tracker plots of a simulate or eval run. Its one field `cell_maps` holds the next model.                                         |
+| `PlotSimulateCellMapsConfig`  | The tracker heatmaps of the per-cell maps, such as the Newton and NR iteration counts. It is off by default.                                                         |
+| `RolloutPlotsConfig`          | The plotting config of the standalone visualization of a rollout file: `backend`, `output` and `rollout`.                                 |
+| `PlotRolloutConfig`           | The `rollout` field: `mode` (`snapshot` or `video`), `fields`, `time_indices`, `stride`, `tile_rows`, `static` and `video`.               |
+| `PlotRolloutStaticConfig`     | The options of a snapshot: `layout`, `aspect`, `xlim`, `ylim`, `symmetric` and the axis scale `y_scales` of each field.                   |
+
+### Tracks
+
+A track is a function of the clock that drives a number of a run. Examples are a face velocity and
+the position of an obstacle. A case names a track with `type: <name>` in `runtime_control.tracks`. The
+`TrackConfig` model of `neurde.api.runtime` holds that block. This module holds the registry side.
+
+| Name                 | What it is for                                                                                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `register_track`     | The decorator that registers a function under a `type`. A name that exists raises `ValueError`. `ends_at` and `check` are optional.                           |
+| `TrackKind`          | A registered function with the pydantic model of its parameters. `origin` is `library` or `group`. `bind(track, params)` validates the parameters of a track. |
+| `kind_from_function` | Reads the signature of a track function into a `TrackKind`. A missing clock, a positional parameter or a missing annotation raises `TypeError`.               |
+| `library_kinds`      | The track types by name, as a `Mapping`: those of the library and those of the plugins. The first call loads both.                                            |
+| `Track`              | One schedule of a run: a `TrackKind` with its validated `params`, a `time_base`, `enabled` and `ends_at`. `value(t=, accepted_step=)` reads it.               |
+| `build_track`        | Builds a `Track` from a name and a `TrackConfig`. The optional `kinds` map holds the types in scope, and `None` means the library's.                          |
+
+### Tagged blocks
+
+Some blocks of a case name their model with `type`, such as the physics, a boundary face or a
+closure. A `Variants` holds the models of one such union, and a plugin registers its model there.
+
+| Name       | What it is for                                                                                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Variants` | The models of one tagged union by tag. `register` adds a model under each tag of its `type`. `unregister(tag)` removes it. `validate` builds the model of a block. |
+| `Subset`   | The models of a `Variants` that extend one marker class. `Variants.subset` makes one, and its `models` and `validate` read the registry.                           |
+
+The reference holds the fields and the docstring of each name: see the
+[API reference](../reference/index.qmd).
+
+## Use it
+
+The cells below build a case in Python, as the [library tutorial](../tutorials/library.qmd) does.
+They use no Hydra, no YAML and no `simulations/` directory, and they write no file. The first cell
+builds a one-dimensional finite-volume gas on 16 cells and wraps it in a `SolverRunConfig`.
+
+```{python}
+#| label: case
+import tempfile
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, ValidationError, create_model
+
+import neurde
+import torch
+from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
+from neurde.api.config import (
+    AssetSpec,
+    CaseConfig,
+    CharacteristicScalesConfig,
+    DiscretizationConfig,
+    FigureOutputConfig,
+    FundamentalUnitsConfig,
+    GeometricAugmentationConfig,
+    NeurdeRunConfig,
+    LatticeConfig,
+    OptimalDerivationConfig,
+    PatchConfig,
+    PlotRolloutConfig,
+    PlotRolloutStaticConfig,
+    PlotsConfig,
+    PrecisionConfig,
+    Project,
+    RolloutPlotsConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+    UnitsConfig,
+    Variants,
+    build_track,
+    kind_from_function,
+    library_kinds,
+)
+from neurde.api.core import Identity
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    CompressibleFluidsParameters,
+    CompressibleFluidsPhysicsConfig,
+)
+from neurde.api.runtime import (
+    NeurdeProcessLog,
+    RuntimeControlConfig,
+    TrackConfig,
+    single_process_config,
+)
+from neurde.api.solvers import FiniteVolumeSolverConfig
+
+
+def refused(build):
+    """The first message of the error that a block raises, or None."""
+    try:
+        build()
+    except ValidationError as error:
+        return error.errors()[0]["msg"]
+
+
+def sod_case(*, grid=16, units="lattice", discretization=None, **blocks):
+    if discretization is None:
+        discretization = DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[grid], length=[1.0], unit="-"),
+            temporal=TemporalDiscretizationConfig(
+                type="adaptive", grid=200, length=0.2, unit="-"
+            ),
+        )
+    return CaseConfig(
+        id="config_guide",
+        group=None,
+        units=units,
+        discretization=discretization,
+        physics=CompressibleFluidsPhysicsConfig(
+            parameters=CompressibleFluidsParameters(
+                dimension=1, specific_heat_ratio=1.4, dynamic_viscosity=1e-5
+            )
+        ),
+        lattice=LatticeConfig(type="D2Q16", shifts=[0.0, 0.0], use_static_weights=True),
+        solver=FiniteVolumeSolverConfig(cfl=0.2),
+        boundary_conditions=BoundaryConditions(
+            x=AxisFaces(low=NeumanFace(), high=NeumanFace())
+        ),
+        **blocks,
+    )
+
+
+case = sod_case()
+run_cfg = SolverRunConfig(case=case)
+print("case path:", run_cfg.case_path, "| solver:", run_cfg.case.solver.type)
+print("precision:", run_cfg.precision.dtype, "| deploys a model:", run_cfg.deploy)
+print("spatial:", run_cfg.case.discretization.spatial.grid, run_cfg.case.discretization.spatial.length)
+```
+
+A model owns its defaults. This run holds the precision `torch.float64`, no model and no runtime
+control. A config is data, so it survives a round trip through JSON, and a model refuses what it
+cannot use.
+
+```{python}
+#| label: roundtrip
+text = run_cfg.model_dump_json()
+back = SolverRunConfig.model_validate_json(text)
+print("JSON round trip equal:", back == run_cfg, "| same plain dump:", back.model_dump() == run_cfg.model_dump())
+
+print("extra key:", refused(lambda: SolverRunConfig(case=case, presision=PrecisionConfig())))
+no_length = DiscretizationConfig(
+    spatial=SpatialDiscretizationConfig(grid=[16], unit="-"),
+    temporal=TemporalDiscretizationConfig(type="adaptive", grid=200, length=0.2, unit="-"),
+)
+print("no domain length:", refused(lambda: sod_case(discretization=no_length)))
+```
+
+The second refusal comes from `CaseConfig`. A case must state a domain length, or a grid with a
+resolution. The physics parameters can take their reference length from it before any grid exists.
+
+### The grid
+
+The spatial and temporal blocks each hold three numbers that describe one grid. Two of them give
+the third, and a model refuses three that disagree.
+
+```{python}
+#| label: grid
+space = SpatialDiscretizationConfig(grid=[64, 32], resolution=0.5, unit="m")
+print("grid + resolution -> length:", space.length)
+from_length = SpatialDiscretizationConfig(length=[2.0, 1.0], resolution=0.25, unit="-")
+print("length + resolution -> grid:", from_length.grid)
+space.set_resolution(0.25)
+print("a finer cell keeps the grid:", space.grid, space.length)
+
+fixed = TemporalDiscretizationConfig(grid=200, length=0.2, unit="-")
+print("steps + duration -> step size:", round(fixed.resolution, 9))
+fixed.set_steps(400)
+print("more steps, same size:", round(fixed.length, 9))
+
+print(
+    "non-uniform cells:",
+    refused(lambda: SpatialDiscretizationConfig(grid=[64, 32], length=[1.0, 1.0], unit="-")),
+)
+print(
+    "three that disagree:",
+    refused(lambda: TemporalDiscretizationConfig(grid=10, length=1.0, resolution=0.5, unit="-")),
+)
+try:
+    SpatialDiscretizationConfig(grid=[8], length=[1.0], unit="-", resolutoin=2)
+except ValidationError as error:
+    first = error.errors()[0]
+    print("a misspelt key:", first["loc"][0], "->", first["msg"])
+print(
+    "an adaptive axis with no bound:",
+    refused(lambda: TemporalDiscretizationConfig(type="adaptive", unit="-")),
+)
+
+optimal = DiscretizationConfig(
+    spatial=SpatialDiscretizationConfig(),
+    temporal=TemporalDiscretizationConfig(grid=10, length=1.0, unit="-"),
+    optimal=OptimalDerivationConfig(tau_target=0.7),
+)
+print("an optimal block leaves the grid open:", optimal.spatial.grid, "| tau_target", optimal.optimal.tau_target)
+print(
+    "optimal with an adaptive step:",
+    refused(
+        lambda: DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(),
+            temporal=TemporalDiscretizationConfig(type="adaptive", length=1.0, unit="-"),
+            optimal=OptimalDerivationConfig(tau_target=0.7),
+        )
+    ),
+)
+```
+
+The three discretization models refuse an unknown key, as every model of the module does. A
+misspelt `resolution` raises an error that names the key. It does not fall back to the default.
+
+A case with an `optimal` block states no spatial grid. The `optimize_grid` app derives it and
+writes it to a file that every other app reads, as [Optimize the grid](../campaigns/optimize-grid.qmd)
+says. A case in Python states its grid.
+
+### Units, lattice and precision
+
+The `units` field of a case is a name or a `UnitsConfig`. The scales that set the lattice gauge sit
+in `CharacteristicScalesConfig`. A fluid name resolves to a density in the unit system of the run.
+
+```{python}
+#| label: units
+water = CharacteristicScalesConfig(density="water")
+si = UnitsConfig(system="SI", characteristic_scales=water)
+cgs = UnitsConfig(system="CGS", characteristic_scales=water)
+print("SI symbols:", si.symbols["length"], si.symbols["pressure"], "| water density:", si.density_gauge)
+print("CGS symbols:", cgs.symbols["length"], cgs.symbols["pressure"], "| water density:", round(cgs.density_gauge, 3))
+
+feet = FundamentalUnitsConfig(
+    length="ft", time="min", mass="lb", temperature="R", pressure="psf", energy="ft_lbf"
+)
+custom = UnitsConfig(
+    system="custom",
+    fundamental_units=feet,
+    conversion_to_SI={"length": 0.3048, "time": 60.0, "mass": 0.4536, "temperature": 0.5556},
+)
+print("custom symbols:", custom.symbols["length"], custom.symbols["time"])
+
+print("custom without labels:", refused(lambda: UnitsConfig(system="custom")))
+print("unknown system:", refused(lambda: UnitsConfig(system="imperial")).split(". ")[0])
+print("scale of zero:", refused(lambda: CharacteristicScalesConfig(temperature=0.0)))
+
+lattice = LatticeConfig(type="d2q9")
+print("lattice:", lattice.type, lattice.shifts)
+print("fixed temperature:", refused(lambda: LatticeConfig(type="D2Q9", reference_temperature=1.0)))
+
+print("precision:", PrecisionConfig().torch_dtype, PrecisionConfig(dtype="float32").torch_dtype)
+```
+
+The default `dtype` is `torch.float64`. A `float32` run builds its tensors in single precision. The
+next cell builds the solver of the first cell in each precision and steps it. The initial state
+is a gas at rest, as in the [forcing page](forcing.qmd).
+
+```{python}
+#| label: solver
+def at_rest(x):
+    return {
+        "density": torch.ones_like(x),
+        "velocity": torch.zeros_like(x),
+        "pressure": torch.ones_like(x),
+    }
+
+
+def step(config, steps=5):
+    solver = neurde.build_solver(
+        config,
+        logger=NeurdeProcessLog.null("example"),
+        process_config=single_process_config(device="cpu"),
+    )
+    with torch.no_grad():
+        return solver(
+            initial_state(solver, config, at_rest), pred_length=steps, save_results=False
+        )
+
+
+for dtype in ("float64", "float32"):
+    config = SolverRunConfig(case=case, precision=PrecisionConfig(dtype=dtype))
+    observables = step(config).observables
+    print(dtype, "->", observables["density"].dtype, "after", int(observables["time_index"]), "steps")
+```
+
+### What names a dataset
+
+`Identity.from_run` hashes a run by concern: the physics, the numerics, the generator and the
+runtime control. The `key` joins them and names the directory of a dataset. The unit system is
+not in it, because the same run in two unit systems is the same data written differently.
+
+```{python}
+#| label: identity
+def key(config):
+    return Identity.from_run(config).key
+
+
+base = key(run_cfg)
+swing = RuntimeControlConfig(
+    tracks={"swing": TrackConfig(type="sine", amp=0.1, omega=3.14)}
+)
+controlled = SolverRunConfig(case=case, runtime_control=swing)
+explicit = SolverRunConfig(
+    case=case,
+    runtime_control=RuntimeControlConfig(
+        tracks={"swing": TrackConfig(type="sine", amp=0.1, omega=3.14, center=0.0, phase=0.0)}
+    ),
+)
+print("key:", base, len(base), "characters")
+print("another unit system:", key(SolverRunConfig(case=sod_case(units="none"))) == base)
+print("another grid:", key(SolverRunConfig(case=sod_case(grid=32))) == base)
+print("another dtype:", key(SolverRunConfig(case=case, precision=PrecisionConfig(dtype="float32"))) == base)
+print("an empty control block:", key(SolverRunConfig(case=case, runtime_control=RuntimeControlConfig())) == base)
+print("a track:", key(controlled) == base)
+print("the same track with its defaults written out:", key(explicit) == key(controlled))
+print("track after validation:", controlled.runtime_control.tracks["swing"].model_extra)
+```
+
+The grid, the precision and a track change the key. The unit system and an empty control block do
+not. The composed `SolverRunConfig` keeps each track in its validated form. So `center` and `phase`
+read `0.0` whether the case writes them or not, and the two spellings share one key.
+
+### The run of an app
+
+A `NeurdeRunConfig` takes a `task` as a mapping with the `name` that selects it. It checks the task
+against the case.
+
+```{python}
+#| label: app
+app = NeurdeRunConfig(case=case, task={"name": "simulate"})
+print(type(app.task).__name__, "| launch device:", app.launch.device, "| a SolverRunConfig:", isinstance(app, SolverRunConfig))
+
+patch = PatchConfig(lo=[2], hi=[6], ratio=2)
+refined = sod_case(refinement=patch)
+print("refinement on simulate:", NeurdeRunConfig(case=refined, task={"name": "simulate"}).case.refinement.ratio)
+print(
+    "refinement on coarse_grain:",
+    refused(lambda: NeurdeRunConfig(case=refined, task={"name": "coarse_grain"})),
+)
+```
+
+The default `launch.device` is `cuda`, so a script that runs on a CPU sets it, as the cells above
+do with `single_process_config(device="cpu")`.
+
+### Smaller blocks and a project
+
+```{python}
+#| label: blocks
+print("patch ratio of 1:", refused(lambda: PatchConfig(lo=[2], hi=[6], ratio=1)))
+print("empty patch:", refused(lambda: PatchConfig(lo=[2], hi=[2], ratio=2)))
+
+checksum = "a" * 64
+asset = AssetSpec(
+    url="https://example.org/data/reference.h5.gz",
+    sha256=checksum,
+    compression="gzip",
+    citation="Example Lab 2026, CC-BY",
+)
+print("cached as:", asset.filename)
+print("an ftp url:", refused(lambda: AssetSpec(url="ftp://example.org/a.h5", sha256=checksum, citation="x")))
+print("a gzip url without .gz:", refused(lambda: AssetSpec(url="https://example.org/a.h5", sha256=checksum, compression="gzip", citation="x")))
+
+plots = PlotsConfig()
+print("plots:", plots.backend, plots.output.format, plots.output.dpi, plots.training, plots.forecast)
+print("figure file:", plots.output.path("figures", "density"))
+print("dpi of zero:", refused(lambda: FigureOutputConfig(dpi=0)))
+print("augmentation:", GeometricAugmentationConfig().model_dump())
+
+visualize = RolloutPlotsConfig()
+print("rollout plots:", visualize.backend, visualize.rollout.mode, visualize.rollout.time_indices, visualize.rollout.static.layout)
+snapshot = PlotRolloutConfig(
+    mode="snapshot", fields=["density"], static=PlotRolloutStaticConfig(y_scales={"density": "log"})
+)
+print("a snapshot of the density:", snapshot.mode, snapshot.fields, dict(snapshot.static.y_scales))
+print("an unknown mode:", refused(lambda: PlotRolloutConfig(mode="gif")))
+print("an unknown layout:", refused(lambda: PlotRolloutStaticConfig(layout="grid")))
+
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    try:
+        Project.at(root)
+    except FileNotFoundError as error:
+        print("no project:", str(error).split(":")[1].strip())
+    (root / "configs").mkdir()
+    (root / "configs" / "config.yaml").write_text("plugins: [my_gas]\n")
+    project = Project.at(root)
+    print("project trees:", project.configs.name, project.models.name, project.simulations.name)
+    print("project plugins:", project.plugins)
+```
+
+`Project.current()` finds the project of the process: `$NEURDE_PROJECT`, else the nearest directory
+at or above the working directory with a `configs/config.yaml`. The cell opens a temporary one
+with `Project.at`, so it leaves nothing behind.
+
+`RolloutPlotsConfig` is the block of the standalone visualization of a rollout file. Its `rollout`
+field holds the mode, the fields and the options of a snapshot. A snapshot ignores `stride` and
+a video ignores `time_indices`.
+
+### Tracks
+
+A `SolverRunConfig` checks each track of its runtime control against the function that the
+track's `type` names. A misspelt parameter or an unknown type is an error when the config is built,
+not at the first step. The registry holds the types that `library_kinds()` lists, among them `sine`,
+`linear` and `constant`. The [runtime control page](../utils/runtime-control.qmd) describes the
+waveforms.
+
+```{python}
+#| label: tracks
+def track_run(**track):
+    control = RuntimeControlConfig(tracks={"swing": TrackConfig(**track)})
+    return SolverRunConfig(case=case, runtime_control=control)
+
+
+def brief(message):
+    """The first three lines of a message, on one line."""
+    return " / ".join(line.strip().split(" [")[0] for line in message.splitlines()[:3])
+
+
+def raised(build):
+    """The message of the ValueError that a call raises, or None."""
+    try:
+        build()
+    except ValueError as error:
+        return str(error)
+
+
+library_tags = sorted(library_kinds())
+print("registered tracks:", library_tags)
+print("misspelt parameter:", brief(refused(lambda: track_run(type="sine", amp=0.1, omega=3.14, phse=0.0))))
+print("unknown type:", refused(lambda: track_run(type="wobble")).split(";")[0])
+
+
+def pulse(x: float, *, peak: float, width: float, height: float = 1.0) -> float:
+    return height if abs(x - peak) <= width else 0.0
+
+
+kind = kind_from_function("pulse", pulse, origin="library")
+print("parameters:", sorted(kind.params.model_fields), "| origin:", kind.origin)
+print("bound:", kind.bind("gust", {"peak": 2, "width": 1}))
+for given in ({"peak": 2}, {"peak": 2, "width": 1, "wdth": 3}):
+    try:
+        kind.bind("gust", given)
+    except ValueError as error:
+        print("refused:", brief(str(error)))
+
+
+def positional(x, peak: float) -> float:
+    return peak
+
+
+def unannotated(x, *, peak) -> float:
+    return peak
+
+
+for bad in (positional, unannotated):
+    try:
+        kind_from_function("bad", bad, origin="library")
+    except TypeError as error:
+        print("refused:", error)
+```
+
+`kind_from_function` reads the signature of a function into a `TrackKind`. The cell does it for a
+function that no case uses. `bind` fills the defaults and raises `ValueError` with the track name
+and the type. `register_track` calls `kind_from_function` with the origin `library` and adds the
+result to the registry that `library_kinds` returns. The next cell builds a `Track` from a
+`TrackConfig` and reads it at two clocks.
+
+```{python}
+#| label: track
+swing = TrackConfig(type="pulse", peak=2.0, width=1.0, time="accepted_step")
+pulse_track = build_track("gust", swing, {"pulse": kind})
+print(type(pulse_track).__name__, pulse_track.time_base, pulse_track.params)
+print("step 2:", pulse_track.value(t=99.0, accepted_step=2))
+print("step 9:", pulse_track.value(t=2.0, accepted_step=9))
+print("not in scope:", brief(raised(lambda: build_track("gust", swing))))
+```
+
+`build_track` takes the types in scope. A run with a track that a case group defines passes what
+the group found. The `time_base` picks the clock that `value` reads. The last call passes no scope,
+so the library's types are in scope, and `pulse` is not one of them.
+
+### A registry of tagged blocks
+
+A `Variants` is the registry behind a block that names its model with `type`. A plugin package
+registers its config model with the `Variants` of that block. The cell below builds a registry of
+its own, so that it changes no global one. The `Subset` takes the models that extend a marker
+class.
+
+```{python}
+#| label: variants
+class Law(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: str
+
+
+class Leaf:
+    """The marker of the laws that a sum may hold."""
+
+
+laws = Variants("law", Law)
+
+
+LinearLaw = laws.register(
+    create_model(
+        "LinearLaw",
+        __base__=Law,
+        type=(Literal["linear"], "linear"),
+        slope=(float, 1.0),
+    )
+)
+SquareLaw = laws.register(
+    create_model(
+        "SquareLaw",
+        __base__=(Law, Leaf),
+        type=(Literal["square", "quad"], "square"),
+    )
+)
+
+
+print("tags:", sorted(laws.models))
+print("a block:", laws.validate({"type": "linear", "slope": 2}))
+print("a second tag:", laws.validate({"type": "quad"}))
+print("unknown tag:", raised(lambda: laws.validate({"type": "cubic"})).split(";")[0])
+
+leaves = laws.subset("law of a sum", Leaf)
+print("subset tags:", sorted(leaves.models))
+print("in the subset:", leaves.validate({"type": "square"}))
+print("not in the subset:", raised(lambda: leaves.validate({"type": "linear"})))
+
+
+OtherLinear = create_model("OtherLinear", __base__=Law, type=(Literal["linear"], "linear"))
+print("a tag in use:", raised(lambda: laws.register(OtherLinear)))
+
+removed = laws.unregister("quad")
+print("removed:", removed.__name__, "| tags left:", sorted(laws.models))
+print("a tag not registered:", raised(lambda: laws.unregister("quad")).split(";")[0])
+laws.register(SquareLaw)
+print("registered again:", sorted(laws.models))
+```
+
+A model joins the registry by its `type` field, a `Literal` of one tag or of several. A module
+does the same with `@laws.register` on a class that declares that field. A tag that another model
+holds raises `ValueError`. `unregister(tag)` removes the model that answers to the tag under every
+tag of it, as the cell shows for `quad` and `square`. A tag that nothing holds raises `ValueError`.
+`FACE_CONFIGS` of [Boundaries in Python](boundaries.qmd)
+is a `Variants`, and its `NESTED_FACE_CONFIGS` is a `Subset`.
+
+## Extend it
+
+A plugin adds a track with `register_track`. The function takes the clock as its first argument.
+Every other argument is keyword-only and annotated, and becomes a validated parameter with the
+default of the function. The function is pure, because Neurde checkpoints the control state and
+replays it on resume. A track has no config model of its own, so one registration is enough. The
+optional `check` function holds the rules that a signature cannot say, and raises `ValueError`.
+The optional `ends_at` function gives the clock after which the track no longer changes.
+
+```python
+# plugin: track
+import math
+
+from neurde.api.config import register_track
+
+
+def check_gust(*, peak: float, width: float, height: float) -> None:
+    del peak, height
+    if width <= 0.0:
+        raise ValueError(f"width must be above zero, got {width}")
+
+
+@register_track("gust", check=check_gust)
+def gust(x: float, *, peak: float, width: float, height: float = 1.0) -> float:
+    return height * math.exp(-0.5 * ((x - peak) / width) ** 2)
+```
+
+The decorator returns the function unchanged, so `gust(2.0, peak=2.0, width=0.5)` is `1.0`. A
+case now writes `{type: gust, peak: 2.0, width: 0.5}` under `runtime_control.tracks`, with the
+`time` of the track (`physical_time` by default, or `accepted_step`) and a `height` that
+defaults to `1.0`. The check runs when the config is built. A `width` of `0` raises an error that
+names the track and the type. A second registration of `gust` raises `ValueError`. After the block
+runs, `library_kinds()` holds `gust`.
+
+A track that a plugin registers has the origin `library`, and `library_kinds()` loads the plugins
+itself, so the track is there at the first call. The identity of a run holds the `type` of the
+track and its parameters, with every default written out. It holds no fingerprint of the
+arithmetic. A run that changes what `gust` computes, under the same name and parameters, writes
+into the same dataset directory. Register a changed function under a new name, such as `gust_v2`,
+to get a new key. A function that only one case group needs belongs in the `initialize.py` of that
+group as `track_<type>`. Neurde then fingerprints the function, as
+[Runtime control](../utils/runtime-control.qmd#a-track-a-group-defines) says. How a project or an
+installed package imports a plugin module is in [Extending Neurde with plugins](../tutorials/plugins.qmd).
+
+## See also
+
+- [Neurde Configuration](../config/index.qmd): the composition of a run from YAML, and the layout of `configs/`.
+- [Case blocks](../config/case-blocks.qmd): the refined patch, the boundary conditions and the initial conditions.
+- [finite-volume cases](../config/finite-volume.qmd): the config surfaces of the finite-volume solver.
+- [Launch, IO and run directories](../config/run.qmd): the launch block, the paths and the identity key.
+- [Training and evaluation](../config/training.qmd) and [Plots and visualization](../config/plots.qmd): the YAML side of the task and plot blocks.
+- [Units reference](../units/index.qmd), [Discretization](../units/discretization.qmd) and [Startup validation](../units/validation.qmd): the unit systems, the grid triad and the checks at start.
+- [Optimize the grid](../campaigns/optimize-grid.qmd): the `optimal` block and the app that derives it.
+- [Runtime control](../utils/runtime-control.qmd): the tracks, the bindings, the alarms and the signals.
+- [Using Neurde from Python](../tutorials/library.qmd) and [Authoring configs](../tutorials/authoring-configs.qmd): a run written in Python, and a run composed from presets.
+- [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
+- [Forcing in Python](forcing.qmd), [Boundaries in Python](boundaries.qmd) and [Runtime in Python](runtime.qmd): the modules that hold the other blocks of a case and a run.
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.config`.

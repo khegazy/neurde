@@ -1,0 +1,16 @@
+# Unconstrained transformer (``solver.type: surrogate``): observables in, observables out.
+#
+# The hidden stream of ``kinetic_transformer`` with a residual head on the scaled observables.
+# It conserves nothing, and it is the control that shows what the conservation costs.
+# ``physics_scale`` has no default: state ``Ma * c_s`` of the case.
+#
+# CLI: surrogate.physics_scale=0.0577 surrogate.d_model=128 surrogate.n_layers=4
+type: transformer
+d_model: 128
+n_heads: 4
+n_layers: 4
+n_position_harmonics: 16
+dists: []
+observables:
+  - density
+  - velocity

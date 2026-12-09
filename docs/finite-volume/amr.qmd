@@ -1,0 +1,152 @@
+---
+title: "The finite-volume solver: adaptive mesh refinement"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page describes adaptive mesh refinement in the `finite_volume` solver: a refined patch that steps with its coarse level and
+feeds a flux register. It is a separate page because the mechanism differs from the lattice Boltzmann one, which exchanges
+populations and keeps no register ([the lattice Boltzmann page](../lattice-boltzmann/amr.qmd)).
+The solver page is [The finite-volume solver](solver.qmd), and the other pages split from it are
+[reconstruction](reconstruction.qmd) and [walls](walls.qmd).
+
+## Adaptive mesh refinement
+
+The solver steps a refined patch of the grid with the coarse level that it sits in
+(`neurde/solver/finite_volume/amr/` [@Berger1989]). This is the first step of
+block-structured AMR and its smallest form. It supports either face-flux transport (the DUGKS face pass or
+the semi-Lagrangian flux-form read), two levels and one static patch. The solver subcycles
+the patch in time.
+
+**The patch.** A box of coarse cells refined by an integer ratio, padded by `ghost` fine cells on
+every side (`Patch`). The unchanged step of a `FiniteVolumeSolver` advances the patch. The code builds the solver on the
+padded patch, on its own context, with an open boundary. So everything that depends on the cell
+size is the patch's own. The code overwrites the ghost cells before every step. The step then
+reproduces the interior of a larger grid exactly once they hold the data that the reconstruction
+reads. A reconstruction of radius $r$ reads $r + 1$ cells, so the default `mp5` (radius 2) needs
+three. The code pads the patch by four, a whole number of coarse cells. A test checks the exactness.
+With the ghost cells filled from a uniform fine run, the interior of the patch is that run's, to
+round-off, in every step.
+
+**A step.** The coarse step $\Delta t$ is the smaller of two values. One is the CFL step of the coarse level. The other is `ratio`
+times the CFL step of the patch [@Berger1984]. The step then has these parts:
+
+1. The coarse level takes its step, with no patch under it in mind.
+2. The patch takes steps until it has covered $\Delta t$. Each step starts from ghost cells filled from the
+   coarse level at the time the step starts. The fill is a limited-linear (minmod) interpolation of the coordinates of the
+   populations in space (`prolong`, below). It interpolates linearly in time between the
+   states of the coarse level before and after its step. Each step is the time left divided by the
+   fewest equal steps that the CFL condition of the patch allows. That is `ratio` steps when the wave speeds are
+   those of the coarse level, and more when the speeds of the patch are higher.
+3. A refusal by any trial gives back both levels as they were.
+4. The solver averages the fine solution down onto the coarse cells under the patch (`restrict`).
+5. The solver corrects the coarse cells next to the patch with the flux register (`FluxRegister`).
+   The step used the coarse flux through the faces that those cells share with the patch. The correction takes
+   the mean of the fine fluxes there instead, over the faces and over the steps of the patch weighted
+   by their lengths. The register reads the fluxes that each axis applies after the limiter
+   (`Transport.flux_tap`, on both transports).
+
+**The step of a stored population.** A level keeps $\tilde f = f - \tfrac{\Delta t}{2}\Omega$. Its
+non-equilibrium part is $1 + \Delta t / 2\tau$ times that of $f$. A collision reads it as the population of the
+step that it takes. The patch steps with $\Delta t / r$ and the coarse level with $\Delta t$. A population that moves from
+one level to the other keeps $f$ and changes this factor (`FiniteVolumeHierarchy.match_step`). The code multiplies its
+non-equilibrium part by $(2\tau + \Delta t_\text{to}) / (2\tau + \Delta t_\text{from})$. It does this at three places. These are the start of the
+patch, the ghost cells before each patch step and the average down to the coarse cells.
+
+On the weakly compressible box at CFL 0.5, take a patch start from a consistent coarse level. Its non-equilibrium part was 1.19
+times that of the uniform fine grid before the move. It is 1.00 times that after it. The ghost ring went from 1.18 to 1.00.
+The coarse cells under the patch hold 1.19 times the fine part, which is the factor that the coarse step asks for.
+The move accounts for neither a source nor a heat flux with a time of its own. The error of the core against the
+uniform fine grid does not fall with it. That error is $10^{-5}$ to $10^{-4}$. The move changes it by $\pm 3 \times 10^{-5}$,
+with no sign that holds across transports and starts. The interpolation of the coordinates sets it.
+
+**The coordinates of a transfer** (`neurde/solver/finite_volume/amr/space.py`). Restriction, prolongation
+and the register are linear in what a cell holds, so they act on its coordinates. Every cell holds its populations on the
+nodes of the lattice, so the coordinates are the populations.
+
+The composite grid is the coarse cells that the patch does not cover and the cells of the patch itself. It then conserves
+mass and momentum in a closed box to round-off. After 30
+steps, the error is $10^{-15}$ of the total of the weakly compressible box. Without the register, the total drifts by $10^{-3}$. Started from the data of the
+fine grid, the coarse level alone drifts from it in the middle of the box. The
+composite holds it. After 20 coarse steps (a time of 3 for the weakly compressible box), the patch core error
+is a seventh of the coarse error. Near the interface the
+code interpolates the ghost cells, so the error there is the error of the interpolation, $O(\Delta x^2)$. It
+travels into the core. After 40 coarse steps (a time of 6),
+the core error of the weakly compressible box is $6 \times 10^{-5}$. The patch has 16 by 16 coarse cells. The error is above the coarse error
+($7 \times 10^{-6}$). A density ratio of eight and a temperature step across the patch keep the ghost
+cells inside the range of their neighbours. A limited slope does that moment by moment. The solver
+accepts the steps.
+
+The commits of 2026-11-12 that introduced the patch and its time subcycling record the numbers of this section.
+
+**What it asks of a run.**
+
+- _The same fluid on every level._ A Reynolds number uses a length
+  ([the length of a Reynolds number](../kinetic-theory/physics.qmd#the-length-of-a-reynolds-number)).
+  That length is the first length of the domain unless the case states `reference.length`.
+  So a patch, whose domain is the patch, describes another fluid unless its case states the length of the coarse level. The
+  hierarchy refuses a pair whose kinematic viscosity differs.
+- _The semi-Lagrangian read needs no more than the face pass does._ The read sweeps its axes one after
+  the other. Each sweep starts from the populations that the earlier axes left. A sweep reads along its own
+  axis only. So what the padded edge corrupts along one axis stays in the strips beside that
+  edge and never reaches the interior of another sweep. One fill of the ghost cells per step and
+  the same width, $r + 1$ cells (`Transport.reach`), give the interior of the larger grid exactly.
+  A test shows this. The register records what each sweep applies.
+- _A fifth-order step wants a better prolongation._ With `mp5` on the semi-Lagrangian read, the
+  coarse level alone resolves a smooth flow to $5 \times
+  10^{-6}$. The wavelength is 32 coarse cells. The composite is worse there ($10^{-4}$). The error of the interface is the
+  second-order, limited-linear interpolation of the ghost cells (with exact ghost cells the
+  interior is exact). It grows with the wavenumber ($10^{-4}$, $3 \times 10^{-4}$ and
+  $6 \times 10^{-4}$ for one, two and three periods in the box, then flat). The patch pays where the
+  coarse level is under-resolved (a wavelength of six cells: a tenth to a fifth of the coarse
+  error). The face-flux step, whose own error is larger, does not show this.
+- _No staged source._ The populations that a step leaves are the half-step-shifted ones of the
+  paper. Their conserved moments differ from the physical ones by the staged source. The
+  transfers read them as they are, so the code does not check a forced run.
+- _The patch lies inside the domain_ by its halo.
+
+## Running a refined case {#running-a-refined-case}
+
+A case asks for the patch with its `refinement` block ([config](../config/case-blocks.qmd#refinement)).
+The block holds a `patch` with `lo`, `hi` and `ratio`, in coarse cells. The box lies at least its halo plus one coarse cell from every
+edge of the domain. The solver derives the rest (`FiniteVolumeSolver.refinement_patch`, `refined_run`):
+
+- The padding is the cells that a face reads past itself (`Transport.reach`), in whole coarse cells:
+  four for `mp5` at ratio 2.
+- The run of the patch is the coarse run on the cells of the padded patch, a ratio-th of the cell. It has an
+  open boundary on every side. It has the Reynolds length of the coarse box where the case states none.
+  The units are physical numbers here, whatever `units:` says.
+- The step of the patch is not authored. Each composite step is
+  $\min(\Delta t_{coarse},\ r\,\Delta t_{patch},\ t_{end} - t)$, so a run bounded by an end time
+  ends on it. A refusal by either level restores both, and the solver retries with a step smaller by the
+  own CFL cut of the refusing level. The run gives up when the policy of either level does
+  (`solver_stopped:...`).
+
+The run is the run of the coarse level in everything else (`Fields`, clock, recorder, checkpoints, see the
+[config page](../config/case-blocks.qmd#refinement)). This holds on both transports. A checkpoint holds the time-step policy of the patch and what its solver carries.
+A resumed run is the straight run's to $10^{-12}$.
+
+**Not built**, in the order they pay:
+
+- Refining by a criterion (the dimensionless second-derivative
+  indicator [@Lohner1987], which FLASH and PARAMESH [@MacNeice2000] use by default) in place of a fixed box.
+- Several patches and levels.
+- A prolongation of an order that the step deserves.
+
+The run records the
+coarse level with the patch averaged down, and the patch to `patches/0/patch.h5`, on the clock of the run
+([config](../config/case-blocks.qmd#refinement)).
+The lattice Boltzmann method has its own hierarchy on this time refinement
+([Adaptive mesh refinement of the lattice Boltzmann solver](../lattice-boltzmann/amr.qmd)).
+Its lattice velocity ties the time step of a level to its cell size.
+The notes `docs/notes/plans/amr_refinement.md` complement this section.

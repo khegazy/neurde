@@ -1,0 +1,31 @@
+# Generic simulation grid: one case run for each point of a design, one after another,
+# and a table of how each one ended. Case and launch preset are provided on the CLI:
+#
+#   python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml \
+#       case=doubly_periodic/shear_layer \
+#       "++case.discretization.spatial.grid=[32,32]"
+#
+# Each point is a `neurde.apps.simulate` run that writes metrics/run_result.json (stop
+# reason, accepted steps, rejects, wall time), so a point that diverges is a row of the
+# table, not the end of the grid. The points run one at a time on a local launch's device,
+# and as one job each on a Slurm launch. A point that saves its rollout (leave out
+# `io.save_results=false`) is filed under its identity key, and is not run again once
+# that dataset is complete. Replace the axes with the knobs under study.
+#
+# `axes` is a list of factors, the points being their product:
+#   - key: [v1, v2]                      one override key, one value per point
+#   - zip: {key_a: [..], key_b: [..]}    keys that vary together (equal lengths)
+#   - points: [{key_a: .., key_b: ..}]   an explicit list of points
+# `exclude` drops the points that match all the keys of an entry.
+
+name: simulate
+case: null # required on CLI
+task: simulate
+launch: local
+fixed_overrides:
+  - io.save_results=false
+
+axes:
+  - collision@case.collision: [bgk, regularized, recursive_regularized]
+
+report: [stop_reason, accepted_steps, rejects, wall_time_s]

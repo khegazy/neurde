@@ -1,0 +1,79 @@
+# The root config of every app (neurde.apps.*). Hydra composes the groups below, the command line
+# goes on top, and the keys after `defaults` are what no group owns. See configs/README.md.
+defaults:
+  - task: ???
+  - model: null # the learned closures and stabilizer a task trains or deploys (models/<name>.yaml)
+  - case: ??? # case config (e.g. acoustic/mvp, doubly_periodic/Re-50k_..., flow_around_objects/cylinder)
+  - domain_decomposition: decomp
+  - distributed: single_process
+  - io: hdf5_async
+  - launch: cuda
+  - plots: default # no training/forecast plots; opt in via plots=learned_closure_pretrain, plots=forecast, …
+  # Training presets — loaded natively by Hydra so dot-overrides work
+  # (e.g. optimizer.lr=1e-4). Non-train tasks ignore them.
+  - optimizer: adamw
+  - scheduler: fixed_warmup
+  - gradient_clipping: static
+  - augmentation: null # train-split symmetries; opt in with augmentation=geometric
+  - surrogate: null
+  - _self_
+
+data_tier: null # null = full resolution; set to int for coarse-graining
+
+# Python modules, importable from the project root, that register what the project adds to
+# neurde (a physics, a closure, a solver, ...). Imported before anything is composed, so they
+# are set here and not on the command line. See neurde/config/plugins.py.
+plugins: []
+
+# The floating-point precision of the run, whatever machine it launches on.
+precision:
+  # The precision of the physics, the data and the model weights: the one home of a run's
+  # floating-point precision (a checkpoint is in the precision it was written in).
+  dtype: torch.float64
+  # Autocast the learned stabilizer, closure and solver forwards (and the matching eval_*
+  # tasks) in amp_dtype; the physics stays in dtype. Opt-in: precision.amp_enabled=true.
+  amp_enabled: false
+  # The autocast dtype when amp_enabled: bf16 or fp16.
+  amp_dtype: bf16
+
+case: {}
+
+check_yes: false
+check_synthetic: null # path: neurde.apps.check writes the synthetic validation panel there
+
+hydra:
+  # Physics cases: flat ``simulations/<group>/`` via ``neurde-simulations://``;
+  # models: flat ``models/`` via ``neurde-models://``.
+  searchpath:
+    - neurde-simulations://${oc.env:NEURDE_SIMULATIONS_DIR}
+    - neurde-models://${oc.env:NEURDE_MODELS_DIR}
+  run:
+    dir: outputs/${case.group}/${case.id}/${task.name}/job_${oc.env:STAMP,${now:%y%m%d_%H%M%S_%f}}
+
+# The cadence of the active loop: solver steps in a simulate or eval rollout, optimizer
+# steps in training (console and tracker metrics, validation, periodic checkpoints). 0 turns
+# the periodic training events off.
+runtime_logging:
+  every_n: 100
+  # Master gate for per-cell Newton / NR maps on states.diagnostics (IO + W&B plots).
+  # Maps are stored as uint8; keep case max_iterations / max_iterations <= 255 when enabled.
+  store_cell_maps: false
+
+# Optional tracks → bindings → consumers (runtime control spine).
+# Case YAML may override via case.runtime_control (merged at compose).
+runtime_control:
+  tracks: {}
+  bindings: []
+
+# Where a run reads and writes.
+paths:
+  # Datasets live at <data_root>/<group>/<case_id>/<identity_key>/tiers/<tier>/rollout.*.
+  data_root: ./datasets
+  # The run's output directory. null: Hydra's (hydra.run.dir above), which the app records
+  # here; setting it names both.
+  run_dir: null
+  # A run directory to continue: the run keeps writing into it.
+  resume_from: null
+  # Root of optimize_grid output (null = simulations/); a case reads
+  # <root>/<group>/preprocessing/<case_id>/optimal_grid.yaml at compose.
+  preprocessing_dir: null

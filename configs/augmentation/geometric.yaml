@@ -1,0 +1,12 @@
+# Symmetries a train sample is randomly moved by (the valid and test splits never are).
+#
+# A sample and its target are moved together by one random translation, axis mirror and
+# axis exchange of the box, each only where the case allows it: periodic axes (and, for
+# an exchange, equal extents), a physics shown equivariant, a lattice that is not shifted,
+# no obstacle, and a forcing that is the same everywhere and along every axis. What the case
+# does not allow is dropped and logged; a case with nothing left is an error.
+#
+# Opt in: ``augmentation=geometric``; switch one off with ``augmentation.flip=false``.
+translate: true
+flip: true
+permute: true

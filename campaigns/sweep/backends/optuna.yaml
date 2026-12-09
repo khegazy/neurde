@@ -1,0 +1,13 @@
+# Optuna search backend overlay.
+#
+# Applied on top of a task template when +backend=optuna is used.
+# Optuna uses TPE sampler with optional SQLite storage for study persistence.
+backend: optuna
+
+optimizer:
+  optuna:
+    sampler: TPESampler
+    seed: 2025
+    n_trials: 50
+    n_jobs: 1
+    load_if_exists: true

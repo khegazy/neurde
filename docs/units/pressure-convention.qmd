@@ -1,0 +1,316 @@
+---
+title: "Pressure convention"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page states how Neurde records pressure: absolute at every external interface and a fluctuation inside the solver. It holds the convention, the three things called pressure, the affine offset and the reason the lattice background is never added back.
+The page split off the [units reference](index.qmd) and the [normalization coefficients](normalization-coefficients.qmd) because those two pages each held part of the argument.
+Its siblings are the [time channels](time-channels.qmd) and the [startup validation](validation.qmd).
+
+## Pressure convention {#pressure-convention}
+
+**Absolute at every external interface, fluctuation inside the solver.** Three
+constants, each applied exactly once:
+
+1. **Lattice background** `cs²·ρ₀` — subtracted **in-physics**.
+   A weakly-compressible physics records `p_fl = cs²(ρ−1)`
+   (`get_pressure`).
+   An acoustic physics records `p' = c_s²(ρ−ρ₀)`, `c_s` the lattice sound speed, on the
+   source-corrected density [@Xiao2025, Eqs. 17+22].
+   Previously the recorded acoustic field carried a constant `cs²·ρ₀` background of about 10³
+   times the signal.
+2. **Physical ambient level `p_ref`** — only the **normalization
+   offset** attaches it (affine map `v·C_p + p_ref` on output, subtraction on input).
+   The weakly-compressible physics resolves it by this precedence: config
+   `p_ref` > IC pressure mean > the gas equation of state.
+   The gas equation of state is `ρ_ref·R_gas·gas_temperature`, from the gas constant of
+   `fluid` / `molar_mass` (air when neither is stated) and the stated physical temperature.
+   It applies when the case states `gas_temperature`.
+   The acoustic physics takes config `p_ref` alone.
+   Linear acoustics fixes the fluctuation and nothing else, so there is no ambient to derive.
+   A derivation from `ρ₀c₀²` would be wrong across the layers of a medium, where a fluid at
+   rest has one ambient.
+   The single gauge source is `solver.physics.pressure_reference`.
+   **If no slot resolves, neurde engages no offset.**
+   The recorded pressure then stays a gauge pressure about an unnamed ambient, in physical
+   units too.
+   Neurde does not manufacture a reference from the lattice background (`cs²·ρ₀`).
+   That constant depends on the calibration, so a reference made from it would misdescribe the
+   physical case rather than clarify it.
+   See [why the lattice background is never added back](#why-the-lattice-background-pressure-is-never-added-back).
+   The run warns once at start-up instead.
+   The `p_ref` of the `normalization_plan` file attribute (`null` when
+   no offset engages) tells the two cases apart, and so does `units/p_ref` in the tracker.
+3. **Density reference ρ₀_p** — appears only inside `C_p = C_ρ·C_u²`.
+   One variable sets it: `units.characteristic_scales.density`, a number or a named fluid
+   (`water`, `air`, …) resolved per unit system.
+
+Three ingestion-quality checks run on the offset paths:
+
+- **destroyed fluctuation (FAIL — raises):** an absolute pressure input errors out with the fix.
+  The condition: its fluctuation sits at or below the input dtype's own resolution guard
+  (`rms(p − p_ref)/|p_ref| ≤ PRESSURE_FLUCTUATION_RESOLUTION_GUARD·eps(dtype)`, guard = 32).
+  The signal was already destroyed at the source, and the subtraction here cannot recover it.
+  The test is dtype-**relative**, not dtype-conditional.
+  One ulp at the absolute level is `eps(dtype)·|p_ref|` in every float width, so the test
+  applies to float64 (threshold ≈ 7.1e-15) exactly as to float32 (≈ 3.8e-6).
+  The remedy depends on the width.
+  A narrow input can be re-exported in float64.
+  A float64 input is already the widest accepted and needs the fluctuation supplied
+  directly or a lower reference.
+  One exception: an **exactly zero** fluctuation is genuine quiescence in float64 and passes.
+  Below float64 the check still refuses it, because the check cannot distinguish a dead-flat
+  field from a destroyed one.
+  A sub-float64 input whose fluctuation _survives_ the guard
+  proceeds with a **precision WARN**.
+- **magnitude (WARN)** — `rms(p − p_ref)/|p_ref|` above
+  `PRESSURE_FLUCTUATION_WARN_RATIO = 0.1` is not the O(Ma²) fluctuation the
+  regime expects.
+  The check infers, and does not measure, that the reference is wrong (a transient-contaminated
+  series mean, for example) or that the regime flag is.
+- **cavitation (WARN, liquids only)** — the check runs on the _output_ (denormalize) path.
+  It applies when the density reference is a named liquid and an affine p_ref is in force.
+  The reconstructed value is then a true absolute pressure.
+  Then a field dropping below the liquid's vapor pressure warns of incipient
+  cavitation.
+  The vapor pressure is `FLUID_VAPOR_PRESSURE_SI` in
+  [`fluids.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/fluids.py),
+  at the same reference conditions as the density table.
+  The single-phase assumption is breaking and the run has left
+  the solver's validity envelope.
+  The check skips gases, numeric density gauges,
+  and lattice runs.
+
+The convention is **unconditional** — lattice runs record `cs²(ρ−1)` too
+(`p_ref = 0`, no offsets).
+Compressible pressure is structurally **absolute**, with
+`pressure_convention = PressureConvention.ABSOLUTE`.
+A nonzero pressure offset raises.
+Every physics states its `pressure_convention`, one of `ABSOLUTE`, `FLUCTUATION` and `NONE`
+(`neurde/physics_schemes/base/pressure.py`).
+Registration refuses a class that omits it.
+Files carry a
+`pressure_convention` attr saying which of the two a recorded `pressure`
+dataset follows, left out when the physics records none.
+The removed background constant is **not** archived.
+It is `cs²·ρ0` in lattice units, so it tracks the grid resolution rather than the
+physics.
+It exists only for the athermal fluctuation-referenced physics.
+`p_ref` is the single physical reference level, and it is the only constant
+that crosses the normalization boundary. Simulation checkpoints refuse to
+resume under a different p_ref (`reference_offsets` in the units signature).
+
+### Three things called "pressure"
+
+A component reads the one it means, through the physics, and never by the literal name
+(`tests/contracts/test_pressure.py` lists the modules that name the observable):
+
+| Meaning                      | What it is                                                                                                                                                                                                 | Ask                                             |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| **Recorded** `pressure`      | the observable a file holds, by the physics' `PressureConvention`: the gas pressure (`ABSOLUTE`), `c²(ρ−ρ₀)` about zero (`FLUCTUATION`), absent (`NONE`); in a porous medium the fluid's own, `c²(ρ−ρ₀)/ε` | `physics.get_pressure(observables)`              |
+| **Prescribed** at a boundary | an authored absolute pressure. The unit table subtracts `p_ref` to get the recorded one                                                                                                                    | `physics.get_density(p, T, porosity)` |
+| **Total**                    | gas plus magnetic pressure of an MHD momentum flux                                                                                                                                                         | the MHD closures                                |
+
+Whatever divides by a pressure or takes a ratio of two (the viscous time `μ/p`, a shock
+sensor's `(p₋ − 2p + p₊)/(p₋ + 2p + p₊)`) reads the recorded pressure of a physics whose
+convention is `ABSOLUTE`, which is the pressure of a gas. A fluctuation about zero has no ratio.
+Acoustics fixes only the fluctuation, and the isothermal fluid records one.
+Shallow water has a depth.
+The isothermal MHD physics has no pressure.
+Therefore none of the four has an absolute pressure, and the build refuses a model that needs one.
+The two shock-viscosity
+sensors (`case.subgrid.shock`: `pressure_sensor`, `ducros_sensor`) add `μ*/p` with it, so
+they take the gases only.
+One paper [@Lerogeron2025, Eqs. A5-A6] writes the pressure sensor for a gas. Another [@Jain2024] writes the Ducros one.
+
+## The pressure reference as an affine offset
+
+**The pressure reference $p_\mathrm{ref}$ (affine offset).** Athermal LBM
+evolves a pressure _fluctuation_ about an arbitrary background.
+Lattice quantities cannot recover the physical
+ambient level.
+A lattice-side
+estimate $c_s^2\rho_0 C_p$ misses the true atmospheric level by orders of
+magnitude (see [the worked example](normalization-coefficients.qmd#worked-examples-regression-pinned-numbers)).
+Therefore neurde resolves a physical
+$p_\mathrm{ref}$ per physics and applies it as an affine normalization:
+
+$$
+v_l = \frac{v_p - p_\mathrm{ref}}{C_p}, \qquad
+v_p = v_l\,C_p + p_\mathrm{ref}.
+\tag{14}
+$$
+
+The weakly-compressible physics resolves the reference by a fixed precedence.
+It starts with explicit config `p_ref`, then the spatial mean of an IC pressure field,
+and ends with the ideal-gas state
+$p_\mathrm{ref} = \rho_\mathrm{ref} R_p T_{\mathrm{ref},p}$.
+The acoustic physics takes its $p_\mathrm{ref}$ from the config alone.
+Linear acoustics
+fixes the fluctuation and no ambient, so the code derives nothing.
+The compressible physics' pressure is absolute.
+It permits no offset, and the code enforces that structurally.
+When no slot resolves, there is **no offset**.
+The same holds always for lattice runs,
+which have no external ambient to name.
+The recorded
+pressure is then the fluctuation itself.
+The run logs that fact at start-up
+(see [why the lattice background is never added back](#why-the-lattice-background-pressure-is-never-added-back)).
+The offset subtraction runs in float64 even for float32 inputs.
+Ingestion guards refuse inputs whose fluctuation storage precision already destroyed.
+
+## Why the lattice background pressure is never added back
+
+[The affine offset](#the-pressure-reference-as-an-affine-offset) introduced the two pressure constants that matter here.
+The first is the
+lattice background $B_l = c_s^2\rho_{0,l}$, which the physics removes when it computes
+pressure from density.
+The second is the reference pressure
+$p_\mathrm{ref}$, which the normalization layer subtracts on the way into the
+solver and adds back on the way out.
+The convention section above counts the density
+reference $\rho_{0,p}$ of $C_p$ as a third constant.
+Why does the recording
+step add back only $p_\mathrm{ref}$ and never $B_l$, when both were
+"taken out" at some point?
+Under a physical unit system,
+adding the background back would be **wrong**, not merely redundant, for two
+independent reasons.
+
+**Reason 1: the converted background depends on the numerical calibration,
+so it cannot be a physical pressure.** The background converted to physical
+units is
+
+$$
+B_p \;=\; B_l\,C_p \;=\; c_s^2\,\rho_{0,l}\;\rho_{0,p}\,C_u^2 ,
+\tag{15}
+$$
+
+and $C_u = C_x/C_t$ follows from the _numerical_ choices — the grid spacing
+and the time step — and not from the fluid.
+Rerun the same physical problem with a
+different (equally valid) discretization and $B_p$ changes while the physics
+does not.
+Concretely, in the water-cavity example of [Sec. 9 of the coefficients page](normalization-coefficients.qmd#worked-examples-regression-pinned-numbers)
+($\rho_0 = 997$ kg/m³, $U_0 = 0.01$ m/s, $\mathrm{Re} = 1000$):
+
+- At $u_l = 0.02$: $C_u = U_0/u_l = 0.5$ m/s, so
+  $B_p = 997 \times 0.25 / 3 \approx 83.1$ Pa.
+- At $u_l = 0.04$ (same water, same cavity, same Reynolds number):
+  $C_u = 0.25$ m/s, so $B_p = 997 \times 0.0625 / 3 \approx 20.8$ Pa.
+
+The quantity changes by a factor of four when only the lattice velocity
+knob changes and the physical flow stays identical.
+Such a quantity is a property of the calibration, not of the fluid.
+The true ambient pressure of that water is
+$\sim 101{,}325$ Pa in both runs.
+$B_p$ misses it by three orders of
+magnitude _and_ is not even stable across resolutions.
+This is why neurde never manufactures a physical reference
+level from lattice-side quantities.
+
+**Reason 2: the physically correct decomposition has no slot for the
+background.** The weakly-compressible physics is an _artificial-compressibility_
+model.
+Its equation of state $p_l = c_s^2\rho_l$ is a numerical device whose
+only job is to reproduce the correct pressure **gradient** in the momentum
+equation.
+Only $\nabla p$ enters the incompressible dynamics, so the
+absolute level the model carries is a gauge with no physical meaning. The
+true absolute pressure of the flow decomposes as
+
+$$
+p_\mathrm{abs} \;=\; \underbrace{p_\mathrm{ambient}}_{\text{external
+knowledge: } p_\mathrm{ref}} \;+\; \underbrace{C_p\,c_s^2(\rho_l -
+\rho_{0,l})}_{\text{the simulated fluctuation}} ,
+\tag{16}
+$$
+
+where the ambient level is _external knowledge_.
+It is a configured value, the
+mean of a pressure initial condition, or an ideal-gas evaluation at the
+run's reference state.
+These are the $p_\mathrm{ref}$ hierarchy of [the affine offset](#the-pressure-reference-as-an-affine-offset).
+Equation
+(16) is already complete: it has exactly one constant plus the fluctuation.
+Adding $B_p$ on top would insert a third term that corresponds to nothing.
+The recorded value $p_\mathrm{ref} + B_p + C_p\,p'_l$ would then overstate the
+absolute pressure by the (calibration-dependent) Eq. (15).
+The overstatement is 83 Pa in
+one run of the cavity and 21 Pa in another.
+
+**The asymmetry, stated once.** The physics subtracts the background exactly once,
+inside the formula that computes pressure from density
+($p^{\mathrm{fl}}_l = c_s^2\rho_l - B_l$), and never touches it again.
+Neurde does not archive its value.
+$B_l$ is a lattice constant that moves with the grid
+resolution, so persisting it would present a discretization artifact as
+physical metadata.
+The reference $p_\mathrm{ref}$ is the _only_ constant that crosses the
+normalization boundary, and it round-trips.
+Every denormalization (recording) adds it and every normalization (model-call entry)
+subtracts it.
+Follow a
+value out and back — solver $\to$ $+\,p_\mathrm{ref}$ $\to$ file $\to$
+$-\,p_\mathrm{ref}$ $\to$ solver — and it returns exactly to the internal
+fluctuation.
+The background plays no role in that journey because it was gone before the recorder first
+saved the value.
+The physics subtracts the background once, and the reference round-trips.
+No quantity counts twice.
+
+**What happens when no reference exists.** A lattice run has no
+external ambient, so no configured pascals exist.
+A physical run can
+equally reach the end of the hierarchy with nothing resolved: no configured
+`p_ref`, no pressure initial condition, no `gas_temperature`.
+In both cases
+neurde records the **fluctuation**, with no offset engaged:
+
+$$
+p_\mathrm{recorded} \;=\; C_p\,p'_l
+\qquad (\text{no } p_\mathrm{ref} \text{ available}).
+\tag{17}
+$$
+
+Choosing
+$p_\mathrm{ref} := B_l C_p$ manufactures a reference in that situation.
+It makes the recorded value work out to
+the total lattice pressure $c_s^2\rho_l$.
+Neurde deliberately does **not** do
+this.
+For a lattice run the choice would be harmless but pointless.
+The
+lattice value already _is_ the output value, so the offset would add nothing
+but machinery.
+For a physical run it would be actively misleading, and for
+exactly Reason 1 above.
+$B_l C_p$ depends on the calibration, so it would stamp a
+pressure that changes with the time step onto the data.
+That pressure does not remotely approximate the real ambient of those data.
+The worked example of Eq. (15) is the whole argument:
+83 Pa (or 21 Pa, at a different $\Delta t$) offered as the ambient of water.
+
+The consequence is the price of the choice: **a recorded `pressure` is absolute only when a
+reference was genuinely available**.
+Otherwise it is a gauge pressure about an ambient the
+file does not name.
+The two cases are distinguishable.
+An engaged reference
+appears as `p_ref` in the `normalization_plan` file attribute (`null`
+when none) and as `units/p_ref` in the tracker scalars.
+A run that resolves no reference says so in its log at
+start-up and does not leave the reader to infer it.
+Neurde does not invent a number to make the two cases look alike.

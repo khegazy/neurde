@@ -1,0 +1,24 @@
+# CNN lambda learned closure with exponential renormalization.
+#
+# Spatial lambda(x) via ConvNet; velocity-space basis via MLP on lattice velocities.
+# Forward inputs: declare on the model's ``closure`` / ``stabilizer`` block (``models/<name>.yaml``).
+#
+# Selected via: /equilibrium_closure/learned@equilibrium_closure.G: cnn_lambda
+type: learned_equilibrium
+renormalization: exponential
+method:
+  type: cnn_lambda
+  activation: relu
+  coeff_conv_layers:
+    - -1
+    - 64
+    - 128
+    - 128
+    - 64
+  coeff_kernels: 3
+  basis_layers:
+    - 2
+    - 64
+    - 128
+    - 128
+    - 64

@@ -1,0 +1,21 @@
+# Synthetic pretraining sampling: the states of random Riemann problems of a compressible gas.
+#
+# Each cell draws a Riemann problem (a left and a right state) and a ray, and takes the
+# exact solution on the ray. Its density, velocity and temperature lie on the waves of a
+# shock tube, as the states of a flow do, where independent draws of the three fields fill
+# a box. The gas is the one of the case (`Cv`, `R_specific`), or the one that
+# `parameters.specific_heat_ratio` draws for the sample. `support` draws again each state
+# that the closure cannot solve on the lattice.
+#
+# Selected via: defaults: [sampling: compressible_riemann]
+generation_mode: macroscopic
+riemann:
+  density: { low: 0.1, high: 5.0 } # log-uniform, each side
+  temperature: { low: 0.02, high: 0.6 } # log-uniform, each side
+  velocity: { max: 0.3 } # uniform, normal speed of each side
+  boost: { max: 0.0 } # uniform in each component; moves the whole solution
+  orientation: uniform # `axis` puts every normal on the first axis
+  ray_span: 1.5 # rays in [-s, s], s the largest |u| + c of a side times this
+support:
+  max_edge_ratio: 0.9
+  max_rounds: 100

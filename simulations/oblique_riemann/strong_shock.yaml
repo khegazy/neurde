@@ -1,0 +1,41 @@
+# Finite-volume strong shock tube (the strong_shock states: a pressure ratio of 1e5) at 45 degrees to
+# the mesh — 2D, gamma=1.4, mu=1e-3. It runs a third of the 1-D case's time: the fastest
+# signal is 53 (the shock goes at 23), so at t = 0.012 the faces would reach the whole box and
+# there would be no cell the exact solution is the target of.
+#
+# Run: python -m neurde.apps.verify case=oblique_riemann/strong_shock
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: open_2d
+
+id: strong_shock
+group: oblique_riemann
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [200, 200]
+    length: [1.0, 1.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 200000
+    length: 0.004
+    unit: "-"
+
+physics:
+  parameters:
+    dimension: 2
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 0.001
+
+initial_conditions:
+  interface: 0.5
+  normal: [1.0, 1.0]
+  left: { density: 1.0, pressure: 1000.0 }
+  right: { density: 1.0, pressure: 0.01 }

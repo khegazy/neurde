@@ -1,0 +1,123 @@
+---
+title: "Neurde"
+subtitle: "Kinetic theory and machine-learning hybrid models"
+toc: false
+---
+
+Neurde is a framework for exploring kinetic theory and machine learning hybrid models.
+It runs Lattice Boltzmann, DUGKS and finite-volume solvers, with learnable equilibria (learned closure) and stabilizers trained as components of a full solver.
+
+Neurde separates physics (compressible fluids, acoustics, shallow water, magnetohydrodynamics) from numerics (the solver).
+A typical Lattice Boltzmann workflow runs `simulate`, `train_component` (a closure, then the collision), `train_solver` and `eval` in turn.
+
+## Start here
+
+::: {.grid}
+
+::: {.g-col-12 .g-col-md-6 .g-col-lg-4}
+::: {.card .h-100}
+::: {.card-body}
+### [Quickstart](tutorials/quickstart.qmd) {.card-title .mt-0}
+
+Install Neurde, run a case, and follow the simulate, train and eval pipeline.
+:::
+:::
+:::
+
+::: {.g-col-12 .g-col-md-6 .g-col-lg-4}
+::: {.card .h-100}
+::: {.card-body}
+### [Configuration](config/index.qmd) {.card-title .mt-0}
+
+How a `case=` and its presets compose in Hydra, and how to change them.
+:::
+:::
+:::
+
+::: {.g-col-12 .g-col-md-6 .g-col-lg-4}
+::: {.card .h-100}
+::: {.card-body}
+### [The public API](api/index.qmd) {.card-title .mt-0}
+
+The names in `neurde.public`, for use of Neurde as a library.
+:::
+:::
+:::
+
+::: {.g-col-12 .g-col-md-6 .g-col-lg-4}
+::: {.card .h-100}
+::: {.card-body}
+### [Kinetic theory](kinetic-theory/lattice.qmd) {.card-title .mt-0}
+
+The lattice, the fields, the physics and the solvers that every method shares.
+:::
+:::
+:::
+
+::: {.g-col-12 .g-col-md-6 .g-col-lg-4}
+::: {.card .h-100}
+::: {.card-body}
+### [Lattice Boltzmann](lattice-boltzmann/collisions.qmd) {.card-title .mt-0}
+
+The method, its collision operators, boundary conditions and obstacles.
+:::
+:::
+:::
+
+::: {.g-col-12 .g-col-md-6 .g-col-lg-4}
+::: {.card .h-100}
+::: {.card-body}
+### [The finite-volume solver](finite-volume/solver.qmd) {.card-title .mt-0}
+
+The finite-volume solver for hyperbolic benchmarks, with populations in a frame for each cell.
+:::
+:::
+:::
+
+::: {.g-col-12 .g-col-md-6 .g-col-lg-4}
+::: {.card .h-100}
+::: {.card-body}
+### [learned closure](learned-closures/learned-closure.qmd) {.card-title .mt-0}
+
+Learned equilibria and entropy-based stabilizers.
+:::
+:::
+:::
+
+::: {.g-col-12 .g-col-md-6 .g-col-lg-4}
+::: {.card .h-100}
+::: {.card-body}
+### [API reference](reference/index.qmd) {.card-title .mt-0}
+
+Every module, class and function of the `neurde` package.
+:::
+:::
+:::
+
+:::
+
+## Learn more
+
+::: {.grid}
+
+::: {.g-col-12 .g-col-md-6 .g-col-lg-3}
+[Neural equilibria paper](https://arxiv.org/abs/2501.06933) \
+The work that Neurde is built around.
+:::
+
+::: {.g-col-12 .g-col-md-6 .g-col-lg-3}
+[Experiments](experiments/entropic-learned-closure.qmd) \
+Entropic learned closure and neural equilibria results.
+:::
+
+::: {.g-col-12 .g-col-md-6 .g-col-lg-3}
+[Source on GitHub](https://github.com/khegazy/kinet) \
+The code, the cases and the issue tracker.
+:::
+
+::: {.g-col-12 .g-col-md-6 .g-col-lg-3}
+[Contributing](contributing/writing.qmd) \
+How to write and extend these docs.
+:::
+
+:::

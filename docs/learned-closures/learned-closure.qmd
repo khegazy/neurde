@@ -1,0 +1,73 @@
+---
+title: "Learned closure"
+date: 2026-06-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+# Learned closure
+
+Configure the equilibrium closures **per population label**, such as `F` or `G`. Each entry must include `type`. The other keys depend on that type. See `neurde/config/components/closure.py` for the keys of each type, and
+[Equilibrium closures in Python](../api/closures.qmd#what-the-module-holds) for the config model of each. The learned equilibrium is in `neurde/config/components/learned_closure.py`.
+
+Every type also takes `input_dists`, `input_observables` and `output_dists`. All three are unset by default.
+
+| `type`                 | Description                                                | Main fields                                                                                                          |
+| ---------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `extended`             | Non-equilibrium / extended closure                         | (no extra fields in schema)                                                                                          |
+| `levermore`            | Levermore equilibrium                                      | `max_iterations` (50), `atol` (1e-12), `delta_clip` (2.5), `line_search` (8), `initial_guess` (`zero`), `jacobian_reg` and `lambda_clamp` (1e6) |
+| `levermore_isothermal` | Isothermal Levermore equilibrium                           | The fields of `levermore`. `initial_guess` defaults to `analytic`                                                    |
+| `polynomial`           | Polynomial closure                                         | `physics_type` (optional): `swe` for shallow water, `fluid` or unset for the isothermal fluid                        |
+| `grad`                 | Maxwellian of a cell's observables, for the finite-volume DUGKS | `role` (`mass` or `energy`, default `mass`)                                                                      |
+| `entropic`             | Numeric entropic equilibrium                               | (no extra fields in schema)                                                                                          |
+| `mhd_f`, `mhd_g`       | Numeric Dellar F and G equilibria of ideal MHD             | (no extra fields in schema)                                                                                          |
+| `flux_mass`, `flux_momentum`, `flux_energy`, `flux_field`, `flux_energy_glm`, `flux_field_glm`, `flux_psi` | Linear flux equilibrium of one conserved variable | (no extra fields in schema) |
+| `learned_equilibrium`  | Neural method plus explicit output map                     | `method`, `renormalization`. Optional: `reference_equilibrium` and `output_layout` (`scalar` by default) |
+
+## Learned Methods
+
+The `method` block names its method in `type`. The other keys are the settings of that method.
+A plugin adds a method by registering its config and its class under one `type`.
+[Equilibrium closures in Python](../api/closures.qmd#extend-it) shows the recipe.
+
+- **`mlp`:** learned $\lambda$ branch (MLP) plus learned $\varphi$ branch (MLP on lattice velocities). The `method` fields are `type: mlp`, `activation`, `coeff_layers` and `basis_layers`.
+- **`cnn_lambda`:** ConvNet $\lambda(x)$ branch plus the same velocity-space basis branch. The `method` fields are `type: cnn_lambda`, `activation`, `coeff_conv_layers`, `coeff_kernels` and `basis_layers`.
+- **`vit_lambda`:** ViT $\lambda(x)$ branch plus the same velocity-space basis branch. The `method` fields are `type: vit_lambda`, `activation`, `basis_layers`, `patch_size`, `embed_dim`, `depth`, `num_heads` and `mlp_dim`. The optional fields are `dropout` (default 0.1), `pad_to_patch_multiple` (default `true`) and `in_channels` (default -1, which leaves the count to the closure).
+- **`mhd_g_percomp_coeff`, `mhd_g_shared_coeff_vec_head` and `mhd_g_traceless2x2`:** the methods of the MHD `Gmag` population. They return two components per population. The preset `mlp_exponential_mhd_gmag` pairs `mhd_g_shared_coeff_vec_head` with `output_layout: vector_2` and `renormalization: identity`.
+
+The `renormalization` is `identity`, `exponential`, `weighted_exponential`, `density_exponential`, `density_weighted_exponential`, `energy_softmax`, `softmax_mass`, `linear_mass_correction`, `conservative_projection` or `softmax_momentum_correction`. The `vector_2` layout takes the names of the vector renormalizations, and `identity` is the one that ships. `density_exponential` is $\rho e^{r}$ and `density_weighted_exponential` is $\rho w e^{r}$, with the lattice weights $w$. They make the output homogeneous in the density. `energy_softmax` is $2 \rho E$ times a softmax over the channels of $r + \log w$, so the population sums to the energy by construction. The `mlp` method has an `input_transform`: `compressible_dimensionless` reads $\log \rho$, $u / \sqrt{T}$ and $\log T$ in the place of the primitives. A plugin adds a name with the recipe of [Equilibrium closures in Python](../api/closures.qmd#extend-it).
+
+For lambda-basis methods, `basis_layers[-1]` is the coefficient count $p$. `coeff_layers[-1]` or `coeff_conv_layers[-1]` must match it. `input_observables` and `input_dists` define the concatenated feature tensor that the method consumes.
+
+## Mixed precision (AMP)
+
+Set `precision.amp_enabled=true` to arm AMP for `task=train_component`. It also arms AMP for the learned closures inside `task=train_solver`, alongside the AMP of the learned stabilizer when the run has one. `precision.amp_enabled` is `false` by default. AMP arms on CUDA only. Any other device logs a warning and stays in `precision.dtype`. The recommended `precision.amp_dtype` is `bf16`, which is also its default. The scoping is the same as the encoder-only AMP of EntropyRootDEQ:
+
+- AMP casts the equilibrium **method** (the λ and φ networks) to float32, because autocast does not downcast float64.
+- AMP autocasts **only** the forward of the method. The **renormalization** (`exponential`, `softmax_mass` or `conservative_projection`) and the LBM collide and stream path stay in `precision.dtype`. The default of `precision.dtype` is `torch.float64`.
+- An AMP-pretrained checkpoint stores the method weights as float32. `load_state_dict` promotes them into a float64 solver learned closure. The weights stay float32 if the run re-arms AMP on the solver.
+
+Example skeleton of the `equilibrium_closure` block of a `models/<name>.yaml`:
+
+```yaml
+equilibrium_closure:
+  F:
+    type: entropic
+  G:
+    type: learned_equilibrium
+    renormalization: exponential
+    input_observables: [density, velocity, temperature]
+    method:
+      type: mlp
+      activation: relu
+      coeff_layers: [4, 64, 128, 64]
+      basis_layers: [2, 64, 128, 64]
+```

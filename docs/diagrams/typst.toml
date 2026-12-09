@@ -1,0 +1,7 @@
+[package]
+name = "neurde-diagrams"
+version = "0.1.0"
+entrypoint = "lib.typ"
+authors = ["Alexander Kiefer"]
+license = "Apache-2.0"
+description = "Architecture diagrams of the Neurde networks, in Typst with Fletcher."

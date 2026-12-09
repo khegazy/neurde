@@ -1,0 +1,22 @@
+# A GPU run on a workstation, with no tracker (as cuda.yaml, the root default).
+
+# The torch device: cuda, or cpu for a machine without a GPU (launch.device=cpu).
+device: cuda
+seed: 2025
+# Compile the solver step with torch.compile.
+compile: true
+num_data_workers: 1
+num_prefetch: 2
+# null: a batch is one forward and backward. n: the batch is split into micro-batches of n
+# samples, the gradient accumulated (the loss of each is weighted by its share). A run that
+# acts on its clock is trained one sample at a time whatever this says.
+train_micro_batch_size: null
+tracker:
+  enabled: false
+  backend: wandb
+  project: neurde
+  entity: null
+  run_name: null
+  group: null
+  tags: []
+  interactive_plots: false

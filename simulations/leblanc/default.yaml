@@ -1,0 +1,37 @@
+# The finite-volume solver Leblanc shock tube — 1D (gamma=5/3).
+#
+# Run: python -m neurde.apps.simulate case=leblanc/default
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: open_ends
+
+id: default
+group: leblanc
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [4000]
+    length: [9.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 200000
+    length: 6.0
+    unit: "-"
+
+physics:
+  parameters:
+    dimension: 1
+    specific_heat_ratio: 1.6666666666666667
+    dynamic_viscosity: 0.001
+
+initial_conditions:
+  interface: 0.3333333333333333
+  left: { density: 1.0, pressure: 0.06666666666666667 }
+  right: { density: 0.001, pressure: 6.666666666666667e-11 }

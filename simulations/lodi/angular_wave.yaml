@@ -1,0 +1,87 @@
+# [@Klass2024, Sec. 4.3] — oblique planar temperature wave.
+#
+# WARNING: Dual-pop D2Q9 F+G port of a single-pop multi-speed paper case —
+# NRBC geometry only; not paper-faithful discrete NSF. See
+# docs/notes/decisions/thermal_multispeed_lbm.md (runtime warning on simulate).
+#
+# Lx×Ly = 200×700, ν = 0.1, u₀ = 0, s = Lx/50. Paper T0=1, A=0.1 on
+# multi-speed; here T0=0.2, A=0.02 (same A/T0) for D2Q9+Levermore.
+# Periodic y; CharacteristicOutflow on x. Reflection coefficient R_Z =
+# I_Z(t₂)/I_Z(t₁) along y = Ly/2 (measure offline from rollout).
+# Override angle: ++case.initial_conditions.angular_wave.angle_deg=25
+#
+# Ref: [@Klass2024]
+#
+# Run:
+#   python -m neurde.apps.simulate case=lodi/angular_wave
+#   python -m neurde.apps.simulate case=lodi/angular_wave \
+#     case.initial_conditions.angular_wave.angle_deg=25
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: angular_wave
+group: lodi
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [200, 700]
+    resolution: 1
+  temporal:
+    grid: 500
+    resolution: 1
+
+lattice:
+  shifts: [0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 0.0
+    kinematic_viscosity: 0.1
+    freestream_hold: viscosity
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      length: 200
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+
+initial_conditions:
+  density: 1.0
+  temperature: 0.2
+  angular_wave:
+    amplitude: 0.02
+    sigma: 4.0
+    angle_deg: 30.0
+
+boundary_conditions:
+  Periodic:
+    axes: [y]
+  x:
+    low:
+      type: characteristic_outflow
+      rhs: cbc_relax
+      advance: euler
+      enforce: neep_unknown
+      relax_sigma: 0.25
+      viscous: true
+    high:
+      type: characteristic_outflow
+      rhs: cbc_relax
+      advance: euler
+      enforce: neep_unknown
+      relax_sigma: 0.25
+      viscous: true

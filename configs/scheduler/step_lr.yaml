@@ -1,0 +1,7 @@
+# StepLR (fixed schedule) — override step_size / gamma per case as needed
+type: StepLR
+
+# Optimizer steps between decays (steps, not epochs).
+step_size: 100
+# The factor each decay multiplies the rate by.
+gamma: 0.5

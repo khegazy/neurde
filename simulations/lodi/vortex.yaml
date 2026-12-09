@@ -1,0 +1,93 @@
+# [@Klass2024, Sec. 4.2]: propagating thermal vortex.
+#
+# WARNING: Dual-pop D2Q9 F+G port of a single-pop multi-speed paper case —
+# NRBC geometry only; not paper-faithful discrete NSF. See
+# docs/notes/decisions/thermal_multispeed_lbm.md (runtime warning on simulate).
+#
+# Lx×Ly = 150×150, Ma = 0.1, ν = 0.1, r̂ = 0.7, b = 3/20.
+# Paper T0=1 on multi-speed; here T0=0.2 for D2Q9+Levermore.
+# Paper: CBC-RELAX on the right outlet; LODI on the other open faces
+# (corners still diagonal-LODI open).
+# x̂₀ defaults to −0.5 (K not fixed in the paper text).
+#
+# Ref: [@Klass2024]
+#
+# Run:
+#   python -m neurde.apps.simulate case=lodi/vortex
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: vortex
+group: lodi
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [150, 150]
+    resolution: 1
+  temporal:
+    grid: 1200
+    resolution: 1
+
+lattice:
+  shifts: [0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 0.1
+    kinematic_viscosity: 0.1
+    freestream_hold: viscosity
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      length: 150
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+
+initial_conditions:
+  density: 1.0
+  temperature: 0.2
+  vortex:
+    radius: 0.7
+    b: 0.15
+    x0_hat: -0.5
+    y0_hat: 0.0
+
+boundary_conditions:
+  x:
+    low:
+      type: characteristic_outflow
+      rhs: lodi
+      advance: euler
+      enforce: neep_unknown
+    high:
+      type: characteristic_outflow
+      rhs: cbc_relax
+      advance: euler
+      enforce: neep_unknown
+      relax_sigma: 0.25
+      viscous: true
+  y:
+    low:
+      type: characteristic_outflow
+      rhs: lodi
+      advance: euler
+      enforce: neep_unknown
+    high:
+      type: characteristic_outflow
+      rhs: lodi
+      advance: euler
+      enforce: neep_unknown

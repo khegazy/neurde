@@ -1,0 +1,86 @@
+# The layout of `random_mix_smooth` with a discontinuous periodic waveform on each source,
+# to see how a closure or a solver responds when the source term itself has jumps or kinks
+# (rich harmonic content, Gibbs ringing in the source).
+#   monopole           square    sign(sin(phi)): jumps at the zero crossings
+#   dipole             sawtooth  a bipolar ramp: a jump at the end of each period
+#   lateral quadrupole triangle  linear ramps: slope kinks at the extrema
+#
+# The amplitudes are the original's 0.15 / 0.24 / 0.20 as the fluid saw them in the original solver, which applied only
+# the fraction (2 tau - 1) / (2 tau) of a source (1/501 at tau = 0.501) because its macroscopic
+# fields never took the half-step source terms of Xiao Eqs. 17-18. Written as they are in this
+# code, with the full source, they diverge: the dipole's jet, F / (rho omega), is several times
+# the sound speed (`u_max` reports it within the first 200 steps). The width (2.0), the entropic equilibrium
+# and tau = 0.501 are the original's.
+#
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: entropic
+id: random_mix_discontinuous
+group: acoustic
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid: [256, 256]
+    resolution: 1
+  temporal:
+    grid: 2000
+    resolution: 1
+physics:
+  parameters:
+    kinematic_viscosity: 0.00033333333333333365
+    reference:
+      density: 1.0
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: monopole
+        control_id: monopole
+        position: { cell: [200, 100] }
+        amplitude: 0.000299401
+        width: 2.0
+        drive:
+          gain: { type: square, omega: 0.07, ramp_periods: 3.0 }
+      - type: dipole
+        control_id: dipole
+        position: { cell: [67, 167] }
+        amplitude: 0.000479042
+        width: 2.0
+        direction: [0, 1]
+        drive:
+          gain: { type: sawtooth, omega: 0.07, ramp_periods: 3.0 }
+      - type: lateral_quadrupole
+        control_id: quadrupole
+        position: { cell: [133, 53] }
+        amplitude: 0.000399202
+        width: 2.0
+        direction: [1, 0]
+        drive:
+          gain: { type: triangle, omega: 0.07, ramp_periods: 3.0 }
+boundary_conditions:
+  x:
+    low:
+      type: neuman
+      absorbing:
+        width: 20
+        sigma_max: 0.3
+    high:
+      type: neuman
+      absorbing:
+        width: 20
+        sigma_max: 0.3
+  y:
+    low:
+      type: neuman
+      absorbing:
+        width: 20
+        sigma_max: 0.3
+    high:
+      type: neuman
+      absorbing:
+        width: 20
+        sigma_max: 0.3

@@ -1,0 +1,162 @@
+---
+title: "Periodic-flow diagnostics"
+date: 2026-07-12
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page describes the post-hoc turbulence diagnostics for **periodic** flows (HIT, 2D dual cascade, MHD energy spectra) on grouped simulate rollouts. The numerics live in `neurde.diagnostics.periodic`. The Hydra and console entry points are thin wrappers around that package.
+
+This page covers the **standalone analyze app**. The scalar diagnostics of an eval forecast (`DIAGNOSTIC_NAMES`, paired forecast files through the rollout IO layer) are a related but separate path. See [Paired forecast layout](#paired-forecast-layout) below.
+
+## Quick start
+
+Analyze a grouped simulate rollout (HDF5 or ADIOS2 BP). The app needs no physics `case=`, as with `neurde.apps.visualize`.
+
+```bash
+# Hydra app (positional rollout path is rewritten to task.input_file=…)
+python -m neurde.apps.analyze_periodic_flow \
+  /path/to/tiers/full/rollout.h5 \
+  task.kinematic_viscosity=1.0e-4 \
+  task.spectrum_steps=[0,1000,4999]
+
+# Console script (same entry point)
+neurde-analyze-flow /path/to/tiers/full/rollout.h5 \
+  task.make_plots=false \
+  task.output_prefix=hit
+```
+
+By default, the outputs land next to the rollout under `periodic_flow_diagnostics/` (CSV, NPZ and the figures). Override the directory with `task.output_dir=…`.
+
+## What it computes
+
+| Stage           | Content                                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Time series     | Kinetic energy, Mach, enstrophy and palinstrophy, dissipation, skewness and flatness, effective viscosities and other series |
+| Shell spectra   | Integer-shell $E(k)$ at selected steps (`task.spectrum_steps`)                                                               |
+| Inertial family | The app selects one: 2D cascade, 3D Kolmogorov, or MHD total energy (if `magnetic_field` is present)                         |
+| Optional        | Two-point correlations (`task.correlation_steps=…`), structure functions (`task.structure_steps=...`)                        |
+
+When `task.spacing` is omitted, the spacing defaults to `discretization.spatial.resolution`, which the file stores. The viscosity is optional, but the app needs it for $\varepsilon$, the Taylor scale and the Kolmogorov length.
+
+The package docstring of `neurde.diagnostics.periodic` documents the physical conventions (Parseval / shell-sum $E_n$, 2D Kraichnan–Batchelor guides [@Kraichnan1967], Kolmogorov $k^{-5/3}$).
+
+## Task knobs
+
+Preset: `configs/task/analyze_periodic_flow.yaml`. Hydra root: `configs/standalone/analyze_periodic_flow.yaml`.
+
+| Override                                                       | Role                                                                                                                                              |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task.input_file`                                              | Grouped rollout path (required)                                                                                                                   |
+| `task.output_dir`                                              | Output directory (default: beside the rollout)                                                                                                    |
+| `task.backend`                                                 | `auto` / `hdf5` / `adios2`                                                                                                                        |
+| `task.make_plots`                                              | Draw the figures when true (default `true`), with the backend `plots.backend` (`matplotlib` or `plotly`) in the format `plots.output.format` |
+| `task.sample_every`                                            | Subsample the time series. Default 1.                                                                                                             |
+| `task.spectrum_steps`                                          | List of recorded time slots for spectra (default: the first and the last recorded slot). A slot that the rollout did not record fails.            |
+| `task.kinematic_viscosity` / `task.spacing` / `task.time_step` | Physical parameters. The turbulent Mach number uses the `reference_sound_speed` of the rollout.                                                   |
+| `task.structure_steps` / `task.correlation_steps`              | Enable optional analyses                                                                                                                          |
+| `task.energy_transfer_rate` / `task.enstrophy_transfer_rate`   | Compensated 2D cascade plots. A 3D or MHD rollout ignores the enstrophy rate and warns.                                                           |
+
+Without Hydra, `run_periodic_flow_analysis` takes the same task config. See
+[Evaluation in Python](../api/evaluation.qmd#analyze-a-periodic-rollout).
+
+## Forecast diagnostics on a case that is not periodic
+
+The standalone app assumes a periodic domain, because its derivatives, spectra and structure functions are Fourier-based. The scalar diagnostics that an eval writes beside a forecast (`forecast.diagnostics`, `DIAGNOSTIC_NAMES`) run on every case, periodic or not. The eval computes only the names that the case asks for:
+
+| Name                                                      | Built from               | On a non-periodic axis   |
+| --------------------------------------------------------- | ------------------------ | ------------------------ |
+| `kinetic_energy`, `speed_max`, `density_rms_fluctuation`  | the fields at each point | unchanged: no derivative |
+| `enstrophy`, `palinstrophy`, `divergence_vorticity_ratio` | the velocity gradient    | differenced              |
+
+A derivative (`neurde.utils.derivatives.derivative`) is spectral along an axis that the case wraps. Along any other axis it is a finite difference: the second-order central stencil inside, and the first-order one-sided stencil in the two end cells. A Fourier derivative of a field that is not periodic along the axis reads its two ends as a jump and rings across the domain. So the boundary conditions of the case decide. The eval passes `BoundaryConditions.non_periodic_axes(n)` as `non_periodic_axes` to `compute_for_forecast`. A case that states no boundary differences every axis. The same rule applies to a mixed domain (periodic in `x`, walls in `y`).
+
+An eval records the boundary conditions of the case as the `boundary_conditions` attribute of each forecast file (`PairedRolloutMeta.boundary_conditions`). `scripts/compute_diagnostics.py` reads them to recompute the diagnostics of a file in place. A file written without them needs `--non-periodic-axes` (the flag alone for a fully periodic file).
+
+Vorticity near a wall or an inlet is a one-cell estimate there. The diagnostics do not mask the cells inside an obstacle, so the diagnostics of a flow around an obstacle include them.
+
+## Layout contracts
+
+### Simulate rollouts (`layout_profile=single`)
+
+Grouped gather / simulate files use dataset leaves:
+
+```text
+observables/velocity   # (B, C, T, *grid)
+observables/density
+time/time_index
+```
+
+The analyze app reads these via `GroupedRolloutReader`.
+
+### Paired forecast layout (`layout_profile=paired`) {#paired-forecast-layout}
+
+Eval forecast outputs are a **separate** artifact under `<run_dir>/results/forecast/`. The basename follows `cfg.io.backend`:
+
+| Backend          | Artifact                 |
+| ---------------- | ------------------------ |
+| `hdf5` (default) | `forecast_t0-<start>.h5` |
+| `adios2`         | `forecast_t0-<start>.bp` |
+
+Field leaves add a pred and target side, and keep the same grouped stems and the same time-axis convention:
+
+```text
+observables/velocity/pred     # (B, C, T, *grid)
+observables/velocity/target
+time/time_index               # record horizons (all_record_steps)
+```
+
+Read with `PairedRolloutReader`. Writes go through `neurde.io.rollout.write_paired_forecast_file` (HDF5 and ADIOS2).
+
+### Embedded forecast diagnostics
+
+Scalar forecast diagnostics (KE, enstrophy and others) from `forecast.diagnostics` or `scripts/compute_diagnostics.py` embed under:
+
+```text
+diagnostics/steps             # (N,) record horizons
+diagnostics/<name>/pred       # (N,)
+diagnostics/<name>/target
+```
+
+An eval with a tracker also sends each name to it, as the `<name>/pred` and `<name>/target` columns of the table `forecast/t0-<start>` ([Tracking](tracking.qmd#tables)).
+
+Prefer writing diagnostics in the **same session** as the forecast fields when possible (`write_paired_forecast_file(..., diagnostics=…)`). Post-hoc updates use `write_forecast_diagnostics`:
+
+| Backend | Post-hoc behavior                                                                                                       |
+| ------- | ----------------------------------------------------------------------------------------------------------------------- |
+| HDF5    | Opens the file in append mode and replaces the `diagnostics/` group                                                     |
+| ADIOS2  | BP is not mutable in place. It reloads the field arrays and **rewrites** the whole `.bp` with the diagnostics included. |
+
+Pointwise `evaluations.h5` is still a legacy per-index format. This page leaves it out on purpose.
+
+## Package map
+
+| Path                                       | Role                                                                                                                                                                    |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `neurde/utils/spectral.py`                  | Torch Fourier kernel shared with the `shell_energy_*` metrics: wavenumbers, shell spectrum, spectral derivative                                                         |
+| `neurde/utils/derivatives.py`               | Derivative, divergence and vorticity, spectral on periodic axes and differenced on the others; shared with the coarse-graining vorticity                                |
+| `neurde/diagnostics/periodic/numerics.py`   | Spectra, structure functions, snapshot stats (torch, float64 on the device of the field)                                                                                |
+| `neurde/diagnostics/periodic/analyze.py`    | Rollout → series / spectra                                                                                                                                              |
+| `neurde/diagnostics/periodic/writers.py`    | CSV/NPZ, and the figures through the backend it is given                                                                                                                |
+| `neurde/diagnostics/periodic/run.py`        | Task-config runner used by the Hydra app                                                                                                                                |
+| `neurde/viz/figures/build/periodic_flow.py` | The figures as `FigureSpec` builders (statistics, shell and cascade spectra, energy and MHD spectra, structure functions, correlations); drawn by either figure backend |
+| `neurde/apps/analyze_periodic_flow.py`      | Hydra + `neurde-analyze-flow` entry                                                                                                                                      |
+| `neurde/diagnostics/diagnostics.py`         | Named scalar registry for eval forecast                                                                                                                                 |
+| `neurde/io/rollout/backends/protocol.py`    | Storage-backend write contracts                                                                                                                                         |
+| `neurde/io/rollout/write.py`                | `write_paired_forecast_file` / `write_forecast_diagnostics`                                                                                                             |
+
+## HIT checklist (large grids)
+
+1. Prefer reading a tier that fits in memory on the analysis node. Full velocity slabs are heavy.
+2. Start with `task.make_plots=false` and a few `task.spectrum_steps`.
+3. Set `task.kinematic_viscosity` from the case. Confirm that the t≈0 spectrum peaks near the Rogallo forcing band, when applicable.
+4. Neurde does not implement a distributed or slabbed offline FFT for login-node-scale grids yet. Keep the analysis on a compute node with enough RAM, or downsample first.

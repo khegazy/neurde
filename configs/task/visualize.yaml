@@ -1,0 +1,5 @@
+# The task of python -m neurde.apps.visualize (root: standalone/visualize.yaml): render the
+# rollout file `input_file`, which is required.
+name: visualize
+input_file: ???
+output_dir: null

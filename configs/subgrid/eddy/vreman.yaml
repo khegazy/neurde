@@ -1,0 +1,7 @@
+# The Vreman model ([@Vreman2004]): an eddy viscosity (C_v dx)^2 sqrt(B / g_ij g_ij), which vanishes in a
+# laminar shear and at a wall. C_v^2 = 2.5 C_s^2: 0.26 for the usual C_s of 0.17.
+# Differences the velocity: periodic, undecomposed domains without obstacles only.
+#
+# Selected via: +subgrid/eddy@case.subgrid.eddy=vreman
+type: vreman
+constant: 0.26

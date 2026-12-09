@@ -1,0 +1,91 @@
+# Continuum-IBM Mesh twin of flow_around_objects/cylinder_mesh (extruded disk GLB).
+#
+# Same Ma=1.8 / Re=300 freestream as the link-wall mesh case, but enforcement is
+# continuum_ibm with mid-plane surface markers. Thermal stays t_passive —
+# hybrid_neumann ghosts are Cylinder/Box only for now.
+#
+# Asset: simulations/flow_around_objects/assets/cylinder_prism.glb (radius 20).
+#
+# The obstacle is `ibm/cylinder_ma2`'s [@Lerogeron2025]: cosine delta, an interior that is
+# solved through and held still (`volume_forced`), stiffness 0.5. `interior: blanked` is
+# not used at this Mach number: the fluid streams into the reservoir, which holds the
+# freestream pressure against a stagnation pressure about 4.5 times larger, and the mass it
+# returns is shared by the whole shell, so the density at the poles runs away (stops at
+# step 14 to 211, at every shift). See docs/lattice-boltzmann/continuum-ibm.qmd.
+#
+# Run: python -m neurde.apps.simulate case=ibm/cylinder_mesh
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: cylinder_mesh
+group: ibm
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [500, 300]
+    resolution: 1
+  temporal:
+    grid: 1000
+    resolution: 1
+
+# lattice.shifts: stable window at this Mach, with no population clamp: docs/notes/research/lattice_shift_dissipation.md
+lattice:
+  shifts: [0.55, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 1.8
+    reynolds: 300
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+
+boundary_conditions:
+  x:
+    low:
+      type: inlet
+    high:
+      type: neuman
+  y:
+    low:
+      type: neuman
+    high:
+      type: neuman
+
+obstacles:
+  - kind: Mesh
+    enforcement: continuum_ibm
+    control_id: body
+    path: ../flow_around_objects/assets/cylinder_prism.glb
+    translate:
+      - 166
+      - 150
+      - 0
+    scale: 1.0
+    rotate_deg:
+      - 0
+      - 0
+      - 0
+    ibm:
+      delta: cosine_1_5
+      interior: volume_forced
+      marker_spacing: 1.0
+      stiffness: 0.5
+      weight_calibration: reciprocal
+      thermal: t_passive

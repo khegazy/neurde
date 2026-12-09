@@ -1,0 +1,11 @@
+# Open boundaries (inlets/outlets): log mass/momentum, do not fail on ΔM.
+#
+# Selected via: defaults: [/conservation_monitor: open] or conservation_monitor=open
+enabled: true
+expect: open
+action: log_only
+check_at_end: true
+tracker_prefix: conservation
+mass_rel: 1.0e-8
+momentum_rel: null
+energy_rel: null

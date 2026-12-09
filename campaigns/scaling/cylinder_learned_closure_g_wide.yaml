@@ -1,0 +1,53 @@
+# Full width ladder (32–256) with the same learned closure G FLOP budget range as cylinder_learned_closure_g.yaml.
+# Seed jobs for small widths at the largest budgets are long (many steps per isoflop).
+name: cylinder_learned_closure_G_wide
+
+case: flow_around_objects/cylinder
+task: train_component
+population: G
+
+reference:
+  width: 128
+  lr: 5.0e-4
+  lr_rule: inv_width
+
+axes:
+  width: [96, 128, 160, 192, 256]
+
+compute:
+  flop_budgets:
+    - 3.0e14
+    - 6.0e14
+    - 1.0e15
+    - 3.0e15
+    - 6.0e15
+    - 1.0e16
+    - 3.0e16
+  flop_calibration_factor: 1.0
+  min_steps: 500
+  cooldown_stage_fraction: 0.15
+  cooldown_span_min_steps: 200
+  scheduler_cooldown_fraction: 1.0
+  backward_multiplier: 2.0
+
+training:
+  global_batch_size: 32
+  spatial_shape: [500, 300]
+  pred_length: 1
+  warmup_steps: 100
+  lattice_q: 9
+  renormalization: exponential
+
+run_root: outputs/scaling/cylinder_learned_closure_G_wide
+
+launcher:
+  machine: frontier
+  nodes: 1
+  gpus_per_node: 8
+  time: "2:00:00"
+  partition: batch
+  job_prefix: cyl-closureG-wide
+  tracker_group: cylinder_learned_closure_G_wide_scaling
+
+fixed_overrides:
+  - launch.tracker.enabled=true

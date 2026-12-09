@@ -1,0 +1,14 @@
+# A stabilizer is scored on snapshots of the rollout, not on a forecast of it: the eval
+# loader of the solver, skipping the same early frames as stabilizer training (the same
+# `min_time_index` as configs/dataloader/stabilizer_neurde.yaml).
+defaults:
+  - /dataloader@dataset: eval_neurde
+  - _self_
+dataset:
+  min_time_index: 20
+# Pointwise snapshots of the rollout, scored on the stability scale the model predicts
+# (the dataset keys come from the model; override the indices with
+# `task.eval.evaluate.times=[...]`).
+evaluate:
+  times: [500, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 9999]
+  mesoscopic: [stability_scale]

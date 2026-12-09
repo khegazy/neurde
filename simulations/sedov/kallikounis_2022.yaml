@@ -1,0 +1,43 @@
+# The finite-volume solver planar Sedov — [@Kallikounis2022, Fig. 8] is the method reference (not the ambient printed in Eq. 60).
+#
+# IC: ρ∞ = 1 ([@Kallikounis2022, Fig. 8]), steep Gaussian pressure deposit with excess energy matched
+# to the center cell of [@Kallikounis2022, Eq. 60]. σ = 2 δx is a neurde label (paper: “steep”).
+# Printed ambient ρ=10^{-3} in [@Kallikounis2022, Eq. 60] conflicts with its Fig. 8 (ρ∞≈1, peak≈6).
+# Exact analytic reference: simulations/sedov/reference.py (ExactPack PlanarSedov).
+#
+# Run: python -m neurde.apps.simulate case=sedov/kallikounis_2022
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: open_ends
+
+id: kallikounis_2022
+group: sedov
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [1600]
+    length: [4.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 200000
+    length: 0.001
+    unit: "-"
+
+physics:
+  parameters:
+    dimension: 1
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 0.001
+
+solver:
+  transport:
+    face_pc:
+      temperature_average: linear
+      seed: average

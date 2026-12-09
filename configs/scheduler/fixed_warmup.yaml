@@ -1,0 +1,6 @@
+# Step-stepped linear warmup followed by constant optimizer.lr.
+type: fixed_warmup
+
+# Optimizer steps of linear ramp, from optimizer.lr / warmup_steps up to optimizer.lr;
+# warmup_epochs gives it in epochs instead. The root default.
+warmup_steps: 1000

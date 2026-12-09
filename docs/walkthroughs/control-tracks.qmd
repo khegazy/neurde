@@ -1,0 +1,493 @@
+---
+title: "Control tracks: a schedule that a run follows"
+date: 2026-11-27
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+Some runs need a number that changes while they run: a forcing rate, an inlet velocity or the position of a body.
+Neurde states such a schedule as a **track**, a registered function of the clock bound to its parameters.
+This page plots the 13 tracks of the library, shapes a gust with a slider and drives a shear wave with a track.
+The wave grows with the integral of the track, and the identity key of the run holds the track type and parameters.
+You run nothing, because the site runs the cells when it builds and a test runs them too.
+
+## What you will see
+
+- The first figure (@fig-library) plots the 13 tracks of the library against the clock. A menu selects the track.
+- The second figure (@fig-gust) shapes a gust. A slider moves the hold time, and the plot shows the gust and the exponential of its integral.
+- The third figure (@fig-run) shows three runs of a shear wave next to the track that drives each one. A menu switches the amplitude axis to a log scale.
+- The last cell prints the identity key of nine runs and shows which changes of a track change the key.
+
+Every figure is interactive. Hover for values and drag to zoom.
+
+## Step 1: set up the page
+
+The first cell loads the packages and sets the look of every figure on the page once.
+Plotly draws the figures. The site theme is dark, so the template is `plotly_dark` on a transparent background.
+
+```{python}
+#| label: setup
+import numpy as np
+import plotly.graph_objects as go
+import plotly.io as pio
+import torch
+from plotly.subplots import make_subplots
+
+import neurde
+from neurde.api.boundaries import BoundaryConditions
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+    build_track,
+    library_kinds,
+)
+from neurde.api.core import Identity
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    CompressibleFluidsParameters,
+    CompressibleFluidsPhysicsConfig,
+)
+from neurde.api.runtime import (
+    BindingConfig,
+    NeurdeProcessLog,
+    RuntimeControlConfig,
+    TrackConfig,
+    single_process_config,
+)
+from neurde.api.solvers import FiniteVolumeSolverConfig
+
+# One look for every figure of the page: the dark template of the site theme on a
+# transparent background, so that a figure sits on the page.
+pio.templates["neurde"] = go.layout.Template(
+    layout={
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "margin": {"l": 55, "r": 20, "t": 95, "b": 45},
+        "title": {"x": 0.0, "xanchor": "left", "y": 0.97, "yanchor": "top"},
+    }
+)
+pio.templates.default = "plotly_dark+neurde"
+```
+
+## Step 2: read the tracks of the library
+
+A track is a function of the clock plus its parameters. The `type` of a `TrackConfig` names the function, and the other keys are its parameters.
+`build_track` checks the parameters against the signature of the function, fills each default and returns a `Track`.
+The next cell builds one track of each type of the library, with the parameters of the table `PARAMETERS`.
+It prints the parameters of each track with its defaults written out.
+
+```{python}
+#| label: library
+PARAMETERS = {
+    "constant": {"value": 0.5},
+    "linear": {"t0": 2.0, "t1": 6.0, "y0": 0.0, "y1": 1.0},
+    "sine": {"amp": 0.8, "omega": 1.5, "center": 0.2},
+    "drift": {"origin": -1.0, "velocity": 0.3, "start": 2.0},
+    "piecewise": {"knots": [(0.0, 0.0), (2.0, 1.0), (5.0, -0.5), (8.0, 0.5)]},
+    "sinusoid": {"omega": 2.0},
+    "sin_cubed": {"omega": 2.0},
+    "triangle": {"omega": 2.0},
+    "tanh_square": {"omega": 2.0},
+    "am": {"omega": 4.0},
+    "square": {"omega": 2.0},
+    "sawtooth": {"omega": 2.0},
+    "ricker": {"frequency": 0.5},
+}
+kinds = library_kinds()
+missing = sorted(set(PARAMETERS) - set(kinds))
+tracks = {name: build_track(name, TrackConfig(type=name, **given)) for name, given in PARAMETERS.items()}
+print(f"{len(tracks)} types, not in the library: {missing}")
+for name, track in tracks.items():
+    print(f"{name:12s} {track.params}")
+```
+
+The cell finds all 13 types in `library_kinds()`. A parameter that the table leaves out takes its default, such as `phase = 0.0` or `sharpness = 3.0`.
+The `delay` of `ricker` and the `mod_omega` of `am` print as `None`. The function then uses 1.5 over the frequency and `omega / 4`.
+The next cell shows it.
+
+The cell reads each track at 1201 clocks from 0 to 12.
+It also writes the closed form of each shape from the table of [Runtime control](../utils/runtime-control.qmd#the-librarys-tracks).
+The `frequency` of `ricker` is in cycles per unit of the clock, so its phase is `pi f (t - delay)`. The `sawtooth` is its phase over pi, wrapped to the range from -1 to 1.
+The cell prints the largest gap between each track and its formula.
+
+```{python}
+#| label: closed-forms
+clock = np.linspace(0.0, 12.0, 1201)
+values = {name: np.array([track.value(t=t, accepted_step=0) for t in clock]) for name, track in tracks.items()}
+
+
+def ricker_arg(t):
+    return np.pi * 0.5 * (t - 3.0)  # frequency 0.5, so the delay is 1.5 / 0.5 = 3
+
+
+FORMULAS = {
+    "constant": lambda t: 0.5 + 0.0 * t,
+    "linear": lambda t: np.clip((t - 2.0) / 4.0, 0.0, 1.0),
+    "sine": lambda t: 0.2 + 0.8 * np.sin(1.5 * t),
+    "drift": lambda t: -1.0 + 0.3 * np.maximum(t - 2.0, 0.0),
+    "piecewise": lambda t: np.interp(t, [0.0, 2.0, 5.0, 8.0], [0.0, 1.0, -0.5, 0.5]),
+    "sinusoid": lambda t: np.sin(2.0 * t),
+    "sin_cubed": lambda t: np.sin(2.0 * t) ** 3,
+    "triangle": lambda t: 2.0 / np.pi * np.arcsin(np.sin(2.0 * t)),
+    "tanh_square": lambda t: np.tanh(3.0 * np.sin(2.0 * t)),
+    "am": lambda t: (1.0 + 0.5 * np.cos(t)) * np.sin(4.0 * t),
+    "square": lambda t: np.sign(np.sin(2.0 * t)),
+    "sawtooth": lambda t: ((2.0 * t + np.pi) % (2.0 * np.pi) - np.pi) / np.pi,
+    "ricker": lambda t: (1.0 - 2.0 * ricker_arg(t) ** 2) * np.exp(-(ricker_arg(t) ** 2)),
+}
+for name, curve in values.items():
+    print(f"{name:12s} largest gap to the formula {np.abs(curve - FORMULAS[name](clock)).max():.1e}")
+```
+
+Every gap is below 2e-15, so each track equals its formula to roundoff. The dropdown of the figure selects one track.
+
+```{python}
+#| label: fig-library
+#| fig-cap: "The 13 tracks of the library against the clock, each with the parameters of the table."
+#| fig-alt: "One curve of a track value against the clock from 0 to 12, with a dropdown menu of 13 library tracks. Choices include constant, linear, sine, drift, piecewise, square, sawtooth and ricker. The sine track and the periodic shapes oscillate. The linear track ramps from 0 to 1 between 2 and 6 and stays at 1."
+fig_library = go.Figure()
+for index, (name, curve) in enumerate(values.items()):
+    given = ", ".join(f"{key}={value}" for key, value in PARAMETERS[name].items() if key != "knots")
+    fig_library.add_scatter(x=clock, y=np.round(curve, 5), mode="lines", name=f"{name}({given})", visible=index == 0)
+menu = [
+    {
+        "label": name,
+        "method": "update",
+        "args": [{"visible": [i == index for i in range(len(values))]}, {"title.text": f"Track {name}"}],
+    }
+    for index, name in enumerate(values)
+]
+fig_library.update_layout(
+    title="Track constant",
+    xaxis_title="clock t",
+    yaxis_title="track value",
+    height=420,
+    showlegend=True,
+    legend={"orientation": "h", "y": -0.2},
+    updatemenus=[{"buttons": menu, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+)
+fig_library
+```
+
+Pick a track in the menu. The `square` and the `sawtooth` jump, and the `drift` track keeps rising after t = 2.
+The `linear` track holds 1 after t = 6.
+
+A track reads one of two clocks. The key `time` of the config chooses `physical_time` (the default) or `accepted_step`.
+The cell below builds the linear track twice and reads both at the physical time 4 and the accepted step 100.
+The track also reports `ends_at`, the clock after which it holds its last value.
+
+```{python}
+#| label: clock
+ramp_config = {"type": "linear", "t0": 2.0, "t1": 6.0, "y0": 0.0, "y1": 1.0}
+by_time = build_track("ramp", TrackConfig(**ramp_config))
+by_step = build_track("ramp", TrackConfig(time="accepted_step", **ramp_config))
+for track in (by_time, by_step):
+    print(f"{track.time_base:14s} value {track.value(t=4.0, accepted_step=100)}, ends at {track.ends_at}")
+print("held after the end:", by_time.value(t=50.0, accepted_step=0))
+```
+
+The track on the physical time reads 0.5 at t = 4. The track on the accepted step reads 1.0, because step 100 lies past `t1 = 6`.
+
+## Step 3: shape a gust
+
+A gust rises, holds and falls. The library has no gust type, but `piecewise` interpolates linearly through `[x, y]` knots, so it draws one.
+The gust below rises to a peak of 2 over 0.25 of the clock. It holds the peak for a time `hold` and falls to 0 over 0.25.
+The right panel of the figure plots the exponential of the integral of the track.
+That is the factor by which a growth rate equal to the track amplifies a wave. The next step uses it.
+The slider changes the hold. The cell builds and reads a track for each position before the page loads.
+
+```{python}
+#| label: fig-gust
+#| fig-cap: "A gust of the piecewise track for ten holds, and the exponential of its integral."
+#| fig-alt: "Two panels against the clock from 0 to 2. The left panel shows a trapezoid gust of peak 2 that rises over 0.25, holds and falls over 0.25. The right panel shows the exponential of the integral of the gust, which rises and then stays flat. A slider sets the hold from 0.1 to 1."
+PEAK = 2.0
+HOLDS = [round(0.1 * k, 1) for k in range(1, 11)]
+fine = np.linspace(0.0, 2.0, 401)
+
+
+def gust(hold, peak=PEAK):
+    knots = [(0.0, 0.0), (0.25, peak), (0.25 + hold, peak), (0.5 + hold, 0.0)]
+    return TrackConfig(type="piecewise", knots=knots)
+
+
+def integral_of(config, clock):
+    track = build_track("rate", config)
+    rate = np.array([track.value(t=t, accepted_step=0) for t in clock])
+    steps = 0.5 * (rate[1:] + rate[:-1]) * np.diff(clock)
+    return rate, np.concatenate([[0.0], np.cumsum(steps)])
+
+
+shapes = {hold: integral_of(gust(hold), fine) for hold in HOLDS}
+fig_gust = make_subplots(rows=1, cols=2, subplot_titles=("track value", "exp of the integral"), horizontal_spacing=0.1)
+for index, (hold, (rate, integral)) in enumerate(shapes.items()):
+    start = index == 4
+    fig_gust.add_scatter(x=fine, y=np.round(rate, 5), mode="lines", name="gust", legendgroup="gust", showlegend=False, visible=start, row=1, col=1)
+    fig_gust.add_scatter(x=fine, y=np.round(np.exp(integral), 5), mode="lines", name="exp(integral)", legendgroup="growth", showlegend=False, visible=start, row=1, col=2)
+slider_steps = [
+    {
+        "label": f"{hold}",
+        "method": "update",
+        "args": [{"visible": [i // 2 == index for i in range(len(fig_gust.data))]}],
+    }
+    for index, hold in enumerate(HOLDS)
+]
+fig_gust.update_layout(
+    height=420,
+    sliders=[{"active": 4, "currentvalue": {"prefix": "hold = "}, "pad": {"t": 40}, "steps": slider_steps}],
+)
+fig_gust.update_xaxes(title_text="clock t", range=[0, 2])
+fig_gust.update_yaxes(range=[-0.1, 2.2], col=1)
+fig_gust.update_yaxes(range=[0.8, 13.0], col=2)
+for hold, (rate, integral) in shapes.items():
+    print(f"hold {hold:.1f}: integral {integral[-1]:.3f}, growth factor {np.exp(integral[-1]):.3f}")
+fig_gust
+```
+
+Move the slider. A longer hold widens the plateau, and the factor keeps rising until the gust ends. It stays flat after that.
+The integral of the gust is `peak * (hold + 0.25)`. A hold of 0.1 gives 0.700 and a factor of 2.014. A hold of 1.0 gives 2.500 and a factor of 12.182.
+
+## Step 4: drive a run with a track
+
+The run is a shear wave in a periodic box. The gas has density 1 and pressure 1.
+It moves along `y` with the speed `U sin(2 pi x)`, where `U = 0.01`.
+Nothing varies along `y` and the speed along `x` is 0. So pressure and advection do not act on the wave, and viscosity damps it as `exp(-nu k^2 t)`.
+Here `k = 2 pi` and `nu = 0.001`. The unforced run below checks this.
+
+The linear forcing law adds the force `rate * (u - mean(u))` per unit mass [@Lundgren2003; @Rosales2005].
+The mean of this wave is 0, so the force feeds the wave at the rate `rate`. The amplitude `a` then obeys `da/dt = (rate(t) - nu k^2) a`.
+The solution is `a(t) / a(0) = exp(integral of rate dt - nu k^2 t)`. The cells compare the run with this closed form.
+
+A binding sends a track to a knob of the law: `BindingConfig(target="forcing.params.rate", track="rate")`.
+The law needs a rate above 0, so the case states `rate: 0.01`. The track sets the rate that the law applies, and the run records it.
+The cell below builds the case on 16 by 4 cells with a CFL number of 0.9.
+The function `shear_run` steps one accepted step at a time. It records the amplitude `2 mean(u_y sin(2 pi x))`, the mean of `u_y` and the recorded rate.
+The function `predicted` integrates a track and returns the closed form.
+
+```{python}
+#| label: shear
+NU, WAVE, SPEED, END = 1e-3, 2 * np.pi, 0.01, 1.2
+CELLS = 16
+
+
+def shear_config(track=None, cfl=0.9, end=END):
+    case = CaseConfig(
+        id="control_tracks_walkthrough",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[CELLS, 4], length=[1.0, 0.25], unit="-"),
+            temporal=TemporalDiscretizationConfig(type="adaptive", grid=100_000, length=end, unit="-"),
+        ),
+        physics=CompressibleFluidsPhysicsConfig(
+            parameters=CompressibleFluidsParameters(dimension=2, specific_heat_ratio=1.4, dynamic_viscosity=NU),
+            forcing_term=None if track is None else {"type": "linear", "rate": 0.01},
+        ),
+        lattice=LatticeConfig(type="D2Q16", shifts=[0.0, 0.0], use_static_weights=True),
+        solver=FiniteVolumeSolverConfig(cfl=cfl),
+        boundary_conditions=BoundaryConditions(Periodic={"axes": ["x", "y"]}),
+    )
+    if track is None:
+        return SolverRunConfig(case=case)
+    control = RuntimeControlConfig(
+        tracks={"rate": track}, bindings=[BindingConfig(target="forcing.params.rate", track="rate")]
+    )
+    return SolverRunConfig(case=case, runtime_control=control)
+
+
+def wave(x, y):
+    x, _ = torch.meshgrid(x, y, indexing="ij")
+    velocity = torch.zeros(*x.shape, 2, dtype=x.dtype)
+    velocity[..., 1] = SPEED * torch.sin(WAVE * x)
+    return {"density": torch.ones_like(x), "velocity": velocity, "pressure": torch.ones_like(x)}
+
+
+centers = torch.as_tensor((np.arange(CELLS) + 0.5) / CELLS)
+
+
+def amplitude(observables):
+    along_y = observables["velocity"][0, 1].mean(dim=1)
+    return 2 * float((along_y * torch.sin(WAVE * centers)).mean())
+
+
+def shear_run(track=None, cfl=0.9, end=END):
+    run_cfg = shear_config(track, cfl, end)
+    solver = neurde.build_solver(
+        run_cfg, logger=NeurdeProcessLog.null("shear"), process_config=single_process_config(device="cpu")
+    )
+    state = initial_state(solver, run_cfg, wave)
+    rows, time = [(0.0, amplitude(state.observables), 0.0, 0.0)], 0.0
+    while time < end:
+        with torch.no_grad():
+            state = solver(state, pred_length=1, save_results=False)
+        time = state.observables["time"].item()
+        recorded = float(state.forcing["rate"]) if track is not None else 0.0
+        mean = float(state.observables["velocity"][0, 1].mean())
+        rows.append((time, amplitude(state.observables), recorded, mean))
+    time, amp, rate, mean = np.array(rows).T
+    return {"time": time, "ratio": amp / SPEED, "rate": rate, "mean": mean}
+
+
+def predicted(track, time):
+    """The closed form exp(integral of the rate - nu k^2 t), with the integral read from the track."""
+    fine = np.linspace(0.0, 2.0, 4001)
+    _, integral = integral_of(track, fine)
+    return np.exp(np.interp(time, fine, integral) - NU * WAVE**2 * time)
+
+
+RAMP = TrackConfig(type="linear", t0=0.0, t1=1.0, y0=0.0, y1=2.0)
+GUST = gust(0.5)
+```
+
+Two tracks drive the runs. The ramp is a `linear` track that rises from 0 to 2 over one unit of the clock and then holds.
+The gust is the one of the last step with a hold of 0.5, so it ends at t = 1. The third run has no forcing term at all.
+
+```{python}
+#| label: runs
+results = {"no track": shear_run(), "ramp": shear_run(RAMP), "gust": shear_run(GUST)}
+closed = {"no track": predicted(TrackConfig(type="constant", value=0.0), results["no track"]["time"])}
+closed["ramp"] = predicted(RAMP, results["ramp"]["time"])
+closed["gust"] = predicted(GUST, results["gust"]["time"])
+for name, result in results.items():
+    deviation = np.abs(result["ratio"] / closed[name] - 1).max()
+    print(
+        f"{name:9s} {len(result['time']) - 1} steps to t = {result['time'][-1]:.4f}, "
+        f"amplitude x{result['ratio'][-1]:.4f} (closed form x{closed[name][-1]:.4f}), "
+        f"largest deviation {deviation:.4f}, largest mean {np.abs(result['mean']).max():.1e}"
+    )
+for name, config in (("ramp", RAMP), ("gust", GUST)):
+    track = build_track("rate", config)
+    applied = [track.value(t=t, accepted_step=0) for t in results[name]["time"][1:]]
+    print(f"{name}: largest gap between the recorded rate and the track {np.abs(results[name]['rate'][1:] - applied).max():.1e}")
+```
+
+The unforced run keeps 0.9523 of its amplitude at t = 1.2239. The closed form gives 0.9528, and the run stays within 0.0007 of it along the way.
+The ramp grows to 3.8478 and the gust to 4.0430. The closed form gives 4.0236 and 4.2716, so the runs stay 4.4% and 5.4% below it at most.
+The mean of `u_y` stays below 2e-16, as the linear law adds no net force. The recorded rate equals the track at the clock that each step ends on.
+The next cell plots the tracks, the recorded rates, the amplitudes and the closed forms.
+
+```{python}
+#| label: fig-run
+#| fig-cap: "Three runs of the shear wave. The top panel shows the rate of each track, and the bottom panel the amplitude of the wave."
+#| fig-alt: "Two panels against the clock from 0 to 1.2. The top panel shows two tracks: a ramp from 0 to 2 over one unit of the clock and a trapezoid gust of peak 2. Markers show the rate that each run recorded and they lie on the lines. The bottom panel shows the amplitude of the wave: it decays slowly without a track and grows by about four with a ramp or a gust. A menu switches the vertical axis to a log scale."
+COLORS = {"no track": "#adb5bd", "ramp": "#4cc9f0", "gust": "#f72585"}
+shown = np.linspace(0.0, 1.25, 251)
+fig_run = make_subplots(
+    rows=2, cols=1, shared_xaxes=True, row_heights=[0.35, 0.65], vertical_spacing=0.12,
+    subplot_titles=("rate of the track", "amplitude of the wave, a / a0"),
+)  # fmt: skip
+for name, config in (("ramp", RAMP), ("gust", GUST)):
+    line, result = {"color": COLORS[name]}, results[name]
+    fig_run.add_scatter(x=shown, y=integral_of(config, shown)[0], mode="lines", name=f"{name}: track", legendgroup=name, showlegend=False, line=line, row=1, col=1)
+    fig_run.add_scatter(x=result["time"], y=np.round(result["rate"], 5), mode="markers", name=f"{name}: recorded rate", legendgroup=name, showlegend=False, marker={"color": COLORS[name], "size": 5}, row=1, col=1)
+tracks_of_runs = {"no track": TrackConfig(type="constant", value=0.0), "ramp": RAMP, "gust": GUST}
+for name, config in tracks_of_runs.items():
+    result = results[name]
+    fig_run.add_scatter(x=shown, y=np.round(predicted(config, shown), 5), mode="lines", name=f"{name}: closed form", legendgroup=name, showlegend=False, line={"color": COLORS[name], "dash": "dot"}, row=2, col=1)
+    fig_run.add_scatter(x=result["time"], y=np.round(result["ratio"], 5), mode="markers", name=name, legendgroup=name, marker={"color": COLORS[name], "size": 5}, row=2, col=1)
+axis = [
+    {"label": label, "method": "relayout", "args": [{"yaxis2.type": kind}]}
+    for label, kind in (("linear axis", "linear"), ("log axis", "log"))
+]
+fig_run.update_layout(
+    height=560,
+    updatemenus=[{"buttons": axis, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+    legend={"orientation": "h", "y": -0.15},
+)
+fig_run.update_xaxes(title_text="clock t", row=2, col=1)
+fig_run
+```
+
+## Step 5: read the identity of the run
+
+A run has an identity that names its dataset directory.
+The identity holds the type of each track and its parameters, with every default written out.
+The next cell builds the config of each run without stepping it. It prints the first 12 characters of each key.
+
+```{python}
+#| label: identity
+def key(config):
+    return Identity.from_run(config).key
+
+
+def ramp(**changes):
+    given = {"type": "linear", "t0": 0.0, "t1": 1.0, "y0": 0.0, "y1": 2.0} | changes
+    return key(shear_config(TrackConfig(**given)))
+
+
+def sine(**given):
+    return key(shear_config(TrackConfig(type="sine", amp=0.5, omega=3.0, **given)))
+
+
+keys = {
+    "no track": key(shear_config()),
+    "ramp": ramp(),
+    "ramp, t1 as the integer 1": ramp(t1=1),
+    "ramp, y1 = 2.5": ramp(y1=2.5),
+    "ramp, accepted steps": ramp(time="accepted_step"),
+    "gust": key(shear_config(GUST)),
+    "sine": sine(),
+    "sine, defaults written out": sine(center=0.0, phase=0.0),
+    "sine, center = 0.1": sine(center=0.1),
+}
+for name, value in keys.items():
+    print(f"{name:28s} {value[:12]}  same as the ramp: {value == keys['ramp']}")
+print("the sine with its defaults written out:", keys["sine"] == keys["sine, defaults written out"])
+```
+
+The ramp keeps its key when `t1` is the integer 1, because Neurde stores the validated track. A change of `y1`, of the clock or of the track type gives a new key.
+The sine with `center` and `phase` written out has the key of the sine without them. A `center` of 0.1 changes the key.
+
+## Try it
+
+The runs stay a few percent below the closed form. The next cell runs the short gust of hold 0.1 to t = 0.8 twice.
+The second run halves the CFL number, so it takes about twice as many steps.
+To try other changes, edit `PEAK` or the hold in the gust cell, or the `y1` of `RAMP`, and run the page again.
+
+```{python}
+#| label: refine
+short = gust(0.1)
+gaps = {}
+for cfl in (0.9, 0.45):
+    result = shear_run(short, cfl=cfl, end=0.8)
+    closed_form = predicted(short, result["time"])
+    gaps[cfl] = result["ratio"][-1] / closed_form[-1] - 1
+    print(f"CFL {cfl}: {len(result['time']) - 1} steps, amplitude x{result['ratio'][-1]:.4f}, closed form x{closed_form[-1]:.4f}, gap {gaps[cfl]:+.4f}")
+print(f"halving the CFL number scales the gap by {gaps[0.45] / gaps[0.9]:.2f}")
+```
+
+The gap falls from -0.0228 to -0.0107 when the CFL number halves, a factor of 0.47. The run approaches the closed form as the step shrinks.
+
+## What to look for
+
+- **The library.** Each of the 13 tracks equals its formula to 2e-15. The `square` and the `sawtooth` jump. The `drift` track keeps rising.
+- **The clock.** The same linear config reads 0.5 on the physical time and 1.0 on the accepted step. The track holds its last value after `ends_at`.
+- **The gust.** Its integral is `peak * (hold + 0.25)`, from 0.700 at a hold of 0.1 to 2.500 at a hold of 1.0.
+- **The recorded rate.** The run writes the rate that the track gives at the clock of each step. The gap to the track is 0.
+- **The amplitude.** The ramp ends at 3.8478 and the gust at 4.0430. The closed form puts the gust above the ramp too, at 4.2716 against 4.0236. The ramp rate is 2 at the end and the gust rate is 0.
+- **The step.** The run stays 0.07% from the closed form without a track, and 4.4% to 5.4% from it with one. Halving the CFL number cuts the gap to 0.47 of its size.
+- **The key.** The key changes with the parameters, the clock and the type of a track. It does not change with the spelling of a number or with a default that the config writes out.
+
+## Where this lives in Neurde
+
+- [Case and run configuration in Python](../api/config.qmd#tracks) lists `build_track`, `library_kinds`, `kind_from_function` and `register_track`.
+- [Running and reading a run in Python](../api/runtime.qmd) lists `TrackConfig`, `BindingConfig` and `RuntimeControlConfig`.
+- [Runtime control](../utils/runtime-control.qmd) lists the tracks, the bindings, the alarms and the signals, and the targets that a binding can name.
+- [Forcing laws](../kinetic-theory/forcing-laws.qmd#linear-forcing-law) states the linear law of this page.
+- [Forcing in Python](../api/forcing.qmd) lists the forcing models and laws.
+- The cases `simulations/testing/control_forcing_ramp.yaml` and `simulations/testing/control_inlet_ramp.yaml` state a track and a binding in YAML for an LBM run.

@@ -1,0 +1,41 @@
+# The finite-volume solver Sedov blast — 1D historical capability baseline (upstream/main style).
+# Uniform ρ=1 + cell-averaged center pressure spike (half of the peak of [@Kallikounis2022, Eq. 60]).
+# Face T average: sqrt (legacy 1D hardcode via
+# FINITE_VOLUME_FACE_PREDICTOR_TEMPERATURE_AVERAGE_DEFAULTS[1]; 2D was linear).
+# [@Kallikounis2022, Fig. 8] / paper-closer IC: ``sedov/kallikounis_2022``.
+#
+# Run: python -m neurde.apps.simulate case=sedov/default
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: open_ends
+
+id: default
+group: sedov
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [800]
+    length: [4.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 200000
+    length: 0.001
+    unit: "-"
+
+physics:
+  parameters:
+    dimension: 1
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 0.001
+
+solver:
+  transport:
+    face_pc:
+      temperature_average: sqrt

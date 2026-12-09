@@ -1,0 +1,47 @@
+# A slow magnetosonic wave, linear: a plane wave of relative density 1e-3 along x, in a uniform
+# field at 35 degrees to it, plasma beta 1, gamma = 5/3. The state is scaled so that its fastest
+# wave crosses `cfl` cells a step. The reference of the group is the linear eigenmode at the
+# time of the rollout. BGK.
+#
+# Run:
+#   python -m neurde.apps.simulate case=compressible_mhd/slow_wave launch.device=cuda
+defaults:
+  - /physics: compressible_mhd
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: short
+equilibrium_closure:
+  F: flux_mass
+  Gmom: flux_momentum
+  G: flux_energy
+  Gmag: mhd_g
+id: slow_wave
+group: compressible_mhd
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 64
+      - 64
+    resolution: 1
+  temporal:
+    grid: 1000
+    resolution: 1
+physics:
+  parameters:
+    relaxation_excess: 0.0034
+initial_conditions:
+  cfl: 0.1
+  mode: slow
+  plasma_beta: 1.0
+  amplitude: 1.0e-3
+  cycles:
+    - 1
+    - 0
+  field_angle_deg: 35.0
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y

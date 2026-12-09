@@ -1,0 +1,66 @@
+# A NACA 0012 airfoil in a laminar stream at chord Reynolds number 100 and Mach 0.1 (2D).
+#
+# The flow is steady: a thin attached boundary layer and a short wake. The stream is
+# weakly compressible and isothermal, so the only thing that changes the answer when the
+# section changes by a fraction of a cell is the treatment of the wall. The chord is 40
+# cells, the domain is twelve chords by five, and the leading edge is 100 cells from the
+# inflow face at the middle of the 200 rows (a position is a distance from the corner of
+# the box, so y = 100 is the middle). `reference.length` is the chord in cells, the length
+# of the Reynolds number. The top and bottom wrap, and the outflow absorbs the wake.
+# Change the section with `++case.obstacles.0.naca=2412`, the wall with
+# `++case.obstacles.0.wall.geometry=bouzidi`.
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+equilibrium_closure:
+  F: extended
+id: naca0012_laminar
+group: flow_around_objects
+features: [wake]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 480
+      - 200
+    resolution: 1
+  temporal:
+    grid: 16000
+    resolution: 1
+physics:
+  parameters:
+    reynolds: 100
+    mach: 0.1
+    reference:
+      density: 1.0
+      length: 40.0
+  output_variables:
+    - all
+boundary_conditions:
+  Periodic:
+    axes:
+      - y
+  x:
+    low:
+      type: inlet
+    high:
+      type: neuman
+      absorbing:
+        width: 30
+        sigma_max: 0.5
+obstacles:
+  - kind: Airfoil
+    enforcement: link_wall
+    naca: "0012"
+    chord: 40
+    leading_edge: [100.5, 100.0]
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: none
+      interior: fixed_equilibrium
+      reconstruction: halfway

@@ -1,0 +1,3 @@
+# A single process: no torchrun, the default.
+is_distributed: false
+is_slurm: false

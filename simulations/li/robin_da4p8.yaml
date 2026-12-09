@@ -1,0 +1,118 @@
+# [@Li2026, Sec. 5.3] — Robin top wall, Da ≈ 4.8 (adapted).
+#
+# WARNING: Dual-pop D2Q9 F+G port — not paper D2Q5 tables.
+#
+# Closed cavity: left isothermal Grad (T_left), bottom/right adiabatic,
+# top Robin F = k_r (T_eq - T), a flux of temperature (k_r a speed). Fluid height W = 72, α ≈ ν/Pr = 0.08,
+# k_r = Da·α/W = 4.8·0.08/72 ≈ 0.005333. Cold IC so T evolves visibly.
+#
+# Run:
+#   python -m neurde.apps.simulate case=li/robin_da4p8
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: robin_da4p8
+group: li
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [100, 80]
+    resolution: 1
+  temporal:
+    grid: 5000
+    resolution: 1
+
+lattice:
+  shifts: [0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 0.0
+    kinematic_viscosity: 0.08
+    freestream_hold: viscosity
+    specific_heat_ratio: 1.4
+    prandtl: 1.0
+    reference:
+      length: 72
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+
+initial_conditions:
+  density: 1.0
+  temperature: 0.2
+
+boundary_conditions: {}
+
+obstacles:
+  - kind: Box
+    enforcement: link_wall
+    low:
+      - 0
+      - 0
+    high:
+      - 3
+      - 79
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: isothermal
+      wall_temperature: 0.26
+      interior: fixed_equilibrium
+  - kind: Box
+    enforcement: link_wall
+    low:
+      - 4
+      - 0
+    high:
+      - 99
+      - 3
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: adiabatic
+      interior: fixed_equilibrium
+      reconstruction: halfway
+  - kind: Box
+    enforcement: link_wall
+    low:
+      - 96
+      - 4
+    high:
+      - 99
+      - 75
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: adiabatic
+      interior: fixed_equilibrium
+      reconstruction: halfway
+  - kind: Box
+    enforcement: link_wall
+    low:
+      - 4
+      - 76
+    high:
+      - 99
+      - 79
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: robin
+      # Da = 4.8, alpha = nu / Pr = 0.08, W = 72: k_r = Da alpha / W
+      reaction_rate: 0.0053333333
+      equilibrium_temperature: 0.2
+      interior: fixed_equilibrium
+      reconstruction: halfway

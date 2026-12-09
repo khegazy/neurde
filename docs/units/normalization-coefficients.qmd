@@ -1,0 +1,585 @@
+---
+title: "Normalization coefficients"
+date: 2026-08-17
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page specifies, at reproduction level, how neurde determines every normalization
+coefficient. It states what the coefficients are. It states how neurde derives them when
+the user provides none. It states how the discretization can change to move the lattice
+variables into numerically stable regions. It states how the per-variable conversion
+factors follow from four base scales by dimensional analysis.
+
+A reader who knows undergraduate fluid mechanics and dimensional analysis can follow the
+page without having used a lattice Boltzmann (LBM) code before. The referenced module
+implements every formula below verbatim. Regression tests (`tests/units/test_worked_examples.py`,
+`tests/units/test_conversion.py`) pin the worked numbers, so this text and the code cannot
+drift apart silently.
+
+The primary sources are [@Krueger2017, Ch. 7], [@Latt2008] and
+[@Frapolli2020, Sec. 2.1].
+
+## 1. The frames and the four base coefficients
+
+neurde evolves fields in **lattice units**, in which the grid spacing, the time
+step, and the reference density are all equal to one. Users author configs and
+read outputs in **physical units** (SI, CGS, or a custom system). A
+**dimensionless** frame (domain length and reference velocity scaled to one)
+exists as conceptual bookkeeping between the two. Data nonetheless converts
+physical → lattice in a single multiply. There are no separate dimensionless
+arrays.
+
+Four _base_ conversion coefficients generate everything
+(`neurde/units/conversion.py`):
+
+$$
+C_x = \Delta x_p, \qquad
+C_t = \Delta t_p, \qquad
+C_\rho = \rho_{0,p}, \qquad
+C_T = \frac{T_{\mathrm{ref},p}}{\theta_0},
+\tag{1}
+$$
+
+where $\Delta x_p$ is the physical size of one grid cell (m). The physical duration of
+one time step (s) is $\Delta t_p$. A reference density $\rho_{0,p}$ has units of
+kg/m$^D$ for spatial dimension $D$. The coefficient $C_T$ is the physical temperature that
+corresponds to the lattice reference temperature $\theta_0$. The velocity set fixes
+the lattice temperature: $1/3$ for the D2Q9 family, $1$ for the Gauss–Hermite lattices.
+A physical value converts to its lattice value by division and back
+by multiplication:
+
+$$
+v_l = \frac{v_p}{C_v}, \qquad v_p = v_l\,C_v ,
+\tag{2}
+$$
+
+with $C_v$ the variable's conversion factor from Sec. 5. One exception —
+pressure — uses an _affine_ map (Sec. 6).
+
+Internally neurde stores the four base coefficients as the four-key
+**characteristic-scales** dictionary $\{\text{mass},\ \text{length},\
+\text{time},\ \text{temperature}\}$, related by
+
+$$
+\text{length} = C_x, \quad
+\text{time} = C_t, \quad
+\text{temperature} = C_T, \quad
+\text{mass} = C_\rho\, C_x^{D} .
+\tag{3}
+$$
+
+Eq. (3) defines the mass entry so that the density factor
+$\text{mass}/\text{length}^{D}$ equals $C_\rho$ _exactly_ (no floating-point
+detour), matching `build_context` (`neurde/context/build.py`).
+
+**Which length is $C_x$.** $C_x$ is the cell size $\Delta x_p = L/N$ of a domain
+of physical length $L$ on $N$ cells per axis, not the domain length $L$. Read as
+the two conceptual stages, the first divides by $L$ and takes the domain onto
+$[0, 1]$. The second _multiplies_ by $N$, because a lattice coordinate
+counts cells and the domain spans $N$ of them:
+
+$$
+x_l = N\,\frac{x_p}{L} = \frac{x_p}{L/N} = \frac{x_p}{C_x} .
+$$
+
+Dividing by $N$ in the second stage would put the whole domain inside a
+fraction of one cell and give a spurious $L/N^2$. Two checks fix the direction.
+First, the domain edge $x_p = L$ must land on the last cell, $x_l = N$. Second, one cell per
+step, $u_p = \Delta x_p/\Delta t_p$, must map to the unit lattice velocity.
+With $C_x = L$ it would map to $1/N$. The composition is a pure rescaling, so
+collapsing it into the single division of Eq. (2) is exact. The problem scales
+$L$ and $U_0$ therefore never act as divisors. They enter only through the
+Reynolds number of Eq. (5), where $N$ is the characteristic length in cells,
+and through the choice of $N$. It follows that the length and time entries of
+the characteristic scales are the _discretization_ scales $\Delta x_p$ and
+$\Delta t_p$. Under `units: lattice` all four scales must be exactly 1.0,
+which `check_lattice_unit_system` (`neurde/simulation/scales.py`)
+enforces at construction.
+
+## 2. Determination when no coefficients are provided
+
+### 2.1 The trivial default: everything is one
+
+If the config declares `units: lattice` (or no units at all), every base
+coefficient is 1. The discretization `resolution` fields pin the length and time scales,
+and their default is 1. The free density and temperature gauges default to 1
+(`UnitsConfig.density_gauge` / `temperature_gauge`). A physics with a pinned temperature
+scale replaces the temperature gauge. Equation (2) is then
+the identity, recorded outputs equal lattice values, and the entire machinery
+of this page is pure bookkeeping. Every pre-existing lattice config
+sees an identity conversion, with every scale factor equal to 1. The machinery stays
+on one code path whether or not the config authors characteristic scales.
+
+### 2.2 The `optimal` path: deriving the coefficients from the physics alone
+
+When the user provides _physics_ rather than numerics, neurde derives the grid
+count $N$, the time step $\Delta t_p$, and with them all four base
+coefficients. Examples of physics are a Reynolds number, a
+characteristic length and velocity, and a fluid viscosity. This is the
+`discretization.optimal` block. The `optimize_grid` preprocessing app derives it
+before any run
+([`docs/campaigns/optimize-grid.qmd`](../campaigns/optimize-grid.qmd)).
+Each physics implements the derivation in `neurde/physics_schemes/<physics>/optimize_grid.py`,
+with shared machinery in `neurde/units/optimal.py` and `neurde/units/anchoring.py`.
+
+The starting point is the **master relation** of athermal LBM. The Chapman–Enskog result ties the lattice
+kinematic viscosity to the BGK relaxation time $\tau$. Two sources, [@Qian1992]
+and [@Krueger2017, Ch. 7], give the result:
+
+$$
+\nu_l = c_s^2\left(\tau - \tfrac{1}{2}\right),
+\qquad c_s^2 = \theta_0 ,
+\tag{4}
+$$
+
+while the Reynolds number, which must be _identical_ in every frame, links the
+lattice velocity $u_l$ (cells per step), the grid count $N$, and $\nu_l$:
+
+$$
+\mathrm{Re} = \frac{u_l\, N}{\nu_l} .
+\tag{5}
+$$
+
+Substituting (4) into (5) and solving for $\tau$ gives the central design
+equation:
+
+$$
+\tau = \frac{1}{2} + \frac{u_l\,N}{\theta_0\,\mathrm{Re}} .
+\tag{6}
+$$
+
+Two of the three lattice quantities $(u_l, N, \tau)$ are free. The third
+follows. neurde's derivation proceeds in three steps.
+
+**Step 1 — choose the lattice velocity $u_l$.** The knob
+`discretization.optimal.u_lattice` sets it. Unset, the knob is the speed at which the density
+variation $\mathrm{Ma}_l^2/2$ of the athermal model ($\mathrm{Ma}_l =
+u_l/\sqrt{\theta_0}$) reaches the tolerance `units.tolerances.compressibility`.
+The tolerance is 0.5 %, so $\mathrm{Ma}_l = 0.1$ [@Dellar2003]. A smaller tolerance costs more
+time steps for the same physical duration. When the physics config carries a
+Mach number, Mach matching, $u_l = \mathrm{Ma}\sqrt{\gamma R \theta}$,
+**overrides** the knob and the tolerance. The match makes the derived $\tau$ equal
+the $\tau$ the physics actually realizes at run time.
+
+**Step 2 — resolve the grid count $N$** (`resolve_N` in
+`neurde/units/optimal.py`). Each active constraint contributes a _lower bound_
+on $N$. The binding constraint is the maximum, and $N$ is its ceiling. With
+defaults in parentheses:
+
+1. **Stability.** Inverting (6),
+   $N(\tau) = (\tau - \tfrac12)\,\theta_0\,\mathrm{Re}/u_l$. The least $\tau$
+   at which BGK on the lattice is linearly stable at the flow speed
+   $u_l/m$ comes from the lattice's links and weights (`neurde/units/error_models.py`).
+   Here $m$ is the tolerance `units.tolerances.stability_margin` (0.5).
+   The least $\tau$ bounds $N$ from below. It says nothing of accuracy, so the derivation
+   refuses a case that sets no other constraint.
+2. **Target τ** (opt-in, `tau_target`). The value 0.809 is the cavity-flow value
+   [@Zhao2013], a design balance with no error
+   attached. The constraint is $N = (\tau_\mathrm{target} - \tfrac12)\,\theta_0\,
+   \mathrm{Re}/u_l$.
+3. **Points per feature** (opt-in): $N \ge n_\mathrm{ppf}\, L_{0,p} /
+   \ell_\mathrm{feature}$.
+4. **Boundary layer** (opt-in): at least $n_\mathrm{BL}$ points (default 5)
+   across the laminar estimate $\delta_\mathrm{BL} \sim L\,\mathrm{Re}^{-1/2}$,
+   that is $N \ge n_\mathrm{BL}\sqrt{\mathrm{Re}}$.
+5. **Cell-Reynolds cap** (opt-in): $\mathrm{Re}/N \le \mathrm{Re}_\mathrm{cell}^{\max}$.
+6. **Kolmogorov scale** (opt-in, `resolve_kolmogorov`): the lattice Boltzmann
+   equation reproduces the low-order statistics of a pseudo-spectral method for
+   decaying turbulence when $\Delta x \le \eta$ [@Peng2010]. Here $\eta \sim L\,\mathrm{Re}^{-3/4}$, so
+   $N \ge \mathrm{Re}^{3/4}/s$ for a spacing $s$ (`kolmogorov_spacing`, 1.0).
+7. **Wall slip** (opt-in, `slip_tolerance`): halfway bounce-back with BGK
+   leaves a slip of $(16\Lambda/3 - 1)/N^2$ of the centreline velocity with
+   $\Lambda = (\tau - \tfrac12)^2$ [@Krueger2017, Eq. 5.67]. The constraint bounds $N$ from
+   both sides when the viscous slip $16u_l^2/(3\theta_0^2\mathrm{Re}^2)$ exceeds
+   the tolerance.
+
+The derivation records every dropped or added constraint in an audit list. There are no
+silent caps. If the required $N$ exceeds the configured `max_grid` budget, the
+derivation _raises_ with the remediation options of Sec. 3.4 rather than
+quietly truncating.
+
+**Step 3 — fix the time step $\Delta t_p$**, which converts the lattice clock
+to seconds. Two scaling laws exist (`neurde/units/anchoring.py`, [@Latt2008]).
+Choosing between them is a physics decision:
+
+- **Acoustic scaling** ($\Delta t_p \propto \Delta x_p$): fix the lattice
+  velocity and invert its definition,
+
+  $$
+  u_l = \frac{U_{0,p}\,\Delta t_p}{\Delta x_p}
+  \quad\Longrightarrow\quad
+  \Delta t_p = \frac{u_l\,\Delta x_p}{U_{0,p}} .
+  \tag{7}
+  $$
+
+  Mandatory whenever the physical sound speed matters (acoustics, compressible
+  flow): the number of steps for a fixed duration grows only as $N$.
+
+- **Diffusive scaling** ($\Delta t_p \propto \Delta x_p^2$): fix $\tau$ (hence
+  $\nu_l$) and invert the viscosity conversion,
+
+  $$
+  \nu_l = \frac{\nu_p\,\Delta t_p}{\Delta x_p^2}
+  \quad\Longrightarrow\quad
+  \Delta t_p = \frac{\nu_l\,\Delta x_p^2}{\nu_p} .
+  \tag{8}
+  $$
+
+  Correct for steady incompressible convergence: it holds the
+  $O(\mathrm{Ma}_l^2)$ compressibility error at or below the $O(\Delta x^2)$
+  discretization error. However, it silently sends the physical sound speed to
+  infinity, so it is wrong whenever acoustics matter. Steps grow as $N^2$.
+
+With $N$ and $\Delta t_p$ resolved, $C_x = L_{0,p}/N$ and $C_t = \Delta t_p$,
+and the four-key dictionary (3) follows. The derivation returns a complete
+`ScaleReport` (Sec. 7), which holds that dictionary as `scales`.
+
+### 2.3 Physics-specific anchors in the `optimal` path
+
+Three physics replace or extend a step above:
+
+**Compressible fluids — temperature anchoring** ([@Frapolli2020, Sec. 2.1],
+convention $R_\mathrm{lat} = 1$, and `anchor_temperature` in
+`neurde/units/anchoring.py`). The thermal equilibrium weights are _nonlinear_
+in the lattice temperature $\theta$, so temperature is not a free gauge.
+The anchoring has to pin the physical reference temperature at the lattice anchor
+$\theta_0$. This fixes the velocity and temperature coefficients
+simultaneously:
+
+$$
+C_u = \sqrt{\frac{R_p\,T_{\mathrm{ref},p}}{\theta_0}}, \qquad
+\Delta t_p = \frac{\Delta x_p}{C_u}, \qquad
+C_T = \frac{T_{\mathrm{ref},p}}{\theta_0},
+\tag{9}
+$$
+
+with $R_p$ the _physical_ specific gas constant, resolved with precedence
+`R_specific` > `molar_mass` > named `fluid` > air
+(`neurde/physics_schemes/common/thermodynamics.py`). The adiabatic exponent $\gamma$
+does **not** appear: it cancels between the physical and lattice adiabatic
+sound speeds ($a_p = C_u\,a_l$ with $a = \sqrt{\gamma R T}$ on both sides).
+In the compressible regime the lattice velocity is therefore _derived, never
+chosen_: anchoring the temperature fixes the clock, and $u_l$ follows from
+the Mach number.
+
+**Acoustic — points per wavelength + acoustic Courant.** $N$ comes from a
+points-per-wavelength requirement. The viscosity gives $\tau$ by the shared
+BGK map $\tau = \tfrac12 + \nu_l/\theta_0$ [@Xiao2025]. The derivation
+anchors the clock so that the configured ambient sound speed $c_0$ _is_ the propagation
+speed:
+
+$$
+\Delta t_p = \frac{\Delta x_p\,\sqrt{\theta_0}}{c_{0,p}}
+\quad\Longleftrightarrow\quad
+c_0^{\,l} = \sqrt{\theta_0}.
+\tag{10}
+$$
+
+Populations stream one cell per step, so the lattice sound speed is a property
+of the lattice. Only this choice of $\Delta t_p$ makes the physical $c_0$
+emerge. An arrival-time oracle in
+`tests/units/test_physical_oracles.py` verifies this: a pulse peak reaches radius $r$ at
+$t = r/c_0$ seconds on the recorded clock.
+
+**Shallow water — Froude matching.** The celerity $c = \sqrt{g h}$ plays the
+role of the wave speed and the Froude number that of the Mach number. The
+derivation matches $\mathrm{Fr} = U/c$ and binds $u_l = \mathrm{Fr}\,c_l$
+[@Zhou2002].
+
+## 3. Altering the discretization to reach stable lattice regions
+
+The derivation of Sec. 2.2 is one instance of a general skill. The skill reads the
+lattice variables of a run and moves them into stable, accurate regions by
+changing $N$, $\Delta t_p$, or $u_l$. This section gives the map.
+
+### 3.1 The stability landscape
+
+Three lattice quantities matter, with hard failure edges and soft accuracy
+edges. Each soft edge is a model of `neurde/units/error_models.py` at a
+tolerance of `units.tolerances`, not a fixed number:
+
+| Quantity                       | Hard edge (FAIL)                               | Soft edge (WARN)                                              | Source                         |
+| ------------------------------ | ---------------------------------------------- | ------------------------------------------------------------- | ------------------------------ |
+| relaxation time $\tau$         | $\tau \le 1/2$ (negative viscosity)            | —                                                             | [@Frapolli2020; @Dellar2002]   |
+| lattice velocity $u_l$         | $\lvert u_l\rvert \ge (\sqrt{3} - 1)\,c_s$     | density variation $u_l^2/(2\theta_0)$ above `compressibility` | [@Wissocq2020; @Dellar2003]    |
+| lattice temperature $\theta_0$ | outside the lattice's weight-positivity window | within 10% of an edge                                         | [@Frapolli2020] + numeric scan |
+
+The `ScaleReport` reports the Knudsen number $\mathrm{Kn} = \mathrm{Ma}_l/\mathrm{Re}$ with
+the similarity parameters. No check tests it.
+
+`lattice.temperature_window()` computes the temperature window _numerically_ per
+lattice by scanning equilibrium-weight positivity. The D2Q9
+family admits $\theta \in (0, 1)$. The Gauss–Hermite lattices carry no
+window, because their weights are $\theta$-independent. neurde trusts no closed-form
+window constants.
+
+### 3.2 The algebra of moving τ
+
+Rearranging the master relation (6):
+
+$$
+\tau - \frac{1}{2} = \frac{u_l\,N}{\theta_0\,\mathrm{Re}}
+\tag{11}
+$$
+
+so, at fixed Reynolds number, the distance from the stability edge is
+proportional to the _product_ $u_l N$. Three consequences:
+
+1. **τ too small** (the common high-Re problem, since
+   $\tau \to 1/2$ as $\mathrm{Re} \to \infty$ at fixed $u_l N$): raise $u_l$,
+   and if that is not enough, increase $N$.
+   Cost: raising $u_l$ trades accuracy, because the $O(\mathrm{Ma}_l^2)$ error grows.
+   Raising $N$ costs $N^D$ memory and, under acoustic scaling, $N^{D+1}$
+   total work.
+2. **τ too large** (over-resolved diffusion, poor advection accuracy): lower
+   $u_l$ or coarsen $N$.
+3. **Neither is enough**: change the _collision operator_ or reduce
+   the resolved Reynolds number by explicit/implicit LES. The MRT, entropic and
+   regularized operators are all more stable near $\tau = 1/2$ than plain BGK.
+
+These are exactly the remediation loops L1–L3 the startup validator prints
+(Sec. 3.4).
+
+### 3.3 The algebra of moving $u_l$
+
+The lattice velocity is $u_l = U_{0,p}\Delta t_p/\Delta x_p$: at fixed
+physical velocity it moves _linearly with the time step_. To pull a run back
+from the $(\sqrt{3}-1)\,c_s$ stability ceiling, reduce $\Delta t_p$ — equivalently,
+under acoustic scaling (7), increase $N$. For genuinely supersonic lattice
+speeds the standard lattices also support integer **shift** velocities
+(`lattice.shifts`). A shift re-centers the discrete velocity set around a mean
+flow. neurde treats the shift as static configuration. The $u_l$ FAIL
+remediation names it as the alternative to refining the clock.
+
+### 3.4 The remediation loops, verbatim
+
+The startup validator (Sec. 8) prints a `-> FIX:` line for every WARN/FAIL.
+The strings, word for word, are under [Remediation loops](validation.qmd#remediation-loops).
+
+## 4. Determination when a discretization IS provided (the `given` path)
+
+Most configs provide the grid and resolutions directly
+(`discretization.spatial.grid`, `spatial.resolution`, `temporal.resolution`).
+Then (`build_context`, `neurde/context/build.py`):
+
+1. $C_x = $ `spatial.resolution` and $C_t = $ `temporal.resolution` — length
+   and time are **pinned to the discretization**, never free.
+2. The density coefficient is a **free gauge**, because the governing equations are
+   homogeneous in density. $C_\rho$ comes from
+   `units.characteristic_scales.density`. That value is a number, or the name of a fluid.
+   neurde resolves a fluid name from a reference table (`neurde/units/fluids.py`).
+   The table holds water (997 kg/m³ at 25 °C), air (1.225 kg/m³) and other fluids. neurde converts the result
+   into the run's unit system. Default 1.
+3. The temperature coefficient defaults to
+   `units.characteristic_scales.temperature` (default 1), **except** for
+   physics with an equation of state and the ones whose temperature is the lattice
+   variance. A physics whose temperature is the lattice variance θ₀ (the isothermal
+   physics, acoustic, shallow water) has $C_T = C_u^2$. Here θ₀ is a velocity², so
+   `temperature`, `fluid_sound_speed` and `velocity_init` convert like any other
+   parameter. This rule replaces a stated temperature scale. The compressible
+   physics _derives_ its
+   temperature scale so that the lattice gas constant is one
+   (`CompressibleFluidsPhysicsParameters.eos_temperature_scale`):
+
+   $$
+   C_T = \frac{C_x^2}{R_p\,C_t^2} \;=\; \frac{C_u^2}{R_p}
+   \;=\; \frac{T_{\mathrm{ref},p}}{\theta_0},
+   \tag{12}
+   $$
+
+   which is Eq. (9) solved in the other direction: with the clock already
+   fixed, the anchoring relation determines $C_T$ instead of $\Delta t_p$.
+   `build_context` puts this value into the characteristic scales before it
+   builds the conversion factors, _replacing_ any configured temperature gauge.
+   Thermal LBM pins temperature physically, so it is not a free knob.
+
+4. `build_context` assembles the four-key dictionary per Eq. (3). It takes $D$ from the
+   grid and re-affirms it from the lattice once the lattice exists.
+
+If the physics' `parameters` _also_ state a characteristic length as `reference.length`,
+the `optimize_grid` derivation uses it for the physical spacing. The spacing is
+$C_x = L_{0,p}/N$ (`FlowReference.length_or_unit` in `neurde/units/flow_reference.py`). A given
+grid takes its spacing from `spatial.resolution` alone.
+
+## 5. From four base coefficients to per-variable factors
+
+Every recorded observable gets its conversion factor from its one dimension, by
+pure dimensional analysis on
+the four base scales $m$ (mass), $L$ (length), $t$ (time), $T$
+(temperature). `quantity_factor` in `neurde/units/quantities.py` renders the factor when
+the units table makes its entry. The same module holds the core dimensions. Writing $[v] = m^a L^b t^c T^d$, the factor is
+
+$$
+C_v = m^a\, L^b\, t^c\, T^d .
+\tag{13}
+$$
+
+The full table, with $D$ the spatial dimension (volumetric quantities are
+"per $D$-volume", so their exponents depend on $D$):
+
+| Variable                                                           | Dimensions                 | Factor               |
+| ------------------------------------------------------------------ | -------------------------- | -------------------- |
+| density                                                            | $m L^{-D}$                 | $C_\rho$             |
+| velocity, `fluid_sound_speed`, `velocity_init`                     | $L t^{-1}$                 | $C_u = C_x/C_t$      |
+| temperature                                                        | $T$                        | $C_T$                |
+| pressure, energy density, momentum-flux tensor                     | $m L^{2-D} t^{-2}$         | $C_p = C_\rho C_u^2$ |
+| specific energy                                                    | $L^2 t^{-2}$               | $C_u^2$              |
+| kinematic viscosity `nu`, resistivity                              | $L^2 t^{-1}$               | $C_\nu = C_x^2/C_t$  |
+| dynamic viscosity `mu`                                             | $m L^{2-D} t^{-1}$         | $C_\rho C_\nu$       |
+| magnetic field (convention [@Dellar2002], $\mu_0$ absorbed)       | $m^{1/2} L^{1-D/2} t^{-1}$ | $\sqrt{C_p}$         |
+| current, $\nabla\!\cdot\!B$, $B$-gradients                         | $m^{1/2} L^{-D/2} t^{-1}$  | $\sqrt{C_p}/C_x$     |
+| mass-density rate (acoustic `q`)                                   | $m L^{-D} t^{-1}$          | $C_\rho / C_t$       |
+| force density (`F_src`, `momentum_source`)                         | $m L^{1-D} t^{-2}$         | $C_\rho C_x / C_t^2$ |
+| quadrupole stress amplitudes (`B_src`, `b_src`)                    | $m L^{2-D} t^{-2}$         | $C_p$                |
+| vorticity, dilatation                                              | $t^{-1}$                   | $1/C_t$              |
+| acceleration (gravity)                                             | $L t^{-2}$                 | $C_x/C_t^2$          |
+| $R_\mathrm{specific}$, $C_v$, $C_p^{\text{(heat)}}$                | $L^2 t^{-2} T^{-1}$        | $C_u^2/C_T$          |
+| time (physical channel), `dt`                                      | $t$                        | $C_t$                |
+| height (shallow water)                                             | $L$                        | $C_x$                |
+| populations ($F$, $G$, ...)                                      | the moment's dimension     | the moment's factor  |
+| Mach, `time_index`, `time_convection`, relaxation scales           | dimensionless              | none                 |
+
+Tests (`tests/units/test_conversion.py`) enforce three consistency rules:
+
+- Every factor equals Eq. (13) against an _independent_ exponent table, for
+  $D \in \{1,2,3\}$.
+- The derived identities hold between factors ($C_\mu = C_\rho C_\nu$,
+  $C_p = C_\rho C_u^2$, $C_B^2 = C_{E\text{-density}}$, $C_R\,C_T = C_u^2$,
+  ...).
+- Every variable with a factor has a physical unit label, and every variable with a
+  physical unit label has a factor. Both
+  come from one dimension per entry of the units table. The runtime
+  conversion (`convert_mapping`) _fails loudly_ on any variable with no entry,
+  so a new observable cannot reach the record unconverted by omission.
+
+## 6. Coefficients that are not pure rescalings
+
+Two families of coefficients sit outside Eq. (2).
+
+**The pressure reference $p_\mathrm{ref}$ (affine offset).** The paragraph moved to
+[Pressure convention](pressure-convention.qmd#the-pressure-reference-as-an-affine-offset),
+with Eq. (14).
+
+**Per-physics relaxation-time formulas.** There is deliberately no universal
+$\tau(\nu)$ map. All physics share $\tau = \tfrac12 +
+\text{transport}/\text{pressure scale}$, but the denominator differs.
+The weakly-compressible physics uses
+$c_s^2 = \gamma R \theta$ (≡ $\theta_0$ under an
+isothermal-consistency check). Shallow water and
+each MHD sub-lattice use the lattice $\theta_0$ [@Dellar2002]. Compressible momentum
+uses the _per-cell_ isothermal pressure
+$\rho\,T$ [@Saadat2019, Eq. 40], and the Prandtl
+number sets the energy relaxation. The formulas live in `neurde/units/relaxation.py`, each with its
+citation.
+
+## 7. Where the coefficients live and how they are persisted
+
+One frozen object per run, the `ScaleReport` (`neurde/units/scale_report.py`),
+holds the resolved scales and the conversion factors. It also holds the lattice block ($u_l$,
+$\nu_l$, $\tau$, $\theta_0$, window bounds), the similarity parameters
+(Re/Ma/Pr/Kn/Fr/Pm), the pressure policy and $p_\mathrm{ref}$.
+`BaseSolver._settle_scales` produces it from the context's scales at run time (given grid).
+The physics' grid optimizer produces it inside the `optimize_grid` app (optimal path).
+neurde persists it to every
+output file as the `normalization_plan` attribute. The file also carries
+`characteristic_scales`, `units` (per-variable labels), `discretization` and the
+`pressure_convention` attribute. neurde leaves out the `pressure_convention` attribute
+when the physics records no pressure. A
+recorded file therefore carries everything needed to reproduce its own normalization.
+
+## 8. Startup validation
+
+At solver construction, the solver runs the `ScaleReport` through the check table of
+Sec. 3.1 (`neurde/units/validation.py`). The mode is `strict | warn | off`, and it
+defaults to warn. The `optimize_grid` app validates an `optimal`-derived `ScaleReport`
+strictly, before the run exists. The solver skips checks whose inputs are absent, so a
+dimensionless legacy run validates only grid sanity. `BasePhysics.validation_checks`
+appends physics-specific checks. An example is the weakly-compressible isothermal
+consistency $\gamma R \theta = \theta_0$, which guarantees that the equation-of-state
+sound speed _is_ the lattice sound speed.
+
+## 9. Worked examples (regression-pinned numbers)
+
+**Water lid-driven cavity (given/derived hybrid).** Water has
+$\rho_0 = 997$ kg/m³ and $\nu_p = 10^{-6}$ m²/s. The cavity has $L_0 = 0.1$ m and
+$U_0 = 0.01$ m/s, so $\mathrm{Re} = U_0 L_0/\nu_p = 1000$. Choose $N = 200$
+and $u_l = 0.02$:
+
+$$
+\nu_l = \frac{u_l N}{\mathrm{Re}} = 0.004, \qquad
+\tau = \frac12 + \frac{\nu_l}{\theta_0} = \frac12 + 3\,\nu_l = 0.512,
+$$
+
+$$
+C_x = \frac{L_0}{N} = 5\times10^{-4}\ \mathrm{m}, \quad
+C_u = \frac{U_0}{u_l} = 0.5\ \mathrm{m/s}, \quad
+C_t = \frac{C_x}{C_u} = 10^{-3}\ \mathrm{s},
+$$
+
+$$
+C_p = \rho_0 C_u^2 = 249.25\ \mathrm{Pa}, \qquad
+\mathrm{Ma}_l = u_l\sqrt{3} \approx 0.0346, \qquad
+\mathrm{Kn} = \frac{\mathrm{Ma}_l}{\mathrm{Re}} \approx 3.46\times10^{-5}.
+$$
+
+The lattice background pressure in physical units is $c_s^2\rho_0^l C_p =
+249.25/3 \approx 83.1$ Pa. That is three orders of magnitude below the true
+$\sim10^5$ Pa ambient. This is _why_ neurde must never derive $p_\mathrm{ref}$
+from lattice-side quantities. neurde attaches it externally instead, via Eq. (14) of [Pressure convention](pressure-convention.qmd#the-pressure-reference-as-an-affine-offset).
+These conversion factors reproduce an independent re-implementation of
+OpenLB 1.8.1's `UnitConverter` to $10^{-12}$ relative
+(`tests/units/test_openlb_parity.py`).
+
+**Compressible air at Ma = 0.496 (optimal path).** With the air gas identity
+and temperature anchoring (9) at $N = 200$: $C_u \approx 508.2$ m/s,
+$u_l \approx 0.339$, $\tau_1 \approx 0.5185$, $\tau_2 \approx 0.526$ —
+pinned in `tests/runtime/test_optimize_grid.py::test_air_worked_example_anchoring_numbers`
+($C_u$, $u_l$) and `::test_air_worked_example_taus_at_n200` ($\tau_1$, $\tau_2$).
+
+## 10. Reproduction summary
+
+To reproduce neurde's normalization from scratch:
+
+1. **Decide the frame.** Dimensionless: all coefficients are 1. Stop.
+2. **Fix length and time.** Given path: $C_x, C_t$ are the discretization
+   resolutions. Optimal path: choose $u_l$ (the compressibility tolerance, or Mach-matched).
+   Resolve $N$ as the ceiling of the maximum over the active lower bounds of
+   Sec. 2.2 step 2, and set $C_x = L_{0,p}/N$. Then set $C_t$ by acoustic (7),
+   diffusive (8), or temperature anchoring (9), as the physics dictates.
+3. **Fix the density gauge.** $C_\rho$ is the configured number or named-fluid
+   reference, default 1. Set $\text{mass} = C_\rho C_x^D$.
+4. **Fix the temperature coefficient.** A physics with neither an equation of state
+   nor a lattice-variance temperature takes a free gauge (default 1). The
+   lattice-variance physics (isothermal, acoustic, shallow water) take $C_T = C_u^2$.
+   The compressible physics takes Eq. (12), which pins $R_\mathrm{lat} = 1$.
+5. **Generate every per-variable factor** from Eq. (13) with the exponent
+   table of Sec. 5.
+6. **Resolve the pressure reference** by the physics' precedence and make the
+   pressure map affine, Eq. (14) of [Pressure convention](pressure-convention.qmd#the-pressure-reference-as-an-affine-offset).
+7. **Validate**: compute $\tau$, $u_l$, $\mathrm{Ma}_l$, and
+   $\theta_0$'s window position. Apply the remediation loops of Sec. 3.4
+   until all checks pass.
+
+## 11. Why the lattice background pressure is never added back
+
+The section moved to [Why the lattice background pressure is never added back](pressure-convention.qmd#why-the-lattice-background-pressure-is-never-added-back),
+with Eqs. (15) to (17).
+
+Related pages:
+
+- [Units reference](index.qmd): the normative subsystem reference.
+- [Pressure convention](pressure-convention.qmd).
+- [Time channels and the clock](time-channels.qmd).
+- [Startup validation and remediation](validation.qmd).
+- [Discretization](discretization.qmd): the full `optimal`-path constraint solver and config
+  reference.

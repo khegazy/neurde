@@ -1,0 +1,235 @@
+---
+title: "Magnetohydrodynamics"
+date: 2026-06-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+  - name: Antonio Lara Benitez
+---
+
+This page describes the isothermal `mhd` physics: the two-population lattice scheme [@Dellar2002], its forcing and its convective time axis.
+Read it to run isothermal MHD cases on the lattice.
+For ideal compressible MHD with an energy equation and shocks, read [Compressible MHD](compressible-mhd.qmd).
+[Physics](physics.qmd) covers populations, observables and parameters for every physics.
+
+# Lattice (`lattice`)
+
+| Field                | Role                                                                          |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `type`               | `D2Q9` or `D3Q27`                                                             |
+| `shifts`             | Optional list of shifts, one for each dimension. Default: zeros.              |
+| `use_static_weights` | Boolean. It selects static lattice weights where applicable. Default `false`. |
+
+# Populations, dimension and closures
+
+The physics is the two-population lattice kinetic scheme [@Dellar2002]:
+
+- `F` (the mass population) carries density and momentum. Its equilibrium is the isothermal
+  second-order equilibrium plus the magnetic stress $w_i/(2c_s^4)\,(c_ic_i - c_s^2 I):\Pi$,
+  with $\Pi = \tfrac12|\boldsymbol B|^2 I - \boldsymbol B\boldsymbol B$ [@Dellar2002, Eq. 30]. So the Lorentz force
+  is in the second moment of the equilibrium and nowhere else.
+- `Gmag` (`vector`, and so `signed`) is a vector population. It holds one scalar population for
+  each component of $\boldsymbol B$, so $D$ of them. Its zeroth moment is $B_a$ and its first moment is the
+  induction flux $u_kB_a - B_ku_a$ [@Dellar2002, Eq. 41]. Only the zeroth moment is conserved.
+
+Nothing in this ties the physics to D2Q9 or to two dimensions. Two papers [@DeRosis2021; @DeRosis2021b] run both populations on D2Q9.
+One of them [@DeRosis2021b] runs them in three dimensions on a three-dimensional product
+set. Neurde ships only the full product sets, such as D2Q9, D2Q16 and D3Q27, and both populations
+share the lattice of the run. Neurde does not offer the smaller lattice of Dellar for $\boldsymbol B$ (D2Q5) or the
+truncated three-dimensional sets (D3Q15, D3Q19).
+
+The trace of $\Pi$ is $(D/2 - 1)|\boldsymbol B|^2$. It is zero in two
+dimensions, where the scheme [@Dellar2002] writes the stress without it. It is needed in three dimensions for $\sum_i F^{eq}_i =
+\rho$ and $\sum_i F^{eq}_i c_ic_i = \rho uu + \rho c_s^2 I + \Pi$, because the stress carries
+$-c_s^2\,\mathrm{tr}\,\Pi$.
+
+`mhd/vortex_3d` is the three-dimensional vortex [@Mininni2006], as one paper [@DeRosis2021b] uses it. A flow uniform in $z$ on D3Q27 reproduces the D2Q9 run to roundoff
+(`tests/physics_schemes/mhd`).
+
+What a run can put on each population follows from that:
+
+- **Closures.** `F` takes `mhd_f` and `Gmag` takes `mhd_g` (`Population.numeric_closures`).
+  Neurde refuses any other numeric closure when the run is built, because a hydrodynamic
+  closure would step and drop the Lorentz force. Either population accepts a learned closure.
+- **Collisions.** The solver collides a vector population one component at a time, so BGK, MRT and
+  regularized apply to `Gmag`. The first-moment modes relax at $\tau_G$, which fixes the
+  resistivity $\eta = c_s^2(\tau_G - \tfrac12)$. `recursive_regularized` takes central moments
+  about $\sum_i F_ic_i/\sum_i F_i$. That is undefined for a magnetic component whose zeroth
+  moment crosses zero. So a collision that does so states the populations that it relaxes
+  (`BaseCollision.relaxes`, default `all`). `recursive_regularized` is the MRT collision with
+  `basis: central_hermite`, and it sets `relaxes` to `unsigned` (`neurde/solver/lbm/collisions/mrt/mrt.py`).
+  KBC sets it to `mass` (`neurde/solver/lbm/collisions/kbc/kbc.py`). `Gmag` is a `signed` population, so the solver
+  refuses both collisions for it at build (`neurde/solver/lbm/solver.py`). `Gmag` does not take the scale of
+  the stabilizer, because the entropy is that of `F`. It reuses the scale of `F`
+  (`step.relax("Gmag", ..., stabilized=False, own_time=True)` in `LBMMHD.collide`).
+- **Forcing** is two-dimensional only, below.
+
+## Mechanical forcing
+
+Neurde can apply the shared mechanical `forcing_term` to the fluid momentum
+population of the MHD physics:
+
+```yaml
+physics:
+  forcing_term:
+    type: linear
+    rate: 0.01
+```
+
+The force is the conservative momentum source in
+
+$$
+\partial_t(\rho\boldsymbol{u}) + \cdots = \boldsymbol{F}.
+$$
+
+Neurde adds the force only to the fluid population `F`, with the fluid relaxation time
+`tau_F`. Neurde does not force the magnetic population `Gmag` directly. It evaluates the next
+equilibrium of `Gmag` with the half-force-corrected velocity. This is
+mechanical MHD forcing. It is not magnetic, electromotive or controlled
+cross-helicity forcing.
+
+The implemented application is currently restricted to `units: lattice`,
+`units: lattice` and `normalization: none`, periodic, single-rank D2Q9 MHD with BGK collision
+and the numeric `mhd_f` and `mhd_g` equilibria. MHD transport scales now come from
+the global grid. So the missing distributed parity run holds back distributed MHD forcing,
+and a physics defect does not. The parity run is against the single-rank reference
+([Refused today](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/lbm_forcing_open_gaps.md)). `build_forcing_term` refuses distributed MHD forcing
+(`neurde/solver/lbm/forcing/build.py`). It also refuses the forcing in three
+dimensions. That keeps
+three-dimensional MHD HIT out of reach. The physics itself runs in three dimensions.
+
+The sources have different roles here:
+
+- The population-source rule that Neurde applies to the fluid population is the Guo forcing [@Guo2002a].
+- The underlying fluid and magnetic lattice-MHD carrier is the scheme [@Dellar2002].
+- One paper [@McKay2017] motivates mechanical forcing in homogeneous MHD.
+  That paper is not a derivation or benchmark validation of the LBM application of Neurde.
+
+Magnetic or controlled cross-helicity forcing requires a future `induction`
+source for the magnetic-field equation and a separately derived application
+to `Gmag`. The current LBM application rejects source sets other than
+`{ "momentum" }`.
+
+One paper [@Brandenburg2018] places a magnetic forcing $\boldsymbol{f}_{M}$ in the magnetic
+vector-potential equation. It chooses the kinetic forcing as
+$\boldsymbol{f}_{K}=\boldsymbol{\nabla}\times\boldsymbol{f}_{M}$, up to its
+unit-normalization factor, to inject cross helicity. Adapting
+that construction to Neurde requires an equivalent divergence-preserving
+induction source and a physics-specific application to `Gmag`.
+
+# Convective time axis (`time_convection`)
+
+Every rollout records two clocks (see
+[Time channels](../units/time-channels.qmd)). `time` is the physical elapsed time.
+`time_convection` is the dimensionless convective time:
+
+$$
+t_\mathrm{conv}(n) \;=\; \frac{n}{N_\mathrm{ref}},
+\qquad
+N_\mathrm{ref} \;=\; \frac{\max_i N_i}{u_\mathrm{conv}},
+$$
+
+Here $n$ is the accepted-step count. The $N_i$ are the grid extents in cells, and the code uses the
+**longest** axis. The velocity $u_\mathrm{conv}$ is the convection velocity in
+lattice units (cells per step). So $N_\mathrm{ref}$ is a number of time steps,
+and $t_\mathrm{conv}$ counts elapsed domain crossings.
+
+## Default convection velocity: the characteristic flow speed
+
+Isothermal MHD derives a flow velocity from the Mach number and the lattice
+sound speed, and that derived speed is the default:
+
+$$
+u_\mathrm{conv} \;=\; u_\mathrm{init} \;=\; \mathrm{Ma}\,c_s,
+\qquad
+c_s \;=\; \sqrt{\theta\,R_\mathrm{specific}\,\gamma} \;=\; \sqrt{\theta_0},
+$$
+
+so
+
+$$
+N_\mathrm{ref} \;=\; \frac{\max_i N_i}{\mathrm{Ma}\sqrt{\theta_0}}.
+$$
+
+The reduction $c_s = \sqrt{\theta_0}$ is not a convention here. It is a **hard
+constraint**. The `Feq` and `Gmageq` equilibria hardcode
+$c_s^2 =$ `lattice.reference_temperature`. So
+`check_isothermal_cs2_for_physics` (`neurde/units/validation.py`) fails when
+$\theta\,R_\mathrm{specific}\,\gamma \neq \theta_0$. The run logs that failure by default.
+With `validation: strict` in the `units:` block it raises. The defaults
+$R_\mathrm{specific} = \gamma = 1$ and $\theta = \theta_0$ satisfy it. One unit of
+$t_\mathrm{conv}$ is therefore one advective traverse of the domain by the bulk
+flow. The Orszag–Tang and coalescence-instability comparisons use this axis.
+
+If a case removes `velocity_init`, the fallback is the reference wave speed
+itself, $u_\mathrm{conv} = c_s = \sqrt{\theta_0}$ (sonic crossings, without the
+Mach factor). The physics parameters hold that sound speed as `fluid_sound_speed`
+(`IsothermalPhysicsParameters` in `neurde/physics_schemes/base/physics_parameters.py`), so that a lookup **by name** also resolves it.
+
+For magnetically dominated problems, the sonic and advective axes can both be less
+informative than the Alfvén crossing time
+$\tau_A = L/v_A$, $v_A = B_0/\sqrt{\rho_0}$ (the convention of Dellar absorbs
+$\mu_0$). Neurde does not derive $v_A$ as a physics parameter, so this is not a
+default. A case can compute a characteristic Alfvén speed into its
+`parameters`, for example with a `parameters_calculator`, and then select
+it by name.
+
+## Frames
+
+Two families of parameter behave differently here. This section exists to prevent the
+mistake of conflating them.
+
+**Transport inputs are PHYSICAL.** The config states `kinematic_viscosity` and
+`magnetic_resistivity` in its unit system (m²/s under SI).
+Neurde divides each by the conversion factor registered under its _own_ name (both
+$C_\nu = C_x^2/C_t$). This is exactly like the `viscosity` of shallow water and the
+`dynamic_viscosity` of the compressible physics. Neurde then forms the relaxation times in the
+lattice frame:
+
+$$
+\tau_F = \frac{1}{2} + \frac{\nu_l}{\theta_0},
+\qquad
+\tau_G = \frac{1}{2} + \frac{\eta_l}{\theta_{\mathrm{mag}}},
+\qquad
+\theta_{\mathrm{mag}} = \theta_0 ,
+$$
+
+Here $+\tfrac12$ is the Hénon discrete shift [@Dellar2002, Eqs. 56–57; @Dellar2024, Eq. 24]). Neurde reads $\theta_0$ from
+the lattice. It never hardcodes
+$3$, which is correct only on a $\theta_0 = 1/3$ velocity set.
+
+**Reference speeds follow the lattice variance.** `fluid_sound_speed` and
+`velocity_init` are built from $\theta_0$ with $R = \gamma = 1$. $\theta_0$ is a
+velocity², so `temperature` has the unit $C_u^2 = (C_x/C_t)^2$ and the two speeds
+have the unit $C_u$. In the case's units they are $\sqrt{\theta_0}\,C_u$ and
+$\mathrm{Ma}\sqrt{\theta_0}\,C_u$. The solver divides the speed back on entry to
+the lattice frame. A
+`convection_velocity_ref` that a name resolves is therefore physical, and
+`time_convection` is identical in every unit system.
+
+## Overriding
+
+Set `convection_velocity` to a number (in physical units) or to the name of a
+variable. The lookup of a bare name searches `parameters`, `initial_conditions`, `reference` and
+`boundary_conditions`, in that order. The lookup also takes a dotted path:
+
+```yaml
+physics:
+  parameters:
+    convection_velocity: fluid_sound_speed # sonic crossings
+    # convection_velocity: velocity_init    # the default, named explicitly
+    # convection_velocity: 0.05             # a physical speed
+```
+
+An unknown name raises an error that lists the available keys. A non-positive speed
+raises an error. A lattice-frame reference above $\sqrt{3}$ emits a warning. That value is the
+largest link speed, so no lattice velocity can exceed it. The warning is the
+signature of a physical value that skipped normalization.

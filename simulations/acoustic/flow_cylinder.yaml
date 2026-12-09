@@ -1,0 +1,52 @@
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: entropic
+id: flow_cylinder
+group: acoustic
+units: lattice
+N_simulations: 1
+lattice:
+  shifts:
+    - 0.1
+    - 0.0
+discretization:
+  spatial:
+    grid:
+      - 500
+      - 240
+    resolution: 1
+  temporal:
+    grid: 2000
+    resolution: 1
+physics:
+  parameters:
+    kinematic_viscosity: 0.00033333333333333365
+    reference:
+      density: 1.0
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: dipole
+        control_id: source
+        position: { cell: [400, 40] }
+        amplitude: 0.01
+        width: 0.2
+        direction: [0, 1]
+        drive:
+          gain: { type: sinusoid, omega: 0.121, ramp_periods: 2.0 }
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y
+obstacles:
+  - kind: Cylinder
+    enforcement: link_wall
+    center: { cell: [100, 120] }
+    radius: 10
+    wall:
+      type: fixed_equilibrium

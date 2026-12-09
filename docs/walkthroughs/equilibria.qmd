@@ -1,0 +1,476 @@
+---
+title: "Equilibria at high Mach number: polynomial against maximum entropy"
+date: 2026-11-27
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A kinetic solver relaxes the populations of each cell toward an equilibrium that depends on the density and the velocity of the cell.
+The usual choice is a polynomial of second order in the velocity. It reproduces the stress exactly, but it is not a distribution: at high Mach number some of its populations turn negative.
+The maximum-entropy equilibrium stays positive.
+This page builds both on the D2Q9 lattice from the `type` of a closure block. It compares them from Mach 0 to 1.7 and shows where the learned closures of learned closure sit.
+You run nothing. The site runs the cells when it builds, and a test runs them too.
+
+## What you will see
+
+- The first figure (@fig-populations) shows the nine populations of one cell for three equilibria. A slider sets the Mach number.
+- The second figure (@fig-smallest) gives the smallest population against the Mach number.
+- The third figure (@fig-moments) gives the error of five moments of the populations. A menu selects the moment.
+
+Every figure is interactive. Hover for values and drag to zoom.
+
+## Step 1: set up the page
+
+The first cell loads the packages and sets the look of every figure on the page once, as the [Sod walkthrough](sod.qmd) does.
+It imports public names of Neurde only.
+
+```{python}
+#| label: setup
+import numpy as np
+import plotly.graph_objects as go
+import plotly.io as pio
+import torch
+
+import neurde
+from neurde.api.boundaries import BoundaryConditions
+from neurde.api.closures import CLOSURE_CONFIGS, EQUILIBRIUM_REGISTRY
+from neurde.api.collisions import BGKCollision
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.core import Fields
+from neurde.api.physics import (
+    WeaklyCompressibleParameters,
+    WeaklyCompressiblePhysicsConfig,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import LBMSolverConfig
+
+# One look for every figure of the page: the dark template of the site theme on a
+# transparent background, so that a figure sits on the page.
+pio.templates["neurde"] = go.layout.Template(
+    layout={
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "margin": {"l": 55, "r": 20, "t": 95, "b": 45},
+        "title": {"x": 0.0, "xanchor": "left", "y": 0.97, "yanchor": "top"},
+    }
+)
+pio.templates.default = "plotly_dark+neurde"
+```
+
+## Step 2: build three closures from their types
+
+A case names one closure block for each population. The block has a `type` that selects the closure, so three equilibria differ in one string.
+The case below is a weakly compressible fluid on D2Q9 in lattice units.
+`neurde.get_model` builds the closure of the population `F` on its own, as [Equilibrium closures in Python](../api/closures.qmd) does.
+
+- The `polynomial` closure is the second-order polynomial in the velocity. Its code cites [@Lehmann2022, Eq. 3] for the form.
+- The `entropic` closure is a closed-form product of one factor per axis. Its code calls it the entropic formulation of Karlin.
+- The `levermore_isothermal` closure solves for the maximum-entropy distribution of the mass and the momentum with a Newton solve. The code calls it the Levermore equilibrium.
+
+The Mach number of a cell is `|u| / c_s`. The sound speed `c_s` of the lattice is the square root of its reference temperature.
+The helper `populations` fills a carrier with density 1 and a velocity, calls a closure and returns the nine populations of each cell.
+
+```{python}
+#| label: closures
+import math
+
+
+def lbm_run(closure):
+    case = CaseConfig(
+        id="equilibria_walkthrough",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[16, 16], resolution=1.0),
+            temporal=TemporalDiscretizationConfig(grid=10, resolution=1.0),
+        ),
+        physics=WeaklyCompressiblePhysicsConfig(
+            parameters=WeaklyCompressibleParameters(reynolds=100.0, mach=0.1)
+        ),
+        collision=BGKCollision(),
+        lattice=LatticeConfig(type="D2Q9", shifts=[0.0, 0.0], use_static_weights=True),
+        solver=LBMSolverConfig(),
+        equilibrium_closure={"F": closure},
+        boundary_conditions=BoundaryConditions(Periodic={"axes": ["x", "y"]}),
+    )
+    return SolverRunConfig(case=case)
+
+
+def build(block):
+    return neurde.get_model(
+        "learned_closure",
+        lbm_run(block),
+        logger=NeurdeProcessLog.null("equilibria"),
+        population="F",
+        process_config=single_process_config(device="cpu"),
+    )
+
+
+TYPES = {"polynomial": "polynomial", "entropic": "entropic", "max-entropy": "levermore_isothermal"}
+closures = {name: build({"type": tag}) for name, tag in TYPES.items()}
+lattice = closures["polynomial"].lattice
+LINKS = lattice.velocities.numpy().astype(int)
+LINK_NAMES = [f"({cx:+d},{cy:+d})" for cx, cy in LINKS]
+T0 = lattice.reference_temperature
+SOUND = math.sqrt(T0)
+for name, closure in closures.items():
+    print(f"{name:12s} type {TYPES[name]:22s} {type(closure).__name__}")
+print(f"{lattice.name}: {lattice.Q} links, reference temperature {T0:.4f}, sound speed {SOUND:.4f}")
+
+
+def populations(closure, mach, angle=0.0):
+    """The populations of a cell of density 1 at the given Mach numbers, shape (len(mach), Q)."""
+    speed = torch.as_tensor(np.asarray(mach, dtype=float)) * SOUND
+    n = len(speed)
+    observables = {
+        "density": torch.ones((1, 1, n, 1), dtype=torch.float64),
+        "velocity": torch.stack([speed * math.cos(angle), speed * math.sin(angle)]).reshape(1, 2, n, 1),
+    }
+    if "temperature" in closure.reads:
+        observables["temperature"] = torch.full((1, 1, n, 1), T0, dtype=torch.float64)
+    carrier = Fields.build(
+        catalog=None,
+        dists={},
+        mesoscopic={},
+        observables=observables,
+        units="lattice",
+        normalization_type="none",
+    )
+    with torch.no_grad():
+        closure(carrier)
+    return carrier.dists[closure.equilibrium_key][0, :, :, 0].numpy().T
+
+
+rest = populations(closures["polynomial"], [0.0])[0]
+weights = lattice.weights(torch.full((1, 1, 1, 1), T0, dtype=torch.float64))[0, :, 0, 0].numpy()
+REST_LINK = LINK_NAMES.index("(+0,+0)")
+W0 = rest[REST_LINK]
+print("populations at rest equal the lattice weights:", np.allclose(rest, weights))
+print(f"they sum to {rest.sum()}, and the weight of the rest link is {W0:.4f}")
+```
+
+The three closure types give three classes. At rest every closure returns the weights of D2Q9, and they sum to the density 1.
+The weight of the rest link is 4/9.
+
+## Step 3: look at the populations
+
+The next cell evaluates the three closures at 35 Mach numbers from 0 to 1.7 in steps of 0.05 along the x axis.
+The slider moves bars that the cell computed, so the browser computes nothing.
+The links sit in order of `cx` and then `cy`. The bars run from the links that point to -x, through the rest link, to the links that point to +x.
+
+```{python}
+#| label: fig-populations
+#| fig-cap: "The nine populations of a cell of density 1 for three equilibria, at Mach numbers from 0 to 1.7."
+#| fig-alt: "Grouped bars of the nine D2Q9 populations, ordered by link, for three equilibria, with a slider for the Mach number. At Mach 1.5 the polynomial bar of the rest link (0,0) lies below zero. The entropic and max-entropy bars coincide."
+ORDER = np.lexsort((LINKS[:, 1], LINKS[:, 0]))
+MACHS = np.round(np.arange(0.0, 1.701, 0.05), 2)
+sweep = {name: populations(closure, MACHS)[:, ORDER] for name, closure in closures.items()}
+labels = [LINK_NAMES[q] for q in ORDER]
+low = min(values.min() for values in sweep.values())
+high = max(values.max() for values in sweep.values())
+START = int(np.argmin(np.abs(MACHS - 1.5)))
+
+fig_populations = go.Figure()
+for name in closures:
+    fig_populations.add_bar(x=labels, y=np.round(sweep[name][START], 6), name=name)
+fig_populations.frames = [
+    go.Frame(
+        name=f"{mach:.2f}",
+        traces=list(range(3)),
+        data=[go.Bar(x=labels, y=np.round(sweep[name][index], 6)) for name in closures],
+    )
+    for index, mach in enumerate(MACHS)
+]
+fig_populations.update_layout(
+    title="Populations of a cell of density 1 against Mach number",
+    barmode="group",
+    height=470,
+    xaxis_title="link (cx, cy)",
+    yaxis={"title": "population", "range": [low - 0.03, high + 0.03]},
+    legend={"orientation": "h", "y": 1.12},
+    sliders=[
+        {
+            "active": START,
+            "currentvalue": {"prefix": "Mach = "},
+            "pad": {"t": 50},
+            "steps": [
+                {
+                    "label": frame.name,
+                    "method": "animate",
+                    "args": [[frame.name], {"mode": "immediate", "frame": {"duration": 0, "redraw": True}}],
+                }
+                for frame in fig_populations.frames
+            ],
+        }
+    ],
+)
+fig_populations.add_hline(y=0.0, line_width=1, line_color="white")
+fig_populations
+```
+
+Drag the slider from 0 to 1.7. At Mach 0 the three sets of bars are the weights.
+The polynomial bar of the rest link sinks below the axis near Mach 1.4. The entropic bars and the max-entropy bars lie on top of each other at every Mach number.
+
+## Step 4: find where the polynomial turns negative
+
+Along the x axis the velocity is `u = Ma c_s`, and each population has a closed form.
+The polynomial rest population is `w0 (1 - Ma^2 / 2)`. It reaches zero at Mach `sqrt(2)`.
+The entropic factor of one axis is `2 - sqrt(1 + 3 u^2)` times a ratio. So the entropic rest population is `w0 (2 - sqrt(1 + Ma^2))`, which reaches zero at Mach `sqrt(3)`, where `u` is one lattice speed.
+No positive populations hold a momentum above the density times the fastest link speed. So no positive equilibrium exists on D2Q9 for `u` of 1 or more along an axis.
+The cell checks both closed forms, finds the Mach number where the polynomial turns negative by bisection and probes the entropic closure beyond `sqrt(3)`.
+
+```{python}
+#| label: smallest
+def limit(angle):
+    """The Mach number where an axis component of the velocity reaches one lattice speed."""
+    return math.sqrt(3.0) / max(abs(math.cos(angle)), abs(math.sin(angle)))
+
+
+def onset(closure, angle=0.0):
+    """The Mach number where the smallest population turns negative, by bisection."""
+    grid = np.linspace(0.0, 0.999 * limit(angle), 2001)
+    negative = populations(closure, grid, angle).min(axis=1) < 0.0
+    if not negative.any():
+        return math.inf
+    first = int(np.argmax(negative))
+    low, high = grid[first - 1], grid[first]
+    for _ in range(40):
+        middle = 0.5 * (low + high)
+        if populations(closure, [middle], angle).min() < 0.0:
+            high = middle
+        else:
+            low = middle
+    return high
+
+
+FINE = np.linspace(0.0, 1.7, 341)
+curves = {name: populations(closure, FINE) for name, closure in closures.items()}
+smallest = {name: values.min(axis=1) for name, values in curves.items()}
+polynomial_rest = W0 * (1.0 - FINE**2 / 2.0)
+entropic_rest = W0 * (2.0 - np.sqrt(1.0 + FINE**2))
+print(f"polynomial rest population against w0 (1 - Ma^2/2): {np.abs(curves['polynomial'][:, REST_LINK] - polynomial_rest).max():.0e}")
+print(f"entropic rest population against w0 (2 - sqrt(1 + Ma^2)): {np.abs(curves['entropic'][:, REST_LINK] - entropic_rest).max():.0e}")
+polynomial_onset = onset(closures["polynomial"])
+print(f"the polynomial turns negative at Mach {polynomial_onset:.4f}, and sqrt(2) is {math.sqrt(2):.4f}")
+at_15 = int(np.argmin(np.abs(FINE - 1.5)))
+print(f"at Mach 1.5 its smallest population is {smallest['polynomial'][at_15]:.4f} on the link {LINK_NAMES[int(curves['polynomial'][at_15].argmin())]}")
+print(f"entropic: smallest population from Mach 0 to 1.7 is {smallest['entropic'].min():.1e}, positive: {bool((smallest['entropic'] > 0).all())}")
+print(f"max-entropy: smallest population from Mach 0 to 1.7 is {smallest['max-entropy'].min():.1e}")
+print(f"the limit of one axis is sqrt(3) = {limit(0.0):.4f}")
+beyond = populations(closures["entropic"], [1.8])
+print(f"entropic at Mach 1.8, beyond the limit: smallest population {beyond.min():.4f}")
+```
+
+The polynomial turns negative at Mach 1.4142, which is `sqrt(2)`. At Mach 1.5 its smallest population is -0.0556 on the rest link, which is `w0 (1 - 1.5^2 / 2)`.
+The entropic and max-entropy populations stay positive from Mach 0 to 1.7. Their smallest value there is 3.6e-06.
+Beyond `sqrt(3)` the entropic closure fails too. At Mach 1.8 its smallest population is -0.0263.
+
+```{python}
+#| label: fig-smallest
+#| fig-cap: "The smallest of the nine populations against Mach number, for three equilibria."
+#| fig-alt: "Lines of the smallest population against Mach number from 0 to 1.7. The polynomial line crosses zero at Mach 1.41 and falls to about minus 0.2. The entropic and max-entropy lines coincide and stay above zero, near zero at the right edge."
+fig_smallest = go.Figure()
+for name in closures:
+    fig_smallest.add_scatter(
+        x=FINE,
+        y=np.round(smallest[name], 6),
+        mode="lines",
+        name=name,
+        text=[LINK_NAMES[q] for q in curves[name].argmin(axis=1)],
+        hovertemplate="Mach %{x:.3f}<br>smallest population %{y:.5f}<br>at link %{text}<extra>" + name + "</extra>",
+    )
+fig_smallest.add_hline(y=0.0, line_width=1, line_color="white")
+for mach, note in ((1.0, "sound speed"), (math.sqrt(2.0), "Mach sqrt(2)"), (math.sqrt(3.0), "Mach sqrt(3)")):
+    fig_smallest.add_vline(x=mach, line_dash="dot", line_width=1, annotation_text=note, annotation_position="top")
+fig_smallest.update_layout(
+    title="The smallest population against Mach number",
+    xaxis_title="Mach number of the cell",
+    yaxis_title="smallest population (density 1)",
+    legend={"orientation": "h", "y": -0.2},
+    height=420,
+)
+fig_smallest
+```
+
+Hover over a line to read the link of the smallest population. The polynomial line crosses zero at the first dotted line past the sound speed.
+The entropic line and the max-entropy line coincide and fall toward zero at Mach `sqrt(3)`.
+
+## Step 5: compare the moments
+
+A positive equilibrium is not enough. It must also reproduce the moments of the Maxwellian that it stands for.
+The Maxwellian has density 1, velocity `u` along x and temperature `T0`. Its mass is 1 and its momentum is `u`.
+Its stress is `T0 + u^2` in `xx` and `T0` in `yy`. Its third moment along x is `u^3 + 3 T0 u`.
+The links of D2Q9 have components -1, 0 and 1, so `cx^3 = cx`. Every equilibrium on this lattice returns the momentum `u` as its third moment.
+The error of the third moment then equals `u^3 + 3 T0 u - u`. That is `u^3` for `T0 = 1/3`.
+The next cell measures the error of each moment for each closure. It prints the largest error from Mach 0 to 1.7.
+
+```{python}
+#| label: moments
+CX, CY = LINKS[:, 0], LINKS[:, 1]
+MOMENTS = ("mass", "momentum x", "stress xx", "stress yy", "third moment xxx")
+
+
+def moment_errors(values, mach):
+    """The distance of each moment of the populations from the moment of the Maxwellian."""
+    speed = mach * SOUND
+    found = (values.sum(axis=1), values @ CX, values @ CX**2, values @ CY**2, values @ CX**3)
+    exact = (1.0 + 0.0 * speed, speed, T0 + speed**2, T0 + 0.0 * speed, speed**3 + 3.0 * T0 * speed)
+    return {name: np.abs(a - b) for name, a, b in zip(MOMENTS, found, exact, strict=True)}
+
+
+errors = {name: moment_errors(values, FINE) for name, values in curves.items()}
+ROUNDOFF = 1e-10
+print(f"{'largest error, Mach 0 to 1.7':30s}" + "".join(f"{name:>14s}" for name in closures))
+for moment in MOMENTS:
+    row = []
+    for name in closures:
+        worst = errors[name][moment].max()
+        row.append("exact" if worst < ROUNDOFF else f"{worst:.3f}")
+    print(f"{moment:30s}" + "".join(f"{text:>14s}" for text in row))
+speed = FINE * SOUND
+print("third moment: the error is u^3 for every closure:", all(np.allclose(errors[name]["third moment xxx"], speed**3) for name in closures))
+probe = np.array([0.05, 0.1, 0.2])
+stress = moment_errors(populations(closures["entropic"], probe), probe)["stress xx"]
+print("entropic stress xx error at Mach 0.05, 0.1, 0.2:", [f"{value:.1e}" for value in stress])
+print("slopes of the error against Mach:", [f"{np.log2(stress[k + 1] / stress[k]):.1f}" for k in range(2)])
+gap = np.abs(curves["entropic"] - curves["max-entropy"]).max()
+print(f"the entropic and the max-entropy populations agree to {ROUNDOFF:.0e} at every Mach number: {bool(gap < ROUNDOFF)}")
+```
+
+The word "exact" means an error below 1e-10, which is roundoff, or the tolerance of the Newton solve for the max-entropy closure.
+The polynomial reproduces the mass, the momentum and both stresses. The entropic and max-entropy populations reproduce the mass, the momentum and the `yy` stress.
+Their `xx` stress is off by up to 0.315 at Mach 1.7.
+At small Mach the error of the entropic `xx` stress falls by a factor of 16 each time the Mach number halves. That is a slope of 4.0.
+No closure reproduces the third moment. Its error is `u^3` for all three, up to 0.946.
+The entropic populations and the max-entropy populations differ by less than 1e-10 at every Mach number of the sweep. So the closed form and the Newton solve give the same equilibrium.
+
+```{python}
+#| label: fig-moments
+#| fig-cap: "The error of five moments of the populations against Mach number, for three equilibria."
+#| fig-alt: "Lines of the error of one moment against Mach number on a log axis, with a menu to select the moment. The default is the xx stress, where the polynomial error stays at roundoff and the entropic error grows with Mach number."
+FLOOR = 1e-16
+fig_moments = go.Figure()
+for moment in MOMENTS:
+    for name in closures:
+        fig_moments.add_scatter(
+            x=FINE,
+            y=np.maximum(errors[name][moment], FLOOR),
+            mode="lines",
+            name=name,
+            legendgroup=name,
+            showlegend=moment == "stress xx",
+            visible=moment == "stress xx",
+        )
+buttons = [
+    {
+        "label": moment,
+        "method": "update",
+        "args": [{"visible": [i // 3 == index for i in range(len(fig_moments.data))]}],
+    }
+    for index, moment in enumerate(MOMENTS)
+]
+fig_moments.update_layout(
+    title="Error of a moment against Mach number (density 1)",
+    xaxis_title="Mach number of the cell",
+    yaxis={"type": "log", "range": [-16.5, 0.5], "title": "absolute error"},
+    updatemenus=[{"buttons": buttons, "active": 2, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+    legend={"orientation": "h", "y": -0.2},
+    height=440,
+)
+fig_moments
+```
+
+Pick a moment in the menu. A line at 1e-16 is an error at roundoff or below.
+The `xx` stress shows the polynomial at roundoff and the two others rising with the Mach number.
+The third moment shows the same curve for all three closures.
+
+## Step 6: the same slot holds a learned closure
+
+The registry `CLOSURE_CONFIGS` holds the config model of each `type`, and `EQUILIBRIUM_REGISTRY` holds the class.
+A learned closure is one more `type`, `learned_equilibrium`, in the same slot. A network replaces the formula, and a renormalization maps its raw output to populations.
+Learned closure trains such a closure. [learned closure](../learned-closures/learned-closure.qmd) describes the methods and the renormalizations. This page trains nothing.
+The cell lists the four tags and builds an untrained closure with the `softmax_mass` renormalization. It calls the closure as the others.
+
+```{python}
+#| label: learned
+slot = ("polynomial", "entropic", "levermore_isothermal", "learned_equilibrium")
+for tag in slot:
+    print(f"{tag:22s} {CLOSURE_CONFIGS.models[tag].__name__:28s} {EQUILIBRIUM_REGISTRY[tag].__name__}")
+
+learned = build(
+    {
+        "type": "learned_equilibrium",
+        "renormalization": "softmax_mass",
+        "input_observables": ["density", "velocity"],
+        "method": {"type": "mlp", "activation": "tanh", "coeff_layers": [-1, 8, 8], "basis_layers": [2, 8, 8]},
+    }
+)
+probe = np.array([0.0, 1.0])
+found = moment_errors(populations(learned, probe), probe)
+print(type(learned).__name__, sum(p.numel() for p in learned.parameters()), "weights")
+print("error of the mass at Mach 0 and 1:", [f"{x:.1e}" for x in found["mass"]])
+print("error of the momentum at Mach 0 and 1:", [f"{x:.4f}" for x in found["momentum x"]])
+```
+
+The four tags have a config model and a class each. The renormalization keeps the mass of the cell, with an error of 2.2e-16.
+The untrained network returns the density times the weights, so it carries no momentum. Its momentum error at Mach 1 is 0.5774, the full momentum `u`.
+
+## What to look for
+
+- **The negative population.** The polynomial rest population is `w0 (1 - Ma^2 / 2)`. It turns negative at Mach 1.4142, which is `sqrt(2)`, and reaches -0.0556 at Mach 1.5.
+- **The positive equilibrium.** The entropic closure and the max-entropy solve give the same populations. Their smallest population is 3.6e-06 or more up to Mach 1.7, and it is negative beyond Mach `sqrt(3)`.
+- **The price of positivity.** The polynomial reproduces the `xx` stress and the entropic closure does not. Its error grows as the fourth power of the Mach number and reaches 0.315 at Mach 1.7.
+- **The lattice limit.** No closure on D2Q9 reproduces the third moment. The error is `u^3` for all of them.
+
+## Try it
+
+The cell below turns the velocity away from the x axis, at 0, 15, 30 and 45 degrees.
+It finds the Mach number where the polynomial turns negative. It also prints the limit of the entropic closure, where one velocity component reaches one lattice speed.
+To try other changes, set `FINE` or the angle in the cells above. Then run the page again.
+
+```{python}
+#| label: direction
+print(f"{'angle':>6s} {'polynomial turns negative':>26s} {'at link':>9s} {'entropic limit':>15s} {'entropic positive':>18s}")
+direction = {}
+for degrees in (0, 15, 30, 45):
+    angle = math.radians(degrees)
+    start = onset(closures["polynomial"], angle)
+    link = LINK_NAMES[int(populations(closures["polynomial"], [1.001 * start], angle)[0].argmin())]
+    top = limit(angle)
+    inside = populations(closures["entropic"], np.linspace(0.0, 0.99 * top, 400), angle).min()
+    direction[degrees] = (start, top, inside, link)
+    print(f"{degrees:5d}° {start:26.3f} {link:>9s} {top:15.3f} {bool(inside > 0.0)!s:>18s}")
+```
+
+The polynomial turns negative at Mach 1.414 along the x axis, on the rest link. At 15, 30 and 45 degrees it turns negative at 1.035, 1.008 and 1.035.
+The link is (-1,+1) at 15 degrees and (0,-1) at the other two. A turned velocity lowers the onset to about Mach 1.
+The entropic limit rises from 1.732 to 1.793, 2.000 and 2.449. Its populations stay positive up to 99% of that limit at every angle.
+
+## Where this lives in Neurde
+
+- [Equilibrium closures in Python](../api/closures.qmd) lists the closure configs, the registries and the recipe of a plugin closure.
+- [Building blocks in Python](../api/core.qmd) lists `Lattice`, `velocity_set` and `Fields`.
+- [Physics in Python](../api/physics.qmd) lists the weakly compressible physics that the case uses.
+- [learned closure](../learned-closures/learned-closure.qmd) lists the closure types of a case, the learned methods and the renormalizations.
+- [Lattice](../kinetic-theory/lattice.qmd) explains the velocity sets and their weights.
+- [Populations and closures of a physics](../kinetic-theory/physics.qmd) says which closure a population takes.
+- [Using Neurde from Python](../tutorials/library.qmd) shows how to build and step a run.

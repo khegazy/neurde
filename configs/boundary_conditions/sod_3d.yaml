@@ -1,0 +1,10 @@
+# 3-D shock tube on the finite-volume solver: zero-gradient on both x faces, periodic in y and z.
+Periodic:
+  axes:
+    - y
+    - z
+x:
+  low:
+    type: neuman
+  high:
+    type: neuman

@@ -1,0 +1,402 @@
+---
+title: "Mechanical Forcing"
+date: 2026-08-19
+author:
+  - name: Antonio Lara Benitez
+    email: jlarabenitez@icsi.berkeley.edu
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+**Forcing pages.**
+
+| Page                                                                           | Read it for                                                                                                             |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| [Forcing terms](../kinetic-theory/forcing.qmd)                                 | The contract: named sources, multipole sources, entropy balance, support table and MHD scope.                           |
+| [Forcing laws](../kinetic-theory/forcing-laws.qmd)                             | The continuum laws `linear`, `random_modes`, `sum` and `darcy_forchheimer`, their parameters and turbulence validation. |
+| [Mechanical forcing](forcing.qmd)                                              | How the LBM applies a force: the forced step, the Guo source, what the solver accepts, the shipped cases.               |
+| [DUGKS compressible forcing](../kinetic-theory/dugks-compressible-forcing.qmd) | How the DUGKS applies the `momentum` and `energy` sources.                                                              |
+| [Forcing and immersed boundaries](../tutorials/forcing-and-ibm.qmd)            | The operator guide to the case YAML keys.                                                                               |
+
+**Mechanical forcing** lets an LBM case carry a body force: a conservative
+momentum source that the solver adds to the populations every step. It turns a decaying
+box of turbulence into a driven one. So the shipped homogeneous-isotropic
+turbulence (HIT) cases can run to a statistically stationary state instead of
+letting the kinetic energy die.
+
+Forcing is split into two layers on purpose:
+
+| Layer          | Module                                                                                                                                                                | Responsibility                                                                                                 |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Continuum law  | Shared [`ForcingLaw`](../kinetic-theory/forcing.qmd) plugins under `neurde/forcing/`                                                                                   | Named continuum sources computed from the observables.                                                         |
+| Discrete Guo   | [`forcing/guo.py`](https://github.com/khegazy/kinet/blob/main/neurde/solver/lbm/forcing/guo.py)                                                                        | Peculiar-frame Guo projection (IBM + mechanical).                                                              |
+| Collision rule | [`solver.py`](https://github.com/khegazy/kinet/blob/main/neurde/solver/lbm/solver.py) (`populations_equilibrium`), `collisions/{kbc/kbc,mrt/mrt,entropic/entropic}.py` | The equilibrium of the populations' own moments, for a collision that measures the departure from equilibrium. |
+| Rollout hooks  | [`forcing/step.py`](https://github.com/khegazy/kinet/blob/main/neurde/solver/lbm/forcing/step.py)                                                                      | Post-collide add, IC shift, endpoint observables and replay.                                                   |
+| Build gates    | [`forcing/build.py`](https://github.com/khegazy/kinet/blob/main/neurde/solver/lbm/forcing/build.py)                                                                    | Solver capability checks at `build_forcing_term`.                                                              |
+
+This is **not** an immersed-boundary or mesh-obstacle force (see
+[Mesh Obstacles](meshes.qmd)). It is also **not** a turbulence model, because nothing here
+closes unresolved scales.
+
+## The forced step
+
+```mermaid
+flowchart LR
+  Observables[rho, u at step n] --> Law[ForcingLaw.calculate_sources]
+  Law -->|momentum source F| Proj[Guo projection]
+  Coll[collide] --> Proj
+  Proj --> Halo[halo exchange + stream]
+  Halo --> End[endpoint observables: rho u = sum f c + F/2]
+  End --> Eq[equilibrium for step n+1]
+```
+
+`collide_sources` runs **after collision and before streaming**. It adds
+`(1 - 1/2τ) S_i` of the physics' and the law's sources, one rule for every physics
+(`neurde/solver/lbm/forcing/population_source.py`). `finish_forced_step`
+restores the reported velocity at the endpoint and builds
+the next equilibrium. The finalize reads the half step of the
+physics' sources and the law's (`ForcingLaw.half_step_source`) in one solve. A fresh rollout additionally passes through
+`write_sources` exactly once. It holds back `S_i / 2`, so the populations report the
+state the case stated.
+
+## Layer 1: the continuum law
+
+A `ForcingLaw` plugin returns named continuum sources. Its contract is on [Forcing terms](../kinetic-theory/forcing.qmd#the-law-plugin). The laws are on [Forcing laws](../kinetic-theory/forcing-laws.qmd).
+
+## Layer 2: getting the force into the populations
+
+One rule puts a force into the populations, the Guo source, and one rule says what a
+collision does with it.
+
+### Guo source
+
+\[
+S_i = \left(1 - \frac{1}{2\tau}\right) w_i
+\left[\frac{(\mathbf{c}\_i - \mathbf{u})\cdot\mathbf{F}}{c_s^2}
+
+- \frac{(\mathbf{c}\_i\cdot\mathbf{u})(\mathbf{c}\_i\cdot\mathbf{F})}{c_s^4}\right]
+  \]
+
+Here the reported velocity carries the half-force shift,
+\(\text{carrier}\,\mathbf{u} = \sum_i f_i \mathbf{c}\_i + \mathbf{F}/2\). The solver shifts a fresh
+set of populations **once** at startup by the _unprefactored_ projection
+(\(f_i \leftarrow f_i - \tfrac{1}{2}\Omega_i\)). So the recorded velocity of the
+initialized state equals the intended one, while any initialized nonequilibrium
+stress survives. An observable-only start seeds \(f\) from the equilibrium (plus the
+analytic nonequilibrium part, if the case has one) and shifts it after that. So
+the first step adds exactly \(\mathbf{F}\) of momentum at every \(\tau\).
+`validate_guo_lattice` accepts the D2Q9 and D3Q27 rules, shifted or not. A periodic box at rest gains exactly \(\mathbf{F}\) of momentum per step on both (`tests/solver/lbm/forcing/test_build.py`).
+
+The implemented population source follows [@Guo2002a].
+Guo's formula is the numerical rule that applies an existing momentum source.
+It is not itself a HIT forcing law.
+
+### What the collision does with it
+
+Guo's share \(1 - \omega/2\) assumes the following. The collision relaxes the shift of its
+equilibrium by the half step, \(f^{\rm eq}(\mathbf{u}_{\rm reported}) - f^{\rm eq}_{\rm state}\),
+at the viscous rate \(\omega\). Here \(f^{\rm eq}\_{\rm state}\) is the equilibrium of the
+populations' own moments. For BGK, which relaxes everything at \(\omega\), that holds. Some collisions
+measure the departure from equilibrium themselves (`reads_state_equilibrium`: entropic BGK,
+KBC, MRT). The solver hands such a collision `state_equilibrium`
+(`LBMSolver.populations_equilibrium`, once a step, and only when a force has shifted the
+observables). That collision does two things:
+
+\[
+f' = f - R\,(f - f^{\rm eq}_{\rm state}) + \omega\,(f^{\rm eq} - f^{\rm eq}_{\rm state}),
+\]
+
+Here \(R\) is the collision's own relaxation of the departure. The collision measures the
+departure against the state equilibrium, so it does not read the half step of the force as
+nonequilibrium. It relaxes the shift at \(\omega\), the rate the source assumes. Without a force, \(f^{\rm eq}\_{\rm state} =
+f^{\rm eq}\) and nothing changes.
+
+| Collision                               | What it needs                                                                                                                                                | Without the rule                                                                                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| BGK, regularized, recursive regularized | nothing: they relax every mode at \(\omega\)                                                                                                                 | (momentum exact as is)                                                                                                               |
+| Entropic BGK                            | its stabilizer reads the state equilibrium                                                                                                              | the scale measures the size of the force: \(\alpha - 2\) of order \(10^3\)                                                           |
+| KBC, KBC central                        | The split into a shear part and the rest, and the entropic scalar products, are of the departure from the state equilibrium. The shift relaxes at \(2\beta\) | The shift falls in the rest and relaxes at \(\beta\gamma\). Momentum per step is off by \((\gamma-2)\beta F/2\), 39 to 50 % measured |
+| MRT (orthogonal)                        | the same                                                                                                                                                     | The scalar share is wrong for the ghost rates. It is 10 to 30 times further from the consistent answer than BGK                      |
+
+`tests/solver/lbm/forcing/test_collision_rule.py` checks three things. The first is the momentum that a
+constant force adds through every collision where the stabilizer acts. The second is the rate at which each collision relaxes a shift that the solver hands it. The third is that a uniform force does not move the entropic stabilizer. A
+conservation check cannot see the entropic failure, because momentum stays exact whatever the scale.
+
+An exact-difference source was the route for entropic forcing. Neurde no longer has it.
+The source is \(S_i = f^{\rm eq}(\mathbf u + \mathbf F/\rho) -
+f^{\rm eq}(\mathbf u)\) at share 1 [@Kupershtokh2009]. It runs against an equilibrium built at the populations' own
+velocity. The rule above makes Guo
+consistent for every collision, in any precision. The difference of two equilibria has no
+digits left in float32. The two differ by \(-(\omega/8)\,\partial^2 f^{\rm eq}[\delta u, \delta u]\),
+a second-moment source of order \(\omega F F/\rho\). Only its divergence acts: it is zero for a
+uniform force and of order \(10^{-5}\) to \(10^{-7}\) at production random-mode amplitudes.
+
+Sources of the exact-difference source: [@Kupershtokh2009].
+The KBC model [@Dorschner2018a, Eqs. 51-54] imposes it, with the entropic scalar product taken at the shifted equilibrium.
+
+### Flat-bottom shallow-water application
+
+For Neurde's shallow-water physics, the momentum carrier is water-column height,
+so the implemented linear law returns a discharge source
+
+$$
+\boldsymbol{F}_h=hA
+(\boldsymbol{u}-\overline{\boldsymbol{u}}_h),
+\qquad
+\overline{\boldsymbol{u}}_h=
+\frac{\sum h\boldsymbol{u}}{\sum h}.
+$$
+
+The Guo application uses the half-source discharge relation
+
+$$
+h\boldsymbol{u}=\sum_i f_i\boldsymbol{c}_i
++\frac{\boldsymbol{F}_h}{2}
+$$
+
+for Neurde's unit lattice step. One study [@Raizer2013] compares body-force treatments, including the Guo source and the
+half-force discharge correction. The underlying shallow-water D2Q9 model comes from [@Zhou2002].
+
+The current Neurde slice is deliberately narrower: single-rank, two-dimensional
+D2Q9 BGK, flat bottom, periodic and obstacle-free, with the product-form `swe`
+equilibrium. Wet/dry fronts, nonperiodic boundaries, and forced runs over a bed are
+not validated. One work [@Raizer2013] first
+formulates the two-dimensional D2Q9 model, but its numerical comparison uses a
+one-dimensional D1Q3 steady flow-over-a-bump benchmark. This is supporting
+literature, not a validation of Neurde's two-dimensional implementation.
+Current-tree tests pin the literal D2Q9 source [@Raizer2013], the Zhou/Raizer
+equilibrium, and uniform acceleration at `tau=0.8`. This is numerical
+verification of the admitted Neurde slice, not a published 2D benchmark.
+
+### Replaying a forced rollout
+
+A stored rollout is in the **half-force convention**: its populations hold
+the state less half the step's sources. A replay (populations handed over, not seeded
+from observables) and a resume therefore do not write the half step again.
+`finish_forced_step` reads the stated velocity back from the populations with the half
+step of the sources (`ForcingLaw.half_step_source`). A start that wrote the half step and
+a replay that did not would differ by half the source in the first collision's momentum.
+There is no flag to forget. A seeded start writes (`write_sources`), and a handed-over
+population does not.
+
+Geometry-dependent laws register buffers (spectral projector, mode
+coordinates). So a solver forced by `random_modes` or by a `solenoidal` linear law
+**must** be built with a resolved grid. The build refuses an entry point that defers
+discretization to the first forward. Every later spatial update
+rebuilds those buffers from the solver's current `context.grid` and `context.layout`. The
+forcing object does not retain a competing grid description. A plain
+(unprojected) linear law needs no grid-derived buffers. The eval entry point
+passes the dataset discretization for every forced model regardless.
+
+## What the solver accepts
+
+`build_forcing_term` validates the whole configuration up front and raises
+`NotImplementedError` rather than running something underived:
+
+| Requirement           |                                                                                                                                                                                                                                                                                   |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Solver                | LBM; finite-volume solver applies its own force source                                                                                                                                                                                                                                            |
+| Physics               | weakly compressible isothermal (polynomial or entropic `F`), flat-bottom 2D shallow water, 2D mechanical MHD (`F`/`Gmag`)                                                                                                                                                         |
+| Collision             | BGK, entropic BGK, MRT and KBC on the weak fluid; BGK on shallow water and MHD                                                                                                                                                                                                    |
+| dtype                 | any                                                                                                                                                                                                                                                                               |
+| Lattice               | D2Q9 / D3Q27, shifted or not                                                                                                                                                                                                                                                      |
+| Normalization / units | `units: lattice` and `normalization: none` (the default)                                                                                                                                                                                                                  |
+| Domain                | periodic faces, no-slip `wall` faces and `link_wall` obstacles. No sponge and no other face condition. A `wall` face needs an unshifted lattice and one population, so MHD takes obstacles with `wall.magnetic`. A shifted lattice takes halfway obstacle walls, which are not stationary in the lab frame |
+| Decomposition         | weak fluid only, and `mesh_shape[0] == mesh_shape[1] == 1`. MHD and shallow water refuse                                                                                                                                                                                          |
+
+Each row below is a test of the suite that compares the force with walls to an exact result:
+
+| Claim                                                                                | Exact result                                                             | Test                                            | Measured                                   |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ----------------------------------------------- | ------------------------------------------ |
+| Force and `wall` faces, D2Q9 BGK                                                     | Poiseuille parabola, \(u = g (y - y_a)(y_b - y) / 2\nu\)                 | `tests/simulations/test_poiseuille_channel.py`  | 0.35 % of the peak                         |
+| Force and `link_wall` obstacles, MHD, insulating wall and a field across the channel | Hartmann flow, \(u = U (1 - \cosh ky / \cosh Ha)\) and its induced field | `tests/solver/lbm/forcing/test_forced_walls.py` | 0.4 % of the peak in \(u\), 3.3 % in \(b\) |
+| Force on a shifted D2Q9 and D3Q27, periodic                                          | \(u = kF\) after \(k\) steps                                             | `tests/solver/lbm/forcing/test_build.py`        | rounding                                   |
+
+A shift across the plates adds the viscosity of the shift's interpolation
+([Walls on a shifted lattice](obstacle-walls.qmd#walls-on-a-shifted-lattice)).
+
+Neurde does not route thermal-compressible forcing through this isothermal
+projection on purpose, because its energy equation needs higher force moments [@Li2023]. The section
+[Limits](#limits) lists the paths that Neurde refuses on purpose and does not approximate.
+
+## Limits
+
+Neurde raises at build or forward time on every path below and does not approximate an underived one. The [open-gaps note](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/lbm_forcing_open_gaps.md) lists the work that would lift each limit.
+
+- Neurde refuses forcing against a learned closure equilibrium.
+- The LBM solver has no population positivity clipping, so a forced run has none to combine with the force.
+- Neurde cannot replay, evaluate or train on a `random_modes` rollout ([the random-mode law](../kinetic-theory/forcing-laws.qmd#implementation-and-parameters)).
+- Reconstruction linear forcing [@Janin2021] is not implemented.
+- The shipped HIT cases do not claim a stationary inertial range, 2D turbulence, isotropy on a rectangular domain or prescribed-power forcing ([turbulence validation](../kinetic-theory/forcing-laws.qmd#turbulence-validation)).
+- **Entropic runs are ~100× slower per step** than BGK at the same grid (entropy
+  root is iterative and compile-disabled). Large entropic campaigns need the
+  `extended` partition or a faster root solve.
+- **Calibration artifacts are not in-repo.** The measured values are in the tables of this page.
+  Re-run
+  `simulations/homogeneous_isotropic_turbulence/scripts/hit_forced_statistics.py`
+  to regenerate JSON/npz.
+
+## Configuration
+
+The block lives under the case's `physics:`. Both optional keys default to
+`None`, so omitting them stays out of the `exclude_none` physics hash and
+leaves existing dataset identities unchanged.
+
+```yaml
+physics:
+  forcing_term:
+    type: linear # or random_modes, darcy_forchheimer
+    rate: 4.6e-4 # Rosales–Meneveau seed A_0; applied rate when constant
+    rate_policy: bassenne # constant | k_feedback | bassenne | component_bassenne
+    target_u_rms: 0.0333 # required for adaptive policies (or target_kinetic_energy)
+    solenoidal: true # linear only
+```
+
+```yaml
+physics:
+  forcing_term:
+    type: random_modes
+    seed: 1729
+    correlation_time: 4.0
+    variance: 1.4e-9
+    maximum_mode: 2.0
+```
+
+## Shipped cases
+
+Both are \(128^3\) D3Q27, weakly compressible isothermal, BGK, polynomial
+equilibrium, periodic, float64, \(Re=1000\), \(Ma=0.1\), Guo source. The
+recorded statistics are **measurements**, not targets:
+
+| Case                                                                    | Forcing                                                                              | Measured                                                                                                                                                          |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `homogeneous_isotropic_turbulence/Re-1k_Ma-1en1_linear_forced_3d`       | `linear`, `rate: 4.6e-4`, `rate_policy: bassenne`, `target_u_rms: 0.0333`, projected | \(u'=0.0333\), \(Ma*t=0.0576\), \(Re*\lambda=38.2\), \(k\_{\max}\eta=2.19\), dilatational fraction \(2.7\times10^{-6}\), \(\ell/L=0.176\) (20k steps, 2026-09-10) |
+| `homogeneous_isotropic_turbulence/Re-1k_Ma-1en1_random_modes_forced_3d` | `random_modes`, `variance: 1.4e-9`                                                   | \(u'=0.0330\) against a \(0.0333\) target, \(Re*\lambda=57.1\), \(k*{\max}\eta=2.70\), derivative skewness \(-0.475\), \(\rho\in[0.957,1.026]\)                   |
+
+### Linear rate-policy calibration
+
+The Rosales–Meneveau seed [@Rosales2005] \(A_0 = 4.6\times10^{-4}\) comes from the assumption
+\(\ell/L \approx 0.19\). With solenoidal projection the integral scale settles
+at \(\ell/L \approx 0.166\)–\(0.179\). So a **constant** rate undershoots the
+advertised Mach by about 15% (\(u'=0.0282\) over 30k steps at \(128^3\)).
+Retuning \(A_0\) would re-key every dataset already generated from the case.
+
+The shipped linear case therefore uses Bassenne's constant-energetics controller
+with `target_u_rms: 0.0333` (= `mach/3`) and leaves `rate` as the seed
+\(A_0\). A side-by-side run at \(128^3\) over 20k steps of
+`simulations/homogeneous_isotropic_turbulence/scripts/hit_forced_statistics.py` gave:
+
+| `rate_policy` | Final \(u'\) | Tail avg \(u'\) (steps \(\ge 15\)k) | Wall time |
+| ------------- | ------------ | ----------------------------------- | --------- |
+| `constant`    | 0.0307       | 0.0276                              | ~13 min   |
+| `bassenne`    | **0.0333**   | **0.0333**                          | ~20 min   |
+| `k_feedback`  | 0.0343       | 0.0323                              | ~13 min   |
+
+The run directory of that comparison is not in the repository. The table is a record. To regenerate it, run the script once for each policy, for example `--forcing linear --solenoidal --rate 4.6e-4 --rate-policy bassenne --target-u-rms 0.0333`. The \(128^3\) runs need a GPU.
+
+Bassenne locks onto the target by \(\sim 5\)k steps and holds it. It adds one
+global spectral dissipation evaluation per step (~55% slower than constant with
+solenoidal projection). `k_feedback` tracks the target without that cost, but
+with looser late-time control. Override with `rate_policy: constant` to match
+legacy constant-rate datasets.
+
+An independent reproduction of both forced cases ran on Frontier (MI250X, float64,
+30000 steps, averaged over the last 15000) on 2026-08-19. It used the **previous**
+constant linear rate. The values under that rate are \(u'=0.0277\), \(Ma*t=0.0480\), \(Re*\lambda=34.2\),
+\(k*{\max}\eta=2.50\), dilatational fraction \(1.6\times10^{-6}\),
+\(\ell/L=0.165\) and derivative skewness \(-0.475\). The random-mode case returned
+\(u'=0.0323\), \(Ma_t=0.0560\), \(Re*\lambda=57.1\), \(k*{\max}\eta=2.76\),
+skewness \(-0.486\), and \(\rho\in[0.967,1.028]\). The runs also compared Guo and the exact
+difference method side by side under both collisions. Neurde has since removed the exact
+difference method, because the collision rule above makes Guo consistent
+for every collision. At \(64^3\) over 4000 steps
+the two agree to 0.7% in \(u'\) and 0.5% in \(Re*\lambda\). That is the evidence
+that the entropic path does the same physics as the validated Guo path, and does not
+merely stay finite. Over 30000 steps at \(128^3\) the two rollouts
+decorrelate. They differ by about the sampling error of 20 eddy turnovers
+(9% in \(u'\)). So the 128³ statement rests on the statistics, not on a step-level
+comparison.
+
+Neither case claims a stationary inertial range at \(Re=1000\). Monitor
+spectra, density, Mach number, cumulative work and resolution before you draw
+turbulence conclusions.
+
+```bash
+python -m neurde.apps.simulate \
+  case=homogeneous_isotropic_turbulence/Re-1k_Ma-1en1_linear_forced_3d
+```
+
+## Recording the turbulence scales
+
+A forced run is interpretable only next to its scales. The periodic-flow analyzer computes the
+viscous set from a simulate rollout ([Periodic-flow diagnostics](../utils/diagnostics.qmd)). The
+eval forecast diagnostics are a separate path. A case with `features: [turbulence]` reports the
+`vortex_dynamics` set there: kinetic energy, enstrophy, palinstrophy and the ratio of divergence
+to vorticity. None of the viscous names below is a forecast diagnostic. The analyzer takes the
+viscosity of the shipped HIT cases, which is 7.39e-3 in lattice units:
+
+```bash
+python -m neurde.apps.analyze_periodic_flow /path/to/tiers/full/rollout.h5 \
+  task.kinematic_viscosity=7.39e-3
+```
+
+It writes each name below as a column of `flow_statistics.csv`, in `periodic_flow_diagnostics/` beside the
+rollout.
+
+| Name                                             | Definition                                                                                              | Needs   |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ------- |
+| `dissipation_rate`                               | \(\varepsilon = 2\nu\langle S*{ij}S*{ij}\rangle\), spectral derivatives                                 | \(\nu\) |
+| `taylor_microscale`                              | \(\lambda^2 = D(D+2)\,\nu u'^2/\varepsilon\) (15 in 3D, 8 in 2D)                                        | \(\nu\) |
+| `re_lambda`                                      | \(Re\_\lambda = u'\lambda/\nu\), single-component \(u'\)                                                | \(\nu\) |
+| `kolmogorov_length`                              | \(\eta = (\nu^3/\varepsilon)^{1/4}\)                                                                    | \(\nu\) |
+| `k_max_eta` (only in `hit_forced_statistics.py`) | \(k*{\max}\eta\) with \(k*{\max}=\pi/h\); above one the dissipation range is resolved                   | \(\nu\) |
+| `turbulent_mach`                                 | \(Ma_t = \sqrt{\langle u_iu_i\rangle}/c_s\)                                                             | \(c_s\) |
+| `total_rms_velocity`                             | \(\sqrt{\langle u_iu_i\rangle} = \sqrt{2K}\)                                                            | —       |
+| `kinetic_energy`                                 | \(K = \tfrac12\langle u_iu_i\rangle\) per unit mass (constant-density convention, not density weighted) | —       |
+| `turbulent_kinetic_energy`                       | \(K\) less the mean-flow part                                                                           | —       |
+| `enstrophy`                                      | \(\tfrac12\langle\omega_i\omega_i\rangle\), spectral curl                                               | —       |
+| `divergence_vorticity_ratio`                     | \((\nabla\cdot\mathbf{u})_{\text{rms}}/\omega_{\text{rms}}\), a compressibility-vs-rotation measure     | —       |
+| `vorticity_rms`, `divergence_rms`                | \(\omega*{\text{rms}}\), \((\nabla\cdot\mathbf{u})*{\text{rms}}\)                                       | —       |
+| `du_x_dx_skewness`, `du_x_dx_flatness`           | longitudinal derivative moments. The skewness sits near \(-0.5\) in developed HIT                       | —       |
+
+The [two rms conventions](../kinetic-theory/forcing-laws.qmd#turbulence-validation) of these diagnostics and of the HIT scripts differ by $\sqrt{D}$ in the Mach number.
+
+The viscous names need a kinematic viscosity, which `task.kinematic_viscosity` supplies. The analyzer leaves them
+out without it. The Mach number needs a reference sound speed. The analyzer reads it from the
+stamped `reference_sound_speed` of the rollout.
+
+Definitions follow [@Pope2000, Sec. 6; @Davidson2015].
+The turbulent Mach number is the low-Mach compressibility diagnostic in the sense
+of [@Passot1987].
+The HIT initial condition uses the spectrum of that work.
+
+`simulations/homogeneous_isotropic_turbulence/scripts/hit_forced_statistics.py` keeps its own in-run implementation, which
+computes \(\varepsilon\) spectrally as \(2\nu\sum_k k^2E(k)\) instead of from
+the strain tensor. Both use the same definitions, so they agree to
+discretization error. Do not mix numbers from the two.
+
+## Validating a change
+
+```bash
+# Unit and functional coverage (laws, the LBM application, replay stamp)
+pytest tests/forcing tests/solver/lbm/forcing
+```
+
+For long stationarity and spectra rather than invariants,
+`simulations/homogeneous_isotropic_turbulence/scripts/hit_forced_statistics.py`
+runs toward stationarity. It writes shell spectra, the standard scales
+(\(u'\), \(Ma*t\), \(\varepsilon\), \(Re*\lambda\), \(k\_{\max}\eta\), \(\ell\),
+dilatational fraction, density range) and mid-plane slices as JSON + npz.
+`simulations/homogeneous_isotropic_turbulence/scripts/hit_forced_figures.py <directory>`
+then discovers every `.json`/`.npz` pair under that directory and labels each run
+from the parameters it recorded. It also writes spectra and history figures plus a
+stationary-statistics table. Neither is a Hydra entry point. They are
+validation tooling.

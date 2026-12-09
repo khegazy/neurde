@@ -1,0 +1,500 @@
+---
+title: "The immersed boundary: delta kernels and a ring of markers"
+date: 2026-11-27
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A solid body sits in a flow on a fixed grid, and the grid cells do not follow its surface.
+The immersed boundary closes this gap with markers. A marker is a point on the surface that reads the flow from nearby cells and writes a force back to them.
+A delta kernel decides which cells a marker talks to and with what weights.
+This page builds the seven kernels of Neurde, a ring of markers on a disk and the trip between the grid and the markers.
+It shows how Neurde treats an obstacle: a geometry plus an enforcement. You run nothing. The site runs the cells when it builds, and a test runs them too.
+
+## What you will see
+
+- The first figure (@fig-kernels) plots the delta kernels. A menu selects one, and the legend gives the error of its partition of unity and the size of its first moment.
+- The second figure (@fig-ring) shows the marker ring of a disk and the grid cells that a unit marker value reaches. A menu selects the kernel.
+- The third figure (@fig-roundtrip) gives three errors of the interpolate-then-spread trip for each kernel and three marker spacings. A menu selects the error.
+
+Every figure is interactive. Hover for values and drag to zoom.
+
+## Step 1: set up the page
+
+The first cell loads the packages and sets the look of every figure on the page once.
+Every Neurde name comes from `neurde.api`. The cell also loads `yaml`, which reads two shipped case files in Step 3.
+Plotly draws the figures on the `plotly_dark` template with a transparent background.
+
+```{python}
+#| label: setup
+import math
+
+import numpy as np
+import plotly.graph_objects as go
+import plotly.io as pio
+import torch
+import yaml
+from plotly.subplots import make_subplots
+
+from neurde.api.boundaries import WallConditionConfig
+from neurde.api.config import Project
+from neurde.api.core import Numeric
+from neurde.api.obstacles import (
+    DELTA_KERNELS,
+    CaseObstacles,
+    ContinuumIBMObstacle,
+    ContinuumIBMSpec,
+    Cylinder,
+    Sphere,
+    calibrate_lagrangian_weights,
+    get_delta_kernel,
+    interpolate_at_markers,
+    spread_from_markers,
+    sprint_error,
+)
+
+# One look for every figure of the page: the dark template of the site theme on a
+# transparent background, so that a figure sits on the page.
+pio.templates["neurde"] = go.layout.Template(
+    layout={
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "margin": {"l": 55, "r": 20, "t": 95, "b": 45},
+        "title": {"x": 0.0, "xanchor": "left", "y": 0.97, "yanchor": "top"},
+    }
+)
+pio.templates.default = "plotly_dark+neurde"
+```
+
+## Step 2: the delta kernels
+
+A marker sits at a position X between the grid nodes `x_j`. The kernel `φ` gives node `j` the weight `φ(X - x_j)`.
+In two and three dimensions the kernel is a product of one-dimensional kernels, one per axis.
+`DELTA_KERNELS` holds seven of them. The sources are [@Peskin2002; @Bao2016; @Yang2009; @Lerogeron2025].
+
+Two sums decide what a kernel does. The weights of the nodes around a marker must sum to 1 for every offset of the marker, the partition of unity.
+Then a constant field interpolates exactly, and a spread conserves the total of the marker values.
+The first moment is the sum of `(X - x_j) φ(X - x_j)`. A kernel with a zero first moment interpolates a linear field exactly.
+The cell evaluates both sums at 201 offsets between 0 and 1. It also integrates each kernel.
+
+```{python}
+#| label: kernels
+KERNELS = tuple(DELTA_KERNELS)
+OFFSETS = np.linspace(0.0, 1.0, 201)
+NODES = np.arange(-4, 6)
+FINE = np.linspace(-3.0, 3.0, 601)
+DEMO = 0.3
+
+
+def phi(name, r):
+    return get_delta_kernel(name).phi(torch.as_tensor(r, dtype=torch.float64)).numpy()
+
+
+def moment(name, position, order):
+    """Sum of (X - x_j)^order * phi(X - x_j) over the nodes x_j near a position X."""
+    r = np.asarray(position)[..., None] - (np.floor(position)[..., None] + NODES)
+    return (r**order * phi(name, r)).sum(axis=-1)
+
+
+checks = {}
+for name in KERNELS:
+    kernel = get_delta_kernel(name)
+    zeroth, first, second = (moment(name, OFFSETS, order) for order in (0, 1, 2))
+    checks[name] = {
+        "partition_error": float(np.abs(zeroth - 1.0).max()),
+        "first": float(np.abs(first).max()),
+        "second": (float(second.min()), float(second.max())),
+        "integral": float(np.trapezoid(phi(name, FINE), FINE)),
+    }
+    print(
+        f"{name:14s} support {kernel.support} width {kernel.stencil_width}"
+        f"  partition error {checks[name]['partition_error']:.1e}"
+        f"  first moment {checks[name]['first']:.1e}"
+        f"  second moment {checks[name]['second'][0]:.3f} to {checks[name]['second'][1]:.3f}"
+        f"  integral {checks[name]['integral']:.6f}"
+    )
+```
+
+Every kernel sums to 1 to better than 10^-14 at every offset and integrates to 1.000000.
+Six kernels also have a first moment below 10^-14. The kernel `cosine_1_5` does not: its first moment reaches 0.040.
+The stencils are 3, 4, 6, 3, 4, 5 and 5 nodes wide, in the order of the legend.
+
+```{python}
+#| label: fig-kernels
+#| fig-cap: "The seven delta kernels, their weights at one offset, and their partition of unity and first moment."
+#| fig-alt: "Two panels. The left panel shows a delta kernel against the offset r, with dots at the weights of the grid nodes for a marker at 0.3. The right panel shows the sum of the weights and the first moment against the marker offset. A menu selects one of seven kernels."
+fig_kernels = make_subplots(rows=1, cols=2, subplot_titles=("kernel and node weights", "moments over the offset"), horizontal_spacing=0.1)
+for index, name in enumerate(KERNELS):
+    shown = index == 0
+    nodes = DEMO - NODES
+    inside = np.abs(nodes) < get_delta_kernel(name).support
+    weights = phi(name, nodes[inside])
+    fig_kernels.add_scatter(x=FINE, y=np.round(phi(name, FINE), 6), mode="lines", name=f"{name}: phi(r)", legendgroup=f"{name}-phi", visible=shown, row=1, col=1)
+    fig_kernels.add_scatter(
+        x=nodes[inside], y=np.round(weights, 6), mode="markers", marker={"size": 11, "symbol": "diamond"},
+        name=f"weights at offset {DEMO}: sum {weights.sum():.6f}", legendgroup=f"{name}-nodes", visible=shown, row=1, col=1,
+    )  # fmt: skip
+    fig_kernels.add_scatter(
+        x=OFFSETS, y=np.round(moment(name, OFFSETS, 0), 9), mode="lines",
+        name=f"sum of phi: largest error {checks[name]['partition_error']:.1e}", legendgroup=f"{name}-sum", visible=shown, row=1, col=2,
+    )  # fmt: skip
+    fig_kernels.add_scatter(
+        x=OFFSETS, y=np.round(moment(name, OFFSETS, 1), 9), mode="lines",
+        name=f"first moment: largest value {checks[name]['first']:.1e}", legendgroup=f"{name}-first", visible=shown, row=1, col=2,
+    )  # fmt: skip
+menu = [
+    {"label": name, "method": "update", "args": [{"visible": [i // 4 == index for i in range(len(fig_kernels.data))]}]}
+    for index, name in enumerate(KERNELS)
+]
+fig_kernels.update_layout(
+    height=480,
+    updatemenus=[{"buttons": menu, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+    legend={"orientation": "h", "y": -0.25},
+)
+fig_kernels.update_xaxes(title_text="r (cells)", col=1)
+fig_kernels.update_xaxes(title_text="offset of the marker from a node", col=2)
+fig_kernels.update_yaxes(range=[-0.1, 1.15], col=2)
+fig_kernels
+```
+
+Pick a kernel in the menu. The left panel shows `φ` and the weights of the nodes for a marker at offset 0.3.
+The right panel shows both sums against the offset. The partition of unity stays on 1 and the first moment stays on 0.
+Only `cosine_1_5` leaves 0.
+
+## Step 3: a body and its enforcement
+
+An obstacle in Neurde has a geometry and an enforcement. The geometry owns the solid mask.
+The enforcement says how the solver makes the flow respect the body. A `link_wall` body bounces populations back on the links that cross its surface.
+A `continuum_ibm` body uses markers and a delta kernel.
+A `Cylinder` is a disk on a 2D grid, and a `Sphere` needs a 3D grid. The page draws the disk and uses the ball for one check in Step 4.
+The next cell builds both and puts the same disk into two `CaseObstacles` sets, one for each enforcement.
+
+```{python}
+#| label: body
+numeric = Numeric(dtype=torch.float64, device=torch.device("cpu"))
+wall = WallConditionConfig(type="solid_wall")
+GRID = (48, 48)
+disk = Cylinder(center=[23.7, 24.3], radius=8.0, spatial_grid=list(GRID), numeric=numeric, boundary_spec=wall, control_id="disk")
+ball = Sphere(center=[8.2, 7.8, 8.4], radius=5.0, spatial_grid=[16, 16, 16], numeric=numeric, boundary_spec=wall, control_id="ball")
+print("disk cells", int(disk.mask.sum()), "area", round(math.pi * disk.radius**2, 2))
+print("ball cells", int(ball.mask.sum()), "volume", round(4 / 3 * math.pi * ball.radius**3, 2))
+
+as_wall = CaseObstacles(link_walls=(disk,), continuum_ibm=())
+immersed = ContinuumIBMObstacle(geometry=disk, control_id="disk", ibm=ContinuumIBMSpec(delta="peskin_4", marker_spacing=1.0))
+as_ibm = CaseObstacles(link_walls=(), continuum_ibm=(immersed,))
+print("same mask", torch.equal(as_wall.link_wall_mask, as_ibm.continuum_ibm_mask))
+print("link-wall body holds an IBM mask:", as_wall.continuum_ibm_mask, "| IBM body holds a link-wall mask:", as_ibm.link_wall_mask)
+```
+
+The disk holds 201 cells, and its area is 201.06. The ball holds 526 cells, and its volume is 523.6.
+The mask is the same in both sets. Each set keeps the disk in its own group and leaves the other group empty.
+
+Two shipped cases show the same split across solvers. The case `ibm/cylinder_stationary` runs on the LBM solver, and `ibm/cylinder_finite_volume` runs on the finite-volume solver.
+The next cell reads the first obstacle of each file and validates its `ibm` block.
+
+```{python}
+#| label: shipped
+shipped = {}
+for solver, case in (("LBM", "cylinder_stationary"), ("finite-volume solver", "cylinder_finite_volume")):
+    path = Project.current().simulations / "ibm" / f"{case}.yaml"
+    entry = yaml.safe_load(path.read_text())["obstacles"][0]
+    spec = ContinuumIBMSpec(**entry["ibm"])
+    shipped[solver] = (entry, spec)
+    print(f"{solver:5s} {case:20s} {entry['kind']} {entry['enforcement']} delta {spec.delta} interior {spec.interior} thermal {spec.thermal}")
+print("same option names:", set(shipped["LBM"][0]["ibm"]) == set(shipped["finite-volume solver"][0]["ibm"]))
+```
+
+Both files state a `Cylinder` with `enforcement: continuum_ibm` and the kernel `peskin_4`. Their `ibm` blocks have the same option names.
+[Immersed boundary](../kinetic-theory/immersed-boundary.qmd) says that the assembly of the marker sources does not depend on the solver.
+The solvers differ in how they apply the force that the assembly returns.
+
+## Step 4: a ring of markers
+
+The helper `circle` takes the center and the radius from the disk. It places markers about one cell apart and gives each marker the arc length that it covers.
+Arc length is a poor weight for the spread, as the residual below shows. `calibrate_lagrangian_weights` solves for weights `W` that make the SPRINT residual vanish.
+`sprint_error` computes that residual: spread a unit value from the markers with the weights, interpolate it back and compare with 1.
+The method `reciprocal` solves one linear system for all markers. The methods `diagonal` and `row_sum` give the closed-form weights [@Gsell2019; @Cheylan2023]. Another work [@Lerogeron2025, Sec. 2.3.3] uses those closed forms.
+The cell computes the weights, the spread of a unit value and the residual for each kernel.
+
+```{python}
+#| label: ring
+def circle(spacing):
+    """Markers on the circle of the disk, spaced about a spacing apart, with their arc lengths."""
+    count = math.ceil(2 * math.pi * disk.radius / spacing)
+    angle = 2 * math.pi * torch.arange(count, dtype=torch.float64) / count
+    points = disk.center + disk.radius * torch.stack([torch.cos(angle), torch.sin(angle)], dim=-1)
+    return points, torch.full((count,), 2 * math.pi * disk.radius / count, dtype=torch.float64)
+
+
+markers, arc = circle(1.0)
+unit = torch.ones(1, 1, len(markers), dtype=torch.float64)
+rings = {}
+for name in KERNELS:
+    weights = calibrate_lagrangian_weights(markers, spatial_grid=GRID, method="reciprocal", kernel=name, geometric_delta_s=arc)
+    spread = spread_from_markers(unit, markers, weights, spatial_grid=GRID, kernel=name)[0, 0].numpy()
+    rings[name] = {
+        "weights": weights.numpy(),
+        "spread": spread,
+        "cells": int((spread > 1e-12).sum()),
+        "geometric": float(sprint_error(markers, arc, spatial_grid=GRID, kernel=name).max()),
+        "calibrated": float(sprint_error(markers, weights, spatial_grid=GRID, kernel=name).max()),
+        "gain": float(weights.mean() / (arc[0] * get_delta_kernel(name).omega_opt)),
+    }
+    print(
+        f"{name:14s} {rings[name]['cells']:3d} cells  weights {weights.min():5.2f} to {weights.max():5.2f}"
+        f"  mean weight / (arc * omega_opt) {rings[name]['gain']:.3f}"
+        f"  residual: geometric {rings[name]['geometric']:.3f} (1 - C_s = {1 - get_delta_kernel(name).C_s:.3f}), calibrated {rings[name]['calibrated']:.1e}"
+    )
+print(len(markers), "markers, arc length", round(float(arc[0]), 4))
+```
+
+The ring has 51 markers, and each covers an arc of 0.9856 cells.
+The arc lengths leave a residual of about `1 - C_s` for every kernel, within 0.02. A unit value that the markers spread and read back returns about `C_s` and not 1.
+The `reciprocal` weights bring the residual below 10^-12 for all seven kernels.
+Their mean sits within 3% of the arc length times `omega_opt`, which is `1 / C_s`.
+The next figure shows the weights and the cells that a unit value reaches.
+
+```{python}
+#| label: fig-ring
+#| fig-cap: "The marker ring of the disk and the grid cells that a unit marker value reaches, for each kernel."
+#| fig-alt: "Grid cell centres as colored dots around a circle of diamond markers, drawn in cell coordinates. Dot color gives the spread value, and marker size gives the Lagrangian weight. A menu selects one of seven kernels, which widens or narrows the band of cells."
+cell_x, cell_y = np.meshgrid(np.arange(GRID[0]), np.arange(GRID[1]), indexing="ij")
+top = max(ring["spread"].max() for ring in rings.values())
+widest = max(ring["weights"].max() for ring in rings.values())
+angles = np.linspace(0.0, 2 * np.pi, 181)
+center, radius = disk.center.numpy(), float(disk.radius)
+fig_ring = go.Figure()
+fig_ring.add_scatter(x=center[0] + radius * np.cos(angles), y=center[1] + radius * np.sin(angles), mode="lines", line={"dash": "dot", "width": 1}, name="the circle of the disk")
+for index, name in enumerate(KERNELS):
+    ring = rings[name]
+    touched = ring["spread"] > 1e-12
+    fig_ring.add_scatter(
+        x=cell_x[touched], y=cell_y[touched], mode="markers", visible=index == 0,
+        marker={"color": np.round(ring["spread"][touched], 5), "colorscale": "Viridis", "cmin": 0.0, "cmax": float(top), "size": 8,
+                "colorbar": {"title": "spread value", "len": 0.7}, "showscale": index == 0},
+        name=f"{name}: {ring['cells']} cells", hovertemplate="cell (%{x}, %{y})<br>spread %{marker.color}<extra></extra>",
+    )  # fmt: skip
+    fig_ring.add_scatter(
+        x=np.round(markers[:, 0].numpy(), 4), y=np.round(markers[:, 1].numpy(), 4), mode="markers", visible=index == 0,
+        marker={"symbol": "diamond", "color": "white", "size": np.round(4 + 12 * np.clip(ring["weights"], 0, None) / widest, 2)},
+        text=[f"W = {w:.3f}" for w in ring["weights"]], hovertemplate="%{text}<extra></extra>",
+        name=f"markers, weights {ring['weights'].min():.2f} to {ring['weights'].max():.2f}",
+    )  # fmt: skip
+menu = [
+    {"label": name, "method": "update", "args": [{"visible": [True] + [(i - 1) // 2 == index for i in range(1, 15)]}]}
+    for index, name in enumerate(KERNELS)
+]
+fig_ring.update_layout(
+    height=620,
+    updatemenus=[{"buttons": menu, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+    legend={"orientation": "h", "y": -0.12},
+    xaxis={"title": "x (cells)", "range": [12, 36]},
+    yaxis={"title": "y (cells)", "range": [12.5, 36.5], "scaleanchor": "x"},
+)
+fig_ring
+```
+
+Pick a kernel in the menu. The band of cells that receive the spread widens with the support.
+It holds 176 cells for `peskin_3` and `cosine_1_5`, 239 for `peskin_4` and 365 for `peskin_6`.
+Marker size gives the weight `W`. The weights of `yang_peskin_4` vary the most, from 1.32 to 4.22.
+
+The same calls work on a sphere. The next cell puts 202 markers on the ball of Step 3 along a golden-angle spiral.
+Neurde places the markers of a `Sphere` on a Fibonacci surface, as the page on [continuum IBM](../lattice-boltzmann/continuum-ibm.qmd) says.
+This cell builds a surface of the same kind.
+Each marker covers an equal patch of area. The cell runs two kernels, because three-dimensional weights cost more.
+
+```{python}
+#| label: sphere
+def fibonacci(count):
+    """Points that spread evenly over the unit sphere, by the golden-angle spiral."""
+    index = torch.arange(count, dtype=torch.float64) + 0.5
+    polar = torch.acos(1 - 2 * index / count)
+    azimuth = math.pi * (1 + 5**0.5) * index
+    return torch.stack([torch.cos(azimuth) * torch.sin(polar), torch.sin(azimuth) * torch.sin(polar), torch.cos(polar)], dim=-1)
+
+
+count = math.ceil(4 * math.pi * ball.radius**2 / 1.25**2)
+shell = ball.center + ball.radius * fibonacci(count)
+patch = torch.full((count,), 4 * math.pi * ball.radius**2 / count, dtype=torch.float64)
+shell_rings = {}
+for name in ("peskin_3", "peskin_4"):
+    weights = calibrate_lagrangian_weights(shell, spatial_grid=(16, 16, 16), method="reciprocal", kernel=name, geometric_delta_s=patch)
+    shell_rings[name] = {
+        "geometric": float(sprint_error(shell, patch, spatial_grid=(16, 16, 16), kernel=name).max()),
+        "calibrated": float(sprint_error(shell, weights, spatial_grid=(16, 16, 16), kernel=name).max()),
+    }
+    print(f"{name}: {count} markers, residual geometric {shell_rings[name]['geometric']:.3f} (1 - C_s = {1 - get_delta_kernel(name).C_s:.3f}), calibrated {shell_rings[name]['calibrated']:.1e}")
+```
+
+With the patch areas as weights, the residual is 0.513 for `peskin_3` and 0.628 for `peskin_4`. Both lie within 0.02 of `1 - C_s`, as on the ring.
+The `reciprocal` weights bring it below 10^-12.
+
+## Step 5: interpolate, then spread
+
+The unit value tests only a constant. This step takes a smooth field `f = 1 + 0.5 sin(3kx + 0.4) cos(2ky + 1.1)` on the grid, with `k = 2π / 48`.
+The trip interpolates `f` to the markers and spreads the values back with the arc lengths.
+Three errors measure it. The first is the interpolation error at the markers, against the closed form of `f`.
+The second is the integral of `f` along the circle that the spread field keeps, against a trapezoid sum on 8192 points.
+The third is the unit-field residual of Step 4 with the arc lengths as weights.
+The cell runs seven kernels at three marker spacings.
+
+The interpolation error also has a closed form to leading orders. Expand `f` around the marker `X`.
+The error is `-m1 f' + (1/2) m2 f''` along each axis.
+Here `m1` and `m2` are the first and second moments of Step 2 at the offset of the marker.
+The cell evaluates this estimate from the derivatives of `f` and prints its gap to the measured error.
+
+```{python}
+#| label: roundtrip
+WAVE = 2 * math.pi / GRID[0]
+
+
+def smooth(x, y):
+    return 1.0 + 0.5 * torch.sin(3 * WAVE * x + 0.4) * torch.cos(2 * WAVE * y + 1.1)
+
+
+def derivatives(x, y):
+    """The derivatives f_x, f_y, f_xx and f_yy of smooth, from the closed form."""
+    sx, cx = torch.sin(3 * WAVE * x + 0.4), torch.cos(3 * WAVE * x + 0.4)
+    sy, cy = torch.sin(2 * WAVE * y + 1.1), torch.cos(2 * WAVE * y + 1.1)
+    return (
+        1.5 * WAVE * cx * cy,
+        -WAVE * sx * sy,
+        -4.5 * WAVE**2 * sx * cy,
+        -2.0 * WAVE**2 * sx * cy,
+    )
+
+
+ix = torch.arange(GRID[0], dtype=torch.float64).view(-1, 1).expand(*GRID)
+iy = torch.arange(GRID[1], dtype=torch.float64).view(1, -1).expand(*GRID)
+field = smooth(ix, iy).view(1, 1, *GRID)
+angle = torch.linspace(0, 2 * math.pi, 8193, dtype=torch.float64)[:-1]
+line = disk.center[:, None] + disk.radius * torch.stack([torch.cos(angle), torch.sin(angle)])
+exact_integral = float(smooth(line[0], line[1]).mean() * 2 * math.pi * disk.radius)
+
+SPACINGS = (0.5, 1.0, 1.5)
+trips = {}
+for spacing in SPACINGS:
+    points, lengths = circle(spacing)
+    ones = torch.ones(1, 1, len(points), dtype=torch.float64)
+    for name in KERNELS:
+        values = interpolate_at_markers(field, points, kernel=name)
+        spread = spread_from_markers(values, points, lengths, spatial_grid=GRID, kernel=name)
+        back = interpolate_at_markers(spread_from_markers(ones, points, lengths, spatial_grid=GRID, kernel=name), points, kernel=name)
+        truth = smooth(points[:, 0], points[:, 1])
+        fx, fy, fxx, fyy = (d.numpy() for d in derivatives(points[:, 0], points[:, 1]))
+        px, py = points[:, 0].numpy(), points[:, 1].numpy()
+        taylor = -(moment(name, px, 1) * fx + moment(name, py, 1) * fy)
+        taylor += 0.5 * (moment(name, px, 2) * fxx + moment(name, py, 2) * fyy)
+        error = (values[0, 0] - truth).numpy()
+        trips[(spacing, name)] = {
+            "markers": len(points),
+            "interpolation": float(np.abs(error).max()),
+            "taylor": float(np.abs(taylor).max()),
+            "taylor_gap": float(np.abs(error - taylor).max()),
+            "integral": abs(float(spread.sum()) - exact_integral) / exact_integral,
+            "conserved": abs(float(spread.sum()) - float((values[0, 0] * lengths).sum())),
+            "unit_trip": float((back - 1.0).abs().max()),
+        }
+print(f"exact integral of the field on the circle: {exact_integral:.5f}")
+for name in KERNELS:
+    row = trips[(1.0, name)]
+    print(f"{name:14s} interpolation {row['interpolation']:.4f}  second-moment estimate {row['taylor']:.4f}  gap {row['taylor_gap']:.4f}  integral error {row['integral']:.1e}")
+for key in ("interpolation", "integral"):
+    change = max(
+        max(trips[(s, n)][key] for s in SPACINGS) / min(trips[(s, n)][key] for s in SPACINGS) - 1 for n in KERNELS
+    )
+    print(f"from spacing 0.5 to 1.5 the {key} error changes by at most {change:.0%}")
+print("largest gap between the sum of the spread field and the sum of weight times value:", f"{max(row['conserved'] for row in trips.values()):.1e}")
+```
+
+The exact integral of `f` on the circle is 51.34130.
+The interpolation error at the markers runs from 0.0165 for `peskin_3` to 0.0379 for `peskin_6`.
+The second-moment estimate matches it to within 0.0014 for every kernel and within 4% of the error.
+That includes `cosine_1_5`, where the first-moment term carries the extra error.
+The ranking of the kernels follows the second moment: a wider kernel smooths more.
+Moving the spacing from 0.5 to 1.5 cells changes the interpolation error by at most 4% and the integral error by at most 15%.
+The spread conserves the weighted sum of the marker values to better than 10^-12, as the partition of unity requires.
+
+```{python}
+#| label: fig-roundtrip
+#| fig-cap: "Three errors of the interpolate-then-spread trip on a smooth field, for seven kernels and three marker spacings."
+#| fig-alt: "A grouped bar chart on a log axis. Bars give an error for each of seven kernels, with one bar for each of three marker spacings. A menu selects the interpolation error at the markers, the error of the integral that the grid keeps, or the unit-field round trip."
+QUANTITIES = {
+    "interpolation error at the markers": "interpolation",
+    "error of the ring integral on the grid": "integral",
+    "unit-field round trip |1 - I[S(1)]|": "unit_trip",
+}
+fig_roundtrip = go.Figure()
+for index, key in enumerate(QUANTITIES.values()):
+    for spacing in SPACINGS:
+        fig_roundtrip.add_bar(
+            x=list(KERNELS), y=[trips[(spacing, name)][key] for name in KERNELS], name=f"spacing {spacing} cells",
+            legendgroup=f"spacing{spacing}", showlegend=index == 0, visible=index == 0,
+            hovertemplate="%{x}: %{y:.2e}<extra>spacing " + str(spacing) + "</extra>",
+        )  # fmt: skip
+menu = [
+    {"label": label, "method": "update", "args": [{"visible": [i // 3 == index for i in range(9)]}, {"title": label}]}
+    for index, label in enumerate(QUANTITIES)
+]
+fig_roundtrip.update_layout(
+    title=next(iter(QUANTITIES)),
+    barmode="group",
+    height=460,
+    yaxis={"type": "log", "title": "error"},
+    updatemenus=[{"buttons": menu, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+)
+fig_roundtrip
+```
+
+Pick an error in the menu. The bars of the three spacings have nearly the same height for each kernel.
+The marker spacing does not set these errors. The kernel sets them.
+The third menu entry repeats the unit-field residual of Step 4 for the arc lengths, which stays near `1 - C_s` at every spacing.
+
+## What to look for
+
+- **The partition of unity.** All seven kernels sum to 1 to better than 10^-14 at every offset. Conservation of the spread follows.
+- **The first moment.** Six kernels have a first moment below 10^-14. The kernel `cosine_1_5` has 0.040, and the estimate of Step 5 needs its first-moment term.
+- **The width.** The band of cells that a ring reaches grows from 176 cells for the kernels of support 1.5 to 365 cells for `peskin_6`.
+- **The weights.** Arc lengths leave a residual of about `1 - C_s`, between 0.50 and 0.67. The `reciprocal` weights leave less than 10^-12.
+- **The error.** It follows the second moment of the kernel and not the marker spacing.
+
+## Try it
+
+The weights of the `reciprocal` method depend on the marker spacing.
+The cell below solves for the weights of `peskin_4` on the same disk at six spacings. Change the kernel name in the call to try another kernel.
+
+```{python}
+#| label: spacing
+sweep = {}
+for spacing in (2.0, 1.5, 1.0, 0.75, 0.5, 0.35):
+    points, lengths = circle(spacing)
+    weights = calibrate_lagrangian_weights(points, spatial_grid=GRID, method="reciprocal", kernel="peskin_4", geometric_delta_s=lengths)
+    sweep[spacing] = (len(points), float(weights.min()), float(weights.max()))
+    print(f"spacing {spacing:4.2f}: {len(points):3d} markers, weights {sweep[spacing][1]:9.2f} to {sweep[spacing][2]:9.2f}")
+```
+
+Down to a spacing of 1 cell the weights stay positive. At 0.75 they change sign and reach 16.52 and -12.20.
+At 0.5 they reach 1554.93 and -1517.49, and at 0.35 they reach 8680.81 and -6214.58.
+The system of the method turns ill-conditioned when the markers pack tighter than the cells.
+The page on [continuum IBM](../lattice-boltzmann/continuum-ibm.qmd) advises a spacing of 0.8 to 1.2 cells.
+
+## Where this lives in Neurde
+
+- [Obstacles and the immersed boundary in Python](../api/obstacles.qmd) lists `DELTA_KERNELS`, `spread_from_markers`, `calibrate_lagrangian_weights`, `Sphere` and the other names of this page.
+- [Continuum IBM in the LBM](../lattice-boltzmann/continuum-ibm.qmd) holds the options of `ContinuumIBMSpec`, the kernel table and the weight calibration.
+- [Immersed boundary](../kinetic-theory/immersed-boundary.qmd) explains the assembly that the LBM and the finite-volume solvers share.
+- [LBM obstacle walls](../lattice-boltzmann/obstacle-walls.qmd) covers the `link_wall` enforcement of a case.
+- [Forcing and immersed boundaries](../tutorials/forcing-and-ibm.qmd) shows the case YAML of an immersed body.
+- [Configuration in Python](../api/config.qmd) lists `Project`, which the shipped-case cell uses.

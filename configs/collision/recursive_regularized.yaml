@@ -1,0 +1,10 @@
+# Recursive regularized collision: the Hermite moments above the stress are projected out
+# of the departure about the velocity of the populations (relative to the lattice's shift),
+# which is the third and fourth order departure rebuilt from the stress by recursion
+# [@Malaspinas2015; @Hosseini2019b]. Galilean invariant, and on a product lattice of
+# any size and shift. Keeps the part of the high-order departure that follows the stress,
+# so at an under-resolved Re it may want a ghost_rate above 1 (see the collision docs).
+#
+# Selected via: collision@case.collision=recursive_regularized
+type: MRT
+basis: central_hermite

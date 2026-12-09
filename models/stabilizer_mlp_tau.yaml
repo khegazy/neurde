@@ -1,0 +1,10 @@
+# stabilizer_mlp that is also told the viscous time of the case each sample is of
+# (viscous_time_F, the viscous time of the mass population that the run recorded before
+# its stabilizer, which the model converts to lattice steps), so one model can learn across
+# cases and grids.
+# Chosen with model=stabilizer_mlp_tau.
+defaults:
+  - /collision/stabilizer/learned@stabilizer: mlp_simple
+stabilizer:
+  input_dists: [F]
+  input_observables: [density, velocity, viscous_time_F]

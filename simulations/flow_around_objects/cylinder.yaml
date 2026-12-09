@@ -1,0 +1,64 @@
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: cylinder
+group: flow_around_objects
+features: [shocks]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 500
+      - 300
+    resolution: 1
+  temporal:
+    grid: 1000
+    resolution: 1
+# lattice.shifts: stable window at this Mach, with no population clamp: docs/notes/research/lattice_shift_dissipation.md
+lattice:
+  shifts:
+    - 0.55
+    - 0.0
+  use_static_weights: false
+physics:
+  parameters:
+    mach: 1.8
+    reynolds: 300
+    freestream_hold: reynolds
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+boundary_conditions:
+  x:
+    high:
+      type: neuman
+    low:
+      type: inlet
+  y:
+    low:
+      type: neuman
+    high:
+      type: neuman
+obstacles:
+  - kind: Cylinder
+    enforcement: link_wall
+    center: { cell: [166, 150] }
+    radius: 20
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: isothermal
+      wall_temperature: 0.2
+      interior: fixed_equilibrium

@@ -1,0 +1,83 @@
+# Matched link-wall twin of ibm/thermal_couette (dual-pop isolation).
+#
+# Same grid, Ma/Re/Pr, plate AABB, and analytic hold seed — only enforcement
+# differs (halfway BB + adiabatic/isothermal link walls vs continuum IBM).
+# Use to separate dual-pop viscous-heating / Pr fidelity from IBM residuals.
+# The halfway isothermal top wall is bounce-back: it holds no wall temperature.
+# Soft L2 gates match Case 2; SPRINT is N/A (always pass).
+#
+# Run:
+#   python -m neurde.apps.verify case=ibm/thermal_couette_link_wall \
+#     task.protocol=hold_analytic task.steps=1000 launch.device=cuda
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+  - /conservation_monitor: closed
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: thermal_couette_link_wall
+group: ibm
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [48, 202]
+    resolution: 1
+  temporal:
+    grid: 1500
+    resolution: 1
+
+lattice:
+  shifts: [0.344, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 1.3
+    reynolds: 4193
+    freestream_hold: reynolds
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+
+boundary_conditions:
+  Periodic:
+    axes: [x, y]
+
+obstacles:
+  - kind: Box
+    enforcement: link_wall
+    control_id: bottom
+    low: [0, 50]
+    high: [47, 50]
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      apply_ladd_correction: true
+      thermal: adiabatic
+      interior: active
+      geometry: halfway
+  - kind: Box
+    enforcement: link_wall
+    control_id: top
+    low: [0, 151]
+    high: [47, 151]
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      apply_ladd_correction: true
+      thermal: isothermal
+      interior: active
+      geometry: halfway

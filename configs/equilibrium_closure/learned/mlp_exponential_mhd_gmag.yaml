@@ -1,0 +1,19 @@
+# MLP learned closure for MHD Gmag — shared-coefficient vector head.
+#
+# Forward inputs: declare on the model's ``closure`` / ``stabilizer`` block (``models/<name>.yaml``).
+type: learned_equilibrium
+output_layout: vector_2
+renormalization: identity
+method:
+  type: mhd_g_shared_coeff_vec_head
+  activation: relu
+  coeff_layers:
+    - -1
+    - 64
+    - 64
+    - 64
+  basis_layers:
+    - 2
+    - 64
+    - 64
+    - 64

@@ -1,0 +1,353 @@
+---
+title: "Runtime control"
+---
+
+A case can change while it runs. `runtime_control:` is the declarative surface
+for that. **Tracks** say how a number moves with time. **Bindings** say what the
+number moves. **Alarms** watch a scalar. **Signals** act when an alarm crosses a
+threshold. Nothing here is a callback in Python. A case states the schedule, and
+the solver applies it between accepted steps.
+
+The schema is
+[`neurde/config/components/runtime_control.py`](https://github.com/khegazy/kinet/blob/main/neurde/config/components/runtime_control.py).
+The engine is `neurde/runtime/control/`.
+
+## The shape of a block
+
+```yaml
+runtime_control:
+  tracks: { <name>: { … } } # how a number moves
+  bindings: [{ track: <name>, target: <path> }] # what it moves
+  alarm_regions: { <name>: { … } } # where to watch
+  alarms: { <name>: { … } } # what to watch
+  signals: [{ when: { … }, do: { … } }] # what to do about it
+```
+
+Every section is optional. A case that only ramps a geometry parameter needs
+`tracks` and `bindings`. A case that only stops early needs `alarms` and
+`signals`.
+
+## Tracks: how a number moves
+
+A track is a named schedule that the engine evaluates once per accepted step. It is a **function of the
+clock** plus its parameters. `type` names the function. `time` chooses the clock that the function
+reads, `physical_time` or `accepted_step`. The parameters of the function sit beside
+them. Setting `enabled: false` leaves a track defined and inert.
+
+```yaml
+tracks:
+  rate_ramp: { type: sine, time: accepted_step, amp: 0.0005, omega: 0.314, center: 0.001 }
+```
+
+Compose checks a function against its signature when it composes the case. A misspelt
+parameter or an out-of-range value is therefore a compose error that names the track, and not a
+failure at the first step.
+
+### The library's tracks
+
+The parameter schedules take scalars or vectors:
+
+| `type`      | Parameters                                   | Value at `x`                                |
+| ----------- | -------------------------------------------- | ------------------------------------------- |
+| `constant`  | `value`                                      | `value`                                     |
+| `linear`    | `t0`, `t1`, `y0`, `y1`                       | linear ramp from `y0` to `y1`, then held    |
+| `sine`      | `amp`, `omega`, `center = 0`, `phase = 0`    | `center + amp * sin(omega * x + phase)`     |
+| `drift`     | `origin`, `velocity`, `start = 0`            | `origin + velocity * max(x - start, 0)`, unbounded |
+| `piecewise` | `knots`                                      | linear interpolation through `[x, y]` knots |
+
+A vector `linear` needs `y0` and `y1` of equal non-zero length. `sine` broadcasts its
+scalars to the longest of its four. `drift` broadcasts its `origin` and `velocity`. `piecewise`
+takes scalar knots only. `drift` is uniform motion that is never held. A steadily
+turning angle or a position that moves in a straight line needs it, and `linear` (clamped at
+`t1`) cannot say it.
+
+The source waveforms are dimensionless, unit-amplitude shapes of time. They are meant to be the
+gain of a source, and the source keeps its own `amplitude`:
+
+| `type`                                    | Parameters                                                     | Shape                                              |
+| ----------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------- |
+| `sinusoid`, `sin_cubed`, `triangle`       | `omega`, `phase = 0`, `chirp_rate = 0`, `ramp_periods = 0`     | `sin`, `sin^3`, `(2/pi) asin(sin)` of the phase    |
+| `tanh_square`                             | the above and `sharpness = 3`                                  | `tanh(sharpness * sin)`, a smooth square wave      |
+| `am`                                      | the above and `depth = 0.5`, `mod_omega = omega / 4`           | `(1 + depth cos(mod_omega x)) sin`                 |
+| `square`, `sawtooth`                      | `omega`, `phase = 0`, `chirp_rate = 0`, `ramp_periods = 0`     | `sign(sin)`, bipolar sawtooth: discontinuous       |
+| `ricker`                                  | `frequency`, `delay = 1.5 / frequency`                         | `(1 - 2 a^2) exp(-a^2)`, `a = pi f (x - delay)`    |
+
+For the periodic shapes the phase is `omega x + chirp_rate x^2 / 2 + phase`.
+`ramp_periods` rises from 0 to 1 by a cosine over that many periods of `omega`
+(0 for no ramp). `omega` is an angular frequency in radians per unit of the clock.
+The `frequency` of `ricker` is in cycles per unit of the clock. That is the convention of the
+wavelet itself, so the two are not interchangeable. The discontinuous shapes ring (Gibbs)
+in anything they drive.
+
+`simulations/acoustic/random_mix_smooth.yaml` drives three sources with `sin_cubed`,
+`tanh_square` and `am`. `random_mix_discontinuous.yaml` drives them with `square`, `sawtooth` and
+`triangle`. A test checks the recorded gain of each source against the waveform written out
+again.
+
+### A track a group defines
+
+Write a function that belongs to one case group in the `initialize.py` of that group as
+`track_<type>`. Neurde finds it by name, and a case uses it as
+`type: <type>` (`simulations/testing/control_forcing_pulse.yaml`):
+
+```python
+def track_gaussian_pulse(
+    x: float, *, peak: float, width: float, height: float = 1.0
+) -> float:
+    return height * math.exp(-0.5 * ((x - peak) / width) ** 2)
+```
+
+The first argument is the clock. Every other argument is keyword-only and annotated, and
+becomes a validated parameter with the default of the function. The function returns a float, or a
+tuple for a vector. The contract:
+
+- **Pure and stateless.** Neurde checkpoints the control state and replays it on resume, and a
+  function that remembers its last call would restart cold. Compute from `x` alone.
+- **Not a library name.** Compose refuses a `track_ricker`, because it would shadow the `ricker` of the
+  library. So one `type` means one thing everywhere.
+- **Shared by import.** Neurde also finds a function that the `initialize.py` of another group imports
+  under the importing group.
+
+Neurde imports the `initialize.py` of the group when a case uses a type that the library does
+not have, and not otherwise.
+
+A track that several groups need registers with `register_track` instead ([Config in Python](../api/config.qmd#extend-it)). It has the origin `library`. The identity of a run holds the `type` and the parameters of the track, and no fingerprint of its code. A change to the arithmetic of a registered track leaves the dataset directory as it was. Register the changed function under a new name.
+
+### Identity
+
+The config does not contain the function of a group, which is code. So the identity of a run
+(`Identity.control`, hence its dataset directory) hashes the parameters **and** a
+fingerprint of the syntax tree of the function. Comments, formatting and docstrings do not
+change the fingerprint. The arithmetic does. The fingerprint covers the function's own body, not the
+helpers that it calls. A library track is part of the library, like a physics, and so is a track that a plugin registers with `register_track`. Neurde does not
+fingerprint it: the identity holds its `type` and its parameters.
+
+Neurde keeps each track in its validated form with every default written out. So `t1: 8`
+and `t1: 8.0`, or a default stated and a default left off, are one identity.
+
+### When a track is applied
+
+A track drives the step that **follows** the value it computes. Once before the first
+step, the solver applies every binding at the clock that the rollout starts from. So step 1 runs
+on the value of the track at that clock, and not on the case's own parameter. After each
+accepted step `n`, the solver applies the bindings again at the clock that step `n + 1` starts from. This holds
+for a `physical_time` track and an `accepted_step` track alike. Alarms and signals watch
+accepted steps, so the engine does not evaluate them at that first application. The clock of an `accepted_step` track is the `time_index` of the carrier, as `physical_time`
+is its `time`. A resumed run applies the tracks at the clock that it resumes from. A training or eval forward
+that starts from a recorded sample part-way through a run also applies them at the clock that it starts from.
+A forward that counted from zero would put a moving obstacle at its first pose for every sample. The application of a resumed run
+gives the value that the interrupted run had already applied. A rate derived from the previous value (`derive: ddt`, the growth of a driven
+radius) differences against the value before that one. The checkpoint carries that value (`prior_abs`), so a resumed run drives its first step as the straight run does.
+
+## Bindings: what it moves
+
+A binding maps a track, or a fixed `value`, onto one dotted target path.
+`derive: ddt` binds the time derivative of the track instead of its value.
+
+The engine understands five target families and nothing else:
+
+| Path                                          | Moves                                             |
+| --------------------------------------------- | ------------------------------------------------- |
+| `obstacles.<id>.pose.center\|velocity[.<axis>]`   | an obstacle's pose (`axis` defaults to `x`)            |
+| `geometry.<id>.params.<name>[.<axis>]`        | an analytic shape's parameter                     |
+| `forcing.params.<name>`                       | the configured forcing law's own knob             |
+| `forcing.params.sources.<id>.<name>[.<axis>]` | one multipole source's `gain`, `angle` or `position` |
+| `boundary.<axis>.<low\|high>.<param>[.<axis>]` | one domain face                                   |
+
+An obstacle moves the way the solver enforces it, in either family (`solver.obstacles`).
+The markers of a continuum-IBM obstacle follow its pose (their velocity is the displacement per
+step). They also follow its geometry parameters (the radius of a DUGKS cylinder can ramp). A link-wall obstacle
+moves its wall and the gas that it sweeps. An obstacle with no center (a mesh) takes no pose. Neurde refuses a pose
+for a run with no link-wall obstacle, because it names an obstacle that the run does not have.
+
+`<id>` is the `control_id` the obstacle or geometry declares in the case, not its
+index. `radius` and `length` are scalars and reject an axis. `low` and `high`
+are corners and require one.
+
+A law declares which of its knobs you can drive (`ForcingLaw.driven_params`). A boundary condition declares
+which face quantities it prescribes
+(`BaseBoundary.driven_params`). So compose refuses a binding to a name that neither has, and the binding does not become a track that animates nothing. `Inlet`
+declares `velocity` and `temperature`. `LinearForcingTerm` declares `rate`.
+
+The physics parameters are not a target. A track is an exogenous input that the
+solver reads each step (a forcing rate, a face value, an obstacle's pose). A parameter is
+what the run builds its state from. The relaxation time that it implies is a per-cell
+field that the collision reads. A face velocity ramp is `boundary.x.low.velocity.x`.
+
+### Units
+
+You author a track in the units of the case. Those units also apply to what the track drives: a face velocity in
+m/s in an SI case. Inside a rollout the solver computes in lattice units. So
+`neurde.runtime.control.consumers.in_solver_frame` converts each driven
+face and forcing value by the factor that the unit table declares for it. It converts the value before the engine applies it and before the engine writes it to the carrier. The carrier converts it back on the way to disk. What the rollout records
+under `boundary/` and `forcing/` is therefore the track's own number, whatever the
+unit system.
+
+### The applied value is recorded
+
+Each family writes what it applied onto the carrier each accepted step, for example
+`fields.forcing["rate"]` and `fields.boundary["x_low_velocity_x"]`. The drive then
+lands on disk under `forcing/` and `boundary/` beside the fields that it shaped. You
+cannot check a drive that the run does not record against the rollout that it produced.
+The face key is flat (`<axis>_<side>_<param>[_<component>]`), because a dotted
+name would be a nested group that nothing else in the layout has.
+
+Worked examples: `simulations/testing/control_forcing_ramp.yaml` (a sine on a
+linear forcing law's rate) and `simulations/testing/control_inlet_ramp.yaml` (a
+linear ramp on one inlet face's velocity).
+
+## `drive:` — saying it where the thing is
+
+An obstacle can carry its own schedule, so you do not name a track and a target path
+by hand. This example ramps the radius of a cylinder over the first 400 accepted steps
+(`simulations/motion/cylinder_radius_ramp.yaml`):
+
+```yaml
+obstacles:
+  - kind: Cylinder
+    control_id: body # what the generated binding targets
+    radius: 12
+    drive:
+      radius:
+        type: linear
+        time: accepted_step
+        t0: 0
+        t1: 400
+        y0: 12.0
+        y1: 20.0
+```
+
+That compiles to exactly the tracks and bindings above: a track named
+`body.radius` bound to `geometry.body.params.radius`. So the engine sees one
+thing however the case spells it. A block can also name a track declared under
+`runtime_control.tracks` instead of inlining one:
+
+```yaml
+    drive:
+      radius: { track: slow_ramp }
+```
+
+A driven obstacle needs a `control_id`, because that is what the binding targets.
+The drivable names are the pose (`center`, `velocity`, with an optional
+`.x`/`.y`/`.z`) and the geometry parameters (`radius`, `length`, `low`, `high`).
+Compose refuses anything else and lists the allowed names.
+
+The radius in `obstacles:` is the value at step zero. The track takes over from
+there. Both are in the length units of the case, like the rest of the obstacle. The
+`y0` / `y1` of a radius track are lengths too. A pose velocity or a wall velocity
+that derives from a moving corner is in the velocity units of the case. The solver measures them
+in cells (and cells per step) before it applies them. Take a scaled-SI case with a
+cell of 0.01 m. A radius track from `0.12` to `0.20` grows the cylinder from 12 to
+20 cells. It records `0.12` to `0.20`. Growing an obstacle re-masks the grid. That is a
+real physical event and not a free one. Read the comments of that case
+before you copy it.
+
+A multipole source takes the same block. Its drivable names are `gain`, `angle` and `position`,
+and its id is `control_id` (`simulations/testing/control_source_drive.yaml`,
+[Forcing](../kinetic-theory/forcing.qmd#time-dependence)). A source has no waveform of
+its own. Its time dependence is its `gain` track, and a source without a `gain` is steady. The run records the
+`gain` of a source as `forcing/<id>_gain`. The `position` of a source is a length in the
+units of the case. The solver applies it in cells, like the position of an obstacle, and records it back as the track's own number.
+
+You can override a `drive:` from the command line like any other key
+(`case.physics.forcing_term.sources.0.drive.gain.frequency=30` on a source with a `ricker` gain,
+`case.obstacles.0.drive.radius.y1=30`). The run folds the block into `runtime_control` when it validates, after the
+override, so the track that runs is the one the override states.
+
+The fold is a step of the run model (`SolverRunConfig`), not of the Hydra compose. A case that you build in Python
+runs the same track and binding as the same case from a file. This holds for a `drive` on a `MultipoleSourceConfig` and
+for one on an obstacle. The fold keeps a track and a binding that you wrote by hand. A run that already holds its folded
+tracks does not get them twice. The fold refuses two cases. The first is a `drive` that differs from the track already held under its name. The second is a
+track that you wrote under a generated name (`<control_id>.<name>`) and that states another schedule.
+
+`drive:` covers obstacles and multipole sources today. Faces and physics parameters still take the
+explicit `bindings:` form. A face needs a target type that the engine does not have
+yet. The `parameters` of the physics is a strict typed model that has no
+slot for the block.
+
+## Alarms: what to watch
+
+An alarm samples one scalar every `every_n` accepted steps (at least 1). A **bulk** alarm
+(`type: bulk`, the default) reduces over the whole domain. A **spatial** alarm
+names a `region` declared under `alarm_regions` (`box`, `point` or `mesh`).
+
+A region states its places in the length units of the case, like an obstacle. The
+solver converts them to cells with the cell size of the grid. A position is a
+distance from the corner of the box, so the middle of cell `i` is at `(i + 1/2) * dx`.
+This holds for the corners `low` and `high` of a `box`, the position `at` of a `point`
+and the `translate` and `scale` of a `mesh`. A `box` rounds its corners to the nearest
+whole cell and includes both, as the `low` and `high` of a `Box` obstacle do. A `point`
+is the cell that holds the position, and `at: {cell: [i, j]}` names the middle of a cell.
+The `cell:` form does not suit a corner or a `translate`. A `mesh` region takes the
+other knobs of a `Mesh` obstacle (`path`, `rotate_deg`, `invert`, `node`) and places the asset as the obstacle does
+([Mesh obstacles](../lattice-boltzmann/meshes.qmd)). With a cell size of 1, as in a
+lattice case, the numbers are cell counts and indices.
+
+`reduce` selects the reduction: `mean`, `min`, `max`, `probe` or `rel_l2_delta`. `probe` is the value at a
+point. `rel_l2_delta` is the relative L2 change since the last sample. It is
+bulk-only, and a case uses it to ask "has this reached steady state?". `mask`
+chooses `fluid` (default) or `all` cells.
+
+## Signals: what to do about it
+
+A signal is a `when` predicate over one alarm and a `do` action. `hold` requires
+the predicate to be true for that many (at least 1) consecutive samples before it counts.
+That keeps a noisy scalar from tripping on one step. `edge` chooses
+`rising` (default), `falling` or `level`. `once: true` (default) fires at
+most once per run.
+
+`do` accepts one mapping or a list of them:
+
+```yaml
+{ stop: <reason> }              # end the rollout, recording the reason
+{ set: { target: <path>, value: <x> } }   # write one binding target
+{ start_track: <name> }         # enable a track mid-run
+{ stop_track: <name> }          # disable one
+{ checkpoint: <label> }         # take a simulation checkpoint
+```
+
+Stopping when the flow stops changing
+(`simulations/testing/control_steady_stop.yaml`):
+
+```yaml
+runtime_control:
+  alarms:
+    flow_delta:
+      type: bulk
+      quantity: density
+      reduce: rel_l2_delta
+      mask: all
+      every_n: 5
+  signals:
+    - id: stop_when_steady
+      when: { alarm: flow_delta, op: "<=", value: 1.0e-4, hold: 8 }
+      do: { stop: signal:flow_steady }
+```
+
+The rollout's `stop_reason` becomes `signal:flow_steady`. The log and `metrics/run_result.json` carry it.
+
+A `stop` ends the rollout after the step that fired it. The file records that step as its last frame.
+The run succeeds, whatever the reason says. The simulate app exits with status 0, and the
+manifest lists the file. An abort (`solver_stopped:...`) still exits with status 1.
+
+The file says how far the run got, and not how far it was meant to go:
+
+- `neurde_rollout_status` is `complete`, and `neurde_last_completed_step` is the accepted steps
+  that the run took (165 for `control_steady_stop`, not the 400 of its grid).
+- `neurde_segment_pred_length` is still the 400 steps that the case planned.
+- `time/time_index` is finite for the steps that ran. The slots after them keep the fill value, as
+  they do for any rollout that ends early.
+- A finite-volume solver file stores the reason as its `stop_reason` attribute. An LBM file has no such attribute.
+
+## Reading what happened
+
+The engine logs each fired action on a `[control]` line. At the end
+of a run it reports which signals never fired. Give a signal an `id`, and a mistuned
+threshold shows up as a signal that never tripped, and not as silence. A
+simulation checkpoint carries the control state, so a resumed run
+does not re-fire a `once` signal that it already fired.
+
+## Related
+
+- [Conservation monitoring](conservation.qmd) — the other between-step monitor.
+- [Input/Output](io.qmd) — the layout of the rollout file and the summary metadata of an adaptive run.

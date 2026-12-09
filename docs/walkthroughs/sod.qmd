@@ -1,0 +1,486 @@
+---
+title: "Sod shock tube: finite-volume solver against the exact solution"
+date: 2026-11-27
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A shock tube holds a dense gas at high pressure on the left of a diaphragm. A thin gas at low pressure fills the right.
+When the diaphragm breaks, a rarefaction fan, a contact discontinuity and a shock leave it.
+This page runs that problem with the finite-volume solver of Neurde and checks the run against the exact solution.
+It shows the two choices of the finite-volume solver that matter most here: the reconstruction of the face states and the transport.
+You run nothing. The site runs the cells when it builds, and a test runs them too.
+
+## What you will see
+
+- The first figure (@fig-initial) shows the two states of the tube before the diaphragm breaks.
+- The second figure (@fig-evolution) shows density, velocity and pressure of the run next to the exact solution. A slider moves both through eight times.
+- The third figure (@fig-schemes) zooms on the contact and on the shock for eight schemes. A menu selects the scheme and the legend gives its error.
+- The fourth figure (@fig-errors) gives the density error of each scheme as one number.
+
+Every figure is interactive. Hover for values and drag to zoom.
+
+## Step 1: set up the tube
+
+The first cell loads the packages and sets the look of every figure on the page once.
+Plotly draws the figures. The site theme is dark, so the template is `plotly_dark` on a transparent background.
+A later figure needs no layout code for the colors, the background or the margins.
+
+```{python}
+#| label: setup
+import numpy as np
+import plotly.graph_objects as go
+import plotly.io as pio
+import torch
+from plotly.subplots import make_subplots
+
+import neurde
+from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    CompressibleFluidsParameters,
+    CompressibleFluidsPhysicsConfig,
+)
+from neurde.api.reference import IdealGasState, exact_riemann, star_pressure
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import (
+    DugksReconstructionConfig,
+    DugksTransportConfig,
+    FiniteVolumeSolverConfig,
+    SemiLagrangianTransportConfig,
+)
+
+# One look for every figure of the page: the dark template of the site theme on a
+# transparent background, so that a figure sits on the page.
+pio.templates["neurde"] = go.layout.Template(
+    layout={
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "margin": {"l": 55, "r": 20, "t": 95, "b": 45},
+        "title": {"x": 0.0, "xanchor": "left", "y": 0.97, "yanchor": "top"},
+    }
+)
+pio.templates.default = "plotly_dark+neurde"
+```
+
+The tube is the classical Sod tube [@Sod1978].
+The gas on the left has density 1 and pressure 1. The gas on the right has density 0.125 and pressure 0.1. Both rest.
+The tube has length 1, and the diaphragm sits at 0.5.
+The case below states the tube in Python alone, as [Using Neurde from Python](../tutorials/library.qmd) does.
+The solver steps with a CFL number of 0.9 and takes 100 cells.
+
+```{python}
+#| label: case
+GAMMA = 1.4
+INTERFACE = 0.5
+END = 0.2
+CELLS = 100
+LEFT = {"rho": 1.0, "u": 0.0, "p": 1.0}
+RIGHT = {"rho": 0.125, "u": 0.0, "p": 0.1}
+
+
+def tube(solver, cells=CELLS):
+    case = CaseConfig(
+        id="sod_walkthrough",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[cells], length=[1.0], unit="-"),
+            temporal=TemporalDiscretizationConfig(
+                type="adaptive", grid=100_000, length=END, unit="-"
+            ),
+        ),
+        physics=CompressibleFluidsPhysicsConfig(
+            parameters=CompressibleFluidsParameters(
+                dimension=1, specific_heat_ratio=GAMMA, dynamic_viscosity=1e-5
+            )
+        ),
+        lattice=LatticeConfig(type="D2Q16", shifts=[0.0, 0.0], use_static_weights=True),
+        solver=solver,
+        boundary_conditions=BoundaryConditions(
+            x=AxisFaces(low=NeumanFace(), high=NeumanFace())
+        ),
+    )
+    return SolverRunConfig(case=case)
+
+
+def sod(x):
+    left = x < INTERFACE
+    return {
+        "density": torch.where(left, LEFT["rho"], RIGHT["rho"]),
+        "velocity": torch.zeros_like(x),
+        "pressure": torch.where(left, LEFT["p"], RIGHT["p"]),
+    }
+
+
+def centers(cells):
+    return (np.arange(cells) + 0.5) / cells
+
+
+run_cfg = tube(FiniteVolumeSolverConfig(cfl=0.9))
+solver = neurde.build_solver(
+    run_cfg,
+    logger=NeurdeProcessLog.null("sod"),
+    process_config=single_process_config(device="cpu"),
+)
+state = initial_state(solver, run_cfg, sod)
+start = {name: state.observables[name].flatten().numpy().copy() for name in ("density", "pressure")}
+transport = run_cfg.case.solver.transport
+print(type(solver).__name__, transport.type, transport.reconstruction.scheme)
+print(f"{CELLS} cells, density {start['density'][0]} | {start['density'][-1]}")
+```
+
+The default transport is `dugks`, a face flux, with the `mp5` reconstruction. `initial_state` paints the two states on the cell centers.
+
+```{python}
+#| label: fig-initial
+#| fig-cap: "The two states of the Sod tube at t = 0."
+#| fig-alt: "Density and pressure of the Sod tube at time zero. Density and pressure equal one on the left half. At x = 0.5 they drop to 0.125 and 0.1."
+x = centers(CELLS)
+fig_initial = go.Figure()
+fig_initial.add_scatter(x=x, y=start["density"], mode="lines+markers", name="density", line_shape="hv")
+fig_initial.add_scatter(x=x, y=start["pressure"], mode="lines+markers", name="pressure", line_shape="hv")
+fig_initial.update_layout(
+    title="The Sod tube before the diaphragm breaks",
+    xaxis_title="x",
+    yaxis_range=[0, 1.1],
+    height=340,
+)
+fig_initial
+```
+
+## Step 2: step the tube and compare with the exact solution
+
+`exact_riemann` solves the Riemann problem of the Euler equations exactly [@Toro2009].
+`star_pressure` gives the pressure between the fan and the shock.
+The function `run_tube` steps one accepted step at a time and records a frame each time the clock passes a multiple of 0.025.
+The adaptive step ends a little after 0.2, so the exact solution uses the time that the run reached.
+
+```{python}
+#| label: run
+def exact(x, time):
+    solution = exact_riemann(
+        LEFT["rho"], LEFT["u"], LEFT["p"],
+        RIGHT["rho"], RIGHT["u"], RIGHT["p"],
+        GAMMA, torch.as_tensor(x), INTERFACE, time,
+    )  # fmt: skip
+    return {name: field.numpy() for name, field in solution.items()}
+
+
+def read(fields):
+    return {
+        "density": fields["density"].flatten().numpy().copy(),
+        "velocity": fields["velocity"][0, 0].numpy().copy(),
+        "pressure": fields["pressure"].flatten().numpy().copy(),
+    }
+
+
+def run_tube(solver, cells=CELLS, snapshots=0):
+    run_cfg = tube(solver, cells)
+    solver = neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("sod"),
+        process_config=single_process_config(device="cpu"),
+    )
+    state = initial_state(solver, run_cfg, sod)
+    marks = [END * k / snapshots for k in range(1, snapshots + 1)]
+    frames, time = [], 0.0
+    while time < END:
+        with torch.no_grad():
+            state = solver(state, pred_length=1, save_results=False)
+        time = state.observables["time"].item()
+        if marks and time >= marks[0]:
+            marks.pop(0)
+            frames.append({"time": time, **read(state.observables)})
+    return {
+        "time": time,
+        "steps": int(state.observables["time_index"]),
+        "x": centers(cells),
+        "frames": frames,
+        **read(state.observables),
+    }
+
+
+default = run_tube(FiniteVolumeSolverConfig(cfl=0.9), snapshots=8)
+left, right = IdealGasState(**LEFT, gamma=GAMMA), IdealGasState(**RIGHT, gamma=GAMMA)
+p_star = star_pressure(left, right)
+star_cell = int(np.argmin(np.abs(default["x"] - 0.6)))
+print(f"{default['steps']} steps to t = {default['time']:.4f}")
+print(f"star pressure {p_star:.5f}, the run has {default['pressure'][star_cell]:.5f} at x = 0.6")
+probe = np.linspace(0.0, 1.0, 4001)
+profile = exact(probe, default["time"])["density"]
+fan_head = probe[np.argmax(profile < LEFT["rho"] - 1e-6)]
+contact_at = probe[(probe > 0.5) & (profile < 0.5 * (profile[2400] + profile[3200]))][0]
+shock_at = probe[(probe > 0.5) & (profile > 0.5 * (profile[3200] + RIGHT["rho"]))][-1]
+print(f"exact waves at t = {default['time']:.4f}: fan head {fan_head:.3f}, contact {contact_at:.3f}, shock {shock_at:.3f}")
+```
+
+The exact pressure between the waves is 0.30313, which is the value [@Toro2009] for these states. The run has 0.30414 at x = 0.6.
+The three exact waves sit at 0.264, 0.686 and 0.851 at t = 0.2.
+
+```{python}
+#| label: fig-evolution
+#| fig-cap: "The run (markers) and the exact solution (lines) at eight times."
+#| fig-alt: "Density, velocity and pressure of the Sod tube against x, with a time slider. Markers show the finite-volume run and lines the exact solution. A rarefaction fan, a contact discontinuity and a shock move right as time grows."
+fine = np.linspace(0.0, 1.0, 400)
+fields = ("density", "velocity", "pressure")
+
+
+def traces(frame):
+    exact_now = exact(fine, frame["time"])
+    lines = [(fine, np.round(exact_now[name], 5)) for name in fields]
+    points = [(default["x"], np.round(frame[name], 5)) for name in fields]
+    return lines + points
+
+
+fig_evolution = make_subplots(rows=1, cols=3, subplot_titles=fields, horizontal_spacing=0.07)
+last = default["frames"][-1]
+for index, (xs, ys) in enumerate(traces(last)):
+    column = index % 3 + 1
+    if index < 3:
+        fig_evolution.add_scatter(x=xs, y=ys, mode="lines", name="exact", legendgroup="exact", showlegend=index == 0, line={"color": "#e6e6e6"}, row=1, col=column)
+    else:
+        fig_evolution.add_scatter(x=xs, y=ys, mode="markers", name="finite-volume solver, mp5", legendgroup="run", showlegend=index == 3, marker={"color": "#ef553b"}, row=1, col=column)
+fig_evolution.frames = [
+    go.Frame(
+        name=f"{frame['time']:.3f}",
+        traces=list(range(6)),
+        data=[go.Scatter(x=xs, y=ys) for xs, ys in traces(frame)],
+    )
+    for frame in default["frames"]
+]
+fig_evolution.update_layout(
+    height=420,
+    sliders=[
+        {
+            "active": len(fig_evolution.frames) - 1,
+            "currentvalue": {"prefix": "t = "},
+            "pad": {"t": 40},
+            "steps": [
+                {
+                    "label": frame.name,
+                    "method": "animate",
+                    "args": [[frame.name], {"mode": "immediate", "frame": {"duration": 0, "redraw": True}}],
+                }
+                for frame in fig_evolution.frames
+            ],
+        }
+    ],
+)
+for column, (low, high) in enumerate([(0, 1.1), (-0.1, 1.1), (0, 1.1)], start=1):
+    fig_evolution.update_yaxes(range=[low, high], row=1, col=column)
+    fig_evolution.update_xaxes(range=[0, 1], title_text="x", row=1, col=column)
+fig_evolution
+```
+
+Drag the slider. The shock and the contact move right and the fan spreads left.
+The run follows the exact lines. It rounds the corners of the fan and smears the two jumps over a few cells.
+
+## Step 3: compare the schemes
+
+The finite-volume solver has two transports. The `dugks` transport is the face flux, and it is the default.
+The `semi_lagrangian` transport is the flux read, and its CFL number stays at most 1.
+Both take a reconstruction scheme by name.
+A limiter name such as `minmod`, `van_leer` or `superbee` gives a slope reconstruction.
+The schemes `mp5` and `teno5` have a higher order. The scheme `parabolic3` is a parabola through three cells, and `k3_tvd` limits it.
+[Reconstruction](../finite-volume/reconstruction.qmd) describes each of them.
+The next two cells run eight combinations on the same 100 cells.
+
+```{python}
+#| label: schemes-flux
+def face_flux(scheme):
+    transport = DugksTransportConfig(reconstruction=DugksReconstructionConfig(scheme=scheme))
+    return FiniteVolumeSolverConfig(cfl=0.9, transport=transport)
+
+
+def flux_read(scheme, limiter="none"):
+    transport = SemiLagrangianTransportConfig(reconstruction=scheme, limiter=limiter)
+    return FiniteVolumeSolverConfig(cfl=0.9, transport=transport)
+
+
+def l1_error(result):
+    exact_density = exact(result["x"], result["time"])["density"]
+    return float(np.abs(result["density"] - exact_density).mean())
+
+
+default["l1"] = l1_error(default)
+runs = {"face flux, mp5": default}
+for scheme in ("minmod", "van_leer", "superbee"):
+    runs[f"face flux, {scheme}"] = run_tube(face_flux(scheme))
+    runs[f"face flux, {scheme}"]["l1"] = l1_error(runs[f"face flux, {scheme}"])
+for name, result in runs.items():
+    print(f"{name:38s} t = {result['time']:.4f}   L1 error {result['l1']:.5f}")
+```
+
+```{python}
+#| label: schemes-read
+reads = {
+    "semi-Lagrangian, mp5": flux_read("mp5"),
+    "semi-Lagrangian, parabolic3 + k3_tvd": flux_read("parabolic3", "k3_tvd"),
+    "semi-Lagrangian, van_leer": flux_read("van_leer"),
+    "semi-Lagrangian, teno5": flux_read("teno5"),
+}
+for name, solver in reads.items():
+    runs[name] = run_tube(solver)
+    runs[name]["l1"] = l1_error(runs[name])
+    print(f"{name:38s} t = {runs[name]['time']:.4f}   L1 error {runs[name]['l1']:.5f}")
+```
+
+Each run ends at its own time, between 0.2000 and 0.2024, because the step is adaptive.
+Each figure trace compares with the exact solution at the time of its own run.
+
+```{python}
+#| label: fig-schemes
+#| fig-cap: "Density near the contact and near the shock for eight schemes."
+#| fig-alt: "Two panels of density against x. The left panel zooms on the contact discontinuity near x = 0.69 and the right panel on the shock near x = 0.85. A menu selects one of eight schemes. Markers show the run and a line shows the exact solution."
+WINDOWS = {"contact": (0.60, 0.76), "shock": (0.78, 0.92)}
+fig_schemes = make_subplots(rows=1, cols=2, subplot_titles=list(WINDOWS), horizontal_spacing=0.1)
+for index, (name, result) in enumerate(runs.items()):
+    for column, (low, high) in enumerate(WINDOWS.values(), start=1):
+        window = (result["x"] > low) & (result["x"] < high)
+        xs = np.linspace(low, high, 200)
+        exact_density = exact(xs, result["time"])["density"]
+        shown = index == 0
+        fig_schemes.add_scatter(
+            x=xs, y=np.round(exact_density, 5), mode="lines", name=f"exact at t = {result['time']:.4f}",
+            legendgroup=f"exact{index}", showlegend=column == 1, visible=shown, line={"color": "#e6e6e6"}, row=1, col=column,
+        )  # fmt: skip
+        fig_schemes.add_scatter(
+            x=result["x"][window], y=np.round(result["density"][window], 5), mode="lines+markers",
+            name=f"{name}: L1 error {result['l1']:.5f}",
+            legendgroup=f"run{index}", showlegend=column == 1, visible=shown, line={"color": "#ef553b"}, row=1, col=column,
+        )  # fmt: skip
+menu = [
+    {
+        "label": name,
+        "method": "update",
+        "args": [{"visible": [i // 4 == index for i in range(len(fig_schemes.data))]}],
+    }
+    for index, name in enumerate(runs)
+]
+fig_schemes.update_layout(
+    height=460,
+    updatemenus=[{"buttons": menu, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+    legend={"orientation": "h", "y": -0.2},
+)
+fig_schemes.update_xaxes(title_text="x")
+fig_schemes.update_yaxes(title_text="density", col=1)
+fig_schemes
+```
+
+Pick a scheme in the menu. The left panel shows the contact and the right panel shows the shock.
+
+## Step 4: measure the error
+
+The L1 error of density is the mean of `|rho_run - rho_exact|` over the cells.
+The tube has length 1, so the mean is the integral. The exact value is the one at the cell center.
+
+```{python}
+#| label: fig-errors
+#| fig-cap: "The L1 error of density at t = 0.2 for each scheme."
+#| fig-alt: "A bar chart of the L1 error of density for eight schemes, sorted from the smallest error to the largest. Bars of the face-flux transport and of the semi-Lagrangian transport have two colors."
+ordered = sorted(runs.items(), key=lambda item: item[1]["l1"])
+fig_errors = go.Figure()
+for transport_name in ("face flux", "semi-Lagrangian"):
+    chosen = [(name, result) for name, result in ordered if name.startswith(transport_name)]
+    fig_errors.add_bar(
+        y=[name.split(", ")[1] for name, _ in chosen],
+        x=[result["l1"] for _, result in chosen],
+        text=[f"{result['l1']:.5f}" for _, result in chosen],
+        orientation="h",
+        name=transport_name,
+    )
+fig_errors.update_layout(
+    title="L1 error of density, 100 cells, t = 0.2",
+    xaxis_title="L1 error",
+    yaxis={"autorange": "reversed"},
+    height=380,
+)
+fig_errors
+```
+
+The face-flux `superbee` has the lowest error, 0.00378, and `minmod` has the highest, 0.00667.
+With the same scheme, the face flux beats the semi-Lagrangian read. With `mp5` the errors are 0.00407 and 0.00459, and with `van_leer` they are 0.00516 and 0.00580.
+The next cell splits the error by wave and measures the smearing and the overshoot.
+It counts the cells between 10% and 90% of a jump. It also prints the lowest and highest density of each run.
+
+```{python}
+#| label: metrics
+REGIONS = {"fan": (0.25, 0.49), "contact": (0.60, 0.77), "shock": (0.77, 0.92)}
+
+
+def transition_cells(result, window, upper, lower):
+    """Count the cells between 10 % and 90 % of a jump inside a window."""
+    inside = (result["x"] > window[0]) & (result["x"] < window[1])
+    fraction = (result["density"][inside] - lower) / (upper - lower)
+    return int(((fraction > 0.1) & (fraction < 0.9)).sum())
+
+
+print(f"{'share of the L1 error':38s} fan contact shock | density range | cells in contact, shock")
+for name, result in runs.items():
+    exact_density = exact(result["x"], result["time"])["density"]
+    error = np.abs(result["density"] - exact_density)
+    share = [error[(result["x"] > a) & (result["x"] < b)].sum() / error.sum() for a, b in REGIONS.values()]
+    plateaus = exact(np.array([0.6, 0.8]), result["time"])["density"]
+    contact = transition_cells(result, REGIONS["contact"], plateaus[0], plateaus[1])
+    shock = transition_cells(result, REGIONS["shock"], plateaus[1], RIGHT["rho"])
+    print(
+        f"{name:38s} " + " ".join(f"{value:5.0%}" for value in share)
+        + f" | {result['density'].min():.4f} {result['density'].max():.4f} | {contact} {shock}"
+    )
+```
+
+## What to look for
+
+- **The shock.** Every scheme resolves it in one or two cells. Only the face-flux `minmod` and `van_leer` need two. The face-flux `superbee` puts 25% of its error at the shock, and the other schemes put 11% to 14% there.
+- **The contact.** It smears the most. The face-flux `minmod` spreads it over five cells, both `van_leer` runs over four, and the other five schemes over three. The contact holds 37% to 42% of the error of every scheme.
+- **The fan.** It has no jump. It holds 28% to 36% of the error of the face-flux schemes and 41% to 43% of the error of the semi-Lagrangian schemes.
+
+Only `mp5` leaves the range of the exact density, which runs from 0.125 to 1. The face flux reaches 0.1246 and 1.0007, and the semi-Lagrangian read reaches 0.1245 and 1.0003.
+The limiters and `teno5` stay inside the range to four digits.
+
+## Try it
+
+The cell below runs the semi-Lagrangian transport with `mp5` on 50, 100 and 200 cells.
+To try the other changes, set `CELLS` in the case cell or change a scheme name in `face_flux` or `flux_read`.
+Then run the page again.
+
+```{python}
+#| label: refine
+convergence = {}
+for cells in (50, 100, 200):
+    result = run_tube(flux_read("mp5"), cells)
+    convergence[cells] = l1_error(result)
+    print(f"{cells:4d} cells: L1 error {convergence[cells]:.5f}, {result['steps']} steps")
+print(f"the error falls by {convergence[50] / convergence[100]:.2f} and {convergence[100] / convergence[200]:.2f}")
+```
+
+The error falls by a factor of 1.8 and then 1.9 as the cells double from 50 to 100 and from 100 to 200.
+
+## Where this lives in Neurde
+
+- [Solvers in Python](../api/solvers.qmd) lists `FiniteVolumeSolverConfig`, the two transports and the reconstruction registry.
+- [Analytic references](../api/reference.qmd) lists `exact_riemann`, `star_pressure` and the other exact solutions.
+- [The finite-volume solver](../finite-volume/solver.qmd) explains the method and what it cannot do.
+- [Reconstruction](../finite-volume/reconstruction.qmd) measures each scheme of this page.
+- The [gallery](../gallery/index.qmd) shows heavier shock runs that need a GPU.

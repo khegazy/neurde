@@ -1,0 +1,62 @@
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: entropic
+id: double_slit
+group: acoustic
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 300
+      - 600
+    resolution: 1
+  temporal:
+    grid: 500
+    resolution: 1
+physics:
+  parameters:
+    kinematic_viscosity: 0.00033333333333333365
+    reference:
+      density: 1.0
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: monopole
+        control_id: source
+        position: { cell: [150, 150] }
+        amplitude: 0.0047
+        width: 1.0
+        drive:
+          gain: { type: sinusoid, omega: 0.242, ramp_periods: 1.0 }
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y
+# The wall has two slits of 16 cells, centred at x = 99 and 202. They mirror each other
+# about the source (x = 150.5, the middle of cell 150), and the wall wraps across the
+# periodic edge, so the diffraction pattern is symmetric about the source.
+obstacles:
+  - kind: RigidWall
+    enforcement: link_wall
+    axis: 1
+    position: 200
+    start: 0
+    end: 91
+  - kind: RigidWall
+    enforcement: link_wall
+    axis: 1
+    position: 200
+    start: 107
+    end: 194
+  - kind: RigidWall
+    enforcement: link_wall
+    axis: 1
+    position: 200
+    start: 210
+    end: 300

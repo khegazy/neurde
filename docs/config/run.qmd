@@ -1,0 +1,291 @@
+---
+title: "Neurde Configuration: Launch, IO and Run Directories"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page is the block reference for how a run starts and where it writes. It covers the launch config, the distributed and domain decomposition presets, the IO config, the run directories, the dataset paths and coarse graining.
+It is a separate page because a reader who submits a job needs these blocks, not the rules of composition. Those rules are on [Neurde Configuration](index.qmd). The sibling pages are [Training and evaluation](training.qmd), [Case blocks](case-blocks.qmd), [finite-volume cases](finite-volume.qmd) and [Plots and visualization](plots.qmd).
+
+## Launch config
+
+`configs/launch/` presets control device, compilation, data loading, precision, experiment tracking, and (for HPC) SLURM submission.
+
+```yaml
+# configs/launch/cuda.yaml (default), comments omitted
+
+device: cuda
+seed: 2025
+compile: true
+num_data_workers: 1
+num_prefetch: 2
+train_micro_batch_size: null
+tracker:
+  enabled: false
+  backend: wandb
+  project: neurde
+  entity: null
+  run_name: null
+  group: null
+  tags: []
+  interactive_plots: false
+```
+
+- **`launch.tracker.enabled`** is off in the default preset, so a run logs nothing to W&B or MLflow unless you ask for it (`launch.tracker.enabled=true`). The HPC presets (`perlmutter_*`, `frontier_debug`) have it on.
+- **`precision.dtype`** is the single source of truth for precision. Nothing copies it. `precision` is a block of the root config, not of the launch: the machine that a run launches on does not state it.
+- **`launch.compile`** compiles what is worth compiling and nothing else. It compiles the step of a model (or its learned core) whole (`neurde/solver/compile.py`). Some kernels inside a step have a compiled path: the Levermore Newton step and the Hermite kernels of the finite-volume solver. These kernels take it only inside `neurde.utils.compile.compile_scope`. The host opens that scope around every LBM step. The finite-volume solver opens it around the parts of its candidate step that are kernels. One set of Inductor options (`apply_torch_compile`) and one cache serve them all. A step is one graph when nothing in it has to run eagerly. Each eager stage splits the step in two (a graph of its own, with the eager code and a gradient sum between them). The eager stages are the Newton solves and the halo exchange of a decomposed run. They also include the domain-face conditions and the obstacle conditions of a case that has any. A case without those stays whole. `tests/solver/lbm/test_compiled_step.py` pins this. A call that someone adds to the step and that compile cannot trace therefore shows as a failure there. Examples are a `torch.compiler.disable`d function and a host read of a tensor. For the same reason, a module notes the FLOPs that it counts (`add_simulation_flops`) on its statistics bag, and the host settles them after each step. The module does not record them at the call. With `compile: false`, nothing compiles. On the cylinder (500 x 300, RTX 5090) a step takes 15.4 ms, against 7.0 ms with `compile: true`. Provenance: the message of the commit that introduced these numbers (2026-10-12) records them as the time per step of `simulate` on `flow_around_objects/cylinder`. The script that measured them is not part of the repository.
+- **`launch.resident_data_gib`** (default 2 GiB, 0 turns it off) is the most that one split of a rollout can take. A training app holds it whole on the device when it loads the rollout. A batch is then a gather of rows of tensors that are already there. The rows are drawn in the order that the file-backed loader would draw them, so the weights that a run trains are the same. What goes is the file read, the per-sample collation and the host-to-device copies of every step. On a small grid (a 1-D shock tube, a pretraining batch of a few samples) these are most of the step. The size is the size of the first sample times the number of samples, per split and per rank. A split over the limit is read from the file as before. This happens for a rollout trained at a long horizon, which holds the window of every step in every sample. The log line `Loaded <split> data` says `resident=True/False`, and the line before it gives the size. The loader does not hold a train split with an augmentation (its samples are new on every read), a mixture or the synthetic stream. The evaluation apps do not read the option.
+- **`precision.amp_enabled` / `precision.amp_dtype`** (`bf16`|`fp16`) are an optional autocast overlay. They apply to learned collision models (`train_component` and `eval` with `target=collision`) (`entropy_root_deq`, `native_deq`, `mlp`, `unet`, `cnn`, `swin`) and to LearnedEquilibrium (`train_component` of a closure). They also apply to **`train_solver` / `eval`** (learned closure methods and/or a learned stabilizer inside the LBM step). They are off by default. Neurde resolves `precision.dtype` and these two keys once into a `PrecisionPolicy` (`neurde/context/precision.py`, `resolve_precision` in `neurde/training/amp.py`). The physics stays in `precision.dtype` (the `Fields`, every difference, chart and fitted scale, the entropy balance and the fixed-point solve). The network runs in float32 weights (`policy.network`). Autocast does not downcast float64. The matmuls and convolutions of the network run in the autocast dtype on CUDA. The cast to the dtype of the network is the last step before the network. Every model takes the policy through `apply_precision` and casts nothing else. Casting the weights of a model does not change its `numeric`. A model without a scoped autocast region (`deq`, `vit`) keeps its dtype and logs the skip. Off CUDA, Neurde declines the request with a warning. For EntropyRootDEQ and `native_deq`, autocast covers the **encoder and the map** (the entropy balance and solver do not). For `mlp` / `unet` / `cnn` / `swin`, it covers the **NN body**. For learned closure, it covers the **method only**, with renormalization and the LBM collide/stream path in `precision.dtype`. fp16 adds a `GradScaler`. Use `precision.dtype=torch.float64` for data identity and hash (and for solver-train physics). Neurde applies the policy **before** `torch.compile`, so the first capture sees float32 NN weights (train and eval).
+- **`launch.tracker.backend`** selects `wandb` or `mlflow` (or `none` for
+  `NullTracker`). Simulate and train both go through
+  `neurde.logging.trackers.factory.tracker_from_config`.
+- **MLflow** knobs on the same block: `tracking_uri`, `insecure_tls` and
+  `username` (the password comes from `MLFLOW_TRACKING_PASSWORD`).
+- **`launch.device`** is a torch device type: `cuda`, `cpu` or `mps`. It does not accept `auto`, because torch reads it as a device type and refuses it. On `mps`, set `precision.dtype=torch.float32`, because MPS has no float64 and the default dtype is `torch.float64`.
+
+### HPC launch presets
+
+HPC presets add a nested `slurm:` sub-block that carries the submission parameters for the sweep runner. The bash submit script remains the source of truth for the machine environment setup.
+
+```yaml
+# configs/launch/perlmutter_regular.yaml
+device: cuda
+seed: 2025
+compile: true
+num_data_workers: 4
+num_prefetch: 2
+train_micro_batch_size: null
+tracker:
+  enabled: true
+  backend: wandb
+  project: neurde
+  entity: null
+  run_name: null
+  group: null
+  tags: []
+  interactive_plots: false
+slurm:
+  script: slurm_scripts/submit_perlmutter.sh
+  nodes: 1
+  gpus_per_node: 4
+  time: "12:00:00"
+  qos: regular
+  poll_interval_s: 30.0
+```
+
+A launch preset can list `defaults:` to inherit the presets that it names, as any config group does, and a campaign composes it that way. A `launch.slurm.<key>=<value>` override changes the submission of a campaign: in `fixed_overrides` for every run, or as an axis or a sweep parameter for one run. A key that a Slurm launch does not take is refused.
+
+The precision of a run is the root `precision:` block, not a launch setting. A `slurm.repeat: N` splits one run over `N` jobs, each resuming the previous one (a campaign submits the rest as resumes).
+
+Available presets: `local`, `local_cuda`, `cuda` (default), `perlmutter_regular`, `perlmutter_debug`, `frontier_debug`.
+
+## Distributed and domain decomposition
+
+### Distributed
+
+`configs/distributed/` presets set `is_distributed` and `is_slurm`:
+
+| Preset | `is_distributed` | `is_slurm` | Use case |
+| ------ | ---------------- | ---------- | -------- |
+| `single_process` (default) | false | false | Local single-GPU |
+| `torchrun` | true | false | `torchrun --nnodes=...` multi-GPU |
+
+SLURM detection is automatic through environment variables. You do not set `is_slurm` manually.
+
+`distributed.backend` names the process-group backend. `auto` (the default) takes `nccl` on a CUDA device, which ROCm builds also use, and `gloo` on any other device, so `launch.device=cpu` runs on several ranks. `nccl`, `gloo` and `mpi` name one directly.
+
+### Domain decomposition
+
+`configs/domain_decomposition/decomp.yaml`:
+
+```yaml
+enabled: false             # default off
+mesh_shape: [4, 2]         # product must equal world_size
+halo_width: [1, 1]         # per-axis halo cells
+print_topology: false
+```
+
+When `enabled: true`, `build_domain_decomposition()` constructs rank-local metadata. The LBM solver exchanges the halo of the collided populations eagerly (`_exchange_collided`), outside the compiled step. The exchange uses `torch.distributed` P2P ops (`isend`/`irecv`). Only `simulate` (and verification) builds a decomposition. `train` and `eval` run every rank on the whole grid. In `eval`, the ranks split the samples of the one-step eval and share its means. Every rank runs each pointwise sample and each forecast. The master rank alone writes the files, the figures and the videos, and reports to the tracker.
+
+```bash
+# Multi-GPU simulation
+torchrun --nnodes=1 --nproc_per_node=4 -m neurde.apps.simulate \
+    case=taylor_green_vortex/Re-50k_Ma-1en1 \
+    distributed=torchrun domain_decomposition.enabled=true \
+    domain_decomposition.mesh_shape=[2,2]
+```
+
+## IO config
+
+`configs/io/` presets drive the `io:` block. The default is `hdf5_async.yaml` (async HDF5 writer, no compression). A compression variant, a finite-volume-specific profile and an ADIOS2 preset exist:
+
+| Preset | Backend | Compression | Notes |
+| ------ | ------- | ----------- | ----- |
+| `hdf5_async` (default) | hdf5 | none | async writer, `use_fill_value: true`, ParaView VTKHDF view |
+| `hdf5_async_compression` | hdf5 | blosc2/zstd | `compression_level: 1`, ParaView VTKHDF view |
+| `finite_volume_hdf5` | hdf5 | blosc2/zstd | `compression_level: 1`, `adaptive_time_slots`, `expandable_time_axis`, `trim_unused_time_slots` (required for DUGKS adaptive dt), ParaView VTKHDF view |
+| `adios2` | adios2 | none (the backend ignores `compression`) | BP5 engine, no async HDF5 writer, no VTKHDF view |
+
+`async_drain.yaml` in the same directory is a fragment that the presets above compose as `io.async_drain`. It is not a preset to select.
+
+Finite-volume cases select `io: finite_volume_hdf5` in their `defaults:` list. Cases can also override IO through `case.io` (`fold_case_blocks` merges it) and `case.runtime_logging` (compose merges it into the root `runtime_logging` block).
+
+Key IO knobs:
+
+```yaml
+io:
+  backend: hdf5          # or adios2
+  async_writer: true
+  async_queue_memory_fraction: 0.70
+  compression: null      # null, gzip, or blosc2
+  save_every_n: 1        # save cadence: record every Nth accepted step
+  save_burst: 1          # consecutive steps recorded at each save (<= save_every_n)
+  use_fill_value: true   # NaN fill on unwritten chunks (the model default is false)
+  viz:
+    vtkhdf_sidecar: true   # default on HDF5 presets; set false to skip
+    vtkhdf_sidecar_on_interrupt: partial  # partial | skip
+    fields: null         # null = every recorded observable
+    association: Cell    # Cell | Node
+    time_stride: 1       # subsample temporal collection for long rollouts
+    sim: 0               # index of the simulation to export
+    channel: 0           # channel to export for an observable with one channel
+```
+
+HDF5 rollouts with `io.viz.vtkhdf_sidecar: true` (the default for all `configs/io/` HDF5 presets) append a `/VTKHDF` tree to the rollout file. The tree holds HDF5 virtual datasets that view `observables/*` as VTK temporal ImageData without copying simulation data (compressed or not, see [the HDF5 page](../utils/io.qmd)). Rollout arrays are physical `(x, y, z)` with the last axis fastest. The image therefore declares its extents, origin and spacing in reversed axis order, and a `Direction` matrix that maps VTK's `i, j, k` back onto `z, y, x`. Disable the tree with `io.viz.vtkhdf_sidecar=false`. The view covers exactly the recorded time slots (the finite `time/time_index` entries). A thinned rollout (`io.save_every_n > 1`) shows its recorded frames without gaps, and `Steps/Values` are their times. On a SLURM interrupt, the sidecar uses only the committed recorded slots. By default (`io.viz.vtkhdf_sidecar_on_interrupt: partial`), it still writes the partial view into the same file, and the next sidecar replaces it. With `skip` it writes nothing for an interrupted rollout. Open the rollout HDF5 in ParaView with the VTK HDF reader. ParaView reads a blosc2 dataset only when `HDF5_PLUGIN_PATH` names `hdf5plugin.PLUGINS_PATH` in the process that runs VTK or ParaView (never in the shell that runs Neurde). The HDF5 build of ParaView itself is untested.
+
+```yaml
+runtime_logging:
+  every_n: 100           # heartbeat + stats cadence (0 = disabled); the model's own default is 500
+```
+
+## Run directories and output paths
+
+Hydra's `hydra.run.dir` sets the output directory:
+
+```
+outputs/<case.group>/<case.id>/<task.name>/job_<STAMP>/
+```
+
+Inside the run dir:
+
+- `run_provenance.yaml` — append-only launch history (SLURM job id, hostname, git sha, stamp, log paths), with one entry per process start (including resume continuations).
+- `resolved_config.yaml` — the validated run config that the run launched with (the first launch writes it and nothing overwrites it, and a resume compares against it).
+- `.hydra/config.yaml`, `.hydra/overrides.yaml` — the pre-finalize snapshot of Hydra itself and the CLI overrides used (provenance only).
+- `logs/<jobid>/slurm.out` / `slurm.err` — SLURM capture (when you submit through `submit_*.sh`).
+- `checkpoints/` — model checkpoints (training).
+- `results/` — eval results. A simulate run writes its rollout under `paths.data_root` and not here.
+- `metrics/run_result.json` — the result of the run, which a campaign reads back.
+- `tracker_run.json` — the tracker backend and the run id (if the tracker is enabled).
+
+### Data root and dataset paths
+
+- **`paths.data_root`** (default `./datasets`): root for all simulation HDF5.
+- **`paths.dataset_path`**: explicit override to a single HDF5 file (useful for eval).
+- **`data_tier`**: `null` means full resolution, and an int (for example `64`) selects a coarse-grained tier under `tiers/<N>/rollout.h5`. Use the root override `data_tier=64` (`case.data_tier` and `task.train.dataset.data_tier` also work).
+- **`simulation_subdir`**: `Identity.key`, a digest of the physics, numerics, generator and runtime control of the run, and not the case folder name. Compose never sets `file_name`. Training and eval resolve paths from `data_tier`, `manifest.yaml`, then tier slots.
+
+#### What names a dataset directory {#identity-key}
+
+Neurde files a dataset under `{paths.data_root}/{group}/{case_id}/{Identity.key}/`.
+`Identity` (`neurde/context/identity.py`) hashes a run by concern rather than as one
+flat bag. A reader can therefore see that two runs share their physics and differ only in
+how the data was generated:
+
+| Part             | What it covers                                                          |
+| ---------------- | ------------------------------------------------------------------------ |
+| `physics`        | physics, lattice, collision (and its stabilizer), subgrid closures, boundary conditions, initial conditions, obstacles |
+| `numerics`       | discretization, dimension, dtype, refinement                            |
+| `generator`      | solver (a finite-volume run's settings are in it), `N_simulations`, the numeric equilibrium closures |
+| `representation` | unit system and conversion scales                                       |
+| `control`        | the run's `runtime_control` (tracks, bindings, alarms, signals), when it has any |
+
+`key` digests the first three plus the control digest. A track, a binding or a signal that
+stops the run decides what is recorded, so Neurde files runs that differ only there apart. The key deliberately
+leaves out the representation. The same run recorded in SI and in CGS is the same data written
+differently, and the file's own attributes say which.
+
+Every rollout file carries those attributes (`identity_*`, `schema_version`). The run that wrote
+the file stamps them from the identity of its context. The dataset reader rejects a file that does not match the current contract.
+Re-record datasets written under an older schema.
+
+#### How `data_tier` reaches the data {#data-tier-resolution}
+
+Compose turns root `data_tier=N` into:
+
+1. `case.data_tier=N`
+2. `task.train.dataset.spatial_resolution=[N, N]` (and matching `model_discretization` grid)
+3. `task.train.dataset.data_tier=N` (kept for the file resolver, while compose strips the root `data_tier` before `NeurdeRunConfig`)
+
+At dataset load, `resolve_dataset_file` looks up candidates in order:
+
+1. The manifest entry for tier key `N`.
+2. `tiers/N/rollout.h5`.
+3. `tiers/full/…` (only if the run requested no shape or tier).
+
+A request for a specific shape **does not** silently fall back to full resolution when a full-only `manifest.yaml` is present. If `tiers/N/` is missing, resolution raises.
+
+Always confirm that the first data log line ends in `tiers/<N>/rollout.h5` (not `tiers/full/…`) before you trust a coarse-tier training job. The Hydra run-dir label (for example `…/tier-256`) is independent of which file the run loaded.
+
+```bash
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq \
+    task=train_solver data_tier=64
+# Expect: path=…/tiers/64/rollout.h5
+```
+
+### Resume
+
+`paths.resume_from=<run_dir>` resumes a training or simulate run from the last checkpoint. The launch compares the config it composed with `<run_dir>/resolved_config.yaml` (what the run launched with) under the resume policy. The policy (`neurde/runtime/resume.py`) says what can change, what warns and what it refuses. The launch also repoints `paths.run_dir` to the resume dir for checkpoints. The launch recomposes nothing from the stored overrides. A change to the shipped configs since the first launch therefore cannot change what a resume compares against. You cannot resume a run launched before runs stored this file. On SLURM, the submitter nests the Hydra output of this launch under `<run_dir>/hydra/job_<STAMP>`. Do not co-locate `hydra.run.dir` with `paths.resume_from`.
+
+```bash
+python -m neurde.apps.train case=... model=<model> task=train_solver \
+    paths.resume_from=outputs/acoustic/mvp/train_solver/job_250628_143052_992351
+```
+
+## Coarse graining {#coarse-graining}
+
+Build a lower-resolution tier under `paths.data_root/…/tiers/<N>/` from the full rollout:
+
+```bash
+python -m neurde.apps.coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
+    task=coarse_grain task.targets_spatial=[64,64]
+```
+
+Then select that tier in a train or eval run with `data_tier=64` (or the matching `N`).
+
+The engine is CPU Dask (box mean or spectral cutoff). The task recomputes the vorticity from the coarsened velocity. The defaults are the fields of `CoarseGrainTaskConfig` (`neurde/config/task_models.py`). `configs/task/coarse_grain.yaml` holds only the task name:
+
+| Knob | Default | Role |
+| ---- | ------- | ---- |
+| `task.filter` | `box` | `box` block mean, or `spectral_cutoff` |
+| `task.scheduler` | `sync` | `sync`, `threads`, `processes`, or `mpi` |
+| `task.vorticity` | `auto` | `auto` (needs the JSON `boundary_conditions` file attribute), `spectral`, `finite_difference`, or `none` |
+
+**SLURM:** For `sync`, `threads` and `processes`, pass `--single-rank 1`. Use multi-rank `srun` only with `task.scheduler=mpi` (spatial bricks and HDF5 virtual datasets).
+
+```bash
+# Local / single-rank
+bash slurm_scripts/submit_frontier.sh coarse_grain \
+    --single-rank 1 --nodes 1 --time 02:00:00 --partition batch -- \
+    case=doubly_periodic/shear_layer \
+    task=coarse_grain task.targets_spatial=[128,128] \
+    task.scheduler=threads
+
+# Multi-rank spatial sharding (HDF5)
+bash slurm_scripts/submit_frontier.sh coarse_grain \
+    --nodes 1 --gpus-per-node 4 --time 02:00:00 --partition batch -- \
+    case=doubly_periodic/shear_layer \
+    task=coarse_grain task.targets_spatial=[128,128] \
+    task.scheduler=mpi
+```
+
+Full field reference: [Coarse graining](../utils/coarse-graining.qmd).

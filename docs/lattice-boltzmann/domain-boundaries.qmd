@@ -1,0 +1,458 @@
+---
+title: "LBM Domain Boundaries"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page documents the faces of the LBM domain: the periodic axes, `neuman`, `inlet`, `wall`, the open faces and the absorbing sponge.
+It is a separate page because a reader who sets the faces of a box does not need the geometry of the solids inside it.
+It is split from [LBM boundary conditions](boundary-conditions.qmd), which gives the architecture and the order of one step.
+The solids inside the domain are in [LBM obstacle walls](obstacle-walls.qmd).
+
+## Domain faces
+
+Each ``low`` / ``high`` slot under ``x`` / ``y`` / ``z`` has one primary ``type``.
+An optional nested ``absorbing: { width, sigma_max }`` adds a sponge buffer on that
+face. The sponge is a post-stream modifier and not a second boundary condition type.
+
+```yaml
+boundary_conditions:
+  x:
+    low:
+      type: inlet
+      absorbing: { width: 30, sigma_max: 0.3 }
+    high:
+      type: neuman
+      absorbing: { width: 30, sigma_max: 0.5 }
+  y:
+    low:
+      type: neuman
+      absorbing: { width: 15, sigma_max: 0.15 }
+    high:
+      type: neuman
+  # CharacteristicOutflow example (params on the face record):
+  # x:
+  #   high:
+  #     type: characteristic_outflow
+  #     rhs: lodi_relax
+  #     advance: rk4
+```
+
+Periodic axes must be explicit:
+
+```yaml
+boundary_conditions:
+  Periodic:
+    axes: [x, y]
+```
+
+## Domain policies
+
+The open-face boundary conditions (`ConvectiveOutflow`, `CharacteristicOutflow`,
+`PressureOutlet`, `Robin`) and `FaceAbsorbingSponge` share the `Fields` apply signature
+of `Inlet` and `Neuman`. The `Robin` face is in [LBM obstacle walls](obstacle-walls.qmd#robin-face-and-thermal-walls-robin-thermal-adiabatic-robin). Face identity uses
+`neurde.config.common.boundary_conditions.FaceSpec` through `DomainFaceRef`. For tests and
+programmatic setup, build with `BaseBoundary.from_face_specs` (see [Representations](#representations-same-axes-three-views) below). Explicit RK
+(Butcher tableaux, default classical RK4) lives in `neurde.utils.ode`. LODI
+packs `LodiState` for the RK4 call. A `CharacteristicOutflow` advances with `euler` unless it states `advance: rk4`.
+
+Some faces reset to the equilibrium of the observables that the condition prescribes:
+`ConvectiveOutflow`, `RiemannOutflow` and a fixed-mass `Inlet`. Such a face takes that
+equilibrium less the half step of the step's sources at those observables, `S_i / 2`
+(`held_back_populations`, `replace_faces_from_equilibria(held_back=)`). A seeded start
+does the same (`write_sources`). The populations of a step hold the state less half its
+source. A face rebuilt without that shift reports a state half a source away from the
+one the condition sets. Where the step has no source, nothing changes. Other faces
+rebuild only the unknown channels from the interior's departure from equilibrium:
+`PressureOutlet`, `Inlet` with a free mass, and `CharacteristicOutflow`. Each takes the
+interior's shift through that departure.
+
+`ConvectiveOutflow` takes `speed: local | mean | fixed` (default `local`). `speed: fixed` also takes `speed_value`, in lattice units.
+`CharacteristicOutflow` takes `rhs: lodi | lodi_relax | cbc | cbc_relax` (default `lodi`) and `advance: euler | rk4` (default `euler`).
+
+`CharacteristicOutflow` with `rhs: cbc_relax` relaxes the pressure towards a
+far-field value [@Poinsot1992]. If the face does not
+state `p_inf` (lattice units) and `relax_length` (cells), they come from the `reference`
+state of the physics. Then `p_inf = rho_ref R T_ref` in the solver's units. The length is
+`reference.length` over the length that one lattice unit measures. It falls back to the
+face-normal extent of the grid.
+
+### Periodic
+
+The streaming operator implements periodic behavior. No post-stream boundary object
+does. `build_domain_boundaries` therefore removes `Periodic` before it constructs
+`BoundaryWrapper`.
+
+### Neuman
+
+`Neuman` implements a zero-normal-gradient style outflow by changing the streaming
+index tables at physical domain faces: the boundary index becomes the adjacent interior
+index. Its runtime `__call__` is a no-op, because streaming already encodes the
+behavior.
+
+With domain decomposition, only ranks that own the global physical face apply
+the modification. Internal rank interfaces use halo communication.
+
+The condition acts on the pulls of the stream and on nothing else. A derived field
+(a curl, a divergence, a gradient) takes its derivative from the lattice stencil of the
+grid (`LatticeStencil`), which does not know the condition. Past any open face the
+stencil reads the cell's own value again. On the face layer the derivative is the
+one-sided difference, which is half of the central one for a field with a gradient
+there. It is the same for every open face and in a decomposed run.
+
+For a wave it is neither a rigid wall nor a free surface. A plane acoustic pulse
+comes back inverted at about a quarter of its strength (reflection coefficient
+$R \approx -0.26$ at 46 cells per wavelength, $-0.23$ at 23). Use `pressure_outlet`
+(described below) where a free surface is meant.
+
+### Inlet
+
+`Inlet` prescribes the uniform mass, the temperature, and the velocity component
+normal to the selected face. The mass is the physics' own (`populations.mass_observable`):
+`density`, or the `height` of shallow water, whose inlet is driven on `height` and states no
+density. A physics with a constant temperature (the isothermal ones) has no temperature face
+to prescribe. The inlet takes the values from the physics initial
+conditions (physical frame, same as group ICs). It maps them into the active
+lattice frame through the solver's `scalar_to` when `lattice` or batch
+normalization is on. It then converts them to populations through the
+solver's configured equilibrium providers:
+
+- `solver.equilibria["F"]` supplies `Feq`.
+- `solver.equilibria["G"]` supplies `Geq` when an energy population is present.
+
+So the inlet uses the same equilibrium closure as the active solver. It does not own a
+separate, uncheckpointed closure. The inlet, the convective and characteristic outflows and the pressure outlet solve those equilibria on their face's cells only (`BaseEquilibrium.at_cells`, through `solve_planes`). They do not solve them on the grid. A face is a plane (the characteristic outflow
+a plane and the one inward of it, which its closure reads). Where a face-local closure
+is meant (`G` at the inlet), a closure that reads neighbours sees the plane alone.
+Where it always saw the grid (`F` at the inlet and the two outflows), it sees the grid.
+The pressure outlet shows its closure the face and the plane inward of it, for both
+populations. The inlet's `G` starts from the interior's multipliers the
+first time the closure solves it, and keeps its own multipliers after that.
+
+#### Fixed or free mass (`mass: fixed | free`)
+
+`mass: fixed` (the default) prescribes the mass observable beside the velocity and
+resets the whole face to the equilibrium of the two. That is right where every
+characteristic enters the domain (supersonic inflow) and for a far-field freestream
+whose face sits where the flow is uniform. It over-specifies a subsonic face. One
+acoustic characteristic leaves through it, so the pinned mass reflects what comes out
+and fights any pressure gradient at the face. A pressure-driven channel with a
+uniform inlet passes 86 % of the stated flux at $64 \times 16$ cells ($\mathrm{Re}_H$ 50,
+$\mathrm{Ma}$ 0.05). It passes 76 % at $96 \times 16$, where the pressure drop is larger.
+
+`mass: free` prescribes the velocity (from the physics' freestream, as before) and the
+temperature, and takes the mass from the first interior node. It rebuilds the channels
+that come in through the face from the equilibrium at those values and the interior's
+departure from its own equilibrium. This is non-equilibrium extrapolation [@Guo2002c].
+It is the velocity-inlet counterpart of the pressure outlet:
+
+```yaml
+boundary_conditions:
+  x:
+    low: { type: inlet, mass: free }
+    high: { type: pressure_outlet, mass: 1.0 }
+```
+
+The same channel carries 97 % of the stated flux (98 % at $96 \times 16$). The flux is
+constant along the channel to 0.05 %. The flow develops to the parabola (centre over mean
+1.4936 against 3/2) with
+$\mathrm{d}p/\mathrm{d}x$ within 1 % of $-12\nu U/H^2$. The test runs at $\tau = 0.611$
+(`tests/simulations/test_poiseuille_channel.py`). The shortfall comes from the two wall-row
+nodes of the face, where the wall wins the corner, and from the first-order extrapolation.
+A free-mass face has no mass to drive with a runtime-control track, and the LBM inlet refuses one (`Inlet.set_driven`).
+The finite-volume solver takes `mass: free` too and resolves it to a `fixed_velocity` face. It refuses every face track, because it holds its faces as frozen configuration.
+
+### Wall (`Wall`)
+
+`type: wall` is a stationary no-slip wall on the domain face. It uses halfway
+bounce-back, with the wall half a link outside the first fluid row (a cell edge on a
+cell-centred grid). So the grid is the channel and every cell is fluid. After the
+stream, each channel that would come in through the face is a post-collision population of the same node. The node sent it out along the opposite channel [@Ladd1994; @Krueger2017, Sec. 5.3.4]:
+
+$$
+f_i(x_b, t+1) = \tilde f_{\bar\imath}(x_b, t), \qquad c_i \cdot n < 0.
+$$
+
+It moves populations and reads no velocity. So the wall conserves mass to roundoff, and the condition holds for a medium with links of another length. The wall is second order. Take a plane Poiseuille flow between two `wall` faces (`poiseuille/channel`, a body force along the wall). Its peak error is 1.4 %, 0.35 % and 0.10 % of the peak at 8, 16 and 32 rows. The reference is the exact parabola with its zero at the face
+(`tests/simulations/test_poiseuille_channel.py`).
+
+- **Corners.** A node that two faces claim takes the unknown channels of both, and they
+  overlap on the diagonals. The wrapper applies a wall after every other face (`applies_last`). So a wall corner stays a wall, and the inlet or outlet keeps the rest of its face. Two walls
+  agree on a corner, since the bounce-back of a diagonal is the same population whichever
+  face asks.
+- **Forcing.** The solver accepts a body force (`forcing_term`) with no other face than a
+  wall and with no sponge. The force is in the post-collision populations that the wall bounces back. The
+  solver refuses the other faces with it, as before.
+- **Physics.** One population only: the weakly compressible isothermal fluid and the
+  acoustic physics. The `Wall` face refuses a physics with an energy or magnetic population (compressible fluids,
+  MHD) at build. Shallow water differentiates its state over
+  solid cells, so it still takes its walls as obstacles.
+- **Finite volume.** The finite-volume solver's wall is `reflective` (slip). `wall`
+  is refused there.
+- **Moving and thermal walls.** Not here: the wall is at rest. A moving wall is an [obstacle](obstacle-walls.qmd#moving-obstacles). A thermal wall is an obstacle or a
+  [`robin` face](obstacle-walls.qmd#robin-face-and-thermal-walls-robin-thermal-adiabatic-robin) on the energy
+  population.
+
+### Pressure outlet (`PressureOutlet`)
+
+A prescribed-mass (or pressure) face by non-equilibrium extrapolation. It follows the extrapolation
+[@Guo2002c, Eq. 20] for a pressure condition. Its velocity is
+the neighbouring fluid node's. One scheme [@Chen1996] extrapolates
+the populations themselves, which another study [@Guo2002c] finds less stable. After the stream, each
+population that enters through the face (the channels pointing into the fluid) is
+
+$$
+f_\alpha(A) = f^{\mathrm{eq}}_\alpha(\rho_b, \vec u_E) + \bigl[f_\alpha(E) - f^{\mathrm{eq}}_\alpha(\rho_E, \vec u_E)\bigr],
+$$
+
+Here $A$ is the face node, $E$ is the next node in and $\rho_b$ is the prescribed mass. The
+mass is the face's, the velocity is the interior's, and the stress carries over from $E$. The
+stress is the post-stream populations at $E$ less their own equilibrium, which is the departure
+that the next collision of $A$ relaxes. The equilibria are the physics' own, solved on the face and the
+plane inward of it (`solve_planes`, `slab=True`). So every physics and equilibrium closure
+that has an inlet has this outlet. The outlet rebuilds the energy population of a thermal
+physics the same way. It leaves known channels untouched.
+
+The face node then **collides with a relaxation time of at least `tau_floor`**
+($0.55$ by default, `PRESSURE_OUTLET_TAU_FLOOR`). `BoundaryWrapper.tau_floor` is a
+$(1, 1, \ldots)$ field, zero except on the face nodes of the conditions that set one.
+`LBMSolver.collide` takes the larger of it and each population's collision time. The
+floor does not change a physics with $\tau \ge 0.55$. Below it the node alone collides at the floor, a
+shear viscosity of $c_s^2 (\tau_{\mathrm{floor}} - \tfrac12)$ on that node. `tau_floor: 0.5`
+turns it off.
+
+The target mass is `mass`, the physics' own mass observable (its density, or the depth for
+shallow water, which has no pressure to state). It can also be the density of `pressure`,
+when the case authors it. The config refuses both at once. The density of `pressure` is the
+physics' `get_density`, the inverse of the pressure the physics records. For the
+weakly compressible isothermal physics, that pressure is the fluctuation about `p_ref`, so a
+face at the reference pressure sits at the reference density. In a porous medium, it is the
+fluid's pressure, so a face holds the mass per bulk volume $\epsilon(\rho_0 + p/c_s^2)$ with the porosity
+of each of its cells. When neither is set, the face rests at the physics' own rest state if
+it has one (`BasePhysics.rest_observables`). That state is the density and temperature of the quiet medium at each face cell. A medium that varies along the face is then not forced to one value.
+Otherwise it rests at the initial-condition value of the mass, or at the physics' reference
+value. That value was the number 1 when the initial condition stated none.
+
+**As a free surface.** Prescribing the rest density sets $p' = 0$ on the face. A plane
+acoustic pulse reflects with $R = -0.97$ and $-0.89$ at 46 and 23 cells per wavelength
+(a free surface is $-1$). The harness cannot separate the incident and reflected pulses at 92
+cells, where it reads $-0.51$ for this closure and the one before alike. The surface is at
+the face node.
+
+**Measured on a channel, not a wave.** The case is Poiseuille flow between two
+halfway-bounce-back walls with a pressure face at each end ($H = 8$, $L = 119$, $\tau = 0.8$
+and $0.6$). The measurement uses a numpy replica of the step, not the solver.
+Measured on 2026-10-19 by a probe that is not part of the repository. The line the pressure follows in the
+bulk reaches the prescribed value within $0.01$ cell of the face
+node. The closure this one replaced put it $1.9$ ($\tau = 0.8$) to $5$ ($\tau = 0.6$) cells
+*inside* the domain at $d = 1$. It put it $0.3$ to $0.5$ cells inside at $d = 0.5$. That is a
+$3$ to $7\,\%$ error of the flow rate. The floor changes none of it from $\tau = 0.55$ up.
+Below that, a node
+at $\tau_{\mathrm{face}} > \tau$ is a viscous resistance of $1.2\,(\nu_{\mathrm{face}}/\nu - 1)$
+cells in a shear-driven channel ($0.8$ cell at $\tau = 0.53$, $2$ cells at $0.52$). That is a
+pressure error of order $\nu_{\mathrm{face}}$ times the shear at the face. It goes with the
+viscosity of the run, so it matters where the channel's own viscous drop does.
+
+**Why not the pair-wise anti-bounce-back** [@Li2026, Sec. 4.2.1, Eqs. 18--19], which this face used.
+It is a closure for a scalar field. It sets $f_\alpha = f^{\mathrm{eq}}_\alpha + f^{\mathrm{eq}}_{\alpha'}
+- \text{partner}_{\alpha'}$. For a fluid, that flips the sign of the whole non-equilibrium part
+of the pair, the stress included. With a through-flow, the closure was unstable at every face distance:
+- The Zou–He normal velocity fed $U\,\delta u_n$ back into the even part. The noise of an
+  inlet-outlet channel grew from $0.25\,c_s$ at $d = 1$ and from $0.1\,c_s$ at $d = 0.5$, at
+  $+0.025$ to $+0.14$ per step.
+- At $d = \tfrac12$ the partner is the face node's own
+  outgoing population, a lossless reflector of the grid-scale transverse momentum
+  ($|\lambda| = 1$ exactly at rest, growing with the flow). At $d$ between $0.4$ and $0.9$ the
+  transverse mode still grew after the replacement of the Zou–He velocity.
+- The pulse came back
+  inverted at $-0.79$ ($0.2\,c_s$, $d = 1$) and $-1.17$ ($d = 0.5$) where a free surface is $-1$.
+The analysis used a one-step numpy replica of the solver (its closure reproduces the real
+one to $0$ on BGK with the polynomial equilibrium). Its Jacobian gives every transverse mode at
+once. The analysis also used the scattering of a semi-infinite bulk against the face
+[@Gustafsson1972; @Trefethen1984], with the lattice Boltzmann form [@Bellotti2025].
+That scattering matches the Jacobian
+eigenvalue of a channel to $10^{-9}$.
+
+**Stability.** Measured on 2026-10-19 by a probe that is not part of the repository. The table gives the worst growth of $\ln|\lambda|$ per step over channel lengths 24 to 64, 1 to 8
+cells across, flows $0.1$ and $0.3\,c_s$ (replica, BGK):
+
+| $\tau$ | extrapolation alone | with the face floor |
+| --- | --- | --- |
+| 0.5006 | $+0.007$ / $+0.018$ | $-0.0003$ / $-0.0003$ |
+| 0.503 | $+0.0003$ / $+0.012$ | $-0.0008$ / $-0.0009$ |
+| 0.509 | $-0.002$ / $-0.002$ | $-0.002$ / $-0.002$ |
+| 0.53 and up | stable | unchanged |
+
+The runs on the real solver use $\nu = 2\times10^{-4}$ and $5\times10^{-5}$ ($\tau = 0.5006$, $0.50015$), flows
+$0.1$ and $0.3\,c_s$, and BGK and the default entropic
+collision. Each run takes 4000 steps from noise of $10^{-7}$. With the floor every run decays
+($-0.0003$ to $-0.0009$ per step). Without it
+the $0.3\,c_s$ runs blow up at step 1894 (BGK) and 2000 (entropic). `test_face_stability`
+steps a small channel of this kind and shows both.
+
+*Limits.*
+
+- **Above about $0.3\,c_s$.** At $0.4\,c_s$ the channel grows $+0.006$ per step at 64 cells by 8,
+  with or without the floor. The periodic BGK bulk itself grows from $0.5\,c_s$ (+0.05 per
+  step). Holding a flow that fast is not the job of a pressure outlet.
+- **Below $\tau \approx 0.5006$.** The tests reach $\tau = 0.50015$ ($+0.0025$ to $+0.0043$ per step
+  without the floor at 0.1 and $0.3\,c_s$, stable with it). The loop-gain criterion does not
+  settle it. The worst-case gain of the inlet-outlet loop is still above 1 for every outlet
+  variant tried at $\tau \le 0.5006$. The maxima at transverse wavenumber move with the fineness of the
+  frequency sampling, so the gain is a lower bound there. `docs/notes/issues/pressure_outlet_low_viscosity.md`.
+- **Collisions.** Hermite-regularised collision is unstable in a periodic box at $0.3\,c_s$ on
+  its own. Recursive-regularised collision with this outlet diverges at $\tau = 0.5006$, although its bulk
+  does not. KBC and KBC-central stay flat (KBC with a slight rise over 4000 steps).
+- **Where the flow has strong gradients at the face**, the velocity is the interior's, which is a zero-gradient
+  condition. `docs/notes/issues/pressure_outlet_low_viscosity.md` has the gradient-based variant that
+  does better.
+
+### Riemann outflow (`RiemannOutflow`)
+
+This face is an outflow that carries the physics' waves out and holds the exterior state for the ones
+that would come in. With outward normal speed $u_n$ and the physics' $\Phi(m)$
+($\mathrm{d}\Phi = c\,\mathrm{d}m/m$, `RiemannInvariants.get_riemann_invariant`, and $2\sqrt{g h}$ for
+shallow water), $u_n + \Phi$ leaves at $u_n + c$ and $u_n - \Phi$ enters at $u_n - c$. The face does the following:
+
+- It advances the outgoing one with the implicit upwind step of `ConvectiveOutflow` at its own
+  local speed.
+- It sets the incoming one to $u_{\mathrm{ext}} - \Phi(m_{\mathrm{ext}})$. The face's
+  `velocity` is along the outward normal and has no default. The face's `mass` falls back, like the
+  pressure outlet's, to the initial condition's, the physics' reference one, 1.
+- It takes $u_n$ and
+  $m$ from the pair.
+- It advects a velocity along the face out at $\max(u_n, 0)$ and rebuilds the face
+  populations from the equilibrium of these observables.
+
+The face leaves streaming alone. Only a physics that
+lists the `RiemannInvariants` capability (`get_riemann_invariant`, `get_mass_from_riemann_invariant` and
+`get_wave_speed`) has it. The others are refused at build.
+
+| Physics | $\Phi(m)$ | $c$ | Notes |
+| --- | --- | --- | --- |
+| `shallow_water` | $2\sqrt{g h}$ | $\sqrt{g h}$ | [shallow.qmd](../kinetic-theory/shallow.qmd), "Open faces" |
+| `weakly_compressible_isothermal_fluids` | $c_s \ln\rho$ ($p = c_s^2\rho$) | $c_s$ | |
+| `acoustic` | $p'/(\rho_0 c_0) = c_0(\rho-\rho_0)/\rho_0$ (linear, exact for it) | $c_0$ | refused in a medium (see below) |
+
+The table gives measurements on a Gaussian density pulse (width 6 cells, $10^{-3}$). The pulse leaves a box of 192 cells through two faces, $\nu = 0.002$. The reference is the same pulse in a periodic domain five times as long. The reflected fraction is the largest departure over half the pulse's amplitude, once the
+reflections are clear of the faces. Weakly compressible and acoustic agree to a tenth of a
+percent (the pressure outlet: 97 % and 96 %):
+
+| Face | Reflected |
+| --- | --- |
+| `neuman` / `convective_outflow`, `speed: local` | 26 % |
+| `pressure_outlet` | 97 % (acoustic: 96 %) |
+| `convective_outflow`, fixed speed $c_s$ / 100 | 11.5 % / 7.3 % |
+| `neuman` with an absorbing sponge, 10 / 20 / 30 cells | 1.1 % / 0.1 % / 0.0 % |
+| `riemann_outflow` | **2.0 %** (acoustic), **2.1 %** (weakly compressible) |
+
+With a flow of $0.1$ and $0.3$ $c_s$ through the weakly compressible channel, the pulse comes
+back 2.3 % and 3.0 %. The inlet is on the other face, and the Riemann face receives the flow.
+The convective face at $c_s + u$ returns 12 %, and at its local speed 24 to 26 %. A Gaussian vortex
+(core 4
+cells, peak swirl $0.018$) carried out at $0.3\,c_s$ leaves with 0.8 % of its swirl left
+across the channel. The convective face at $c_s + u$ gives the same result. The local speed leaves 1.4 %
+and zero gradient 2.5 %. The vorticity advects at the normal speed and leaves cleanly, although
+a sound-wave face can handle vorticity badly.
+
+The table lists plane-wave packets at an angle to the face normal (wavelength 16 cells along $y$, width 8).
+Each angle has one packet, so the figures also carry the packet's spectrum, which includes near-grazing
+components for the long ones:
+
+| Angle | `riemann_outflow` (weakly compressible / acoustic) | convective at $c_s$ | sponge, 20 cells |
+| --- | --- | --- | --- |
+| 21° | 6.3 % / 4.6 % | 9.0 % / 6.8 % | 3.1 % / 2.3 % |
+| 44° | 22.6 % / 21.3 % | 19.7 % / 18.6 % | 28.6 % / 27.0 % |
+| 63° | 32.2 % / 29.8 % | 23.9 % / 22.1 % | 55.4 % / 51.3 % |
+
+So where the waves meet the face near the normal, the sponge is the better absorber (0.1 % at
+20 cells, at 20 cells per face). The Riemann face is a thin alternative (2 %, no cells). From
+about 40° on, the sponge reflects more than either face. The acoustic physics' own cases use the
+sponge. The weakly compressible isothermal physics has no sponge that is right for a flow, because the
+sponge damps toward rest. That is what the face is for.
+
+**Acoustic media.** The acoustic invariant uses one rest density $\rho_0$ and one sound
+speed $c_0$. A medium (even one whose links are the lattice's) states them cell by cell. So
+`Acoustic.require_domain` refuses a `RiemannOutflow` in an acoustic case with a medium at build.
+Absorb with the sponge there. A medium with links of another
+length also needs the velocity in its physical frame. Neither a face nor an obstacle
+(a link wall or a continuum-IBM obstacle) knows that velocity. So `Acoustic.require_domain` refuses every
+face that reads the velocity and every obstacle.
+
+See [@Stoker1957, Sec. 10.8; @Hirsch2007, vol. 2, Sec. 19.2] for the invariants and the
+characteristic boundary.
+
+### Absorbing sponge (`FaceAbsorbingSponge`)
+
+A nested `absorbing` on a face record builds one combined
+`FaceAbsorbingSponge` (a modifier that the wrapper applies last). It damps `F`
+(and `G` when present) toward a rest equilibrium:
+
+\[
+F_{\mathrm{damped}}
+  = F - \sigma(\boldsymbol{x})\left(F-F_{\mathrm{rest}}^{\mathrm{eq}}\right).
+\]
+
+The damping coefficient increases quadratically toward the configured domain faces.
+
+The rest state is the solver's `rest_observables(fields)`. It holds the physics' mass observable (the `density` of a gas, the `height` of a shallow layer). It also holds `velocity` and `temperature` in the solver's frame, and a field of zero for each vector population (a magnetic field). Each is
+broadcastable over the grid. For a uniform fluid, the rest state is the case's reference mass (or the initial condition's) and the initial temperature (or the reference temperature of the physics, which is what the case paints its ambient gas at, or the lattice's). It has no flow and no field. Each is a one-cell field. The buffer damps every population the physics has: the mass one, the
+energy one and each vector one. A physics whose medium
+differs from cell to cell overrides `BasePhysics.rest_observables` and returns the state that a
+quiet fluid has at each cell. The damping above is then toward that cell's own
+equilibrium. A uniform state given cell by cell damps exactly as the one-cell one.
+The buffer reads the target at its first call and again after each refresh (the grid or
+the units changed).
+
+## Representations (same axes, three views)
+
+| Layer | Shape | Used by |
+| ----- | ----- | ------- |
+| Case YAML, typed | `BoundaryConditions`: `{x: {low: {type, …}, high: …}, …}` | Hydra validation, `build_domain_boundaries`, finite-volume solver resolution |
+| Finite volume runtime state | `{x: (low_spec, high_spec), …}` of `GhostSpec`, read through `FINITE_VOLUME_FACE_REGISTRY` | `BoundaryState.faces`, `ghost_state` |
+| LBM runtime objects | compiled `dimensions` / `boundaries` lists on `BaseBoundary` | Streaming masks, movedim face loops |
+
+The typed block lives in `neurde/config/common/boundary_conditions.py`. The finite-volume
+resolution lives in `neurde/solver/finite_volume/boundaries/resolution.py`. Compose turns `FaceSpec`
+lists into LBM index lists. A `dimensions` or `boundaries` key in YAML is an unknown key
+and an error.
+
+## Known limitations
+
+- **FaceAbsorbingSponge** is for acoustic buffers. It damps toward
+  rest equilibrium with a power-law \(\sigma\) profile measured from the **global**
+  domain faces (aware of domain decomposition). It does not replace a physical open boundary
+  on the same face.
+- **Neuman** rewrites streaming index tables only when those tables exist. Under
+  domain decomposition the full-grid tables are absent, and physical edges rely on
+  halo exchange instead.
+- **Wall** has not run on a decomposed domain. It rebuilds the faces that a rank owns, as the
+  inlet does.
+- **Inlet** correctly restricts itself to ranks that own the requested global
+  face. Use that pattern for any future face boundary condition under distributed execution.
+
+## Validation
+
+The targeted tests are under:
+
+- `tests/simulations/test_poiseuille_channel.py`, `tests/solver/lbm/boundaries/domain/test_wall.py`:
+  the exact parabola between two `wall` faces, and the bounce-back, the corner order and
+  the refusals of the face itself. The two `slow` tests of the first file run the fixed-mass and the free-mass inlet in a channel.
+- `tests/solver/lbm/boundaries/domain/test_inlet.py`: the freestream that the inlet writes, the free-mass inlet and its refusal of a driven mass.
+- `tests/solver/lbm/boundaries/domain/test_pressure_outlet.py`, `test_face_stability.py` and `test_face_reflection.py`: the outlet's channels, rest mass and floor, the channel stability and the free surface.
+- `tests/solver/lbm/boundaries/domain/test_riemann_outflow.py`: the face's writes, the 2 % reflected pulse and the refusals.
+- `tests/solver/lbm/boundaries/domain/test_convective_outflow.py`, `test_characteristic_outflow.py`, `test_lodi.py`: the Orlanski update [@Orlanski1976], the closures of the characteristic outflow and the LODI and CBC kernels.
+- `tests/solver/lbm/boundaries/domain/test_neuman.py`: the rewrite of the stream tables on the physical faces only.
+- `tests/solver/lbm/boundaries/domain/test_face_equilibria.py`: the equilibria that a face solves on its own cells (`solve_planes`).
+- `tests/solver/lbm/boundaries/modifiers/test_face_absorbing_sponge.py`: the sponge.
+- `tests/config/common/test_boundary_conditions.py`: the typed `boundary_conditions` block.

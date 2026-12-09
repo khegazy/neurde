@@ -1,0 +1,2287 @@
+{
+ "BGKCollision": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "StabilizerConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "stabilizer": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/StabilizerConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "BGK",
+     "default": "BGK",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "BGKStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "dist_label": {
+     "default": "F",
+     "type": "string"
+    },
+    "type": {
+     "const": "bgk",
+     "default": "bgk",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "BaseCollision": {
+  "abstract": [],
+  "init": "(config: ConfigT, numeric: Numeric, lattices: Mapping[str, Lattice] | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "bind_periodic_axes": "(self, periodic_axes: frozenset[int]) -> None",
+   "bind_stabilizer": "(self, stabilizer: BaseStabilizer[Any]) -> None",
+   "declare_units": "(self, ctx: NeurdeContext) -> None",
+   "forward": "(self, fields: Fields, *, dist_label: str, state_equilibrium: Tensor | None = None, stabilized: bool = True) -> None",
+   "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool) -> None",
+   "time_scale": "(self, fields: Fields) -> Tensor",
+   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
+  }
+ },
+ "BaseStabilizer": {
+  "abstract": [],
+  "init": "(model_config: ConfigT, lattice_config: LatticeConfig, lattice: Lattice | None = None, *, logger: NeurdeProcessLog, context: NeurdeContext) -> None",
+  "kind": "class",
+  "methods": {
+   "bind_periodic_axes": "(self, periodic_axes: frozenset[int]) -> None",
+   "filter": "(self, fields: Fields) -> Tensor",
+   "forward": "(self, fields: Fields, *, state_equilibrium: Tensor | None = None) -> None",
+   "scoped_variables": "classmethod(cls, *, spatial_ndim: int, dist_labels: tuple[str, ...] | list[str], observable_labels: tuple[str, ...] | list[str] = (), mesoscopic_labels: tuple[str, ...] | list[str] = ()) -> VariableCatalog",
+   "stabilize": "(self, fields: Fields, *, features: Tensor | None, mask: Tensor) -> None",
+   "step_diagnostics": "(self, fields: Fields) -> PendingSample | None",
+   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
+  }
+ },
+ "CNNStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "alpha_init": {
+     "default": 2.0,
+     "type": "number"
+    },
+    "alpha_max": {
+     "default": 3.0,
+     "type": "number"
+    },
+    "alpha_min": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "conv_activation": {
+     "default": "relu",
+     "type": "string"
+    },
+    "conv_filters": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "conv_kernels": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      }
+     ]
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mlp_activation": {
+     "default": "relu",
+     "type": "string"
+    },
+    "mlp_output_activation": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mlp_widths": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "type": {
+     "const": "cnn",
+     "default": "cnn",
+     "type": "string"
+    }
+   },
+   "required": [
+    "conv_filters",
+    "conv_kernels",
+    "mlp_widths"
+   ],
+   "type": "object"
+  }
+ },
+ "COLLISION_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "COLLISION_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "CollideStep": {
+  "abstract": [],
+  "init": "(solver: LBMSolver, fields: Fields) -> None",
+  "kind": "class",
+  "methods": {
+   "deliver_sources": "(self) -> None",
+   "relax": "(self, label: str, viscous_time: Tensor, *, stabilized: bool, own_time: bool = False) -> Tensor",
+   "require_complete": "(self) -> None",
+   "time_scale": "(self, label: str, viscous_time: Tensor, *, own_time: bool = False) -> Tensor"
+  }
+ },
+ "CollisionConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "CollisionConfigBase": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "StabilizerConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "stabilizer": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/StabilizerConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "DEQSolverConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "adjoint": {
+     "default": "broyden",
+     "enum": [
+      "broyden",
+      "neumann",
+      "jacobian_free"
+     ],
+     "type": "string"
+    },
+    "adjoint_max_iterations": {
+     "default": 18,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "adjoint_tol": {
+     "default": 0.01,
+     "minimum": 0.0,
+     "type": "number"
+    },
+    "check_every": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "damping": {
+     "default": 0.1,
+     "exclusiveMinimum": 0.0,
+     "maximum": 1.0,
+     "type": "number"
+    },
+    "max_iterations": {
+     "default": 18,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "neumann_terms": {
+     "default": 4,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "tol": {
+     "default": 0.01,
+     "minimum": 0.0,
+     "type": "number"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "DEQStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "default": "relu",
+     "enum": [
+      "relu",
+      "gelu",
+      "silu",
+      "tanh"
+     ],
+     "type": "string"
+    },
+    "alpha_init": {
+     "default": 2.0,
+     "type": "number"
+    },
+    "alpha_max": {
+     "default": 3.0,
+     "type": "number"
+    },
+    "alpha_min": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "b_solver": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "deq_max_iterations": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "deq_tol": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "f_solver": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "layer_widths": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "step_size": {
+     "default": 0.1,
+     "type": "number"
+    },
+    "type": {
+     "const": "deq",
+     "default": "deq",
+     "type": "string"
+    }
+   },
+   "required": [
+    "layer_widths"
+   ],
+   "type": "object"
+  }
+ },
+ "EntropicBGKCollision": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "StabilizerConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "stabilizer": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/StabilizerConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "entropic_BGK",
+     "default": "entropic_BGK",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "EntropicStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "input_dists": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "max_iterations": {
+     "default": 20,
+     "type": "integer"
+    },
+    "tol": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "entropic",
+     "default": "entropic",
+     "type": "string"
+    }
+   },
+   "required": [
+    "input_dists"
+   ],
+   "type": "object"
+  }
+ },
+ "EntropyLimiterStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "exponent": {
+     "default": 1.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "input_dists": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "mode": {
+     "enum": [
+      "trim",
+      "homothety",
+      "median",
+      "smooth"
+     ],
+     "type": "string"
+    },
+    "steepness": {
+     "default": 1.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "threshold": {
+     "default": 0.001,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "type": {
+     "const": "entropy_limiter",
+     "default": "entropy_limiter",
+     "type": "string"
+    }
+   },
+   "required": [
+    "mode",
+    "input_dists"
+   ],
+   "type": "object"
+  }
+ },
+ "EntropyRootDEQStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "default": "relu",
+     "enum": [
+      "relu",
+      "gelu",
+      "silu",
+      "tanh"
+     ],
+     "type": "string"
+    },
+    "alpha_init": {
+     "default": 2.0,
+     "type": "number"
+    },
+    "alpha_max": {
+     "default": 3.0,
+     "type": "number"
+    },
+    "alpha_min": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "b_solver": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "deq_damping": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "deq_max_iterations": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "deq_tol": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "derivative_hint_gain": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "encoder_kernel": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "f_solver": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "hidden_dim": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "ift": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "newton_hint_gain": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "num_layers": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "physics_hint": {
+     "anyOf": [
+      {
+       "enum": [
+        "newton",
+        "derivative"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "residual_hint_gain": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "entropy_root_deq",
+     "default": "entropy_root_deq",
+     "type": "string"
+    },
+    "update_kernel": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "use_fixed_iter": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "FilterConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "cutoff": {
+     "type": "number"
+    },
+    "function": {
+     "$ref": "#/$defs/CalculatorConfig"
+    }
+   },
+   "required": [
+    "function",
+    "cutoff"
+   ],
+   "type": "object"
+  }
+ },
+ "KBCCollision": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "StabilizerConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "enum": [
+      "hermite",
+      "central_hermite"
+     ],
+     "type": "string"
+    },
+    "stabilizer": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/StabilizerConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "KBC",
+     "default": "KBC",
+     "type": "string"
+    }
+   },
+   "required": [
+    "basis"
+   ],
+   "type": "object"
+  }
+ },
+ "KBCStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "bound": {
+     "anyOf": [
+      {
+       "const": "contraction",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "rule": {
+     "default": "entropic",
+     "enum": [
+      "entropic",
+      "regularized"
+     ],
+     "type": "string"
+    },
+    "type": {
+     "const": "kbc",
+     "default": "kbc",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "LearnedCollisionConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "default": "relu",
+     "enum": [
+      "relu",
+      "gelu",
+      "tanh",
+      "selu"
+     ],
+     "type": "string"
+    },
+    "bias": {
+     "default": true,
+     "type": "boolean"
+    },
+    "correct": {
+     "default": true,
+     "type": "boolean"
+    },
+    "hidden": {
+     "default": [
+      50,
+      50,
+      50
+     ],
+     "items": {
+      "type": "integer"
+     },
+     "minItems": 1,
+     "type": "array"
+    },
+    "softmax": {
+     "default": false,
+     "type": "boolean"
+    },
+    "symmetrize": {
+     "default": true,
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "LearnedStabilizer": {
+  "abstract": [],
+  "init": "(model_config: ConfigT, lattice_config: LatticeConfig, lattice: Lattice | None = None, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None), *, logger: NeurdeProcessLog, context: NeurdeContext) -> None",
+  "kind": "class",
+  "methods": {
+   "arm_network": "(self, policy: PrecisionPolicy) -> None",
+   "build_features": "(self, fields: Fields) -> Tensor",
+   "chart_fitted": "property(self) -> bool",
+   "compile_core": "(self) -> CompileLayout",
+   "fit": "(self) -> str",
+   "input_feature_channels": "(self) -> int",
+   "needs_fit": "property(self) -> bool",
+   "observe": "(self, fields: Fields, teacher_scale: Tensor | None) -> None",
+   "predict_scale": "(self, fields: Fields, *, features: Tensor, mask: Tensor) -> None",
+   "stabilize": "(self, fields: Fields, *, features: Tensor | None, mask: Tensor) -> None"
+  }
+ },
+ "MLPStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FilterConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cutoff": {
+       "type": "number"
+      },
+      "function": {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     },
+     "required": [
+      "function",
+      "cutoff"
+     ],
+     "type": "object"
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "default": "relu",
+     "type": "string"
+    },
+    "alpha_init": {
+     "default": 2.0,
+     "type": "number"
+    },
+    "alpha_max": {
+     "default": 3.0,
+     "type": "number"
+    },
+    "alpha_min": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "filter_config": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "layer_widths": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "output_activation": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "mlp",
+     "default": "mlp",
+     "type": "string"
+    }
+   },
+   "required": [
+    "layer_widths"
+   ],
+   "type": "object"
+  }
+ },
+ "MRTBasis": {
+  "kind": "enum",
+  "members": {
+   "CENTRAL_HERMITE": "'central_hermite'",
+   "HERMITE": "'hermite'",
+   "ORTHOGONAL": "'orthogonal'"
+  }
+ },
+ "MRTCollision": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "MRTBasis": {
+     "enum": [
+      "hermite",
+      "central_hermite",
+      "orthogonal"
+     ],
+     "type": "string"
+    },
+    "StabilizerConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "$ref": "#/$defs/MRTBasis"
+    },
+    "ghost_rate": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "const": "shear",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "order_rates": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "type": "number"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "rates": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "type": "number"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "sigma": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "stabilizer": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/StabilizerConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "MRT",
+     "default": "MRT",
+     "type": "string"
+    }
+   },
+   "required": [
+    "basis"
+   ],
+   "type": "object"
+  }
+ },
+ "NUMERIC_STABILIZER_CONFIGS": {
+  "kind": "value",
+  "type": "Subset"
+ },
+ "NativeDEQStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DEQSolverConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "adjoint": {
+       "default": "broyden",
+       "enum": [
+        "broyden",
+        "neumann",
+        "jacobian_free"
+       ],
+       "type": "string"
+      },
+      "adjoint_max_iterations": {
+       "default": 18,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "adjoint_tol": {
+       "default": 0.01,
+       "minimum": 0.0,
+       "type": "number"
+      },
+      "check_every": {
+       "default": 1,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "damping": {
+       "default": 0.1,
+       "exclusiveMinimum": 0.0,
+       "maximum": 1.0,
+       "type": "number"
+      },
+      "max_iterations": {
+       "default": 18,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "neumann_terms": {
+       "default": 4,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "tol": {
+       "default": 0.01,
+       "minimum": 0.0,
+       "type": "number"
+      }
+     },
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "default": "relu",
+     "enum": [
+      "relu",
+      "gelu",
+      "silu",
+      "tanh"
+     ],
+     "type": "string"
+    },
+    "alpha_init": {
+     "default": 2.0,
+     "type": "number"
+    },
+    "alpha_max": {
+     "default": 3.0,
+     "type": "number"
+    },
+    "alpha_min": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "derivative_hint_gain": {
+     "default": 100000.0,
+     "type": "number"
+    },
+    "encoder_kernel": {
+     "default": 3,
+     "type": "integer"
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "hidden_dim": {
+     "default": 64,
+     "type": "integer"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "newton_hint_gain": {
+     "default": 1000.0,
+     "type": "number"
+    },
+    "num_layers": {
+     "default": 5,
+     "type": "integer"
+    },
+    "physics_hint": {
+     "default": "newton",
+     "enum": [
+      "newton",
+      "derivative"
+     ],
+     "type": "string"
+    },
+    "residual_hint_gain": {
+     "default": 10000000000.0,
+     "type": "number"
+    },
+    "solver": {
+     "$ref": "#/$defs/DEQSolverConfig"
+    },
+    "type": {
+     "const": "native_deq",
+     "default": "native_deq",
+     "type": "string"
+    },
+    "update_kernel": {
+     "default": 3,
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "NumericStabilizer": {
+  "abstract": [],
+  "init": "()",
+  "kind": "class",
+  "methods": {}
+ },
+ "NumericStabilizerConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "PaperEntropyRootDEQStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "default": "relu",
+     "enum": [
+      "relu",
+      "gelu",
+      "silu",
+      "tanh"
+     ],
+     "type": "string"
+    },
+    "alpha_init": {
+     "default": 2.0,
+     "type": "number"
+    },
+    "alpha_max": {
+     "default": 3.0,
+     "type": "number"
+    },
+    "alpha_min": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "b_solver": {
+     "default": "broyden",
+     "type": "string"
+    },
+    "deq_max_iterations": {
+     "default": 18,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "deq_tol": {
+     "default": 0.001,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "f_solver": {
+     "default": "broyden",
+     "type": "string"
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "hidden_dim": {
+     "default": 64,
+     "minimum": 8,
+     "multipleOf": 8,
+     "type": "integer"
+    },
+    "ift": {
+     "default": true,
+     "type": "boolean"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "newton_hint_gain": {
+     "default": 1000.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "num_layers": {
+     "default": 5,
+     "minimum": 3,
+     "type": "integer"
+    },
+    "residual_hint_gain": {
+     "default": 10000000000.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "type": {
+     "const": "paper_entropy_root_deq",
+     "default": "paper_entropy_root_deq",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "PiecewiseStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "input_dists": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "scales": {
+     "items": {
+      "type": "number"
+     },
+     "type": "array"
+    },
+    "tolerances": {
+     "items": {
+      "type": "number"
+     },
+     "type": "array"
+    },
+    "type": {
+     "const": "piecewise",
+     "default": "piecewise",
+     "type": "string"
+    }
+   },
+   "required": [
+    "input_dists",
+    "tolerances",
+    "scales"
+   ],
+   "type": "object"
+  }
+ },
+ "STABILIZER_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "STABILIZER_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "StabilizerConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "StabilizerConfigBase": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "SwinStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "alpha_init": {
+     "default": 2.0,
+     "type": "number"
+    },
+    "alpha_max": {
+     "default": 3.0,
+     "type": "number"
+    },
+    "alpha_min": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "depth": {
+     "type": "integer"
+    },
+    "dropout": {
+     "type": "number"
+    },
+    "embed_dim": {
+     "type": "integer"
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "in_channels": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mlp_ratio": {
+     "type": "number"
+    },
+    "num_heads": {
+     "type": "integer"
+    },
+    "type": {
+     "const": "swin",
+     "default": "swin",
+     "type": "string"
+    },
+    "window_size": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "embed_dim",
+    "depth",
+    "num_heads",
+    "window_size",
+    "mlp_ratio",
+    "dropout"
+   ],
+   "type": "object"
+  }
+ },
+ "UNetStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "alpha_init": {
+     "default": 2.0,
+     "type": "number"
+    },
+    "alpha_max": {
+     "default": 3.0,
+     "type": "number"
+    },
+    "alpha_min": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "features": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "in_channels": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "unet",
+     "default": "unet",
+     "type": "string"
+    },
+    "use_batch_norm": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "features"
+   ],
+   "type": "object"
+  }
+ },
+ "ViTStabilizerConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "alpha_init": {
+     "default": 2.0,
+     "type": "number"
+    },
+    "alpha_max": {
+     "default": 3.0,
+     "type": "number"
+    },
+    "alpha_min": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "depth": {
+     "type": "integer"
+    },
+    "dropout": {
+     "default": 0.1,
+     "type": "number"
+    },
+    "embed_dim": {
+     "type": "integer"
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "in_channels": {
+     "default": -1,
+     "type": "integer"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mlp_dim": {
+     "type": "integer"
+    },
+    "num_heads": {
+     "type": "integer"
+    },
+    "patch_size": {
+     "type": "integer"
+    },
+    "type": {
+     "const": "vit",
+     "default": "vit",
+     "type": "string"
+    }
+   },
+   "required": [
+    "patch_size",
+    "embed_dim",
+    "depth",
+    "num_heads",
+    "mlp_dim"
+   ],
+   "type": "object"
+  }
+ },
+ "list_collision_types": {
+  "kind": "function",
+  "signature": "() -> list[str]"
+ },
+ "list_stabilizer_types": {
+  "kind": "function",
+  "signature": "() -> tuple[list[str], list[str]]"
+ },
+ "register_collision": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[TCollision], TCollision]"
+ },
+ "register_stabilizer": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[TStabilizer], TStabilizer]"
+ }
+}

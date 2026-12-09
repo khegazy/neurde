@@ -1,0 +1,581 @@
+---
+title: "Evaluation and diagnostics in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+An evaluation scores a run against a reference. Neurde scores in three places. A training run and an
+eval run score a model with **metric terms**. A metric term is a function that compares a prediction
+with a target for one variable, such as `mse` or `shell_energy_high_k`. A recipe names the terms in
+the `loss` block of a training task or the `evaluation` block of an eval task. A forecast of periodic
+flow gets its own scores and diagnostics. A verification run scores a case against an analytic result
+with a hook that the case's group writes.
+
+The module `neurde.api.evaluation` holds the pieces of all three. It has the config models of the eval
+blocks and the registry of metric terms with the decorator that adds one. It has the error norm
+`relative_l2_error`, the forecast scores and the analysis of a periodic rollout. It also has the types
+of a verification hook and the loader that runs it. A script scores two fields, a plugin package adds a term, and a case's group
+writes a verification hook with the types.
+
+```python
+from neurde.api.evaluation import ComponentEvalConfig, forecast_scores, register_metric_term
+```
+
+This page maps the module, runs examples of the config, the scores and the verification hook, and
+shows the recipe of a plugin metric term. The method behind each score is in the pages of
+[See also](#see-also).
+`tests/contracts/test_guide_evaluation.py` runs this page, and the recipes in it.
+
+## What the module holds
+
+### The eval blocks
+
+An eval task has one `eval` block, a `ComponentEvalConfig`. Each of its modes is a block of its own.
+A mode that is `None` does not run. Every model of this group forbids a key that it does not name.
+
+| Name                      | What it is for                                                                                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ComponentEvalConfig`     | The `eval` block: the shared `dataset`, and the modes `training_eval`, `evaluation`, `forecast` and `evaluate`.                                       |
+| `EvalDatasetBaseConfig`   | The dataset fields that every mode shares: the data source, the split, the input and target fields, and `input_history_stride` (default 1, at least 1).      |
+| `EvalDatasetSubsetConfig` | The dataset fields that one mode replaces. A field that is `None` keeps the value of the shared `dataset`.                                            |
+| `TrainingEvalConfig`      | The mode that scores the metrics of training on each split: a `dataset` subset and the `evaluation` terms.                                            |
+| `ForecastConfig`          | The forecast mode, open-loop rollouts from recorded states: a `dataset` subset, the `times` of the windows and the names of the scalar `diagnostics`. |
+| `ForecastTimesConfig`     | One window of a forecast: the dataset indices `start` of the initial states and the horizons `pred_lengths` in steps. Both fields are required.       |
+| `EvaluateConfig`          | The pointwise mode: the model predicts single samples that `times` selects, and the mode saves the `dists`, `observables` and `mesoscopic` fields.    |
+
+### Metric terms and their registry
+
+A term pairs an **envelope** with the `params` of its metric. The envelope says what the term scores.
+The `params` are the knobs of the metric. The registry maps the name of a metric to its kernel and to
+the model that validates its `params`.
+
+| Name                       | What it is for                                                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SupervisionSpec`          | The base of both envelopes: the variables of a term as `observables` and `mesoscopic`, and their weights as `variable_scales`.                                            |
+| `EvalEnvelope`             | What an eval term scores: `observables`, `mesoscopic` and `variable_scales`. It has no scale and no cadence.                                                              |
+| `LossEnvelope`             | The same fields and the weight and cadence of a loss term: `scale` (1.0), `monitor_only` (`False`), `enabled` (`True`), `every_n_steps` (1) and `on_validation` (`True`). |
+| `EvalTerm`                 | A frozen record of an eval term: its `envelope` and its `params`. `authored()` returns the term in the form of a recipe.                                                  |
+| `LossTerm`                 | The same record for a loss term, with a `LossEnvelope`.                                                                                                                   |
+| `MetricParams`             | The base of the `params` of a metric. It forbids extra keys. A plugin extends it for its term.                                                                            |
+| `EmptyParams`              | The `params` of a metric that takes none. It is the default `params` model of `register_metric_term`.                                                                     |
+| `MetricTermRegistration`   | A frozen record of a registered name: the `kernel`, the `params` model, the `default_params` and four flags that say what the kernel reads.                               |
+| `METRIC_TERM_REGISTRY`     | The dict from a metric name to its `MetricTermRegistration`. It holds the built-in terms and the terms of plugins.                                                        |
+| `register_metric_term`     | The decorator that registers a kernel under a name. A second registration under the same name raises `ValueError` unless it is the same.                                  |
+| `metric_term_registration` | The `MetricTermRegistration` of a name. It raises `ValueError` that lists the registered names when none matches.                                                         |
+| `parse_loss_map`           | Parses an authored `loss` mapping into `LossTerm` objects by metric name. `None` gives `None`, and a value that is no mapping raises `TypeError`.                         |
+| `parse_eval_map`           | The same for an `evaluation` mapping: it returns `EvalTerm` objects by metric name.                                                                                       |
+| `Metrics`                  | The terms of a loss or an evaluation, resolved to kernels. A call scores a supervised sample and returns the weighted sum and the value of each term.                     |
+
+A kernel takes the `Metrics` object first, then `pred`, `target`, `batch` and `model`, and the keyword
+`params`. It returns the score of one variable as a tensor. The trainer and the eval build the
+`Metrics` object from the terms of a recipe. It multiplies the score by the `scale` of the envelope and by
+the `variable_scales` entry of the variable. It sums the products into the loss, except the terms with
+`monitor_only`. It reports each product under the name `<term>-<variable>`.
+
+The four flags of a registration mark a kernel that reads more than its own variable.
+`whole_state` is for a term that scores the whole prediction, so its `observables` are the list
+`[all]`. `reads_scratch` is for a term that reads the scratch bags of the forward pass.
+`requires_spatial_shape` is for a term that needs the shape of the grid, so a mask does not flatten
+the cells for it. `reads_equilibrium` is for a term that reads `Feq` beside `F`.
+
+### The sample that a metric scores
+
+A dataset yields a `SupervisedSample`. After a forward, the trainer attaches the predictions of the model to it.
+`Metrics.__call__` takes the sample and compares its predictions with its targets.
+
+| Name               | What it is for                                                                                                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SupervisedSample` | The `input`, the `target` and the `preds` of one supervised step, with the `units` that the tensors are written in. `preds` is `None` before a forward. `from_buckets` builds one from maps of tensors. |
+| `PhysicsBuckets`   | One side of a sample, a frozen dataclass of the maps `dists`, `mesoscopic`, `observables`, `obstacles` and `scratch`. `merge()` returns the tensors of the first four as one dict.                      |
+
+### Scores, norms and the periodic-flow analysis
+
+| Name                         | What it is for                                                                                                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `relative_l2_error`          | The norm of `pred - target` over the norm of `target`, over the whole field. It returns a scalar tensor.                                                                  |
+| `forecast_scores`            | Six scores of a predicted 2D velocity field against its reference, both `numpy` arrays of shape `(2, nx, ny)` on one periodic grid.                                       |
+| `ForecastScores`             | The frozen record that `forecast_scores` returns: `velocity_error`, `vorticity_correlation`, `vorticity_error`, `spectrum_rmse`, `high_k_ratio` and `palinstrophy_ratio`. |
+| `run_periodic_flow_analysis` | The analysis of a grouped rollout of a periodic flow. It writes the statistics, the spectra and the figures and returns the path of each output by name.                  |
+| `strain_rate_tensor`         | The strain rate `S_ab = (d_a u_b + d_b u_a) / 2` of a periodic velocity field, by spectral differentiation. It takes `(D, *grid)` or `(1, D, *grid)` and returns `(D, D, *grid)`. |
+| `DIAGNOSTIC_NAMES`           | The tuple of scalar diagnostics that `forecast.diagnostics` may name. The eval checks each name against it at run time.                                                   |
+
+### The verification hook
+
+A group of cases holds the hooks in `simulations/<group>/verify.py`. The verification app runs the case
+in process and hands the result to the hook of the case. The hook returns a mapping or a
+`VerificationReport`.
+
+| Name                 | What it is for                                                                                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VerifyArtifacts`    | A `TypedDict` of what the protocol rollout leaves for the hook: `observables`, `spatial_grid`, `protocol`, `steps` and `seed_analytic`, and sometimes `run_dir`, `case_id` and `mass_rel`. |
+| `VerifyCaseFn`       | The protocol of a hook: `(solver, cfg, *, dim, artifacts)`, which returns a mapping or a report.                                                                                           |
+| `VerifyCfg`          | The type of the `cfg` argument of a hook: a mapping of settings, such as `gates`.                                                                                                          |
+| `VerificationReport` | The outcome of a hook as a dataclass: `case`, `group`, `passed`, `metrics`, `gates`, `checks`, `citation`, `protocol`, `steps`, `seed_analytic` and `extra`.                               |
+| `load_verify`        | Loads the verify function of a case `<group>/<case_id>` from `simulations/<group>/verify.py`, and returns it with its module. A module-level `verify` wins over registered verifiers.      |
+| `run_case_verify`    | Calls the hook of a case and returns a `VerificationReport`. It fills `case` and `group` from the path when the hook leaves them empty.                                                    |
+
+The reference holds the fields and the docstring of each name: see the
+[API reference](../reference/index.qmd).
+
+## Use it
+
+### Describe an evaluation
+
+The first cell builds the `eval` block of a task in Python. A mapping of terms validates into
+`EvalTerm` objects, and the registry fills each `params` model. The cell then shows the refusals that a
+reader meets first.
+
+```{python}
+#| label: config
+from neurde.api.evaluation import (
+    DIAGNOSTIC_NAMES,
+    METRIC_TERM_REGISTRY,
+    ComponentEvalConfig,
+    EvalDatasetBaseConfig,
+    ForecastTimesConfig,
+    LossEnvelope,
+    LossTerm,
+    metric_term_registration,
+    register_metric_term,
+)
+from pydantic import ValidationError
+
+config = ComponentEvalConfig(
+    dataset={"input_observables": ["density"], "target_observables": ["density"]},
+    evaluation={
+        "mse": {"observables": ["density", "velocity"]},
+        "shell_energy_high_k": {"observables": ["velocity"], "params": {"max_shell": 24}},
+    },
+    forecast={
+        "times": [{"start": [0], "pred_lengths": [1, 10, 100]}],
+        "diagnostics": ["kinetic_energy"],
+    },
+)
+print("terms:", sorted(config.evaluation))
+mse = config.evaluation["mse"]
+print("mse:", type(mse).__name__, mse.envelope.observables, type(mse.params).__name__)
+band = config.evaluation["shell_energy_high_k"]
+print("band:", type(band.params).__name__, band.params.min_shell, band.params.max_shell)
+print("modes:", config.forecast.times[0].pred_lengths, config.training_eval, config.evaluate)
+
+authored = config.model_dump()["evaluation"]["shell_energy_high_k"]
+print("authored:", authored)
+print("reloads equal:", ComponentEvalConfig.model_validate(config.model_dump()) == config)
+
+registration = metric_term_registration("shell_energy_high_k")
+print("registered:", registration.params.__name__, registration.default_params)
+print("same as the registry entry:", registration is METRIC_TERM_REGISTRY["shell_energy_high_k"])
+print("needs the grid shape:", registration.requires_spatial_shape)
+print("scores the whole state:", registration.whole_state)
+print("diagnostics:", set(config.forecast.diagnostics) <= set(DIAGNOSTIC_NAMES), DIAGNOSTIC_NAMES[:2])
+
+loss = LossTerm(
+    envelope=LossEnvelope(observables=["density"], scale=0.5, every_n_steps=10),
+    params=METRIC_TERM_REGISTRY["huber_loss"].params(),
+)
+print("loss:", loss.authored())
+
+refusals = {
+    "unknown term": lambda: ComponentEvalConfig(
+        evaluation={"nope": {"observables": ["density"]}}
+    ),
+    "params key": lambda: ComponentEvalConfig(
+        evaluation={"huber_loss": {"observables": ["density"], "params": {"nope": 1}}}
+    ),
+    "scale on an eval term": lambda: ComponentEvalConfig(
+        evaluation={"mse": {"observables": ["density"], "scale": 2.0}}
+    ),
+    "window without horizons": lambda: ForecastTimesConfig(start=[0]),
+    "stride of 0": lambda: EvalDatasetBaseConfig(input_history_stride=0),
+    "cadence of 0": lambda: LossEnvelope(every_n_steps=0),
+}
+for name, build in refusals.items():
+    try:
+        build()
+    except ValidationError as error:
+        print(f"{name}: {error.errors()[0]['msg'].split(';')[0]}")
+
+try:
+    metric_term_registration("nope")
+except ValueError as error:
+    print("registry:", str(error).split(";")[0])
+
+try:
+    register_metric_term("mse")(lambda metrics, pred, target, *args, params, **kw: pred)
+except ValueError as error:
+    print("clash:", str(error).split(" to ")[0])
+```
+
+A term of an `evaluation` block has no `scale`, because the eval reports each score as it is. The
+`LossEnvelope` has one. `authored()` and `model_dump()` give the form that a recipe file holds, so a
+saved config loads again. A name that no one registered fails with the list of registered names, so a
+misspelled metric names itself. `metric_term_registration` gives the same refusal outside a config.
+A second kernel under the name `mse` raises `ValueError` and leaves the registry as it was. The config
+accepts any name in `forecast.diagnostics`, and the eval checks each one against `DIAGNOSTIC_NAMES` at run time.
+
+### Build the metrics of a loss
+
+The trainer turns the `loss` block into a `Metrics` object. `parse_loss_map` and `parse_eval_map` do
+the first half: they turn the authored mappings into term objects, as the config models do. The
+`Metrics` object then resolves each term to its kernel. The cell below builds one from a `loss` mapping
+and reads the metric names and the cadence of a term.
+
+```{python}
+#| label: metrics
+import torch
+from neurde.api.evaluation import Metrics, parse_eval_map, parse_loss_map
+
+parsed = parse_eval_map({"mse": {"observables": ["density", "velocity"]}})
+print("same term as the config:", parsed["mse"] == mse, parse_eval_map(None), parse_loss_map(None))
+
+loss_terms = parse_loss_map(
+    {
+        "mse": {"observables": ["density", "velocity"], "every_n_steps": 10},
+        "huber_loss": {"observables": ["density"], "scale": 0.5},
+    }
+)
+metrics = Metrics(loss_terms, N_spatial_dims=2, is_temporal=True, device=torch.device("cpu"))
+print("metric names:", metrics.metric_names)
+print("scored at steps 0, 5, 10:", [metrics.is_active("mse", step) for step in (0, 5, 10)])
+print("scored in validation:", metrics.is_active("mse", 5, for_training=False))
+
+try:
+    parse_loss_map([1])
+except TypeError as refusal:
+    print("not a mapping:", refusal)
+```
+
+`parse_loss_map` and `parse_eval_map` accept a term that is already an object, and they leave it as it
+is. A call of the `Metrics` object scores a supervised sample and returns the weighted sum with the
+value of each term. The next section builds the sample.
+
+### Score a sample
+
+A sample holds three `PhysicsBuckets` and the `units`. The cell below builds one from public names. The prediction of
+`density` is off by 0.5 and the prediction of `velocity` is off by 2. A `Metrics` object with the single term `mse` scores it.
+
+```{python}
+#| label: sample
+from neurde.api.evaluation import PhysicsBuckets, SupervisedSample
+
+
+def buckets(observables):
+    return PhysicsBuckets(dists={}, mesoscopic={}, observables=observables)
+
+
+truth = {"density": torch.ones(1, 1, 4, 4), "velocity": torch.zeros(1, 2, 4, 4)}
+guess = {"density": truth["density"] + 0.5, "velocity": truth["velocity"] + 2.0}
+sample = SupervisedSample(
+    input=buckets({}), target=buckets(truth), units="lattice", preds=buckets(guess)
+)
+scorer = Metrics(
+    parse_loss_map({"mse": {"observables": ["density", "velocity"]}}),
+    N_spatial_dims=2,
+    is_temporal=False,
+    device=torch.device("cpu"),
+)
+sample_total, sample_values = scorer(sample)
+print(f"total: {sample_total.item():.4f}")
+for name, value in sample_values.items():
+    print(f"{name}: {value.item():.4f}")
+print("targets:", sorted(sample.flat_targets()), "units:", sample.units)
+
+bare = SupervisedSample(input=buckets({}), target=buckets(truth), units="lattice")
+print("preds of a sample before a forward:", bare.preds)
+try:
+    scorer(bare)
+except AssertionError:
+    print("a sample with no predictions is not scored")
+
+built = SupervisedSample.from_buckets(
+    input_dists={},
+    input_mesoscopic={},
+    input_observables={},
+    target_dists={},
+    target_mesoscopic={},
+    target_observables=truth,
+    units="lattice",
+    preds_observables=guess,
+)
+print("from_buckets scores the same:", scorer(built)[0].item() == sample_total.item())
+```
+
+The `mse` of `density` is 0.5 squared, 0.25. The `mse` of `velocity` is 2 squared, 4. The total is their sum, 4.25, because
+the term has `scale` 1 and no `monitor_only`. The name of each value is the term, a dash and the variable. A term names a
+variable and not a bucket, because the call merges the maps of the buckets with `merge()`. A dataloader yields samples
+with `preds=None`, and the call fails an assertion on one of them. `from_buckets` builds the same sample from maps and
+makes the buckets itself.
+
+### Score a forecast
+
+`relative_l2_error` takes two tensors. `forecast_scores` takes two `numpy` arrays of a periodic 2D
+velocity, one component on the first axis. The cell below builds a reference field with a decaying
+spectrum, damps its small scales as a model that smooths would, and scores the result.
+
+```{python}
+#| label: scores
+from dataclasses import asdict
+
+import numpy as np
+import torch
+from neurde.api.evaluation import ForecastScores, forecast_scores, relative_l2_error
+
+
+def wavenumbers(n):
+    k = np.fft.fftfreq(n, d=1.0 / n)
+    return np.meshgrid(k, k, indexing="ij")
+
+
+def periodic_velocity(n, seed):
+    rng = np.random.default_rng(seed)
+    kx, ky = wavenumbers(n)
+    noise = rng.standard_normal((2, n, n)) + 1j * rng.standard_normal((2, n, n))
+    return np.fft.ifftn(noise / (1.0 + kx**2 + ky**2), axes=(1, 2)).real
+
+
+def damp(velocity, width):
+    kx, ky = wavenumbers(velocity.shape[1])
+    gain = np.exp(-((np.hypot(kx, ky) / width) ** 2))
+    return np.fft.ifftn(np.fft.fftn(velocity, axes=(1, 2)) * gain, axes=(1, 2)).real
+
+
+reference = periodic_velocity(32, seed=0)
+smoothed = damp(reference, width=8.0)
+scores = forecast_scores(smoothed, reference)
+print(isinstance(scores, ForecastScores))
+for name, value in asdict(scores).items():
+    print(f"{name}: {value:.4f}")
+
+error = relative_l2_error(torch.from_numpy(smoothed), torch.from_numpy(reference))
+print(f"relative_l2_error: {error.item():.4f}")
+
+perfect = forecast_scores(reference, reference)
+print(perfect.velocity_error, perfect.vorticity_correlation, perfect.high_k_ratio)
+```
+
+The velocity error of `forecast_scores` is the `relative_l2_error` of the two velocity fields, so the
+two numbers agree. The vorticity correlation, the high-k ratio and the palinstrophy ratio fall below 1
+for a field that lost its small scales. A field that equals the reference scores the best value of
+every kind: the errors are 0, and the correlation and the ratios are 1. Each score compares the
+prediction with the reference, so a common factor on both fields leaves it unchanged.
+
+### Analyze a periodic rollout
+
+`run_periodic_flow_analysis` reads a grouped rollout file of a periodic flow and writes the statistics
+and spectra of it. A simulation with `io.save_results=true` writes such a file under
+`<data_root>/<group>/<case>/<key>/tiers/full/rollout.h5`. The task is the same config model as the one
+of the `neurde-analyze-flow` app. The block below shows the call. It is a static block, because a
+rollout file comes from a simulation and this page writes no file.
+
+```python
+# analysis: periodic flow
+from neurde.api.config import PlotsConfig
+from neurde.api.evaluation import run_periodic_flow_analysis
+from neurde.api.runtime import AnalyzePeriodicFlowTaskConfig
+
+# `rollout` is the path of a grouped rollout file, and `out_dir` the directory of the outputs.
+task = AnalyzePeriodicFlowTaskConfig(
+    input_file=str(rollout),
+    output_dir=str(out_dir),
+    make_plots=False,
+    spectrum_steps=[0, 2],
+)
+outputs = run_periodic_flow_analysis(task, plots=PlotsConfig(), print_outputs=False)
+print(sorted(outputs))
+```
+
+The call returns a dict from the name of an output to its path. For a two-dimensional rollout with no
+optional analysis, the names are `metadata_json`, `spectra_npz`, `statistics_csv`, `statistics_npz`
+and `two_dimensional_cascade_spectra_npz`. A path that does not exist raises `FileNotFoundError`. A
+`correlation_steps` or a `structure_steps` list adds the correlations or the structure functions.
+`make_plots=True` adds the figures, drawn by the backend of the `PlotsConfig`. The page
+[Periodic-flow diagnostics](../utils/diagnostics.qmd) lists the knobs of the task and the layout of the
+files.
+
+### Write a verification hook
+
+A verification hook scores the state that the protocol rollout leaves. The next cell writes one for an
+exact solution with `relative_l2_error`, and calls it with an artifacts mapping that it builds by hand.
+The decorator `verifier` of `neurde.api.initialization` names the case that the hook serves.
+
+```{python}
+#| label: hook
+import torch
+from neurde.api.evaluation import (
+    VerificationReport,
+    VerifyArtifacts,
+    VerifyCfg,
+    relative_l2_error,
+)
+from neurde.api.initialization import verifier
+
+CELLS = 16
+
+
+def exact(cells):
+    x = (torch.arange(cells) + 0.5) / cells
+    return 1.0 + 0.1 * torch.sin(2 * torch.pi * x)
+
+
+@verifier("exact_wave")
+def verify_exact_wave(solver, cfg: VerifyCfg, *, dim: int, artifacts: VerifyArtifacts):
+    del solver, dim
+    density = artifacts["observables"]["density"]
+    error = relative_l2_error(density, exact(artifacts["spatial_grid"][0])).item()
+    limit = cfg.get("gates", {}).get("density_l2", 1e-2)
+    return {
+        "passed": error <= limit,
+        "metrics": {"density_l2": error},
+        "gates": {"density_l2": limit},
+        "protocol": artifacts["protocol"],
+    }
+
+
+artifacts: VerifyArtifacts = {
+    "observables": {"density": exact(CELLS) + 1e-3},
+    "spatial_grid": [CELLS],
+    "protocol": "hold_analytic",
+    "steps": 4,
+    "seed_analytic": True,
+}
+print("serves:", verify_exact_wave.cases)
+report = verify_exact_wave(None, {}, dim=1, artifacts=artifacts)
+print("report:", report["passed"], f"{report['metrics']['density_l2']:.6f}", report["gates"])
+tight = verify_exact_wave(None, {"gates": {"density_l2": 1e-4}}, dim=1, artifacts=artifacts)
+print("tight gate:", tight["passed"])
+
+normalized = VerificationReport.from_mapping(report)
+print("normalized:", normalized.passed, normalized.protocol, normalized.gates, normalized.extra)
+loose = VerificationReport.from_mapping({"note": "no verdict"})
+print("loose:", repr(loose.case), loose.passed, loose.extra)
+```
+
+A group of cases keeps such a function in `simulations/<group>/verify.py`. The verification app loads
+the function that `verifier` names for the case and runs the rollout in process. It then writes
+`verification_report.json` from the mapping that the hook returns. `VerificationReport.from_mapping`
+does the conversion. It keeps the keys `passed`, `metrics`, `gates`, `checks`, `citation`, `protocol`,
+`steps` and `seed_analytic`, and any other key goes to `extra`. A mapping with no `passed` counts as a failure.
+The page [Case Verification](../utils/verification.qmd) holds the protocols, the task knobs and the layout of `verify.py`.
+
+### Load the hook of a case
+
+`load_verify` takes a case as `<group>/<case_id>` and returns the function that the group's `verify.py`
+holds for it, with the module. A group file can define `verify` at its top level, or register
+functions with `verifier`. The cell below loads the hooks of the group `ibm` and shows the two
+refusals. The case that the file does not register fails when the function runs, and a group with no
+`verify.py` fails at once.
+
+```{python}
+#| label: loader
+from pathlib import Path
+
+from neurde.api.evaluation import load_verify
+
+verify_couette, group_module = load_verify("ibm/thermal_couette")
+print("module:", Path(group_module.__file__).parts[-3:])
+verify_nope, _ = load_verify("ibm/nope")
+try:
+    verify_nope(None, {}, dim=2, artifacts={})
+except ValueError as refusal:
+    print("case:", str(refusal).split("; ")[0].split("registers ")[1])
+try:
+    load_verify("nogroup/nope")
+except FileNotFoundError as refusal:
+    print("group:", str(refusal).split(" in ")[0])
+```
+
+`run_case_verify` loads the function, calls it and returns a `VerificationReport`, as the verification
+app does. It passes a report that the hook returns as it is. It converts a mapping with
+`from_mapping`, and it raises `TypeError` for any other return. The block below runs the hook of the
+cell above from a group file. The group `demo` holds the code of that cell as its `verify.py`. The hook
+ignores the solver, so the call passes `None`. The app passes the solver of the run.
+
+```python
+# verification: run the hook of a case
+from neurde.api.evaluation import run_case_verify
+
+# `artifacts` is the mapping of the cell above, and `demo/exact_wave` names the case.
+report = run_case_verify("demo/exact_wave", None, {}, dim=1, artifacts=artifacts)
+print(report.case, report.group, report.passed, report.gates)
+```
+
+The report takes `case` and `group` from the path of the case, because the hook leaves them empty.
+
+## Extend it
+
+A plugin adds a metric term with one registration: `register_metric_term` on a kernel, and a
+`MetricParams` model for its `params`. A recipe then names the term as it names a built-in one, in a
+`loss` block or in an `evaluation` block. The decorator stores the model in `METRIC_TERM_REGISTRY`
+with the kernel. The same kernel can register under several names, each with its own `defaults`.
+
+```python
+# plugin: metric
+import torch
+from pydantic import Field
+
+from neurde.api.evaluation import MetricParams, Metrics, register_metric_term
+
+
+class QuantileErrorParams(MetricParams):
+    quantile: float = Field(gt=0.0, le=1.0)
+
+
+@register_metric_term("median_error", params=QuantileErrorParams, defaults={"quantile": 0.5})
+@register_metric_term("quantile_error", params=QuantileErrorParams, defaults={"quantile": 0.95})
+def quantile_error(
+    metrics: Metrics,
+    pred: torch.Tensor,
+    target: torch.Tensor,
+    batch: object = None,
+    model: object = None,
+    *,
+    params: QuantileErrorParams,
+) -> torch.Tensor:
+    del metrics, batch, model
+    return torch.quantile((pred - target).abs().flatten(), params.quantile)
+```
+
+The kernel scores one variable. `pred` and `target` are tensors of the same shape, and the kernel
+returns the quantile of their absolute difference as a scalar tensor. It ignores `metrics`, `batch` and
+`model`, so it deletes them. A term that needs the run facts reads them from `metrics`: the number of
+spatial axes in `N_spatial_dims`, the device in `device`.
+
+A recipe names the term and can leave its `params` out. `quantile_error` then takes the `defaults`
+of its registration, and `median_error` takes its own. A recipe that states `params: {quantile: 0.5}`
+overrides the default. The model refuses a `quantile` above 1, a `quantile` of 0 and a key that it
+lacks, as a built-in model does. The kernel stays a plain function, because the decorator
+returns it unchanged. A second registration under a name that another kernel holds raises
+`ValueError`. A `Metrics` object that a loss with the term builds scores a sample as the cell of
+[Score a sample](#score-a-sample) does.
+
+The registry shows what the plugin added. After the block runs, `"median_error" in METRIC_TERM_REGISTRY`
+is `True`, and `metric_term_registration("median_error")` returns its registration, with the
+`default_params` `{"quantile": 0.5}`. The registry is a plain dict, so a test of a plugin removes the
+names of the term with `METRIC_TERM_REGISTRY.pop(name)`. After the `pop`, `metric_term_registration`
+raises `ValueError` for the name again.
+
+A project loads the module that holds this code before it builds a run. How a project, an entry point
+or a script imports it is in [Extending Neurde with plugins](../tutorials/plugins.qmd).
+
+## See also
+
+- [Training](../config/training.qmd): the `loss` block, the cadence of a term, the `training_eval` mode and the forecast eval.
+- [Periodic-flow diagnostics](../utils/diagnostics.qmd): the analysis of a periodic rollout, the forecast diagnostics and the layout of the files.
+- [Case Verification](../utils/verification.qmd): the protocols, the task knobs, `verify.py` and the report.
+- [Conservation monitoring](../utils/conservation.qmd): the drift of mass, momentum and energy that a verification run can read as `mass_rel`.
+- [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
+- [Using Neurde from Python](../tutorials/library.qmd): the build of a run in Python.
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.evaluation`.

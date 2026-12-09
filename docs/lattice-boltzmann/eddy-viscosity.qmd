@@ -1,0 +1,541 @@
+---
+title: "Subgrid-scale closures"
+date: 2026-10-14
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+A run whose grid cannot resolve the dissipative scales loses the energy that they would have
+taken. A _subgrid-scale_ (SGS) closure puts this energy back. In the LBM, the usual way is an eddy
+viscosity folded into the relaxation time [@Hou1995], so that any collision
+([Collision operators](collisions.qmd)) carries it. `subgrid.eddy` selects one of five
+closures: Smagorinsky, WALE, Vreman, the $\sigma$ model and a dynamic one that finds its own constant.
+[Subgrid closures](../kinetic-theory/subgrid.qmd) describes how they compose with the other
+closures, and which one the finite-volume step takes.
+
+## Smagorinsky
+
+The eddy viscosity [@Smagorinsky1963] is $\nu_t = (C_s\,\Delta)^2 |S|$, with $|S| = \sqrt{2 S_{ij} S_{ij}}$ for the
+strain rate $S$ of the resolved flow. The filter width $\Delta$ is the grid spacing. In the
+relaxation time, $\tau_{\mathrm{sgs}} = \nu_t/\theta$ and
+
+$$
+\tau_{\mathrm{eff}} = \tau + \tau_{\mathrm{sgs}},
+$$
+
+with $\tau$ the physics' lattice relaxation time ($\tfrac12 + \nu/\theta$) and $\theta$ the
+reference temperature of the lattice. The stress modes relax at $1/\tau_{\mathrm{eff}}$, so
+the viscosity is $\nu + \nu_t$. The ghost modes of an MRT collision keep their rates.
+
+```yaml
+subgrid:
+  eddy:
+    type: smagorinsky
+    constant: 0.1 # C_s
+```
+
+The closure is a preset that you add to a case (`subgrid/eddy` is in no case's defaults):
+
+```bash
+python -m neurde.apps.simulate case=<group>/<case> \
+  collision@case.collision=regularized +subgrid/eddy@case.subgrid.eddy=smagorinsky \
+  ++case.subgrid.eddy.constant=0.15
+```
+
+A case that ships an entropic stabilizer also needs `++case.collision.stabilizer=null` with `regularized`.
+
+### When it is the right closure
+
+Take one isothermal population (`weakly_compressible_isothermal_fluids`, which is the
+physics' `subgrid_eddy_viscosity`). Filtering the BGK equation and taking the
+Chapman–Enskog limit then gives exactly this closure [@Malaspinas2012, Sec. 5.2].
+This holds as long as the expansion commutes with the filter. With more than the stress to
+filter, a thermal population for instance, the expansion does not commute. The filtered
+equations then carry more SGS tensors, seven of them at the highest order [@Malaspinas2012, Sec. 4.1 and 4.5],
+and one scalar time cannot close them. A physics that is not one isothermal population refuses the closure at
+build time.
+
+### The strain
+
+The strain comes from the stress the populations hold off equilibrium, not from finite
+differences. The second Hermite coefficient of the departure,
+$a = \sum_i (f_i - f_i^{eq})(c_i c_i - \theta I)$, is, by Chapman–Enskog,
+$a = -2\rho\theta\,\tau_{\mathrm{eff}} S$. Since $\tau_{\mathrm{eff}}$ depends on $|S|$,
+take the Frobenius norm $s = \lVert S\rVert$ of both sides:
+
+$$
+2\sqrt2\,\rho\, C_s^2\, s^2 + 2\rho\,\theta\,\tau\, s - \lVert a\rVert = 0,
+\qquad
+s = \frac{\lVert a\rVert}{\rho\left(\theta\tau + \sqrt{\theta^2\tau^2 + 2\sqrt2\, C_s^2\lVert a\rVert/\rho}\right)},
+$$
+
+the root written without cancellation ($\lVert a\rVert/(2\rho\theta\tau)$, the
+Chapman–Enskog value, as $C_s \to 0$). Then $\tau_{\mathrm{sgs}} = \sqrt2\,C_s^2 s/\theta$.
+Reading the strain at the physics' $\tau$ instead overestimates it
+[@Malaspinas2012, Sec. 6]. A mass that the populations hold off equilibrium
+(the half step of a source) is not strain. The Hermite coefficient has no trace of it.
+
+### What the run records
+
+The run records `subgrid_time_scale` ($\tau_{\mathrm{sgs}}$) with the rollout. So the eddy
+viscosity is $\nu_t = \theta\,\tau_{\mathrm{sgs}}$, and the SGS dissipation follows from it
+and the strain. `time_scale` is then the raised time of each cell. A population source
+built for the physics' time (the multipole sources, a body force) reads the raised time that the
+collision applied. It delivers what it was told.
+
+## What is verified
+
+`tests/solver/lbm/subgrid/eddy/test_smagorinsky.py` checks:
+
+- the relaxation time that a stress built from a known strain implies, on D2Q9 and D3Q27.
+  The test uses a density and a $\tau$ that differ per cell and a mass off equilibrium.
+- no closure at equilibrium and for a vanishing constant.
+- a scalar time becomes one per cell.
+- a shear wave through the solver against the filtered equation
+  $\partial_t u = \partial_y\big((\nu + C_s^2|\partial_y u|)\partial_y u\big)$ integrated on
+  a fine grid. The closure's extra decay agrees to 0.1 % (the lattice's own 0.3 % is BGK's
+  discrete wavenumber), and it is a different decay from the viscosity's.
+- every collision (BGK, regularized, recursive regularized, MRT) carries it.
+- a population source delivered exactly through the raised time.
+- the closure moves the dataset key, and the key of a case without it does not move (103
+  cases checked).
+
+`test_gradient_closures.py` checks WALE and Vreman:
+
+- the operators against each model written out with explicit index sums (2-D as the 3-D
+  flow with a zero third row and column).
+- the closed forms of a pure shear (zero), of a solid rotation ($\omega(2/3)^{1/4}$,
+  $\omega/\sqrt2$) and of Vreman in two dimensions ($|\det g|/\lVert g\rVert$).
+- the gradient of a sine wave.
+- $\tau_{\mathrm{eff}}$ of a vortex pair cell by cell.
+- a shear wave that loses nothing to them where it loses to Smagorinsky.
+- every collision.
+- the domain refusals.
+
+Another test checks that the compressible, shallow-water and MHD physics refuse the closures.
+
+## Measured stability
+
+The doubly periodic case (`doubly_periodic/shear_layer`, $Re = 5\times10^4$, 3000 steps,
+Mach 0.1) on a coarse grid, with $C_s = 0.1$ and $0.17$: BGK, `regularized` and
+`recursive_regularized` all complete at $32^2$ and $64^2$. Without the closure, BGK stops at
+step 462 and 675, and `recursive_regularized` stops at step 1348 and 2502. This is stability
+only. This page does not judge how much of the resolved energy and enstrophy the closure takes.
+
+Measured on 2026-10-14 by a probe that is not part of the repository. The probe recorded the step where each run stopped.
+
+## WALE and Vreman: closures of the velocity gradient
+
+With `subgrid: {eddy: {type: wale | vreman, constant: C}}`, the closure takes $\nu_t = (C\,\Delta)^2 D(g)$ for the
+velocity gradient $g_{ij} = \partial_j u_i$, with $\tau_{\mathrm{sgs}} = \nu_t/\theta$ as above.
+$D$ is a frequency built to vanish where no subgrid activity is expected (a laminar shear, a
+wall). Smagorinsky's $|S|$ does not vanish there:
+
+- **WALE** [@Nicoud1999],
+  $D = \dfrac{(S^d_{ij}S^d_{ij})^{3/2}}{(S_{ij}S_{ij})^{5/2} + (S^d_{ij}S^d_{ij})^{5/4}}$, with
+  $S^d_{ij} = \tfrac12(g^2_{ij} + g^2_{ji}) - \tfrac13 g^2_{kk}\delta_{ij}$ and
+  $g^2_{ij} = g_{ik}g_{kj}$. $C_w = 0.5$.
+- **Vreman** [@Vreman2004], $D = \sqrt{B/(g_{ij}g_{ij})}$, $B$ the second invariant of
+  $G_{ij} = g_{ki}g_{kj}$. $C_v^2 = 2.5\,C_s^2$ (the paper's $c$): $C_v = 0.27$ for the usual
+  $C_s = 0.17$. The preset has $0.26$.
+
+Both are zero in a pure shear. Neither is zero in a solid rotation. WALE goes as $y^3$ at a wall,
+and Vreman is zero at a no-slip wall. The $1/3$ of WALE is the three-dimensional trace. A flow in
+two dimensions is the three-dimensional flow whose third row and column of $g$ are zero. So
+the missing diagonal entries of $S^d$ count (for a rotation $\omega$ in a plane
+$D = \omega\,(2/3)^{1/4}$). In two dimensions Vreman's $B$ is $(\det g)^2$.
+
+```bash
+python -m neurde.apps.simulate case=<group>/<case> \
+  +subgrid/eddy@case.subgrid.eddy=wale ++case.subgrid.eddy.constant=0.5
+```
+
+The gradient is the periodic central difference of the velocity of the populations. So these
+closures take a periodic domain, undecomposed and without link-wall obstacles, and one
+isothermal population. The build refuses anything else. $\nu_t$ does not depend on
+$\tau_{\mathrm{eff}}$. There is no quadratic to solve, unlike Smagorinsky's strain from the
+non-equilibrium stress. The run records `subgrid_time_scale`.
+
+The shared structure is `eddy/gradient.py`. `VelocityGradientClosure` holds the gradient, the
+domain check, the time scale and the step. A closure supplies its viscosity
+(`eddy_viscosity`) and what that costs (`viscosity_flops`). `GradientEddyViscosity` is that
+class for WALE, Vreman, sigma and any operator that a plugin registers, with a model that
+supplies `operator`. [Subgrid closures in Python](../api/subgrid.qmd#extend-it) shows how a plugin
+registers an operator with `register_gradient_operator`. `BaseEddyClosure` has a
+`require_domain` hook for a closure with a stencil. The gradient closures take the case's
+obstacles. They refuse its link walls, whose solid cells are in the stencil. They do not
+refuse a continuum-IBM obstacle, whose fluid cells are in the stencil.
+
+### On the doubly periodic case
+
+The runs are 3000 steps at Mach 0.1. The table gives the step where each run stops
+(`completed` = all 3000), at the constants above. Measured on 2026-10-14 by a probe that is not part
+of the repository, on `doubly_periodic/shear_layer`:
+
+| closure                 | grid           | BGK       | `regularized` | `recursive_regularized` |
+| ----------------------- | -------------- | --------- | ------------- | ----------------------- |
+| Smagorinsky $C_s = 0.1$ | $32^2$, $64^2$ | completed | completed     | completed               |
+| WALE $C_w = 0.5$        | $32^2$         | completed | completed     | 1755                    |
+| WALE $C_w = 0.5$        | $64^2$         | completed | completed     | completed               |
+| Vreman $C_v = 0.26$     | $32^2$         | 900       | completed     | 2720                    |
+| Vreman $C_v = 0.26$     | $64^2$         | completed | completed     | completed               |
+
+At their own constants, they are less dissipative than Smagorinsky at $C_s = 0.1$, as designed
+(the case starts as shear layers), and they hold less at $32^2$. This is stability only. What each
+leaves of the spectrum and the energy flux is Stage 1's, at constants swept for each.
+
+## The $\sigma$ model
+
+Select the model with `subgrid: {eddy: {type: sigma, constant: C_sigma}}`. The $\sigma$ model [@Nicoud2011] builds $\nu_t = (C_\sigma\,\Delta)^2 D_\sigma$
+from the singular values $\sigma_1 \ge \sigma_2 \ge \sigma_3 \ge 0$ of the velocity gradient $g_{ij} = \partial_j u_i$,
+
+$$
+D_\sigma = \frac{\sigma_3\,(\sigma_1 - \sigma_2)\,(\sigma_2 - \sigma_3)}{\sigma_1^2},
+$$
+
+and $\tau_{\mathrm{sgs}} = \nu_t/\theta$ as above (an LBM study [@Pradhan2015] takes it in the same way). It vanishes
+whenever $\sigma_3$ does. That is the case for any flow in two dimensions or with two components (a pure shear, a solid
+rotation). It also vanishes when two singular values are equal (an axisymmetric or isotropic expansion or contraction).
+It goes as $y^3$ at a wall. On a lattice of two dimensions, it would be zero in every cell, so the build refuses it there
+(`require_dimension`). The doubly periodic cases need Smagorinsky, WALE or Vreman.
+
+```bash
+python -m neurde.apps.simulate case=taylor_green_vortex/Re-1600_Ma-1en1_3d \
+  +subgrid/eddy@case.subgrid.eddy=sigma ++case.subgrid.eddy.constant=1.5
+```
+
+The preset sets the constant $C_\sigma = 1.5$, the value [@BayaToda2010]. That work
+estimates it by matching the dissipation of the Smagorinsky model over random gradient tensors. It finds
+$1.5$ to $1.7$ with a global dynamic procedure on decaying isotropic turbulence. The same LBM study [@Pradhan2015] uses $1.5$ too. The model's own paper [@Nicoud2011, Sec. II D and Table II] gives $C_\sigma \approx 1.35$. It
+obtains it by equating the mean dissipation of the Smagorinsky model and of the $\sigma$ model over random velocity gradient tensors.
+A global dynamic $\sigma$ model on the decaying turbulence [@Kang2003] at $128^3$ gives a constant close to $1.35$. The constant
+depends on the grid and the physics, so sweep it like the others.
+
+The singular values are the square roots of the eigenvalues of $G = g^T g$. The eigenvalues are the roots of its cubic. The code solves it in the
+trigonometric form for $G/\mathrm{tr}\,G$ (the eigenvalues then sum to one), so that no guard acts on the size of the gradient, which
+is small in lattice units. $D_\sigma = \sqrt{\mathrm{tr}\,G}\,f(\hat\lambda)$. Where the exact $D_\sigma$ is zero, the
+roundoff of the smallest eigenvalue under its root leaves about $\sqrt{\epsilon}\,|g|$ ($10^{-8}\,|g|$ in float64, a
+few $10^{-4}\,|g|$ in float32). Like WALE and Vreman, the model differences the velocity (periodic, undecomposed, no
+obstacles) and records `subgrid_time_scale`. `tests/solver/lbm/subgrid/eddy/test_sigma.py` checks:
+
+- the operator against `numpy.linalg.svd`,
+- the closed form of a diagonal gradient,
+- the zero of a flow with two components and of an axisymmetric one,
+- its invariance under a rotation of the gradient,
+- the relaxation time of the Arnold–Beltrami–Childress flow cell by cell.
+
+### On the Taylor–Green vortex
+
+Measured on 2026-10-15 by a probe that is not part of the repository, as $\nu_t/\nu$ and the kinetic energy. The case is `taylor_green_vortex/Re-1600_Ma-1en1_3d` at $32^3$, with `regularized`, 7000 steps and the closures at the constants above. The runs set
+`++case.physics.parameters.reynolds=1600`, which is $U_0 N/\nu$ on the box. This is 255 in the benchmark's definition
+$U_0 (N/2\pi)/\nu$ (see [the sweep below](#the-taylorgreen-sweep)), so this table and the DGSM table are a Reynolds-255
+flow. This is stability only. All four runs complete, and this page does not judge the energy and the spectra. The table gives the mean over cells of $\nu_t/\nu$
+(maximum in brackets):
+
+| step | Smagorinsky $0.1$ | WALE $0.5$ | $\sigma$ $1.5$ |
+| ---- | ----------------- | ---------- | -------------- |
+| 1    | 0.00 (0.0)        | 0.29 (1.6) | 0.00 (0.0)     |
+| 1000 | 0.07 (0.3)        | 0.24 (2.3) | 0.19 (0.9)     |
+| 3000 | 0.02 (0.1)        | 0.10 (0.4) | 0.06 (0.2)     |
+| 7000 | 0.01 (0.0)        | 0.01 (0.1) | 0.02 (0.1)     |
+
+The kinetic energy $\langle |u|^2\rangle/2$ at steps 1, 1000, 3000, 7000 is $4.0\times10^{-4}$, $1.06\times10^{-4}$,
+$2.1\times10^{-5}$, $1.7\times10^{-6}$ without a closure. It is $1.01\times10^{-4}$, $1.8\times10^{-5}$, $1.6\times10^{-6}$ with
+Smagorinsky, $9.7\times10^{-5}$, $1.5\times10^{-5}$, $1.6\times10^{-6}$ with WALE, and $9.3\times10^{-5}$, $1.5\times10^{-5}$,
+$1.5\times10^{-6}$ with $\sigma$ (steps 1000, 3000, 7000). The initial vortex has two velocity components, so $\sigma_3 = 0$ and
+the $\sigma$ model takes nothing from it at step 1. WALE, which does not vanish in a rotation, already takes something from it at step 1.
+Smagorinsky reads its strain from the non-equilibrium stress, which the equilibrium start has not built yet.
+
+## The local dynamic gradient Smagorinsky model
+
+`subgrid: {eddy: {type: dynamic_gradient_smagorinsky}}` takes no constant. The model finds $C$ in every cell from the resolved
+flow ([@Rozema2022], "DGSM"). The dynamic Smagorinsky model fits the Germano identity between the
+grid filter and a test filter for the Smagorinsky constant. Its local constant is singular wherever the strain
+rate vanishes and the velocity gradient does not (a solid rotation). So authors have always averaged it over a homogeneous
+direction. The DGSM replaces the strain rate by the velocity gradient, $\tau_{ij} - \tfrac13\tau_{kk}\delta_{ij} =
+-2C\Delta^2|\nabla u|\,\partial_j u_i$ with $|\nabla u| = \sqrt{2\,\partial_i u_j\,\partial_i u_j}$. This makes the
+leading-order constant bounded [@Rozema2022, Eqs. 35 and 36], so the model needs no average, no homogeneous direction and no
+communication. With $L_{ij} = \widetilde{u_i u_j} - \tilde u_i\tilde u_j$ the Leonard tensor and the tilde the test filter,
+
+$$
+M'_{ij} = -2\,(\alpha\Delta)^2\,|\nabla\tilde u|\,\partial_j\tilde u_i + 2\,\Delta^2\,\widetilde{|\nabla u|\,\partial_j u_i},
+\qquad
+C = \max\!\left(\frac{L_{ij}M'_{ij}}{M'_{kl}M'_{kl}},\,0\right).
+$$
+
+The test filter is the second-order central discretization of a box filter of twice the spacing, $(\tfrac14, \tfrac12,
+\tfrac14)$ on each axis. $\alpha = 2$ is the width of the two filters in turn over the spacing. It is the one parameter of the
+model (`TEST_FILTER_RATIO`). It encodes how the filter of the numerics relates to the test filter. The paper
+uses 2 for an incompressible, staggered, second-order finite-volume code. So on the LBM it is the parameter to probe, not a settled
+value.
+
+```bash
+python -m neurde.apps.simulate case=taylor_green_vortex/Re-1600_Ma-1en1_3d \
+  +subgrid/eddy@case.subgrid.eddy=dynamic_gradient_smagorinsky
+```
+
+Three choices are Neurde's and not the paper's. The tests pin each of them:
+
+- The eddy viscosity folded into the relaxation time is the scalar of their symmetric form [@Rozema2022, Eq. 30],
+  $\nu_t = 2C\Delta^2|\nabla u|$, because $\tau_{\mathrm{eff}} = \tau + \nu_t/\theta$ needs a scalar. They report that it gives practically
+  identical results to the non-symmetric model that they derive the constant for. They show no data.
+- The model contracts $L$ and $M'$ over their deviatoric parts [@Rozema2022, Eq. 9], where their Eq. 32 contracts the full tensors. The
+  two are the same for a flow without divergence. They differ for a weakly compressible flow, whose isotropic stress an eddy-viscosity
+  model has nothing to say about.
+- The code guards the quotient with the smallest normal number and not with a tiny added constant. $M'$ is the square of a lattice
+  gradient (about $10^{-6}$), and a floor near $\epsilon$ would reach it.
+
+The paper also clips negative values at zero. The run records the constant as `dynamic_constant` beside
+`subgrid_time_scale`.
+
+Like WALE, Vreman and $\sigma$, the model differences the velocity. It needs a periodic domain, undecomposed, with no obstacles, and one isothermal
+population. The closure costs 17 ms at $128^3$ in float64 on an RTX 5090, eagerly (WALE 11 ms, $\sigma$ 9 ms).
+
+**What it does** (stability only). Measured on 2026-10-15 by a probe that is not part of the repository. Every run below completes, and this page does not judge energy and spectra. The table lists $\nu_t/\nu$, mean over cells
+(maximum). The paragraph after it gives the constant that the model finds:
+
+| case, closure                             | step 1500  | step 3000  | step 6000  |
+| ----------------------------------------- | ---------- | ---------- | ---------- |
+| TGV $32^3$, Smagorinsky $0.1$             | 0.04 (0.2) | 0.02 (0.1) | 0.01 (0.0) |
+| TGV $32^3$, WALE $0.5$                    | 0.17 (1.1) | 0.10 (0.4) | 0.03 (0.2) |
+| TGV $32^3$, $\sigma$ $1.5$                | 0.12 (0.5) | 0.06 (0.2) | 0.03 (0.1) |
+| TGV $32^3$, DGSM                          | 0.10 (2.2) | 0.04 (0.3) | 0.02 (0.1) |
+| doubly periodic $64^2$, Smagorinsky $0.1$ | 0.49 (1.3) | 0.47 (1.1) | –          |
+| doubly periodic $64^2$, WALE $0.5$        | 0.75 (15)  | 0.73 (14)  | –          |
+| doubly periodic $64^2$, DGSM              | 0.09 (7.5) | 0.03 (1.7) | –          |
+
+(`regularized`, Mach 0.1. The vortex runs 7000 steps and the doubly periodic case 3000, so it has no third column. The vortex rows are at Reynolds 255, see above.) On the Taylor–Green vortex at that Reynolds number, the constant settles at a mean of $0.007$ to $0.010$. Its 99th percentile is
+$0.03$ to $0.05$, and its maximum is under $0.4$ (the benchmark-Reynolds numbers are in the sweep below). 20 to 30 % of
+the cells are clipped to zero. At step 1 the vortex has two components, and the identity is ill-conditioned in a few cells. The constant there has a mean of
+$6\times10^{8}$ and a maximum of $3\times10^{12}$, with a 99th percentile of $0.015$. The viscosity it gives
+($\nu_t/\nu \le 0.4$) is small, because it multiplies a gradient that is itself near zero. Read the constant by its percentiles, not its mean. On the doubly
+periodic case, the constant is 10 to 30 times smaller (mean $3\times10^{-4}$ to $7\times10^{-4}$, half of the cells
+clipped). The model adds a tenth to a twentieth of what WALE does, as the leading-order result below predicts.
+
+**Verification** (`tests/solver/lbm/subgrid/eddy/test_dynamic.py`). The test checks:
+
+- the model written out component by component with `numpy` shifts,
+- the filter (weights, and the response $\cos^2(q/2)$ of a wave),
+- independence of the amplitude of the flow, of a uniform velocity (Galilean) and of a reflection,
+- zero for a flow at rest, a uniform one and a shear wave (where $L$ has only an
+  $xx$ part and $M'$ only an $xy$ one),
+- the leading order.
+
+For a smooth flow, the Taylor expansion of the filter, $\tilde f = f +
+f''/4$, gives $L_{ij} = \tfrac12\,\partial_k u_i\,\partial_k u_j$ and $M'_{ij} \to -2(\alpha^2 - 1)|\nabla u|\,\partial_j u_i$, so
+
+$$
+C \to -\frac{(g g^T)_{ij}\, g_{ij}}{2\,(\alpha^2 - 1)\,|\nabla u|^3}, \qquad g_{ij} = \partial_j u_i,
+$$
+
+which the computed constant approaches with an error that falls by a factor of four when the wavenumber is halved (a
+three-dimensional flow of three components on $32^3$ and $64^3$, where the median relative error is 0.25 and 0.058). The
+numerator is the contraction $\mathrm{tr}(g g^T g^T)$, which is **zero for any flow with no divergence in two
+dimensions** (a traceless $2\times2$ matrix squares to a multiple of the identity). The constant of the DGSM is then
+of higher order in the filter width on a doubly periodic case, and the model adds little there. The paper has no
+two-dimensional result, so judge the model on the three-dimensional cases.
+
+**Limitation.** One analysis [@Meneveau1997] shows that at low mesh Reynolds number ($\mathrm{Re}_\Delta = \Delta^2|S|/\nu
+\lesssim 50$) the standard dynamic procedure returns the coefficient of the test-filter scale and not that of the grid
+scale. Its correction rests on an assumed spectrum, and the analysis tests it on the standard model only, so Neurde does not build it in. Coarse
+runs can sit in that range.
+
+## The Taylor–Green sweep
+
+Stability says nothing about accuracy. So the sweep judges the closures on the three-dimensional Taylor–Green vortex at the
+benchmark Reynolds number against a spectral reference. The measures are the dissipation rate, the energy spectrum and the energy flux.
+The sweep has one initial condition and one Reynolds number. It is a first look, not a calibration.
+Measured on 2026-10-15 by a probe that is not part of the repository. The runs and the measures are below, and the
+reference is a spectral DNS that the same probe computed.
+
+**The case's Reynolds number.** The physics computes $\nu = U_0 N / \mathrm{Re}$: the length is the whole box of $N$ cells. The
+benchmark ([@Brachet1983], [@vanRees2011] and the HiOCFD workshop [@HiOCFD]) defines $\mathrm{Re} = U_0 L/\nu$ with $L = 1$ for a box of
+$2\pi$, which is $N/2\pi$ cells. So `Re-1600_Ma-1en1_3d` states `reynolds: 10053.0965` ($1600 \cdot 2\pi$), which is Reynolds 1600
+in the benchmark's terms, and its dissipation peaks at $t^* \approx 9$. A case that states 1600 on the box is a Reynolds-255 flow, and its
+dissipation peaks at $t^* \approx 6$ at every resolution.
+
+**Reference.** The reference is a Fourier–Galerkin DNS of the same flow ($256^3$, float64, 2/3 dealiasing, integrating-factor RK4, $\nu =
+1/1600$ in the box of $2\pi$). It shares no code with Neurde. Its peak dissipation is $0.01291$ at $t^* = 8.88$. A DNS [@vanRees2011]
+($768^3$) gives $0.01289$ at $8.86$ (the digitised curve on the Nassu validation page [@Nassu]). Time is $t^* = t\,2\pi U_0/N$. Energy and
+dissipation are in units of $U_0^2$ and $U_0^3 k_0$.
+
+**Runs.** The runs use $N = 32, 64, 128$ to $t^* = 20$ (1764, 3529 and 7057 steps), $\mathrm{Ma} = 0.1$, float64, and a frame every
+$0.25\,t^*$. The collisions without a closure are BGK, regularized, recursive regularized, entropic, KBC and KBC central
+(`collision/stabilizer@case.collision.stabilizer=kbc`). The closures on `regularized` are Smagorinsky ($0.02$–$0.17$), WALE
+($0.1$–$0.7$), Vreman ($0.05$–$0.39$), $\sigma$ ($0.5$–$1.7$) and DGSM ($\alpha^2 = 4$–$20$). The closures on BGK have one or two
+constants each: Smagorinsky $0.1$ and $0.17$, WALE $0.5$, Vreman $0.26$, $\sigma$ $1.5$, DGSM $\alpha^2 = 4$ and $7$.
+The other collisions use `++case.equilibrium_closure.F=polynomial` and no stabilizer (`++case.collision.stabilizer=null` where the case ships one).
+The entropic and KBC runs keep the case's entropic closure. The sweep set the DGSM's $\alpha$ through a scratch hook, not a config field.
+
+**Measures**, all against the DNS in the same units:
+
+- $\varepsilon$ error: $\|\varepsilon - \varepsilon_\mathrm{DNS}\|_2 / \|\varepsilon_\mathrm{DNS}\|_2$ for $t^* \in [2, 20]$, with
+  $\varepsilon = -\mathrm{d}E/\mathrm{d}t$ by second-order differences of the saved frames.
+- $E/E_\mathrm{DNS}$ at $t^* = 9$.
+- Spectrum error: the rms of $\log_{10}(E_n/E_{n,\mathrm{DNS}})$ over the integer shells $2 \le n \le N/3$ at $t^* = 9$.
+- Tail ratio: the energy in the shells $N/4 < n \le N/2$ over the DNS's (1 is right, below 1 is too much damping, above is a pile-up).
+- Flux error: $\|\Pi - \Pi_\mathrm{DNS}\|_2/\|\Pi_\mathrm{DNS}\|_2$ over the shells $n \le N/3$ at $t^* = 9$. $\Pi$ is the energy flux through
+  shell $n$ of the solenoidal part of the resolved velocity, with the nonlinear term evaluated on a 3/2-padded grid.
+
+**$N = 128^3$**
+
+| arm                                | $\varepsilon$ error | peak $\varepsilon$ ($t^*$) | $E/E_\mathrm{DNS}$ | spectrum error | tail ratio | flux error | $\langle\nu_t/\nu\rangle$ |
+| ---------------------------------- | ------------------- | -------------------------- | ------------------ | -------------- | ---------- | ---------- | ------------------------- |
+| BGK                                | 0.038               | 0.0127 (8.9)               | 0.99               | 0.062          | 0.86       | 0.124      | –                         |
+| entropic (ELBM)                    | 0.066               | 0.0121 (8.9)               | 0.97               | 0.206          | 0.36       | 0.236      | –                         |
+| regularized                        | 0.091               | 0.0119 (8.7)               | 0.99               | 0.370          | 0.17       | 0.262      | –                         |
+| recursive regularized              | 0.108               | 0.0118 (8.7)               | 0.99               | 0.371          | 0.17       | 0.258      | –                         |
+| KBC                                | 0.113               | 0.0118 (8.7)               | 0.99               | 0.378          | 0.16       | 0.263      | –                         |
+| BGK + Smagorinsky 0.1              | 0.071               | 0.0121 (8.8)               | 0.97               | 0.185          | 0.41       | 0.215      | 0.12                      |
+| BGK + Smagorinsky 0.17             | 0.163               | 0.0119 (8.3)               | 0.93               | 0.387          | 0.18       | 0.398      | 0.29                      |
+| BGK + WALE 0.5                     | 0.147               | 0.0119 (8.6)               | 0.95               | 0.297          | 0.26       | 0.335      | 0.34                      |
+| BGK + Vreman 0.26                  | 0.119               | 0.0119 (8.7)               | 0.95               | 0.284          | 0.27       | 0.316      | 0.23                      |
+| BGK + $\sigma$ 1.5                 | 0.134               | 0.0119 (8.6)               | 0.94               | 0.334          | 0.22       | 0.362      | 0.27                      |
+| BGK + DGSM $\alpha^2 = 4$          | 0.112               | 0.0119 (8.8)               | 0.95               | 0.319          | 0.23       | 0.339      | 0.20                      |
+| BGK + DGSM $\alpha^2 = 7$          | 0.060               | 0.0122 (8.9)               | 0.97               | 0.192          | 0.39       | 0.223      | 0.10                      |
+| regularized + Smagorinsky 0.02     | 0.092               | 0.0119 (8.7)               | 0.99               | 0.374          | 0.17       | 0.264      | 0.00                      |
+| regularized + Smagorinsky 0.1      | 0.124               | 0.0118 (8.7)               | 0.96               | 0.459          | 0.12       | 0.328      | 0.10                      |
+| regularized + Smagorinsky 0.17     | 0.175               | 0.0120 (8.3)               | 0.93               | 0.584          | 0.07       | 0.430      | 0.27                      |
+| regularized + WALE 0.1             | 0.093               | 0.0119 (8.7)               | 0.99               | 0.379          | 0.16       | 0.267      | 0.01                      |
+| regularized + WALE 0.5             | 0.159               | 0.0119 (8.5)               | 0.94               | 0.522          | 0.09       | 0.398      | 0.32                      |
+| regularized + Vreman 0.05          | 0.093               | 0.0119 (8.7)               | 0.99               | 0.377          | 0.16       | 0.267      | 0.01                      |
+| regularized + Vreman 0.26          | 0.154               | 0.0119 (8.6)               | 0.94               | 0.525          | 0.09       | 0.385      | 0.22                      |
+| regularized + $\sigma$ 0.5         | 0.098               | 0.0119 (8.7)               | 0.98               | 0.395          | 0.15       | 0.280      | 0.03                      |
+| regularized + $\sigma$ 1.5         | 0.164               | 0.0120 (8.4)               | 0.93               | 0.556          | 0.08       | 0.414      | 0.26                      |
+| regularized + DGSM $\alpha^2 = 4$  | 0.141               | 0.0118 (8.5)               | 0.94               | 0.560          | 0.08       | 0.404      | 0.18                      |
+| regularized + DGSM $\alpha^2 = 7$  | 0.113               | 0.0118 (8.7)               | 0.96               | 0.472          | 0.11       | 0.335      | 0.09                      |
+| regularized + DGSM $\alpha^2 = 20$ | 0.097               | 0.0119 (8.7)               | 0.98               | 0.404          | 0.15       | 0.285      | 0.03                      |
+
+**$N = 64^3$**
+
+| arm                                | $\varepsilon$ error      | peak $\varepsilon$ ($t^*$) | $E/E_\mathrm{DNS}$ | spectrum error | tail ratio | flux error | $\langle\nu_t/\nu\rangle$ |
+| ---------------------------------- | ------------------------ | -------------------------- | ------------------ | -------------- | ---------- | ---------- | ------------------------- |
+| BGK                                | diverges at $t^* = 11.2$ | –                          | –                  | –              | –          | –          | –                         |
+| entropic (ELBM)                    | 0.215                    | 0.0118 (8.3)               | 0.88               | 0.196          | 0.39       | 0.381      | –                         |
+| regularized                        | 0.154                    | 0.0122 (8.4)               | 0.92               | 0.359          | 0.15       | 0.341      | –                         |
+| recursive regularized              | 0.156                    | 0.0122 (8.4)               | 0.92               | 0.362          | 0.14       | 0.348      | –                         |
+| KBC                                | 0.151                    | 0.0121 (8.4)               | 0.93               | 0.378          | 0.14       | 0.342      | –                         |
+| BGK + Smagorinsky 0.1              | 0.197                    | 0.0122 (8.3)               | 0.88               | 0.160          | 0.47       | 0.341      | 0.52                      |
+| BGK + Smagorinsky 0.17             | 0.317                    | 0.0114 (8.4)               | 0.81               | 0.397          | 0.16       | 0.513      | 1.02                      |
+| BGK + WALE 0.5                     | 0.240                    | 0.0114 (8.2)               | 0.86               | 0.287          | 0.29       | 0.431      | 1.19                      |
+| BGK + Vreman 0.26                  | 0.247                    | 0.0115 (8.4)               | 0.86               | 0.256          | 0.30       | 0.425      | 0.75                      |
+| BGK + $\sigma$ 1.5                 | 0.270                    | 0.0115 (8.3)               | 0.84               | 0.324          | 0.24       | 0.476      | 0.86                      |
+| BGK + DGSM $\alpha^2 = 4$          | 0.261                    | 0.0119 (8.4)               | 0.84               | 0.325          | 0.23       | 0.492      | 0.80                      |
+| BGK + DGSM $\alpha^2 = 7$          | 0.181                    | 0.0125 (8.3)               | 0.89               | 0.162          | 0.48       | 0.359      | 0.48                      |
+| regularized + Smagorinsky 0.02     | 0.157                    | 0.0122 (8.4)               | 0.92               | 0.364          | 0.14       | 0.345      | 0.01                      |
+| regularized + Smagorinsky 0.1      | 0.220                    | 0.0119 (8.5)               | 0.87               | 0.468          | 0.10       | 0.429      | 0.32                      |
+| regularized + Smagorinsky 0.17     | 0.322                    | 0.0113 (8.6)               | 0.81               | 0.621          | 0.06       | 0.542      | 0.84                      |
+| regularized + WALE 0.1             | 0.160                    | 0.0122 (8.4)               | 0.92               | 0.370          | 0.14       | 0.350      | 0.05                      |
+| regularized + WALE 0.5             | 0.270                    | 0.0116 (8.5)               | 0.84               | 0.564          | 0.07       | 0.500      | 1.10                      |
+| regularized + Vreman 0.05          | 0.159                    | 0.0122 (8.4)               | 0.92               | 0.367          | 0.14       | 0.349      | 0.03                      |
+| regularized + Vreman 0.26          | 0.276                    | 0.0116 (8.6)               | 0.83               | 0.557          | 0.07       | 0.497      | 0.70                      |
+| regularized + $\sigma$ 0.5         | 0.172                    | 0.0121 (8.5)               | 0.91               | 0.392          | 0.13       | 0.370      | 0.10                      |
+| regularized + $\sigma$ 1.5         | 0.295                    | 0.0115 (8.5)               | 0.82               | 0.597          | 0.06       | 0.531      | 0.82                      |
+| regularized + DGSM $\alpha^2 = 4$  | 0.289                    | 0.0115 (8.6)               | 0.83               | 0.613          | 0.06       | 0.542      | 0.65                      |
+| regularized + DGSM $\alpha^2 = 7$  | 0.223                    | 0.0119 (8.5)               | 0.87               | 0.508          | 0.08       | 0.462      | 0.35                      |
+| regularized + DGSM $\alpha^2 = 20$ | 0.176                    | 0.0121 (8.4)               | 0.90               | 0.409          | 0.12       | 0.386      | 0.11                      |
+
+**$N = 32^3$**
+
+| arm                                | $\varepsilon$ error     | peak $\varepsilon$ ($t^*$) | $E/E_\mathrm{DNS}$ | spectrum error | tail ratio | flux error | $\langle\nu_t/\nu\rangle$ |
+| ---------------------------------- | ----------------------- | -------------------------- | ------------------ | -------------- | ---------- | ---------- | ------------------------- |
+| BGK                                | diverges at $t^* = 9.0$ | –                          | –                  | –              | –          | –          | –                         |
+| entropic (ELBM)                    | 0.532                   | 0.0137 (6.7)               | 0.67               | 0.302          | 0.36       | 0.696      | –                         |
+| regularized                        | 0.514                   | 0.0136 (6.9)               | 0.71               | 0.286          | 0.13       | 0.634      | –                         |
+| recursive regularized              | 0.508                   | 0.0135 (6.9)               | 0.71               | 0.271          | 0.14       | 0.621      | –                         |
+| KBC                                | 0.516                   | 0.0135 (6.8)               | 0.71               | 0.289          | 0.13       | 0.631      | –                         |
+| BGK + Smagorinsky 0.1              | 0.419                   | 0.0122 (6.8)               | 0.73               | 0.200          | 0.57       | 0.556      | 2.07                      |
+| BGK + Smagorinsky 0.17             | 0.586                   | 0.0132 (6.0)               | 0.61               | 0.389          | 0.16       | 0.721      | 3.24                      |
+| BGK + WALE 0.5                     | 0.448                   | 0.0116 (6.0)               | 0.71               | 0.227          | 0.40       | 0.587      | 3.52                      |
+| BGK + Vreman 0.26                  | 0.470                   | 0.0117 (6.0)               | 0.70               | 0.224          | 0.41       | 0.612      | 2.22                      |
+| BGK + $\sigma$ 1.5                 | 0.512                   | 0.0122 (5.9)               | 0.67               | 0.269          | 0.29       | 0.667      | 2.52                      |
+| BGK + DGSM $\alpha^2 = 4$          | 0.572                   | 0.0124 (6.2)               | 0.63               | 0.352          | 0.17       | 0.731      | 3.18                      |
+| BGK + DGSM $\alpha^2 = 7$          | 0.455                   | 0.0121 (6.7)               | 0.73               | 0.168          | 0.46       | 0.611      | 1.93                      |
+| regularized + Smagorinsky 0.02     | 0.516                   | 0.0136 (6.9)               | 0.71               | 0.291          | 0.13       | 0.636      | 0.04                      |
+| regularized + Smagorinsky 0.1      | 0.552                   | 0.0135 (6.6)               | 0.66               | 0.401          | 0.08       | 0.680      | 0.83                      |
+| regularized + Smagorinsky 0.17     | 0.608                   | 0.0133 (6.3)               | 0.60               | 0.591          | 0.04       | 0.735      | 2.14                      |
+| regularized + WALE 0.1             | 0.516                   | 0.0135 (6.9)               | 0.71               | 0.295          | 0.13       | 0.637      | 0.13                      |
+| regularized + WALE 0.5             | 0.571                   | 0.0133 (6.2)               | 0.63               | 0.499          | 0.06       | 0.698      | 3.03                      |
+| regularized + Vreman 0.05          | 0.516                   | 0.0136 (6.9)               | 0.71               | 0.294          | 0.13       | 0.638      | 0.07                      |
+| regularized + Vreman 0.26          | 0.578                   | 0.0133 (6.4)               | 0.63               | 0.495          | 0.06       | 0.705      | 1.76                      |
+| regularized + $\sigma$ 0.5         | 0.523                   | 0.0134 (6.7)               | 0.70               | 0.314          | 0.12       | 0.645      | 0.26                      |
+| regularized + $\sigma$ 1.5         | 0.604                   | 0.0133 (6.1)               | 0.61               | 0.555          | 0.05       | 0.720      | 2.15                      |
+| regularized + DGSM $\alpha^2 = 4$  | 0.611                   | 0.0128 (6.3)               | 0.61               | 0.672          | 0.04       | 0.759      | 2.15                      |
+| regularized + DGSM $\alpha^2 = 7$  | 0.568                   | 0.0133 (6.5)               | 0.65               | 0.497          | 0.05       | 0.704      | 1.06                      |
+| regularized + DGSM $\alpha^2 = 20$ | 0.532                   | 0.0135 (6.7)               | 0.69               | 0.350          | 0.10       | 0.659      | 0.32                      |
+
+The arms rank the same at $t^* = 6$, 12 and 16 as at 9. The Spearman correlation of the spectrum error is 0.95 to 0.98 at $64^3$ and
+$128^3$. The Spearman correlation of the flux error is 0.82 to 0.94 at $64^3$, and 0.95, 0.95 and 0.60 at $128^3$. The sweep compares the spectra at the nearest saved frame, up to
+$0.12\,t^*$ from the DNS snapshot.
+
+**What it shows**
+
+1. **At $128^3$ plain BGK is the most accurate arm and needs no closure** (every measure: $\varepsilon$ error 0.038, tail ratio
+   0.86). It is the least dissipative scheme, and at this resolution the flow is resolved.
+2. **The regularized, recursive regularized and KBC collisions already over-dissipate.** They keep 16 to 17 % of the DNS energy in the top
+   half of the resolved shells at $128^3$, and 14 to 15 % at $64^3$. Every closure added to `regularized` raises the error. The error
+   rises monotonically with the constant for all five (the smallest constants tie with no closure). No constant makes them improve.
+3. **A closure matters on BGK at the coarse resolutions.** BGK diverges at $t^* = 9$ ($32^3$) and 11.2 ($64^3$). With Smagorinsky
+   $0.1$ or the DGSM at $\alpha^2 = 7$, BGK runs to $t^* = 20$ and has the best spectra of any arm at $64^3$ (spectrum error 0.16 against 0.36 for
+   regularized). Regularized has the lower total dissipation error there (0.154 against 0.18 to 0.20). At $32^3$ every arm is poor ($\varepsilon$
+   error 0.42 to 0.61).
+4. **Smagorinsky $0.1$ and the DGSM at $\alpha^2 = 7$ are tied on BGK**, and the $\sigma$ model, WALE and Vreman look worse _at the
+   constants tried_. Those constants dissipate two to three times more ($\langle\nu_t/\nu\rangle$ 0.23 to 0.34 against 0.12). Each of those has one constant on BGK, so
+   this does not rank the closures. A ranking needs each swept on BGK.
+5. **The entropic collision is the best stable arm for the spectrum at $64^3$** among those without a closure (tail ratio 0.39). It has a
+   larger $\varepsilon$ error (0.215) than regularized. KBC with its own stabilizer is no better than regularized.
+
+**The DGSM constant.** The table gives the time average over $5 \le t^* \le 17$, regularized, from the quotient that the model finds before the clip:
+
+| $N$ | $\alpha^2$ | median $C$ | mean $C$ (clipped) | mean $C$ (unclipped) | cells with $C<0$ |
+| --- | ---------- | ---------- | ------------------ | -------------------- | ---------------- |
+| 64  | 4          | 5.3e-03    | 1.0e-02            | 5.8e-03              | 31 %             |
+| 64  | 5          | 3.8e-03    | 7.6e-03            | 4.1e-03              | 31 %             |
+| 64  | 7          | 2.5e-03    | 4.9e-03            | 2.6e-03              | 32 %             |
+| 64  | 10         | 1.6e-03    | 3.0e-03            | 1.6e-03              | 32 %             |
+| 64  | 20         | 7.4e-04    | 1.3e-03            | 7.4e-04              | 32 %             |
+| 128 | 4          | 5.0e-03    | 7.9e-03            | 5.0e-03              | 30 %             |
+| 128 | 5          | 3.8e-03    | 5.8e-03            | 3.8e-03              | 29 %             |
+| 128 | 7          | 2.5e-03    | 3.7e-03            | 2.5e-03              | 29 %             |
+| 128 | 10         | 1.6e-03    | 2.4e-03            | 1.6e-03              | 30 %             |
+| 128 | 20         | 7.6e-04    | 1.1e-03            | 7.6e-04              | 30 %             |
+
+The model's constant scales as $1/(\alpha^2 - 1)$. The median at $128^3$ halves from $\alpha^2 = 4$ to 7, and falls by 3.1 and 6.6 at
+10 and 20, against 3 and 6.3 predicted. This is the leading-order result above. About 30 % of the cells find a negative
+constant, so the clip raises the mean by 45 to 70 % over the unclipped mean. At $\alpha^2 = 4$ the clipped mean is $7.9\times10^-3$ at
+$128^3$, close to the paper's $7.4\times10^-3$ for forced isotropic turbulence (a different flow). The paper's $\alpha = 2$ is the
+worst setting on BGK: $\alpha^2 = 7$ is better in $\varepsilon$ error at every resolution and in spectrum error at $32^3$ and $64^3$.
+For $\alpha^2 = 7$, the $(\tfrac14, \tfrac12, \tfrac14)$ filter of Neurde has the leading-order constant of the paper's Eq. 35 [@Rozema2022], $-\tfrac1{12}$ (no
+$\beta$ appears in it). So the model replaces the constant $C$ by $\alpha$, and Neurde has not tuned $\alpha$.
+
+**Limits.** The sweep has one initial condition and Reynolds number, $t^*\le 20$, and no $256^3$ LBM. So none of this says whether the
+closures converge to the DNS. The BGK arms have one or two constants. The ranking of the closures among themselves on BGK is open
+(point 4).
+
+## Tried and removed
+
+The project tried a biharmonic hyperviscosity, $-\nu_h\nabla^4 u$ with $\nu_h = (C\Delta)^4|S|$. The code applied it after the
+collision by the exact difference of the equilibrium. On the doubly periodic case, it held
+BGK only near its stability cap. It did nothing for `recursive_regularized` at $32^2$ and
+$64^2$, at any constant, even a constant $\nu_h$ at the cap everywhere. What blows up
+there is in the kinetic modes, which a force on the velocity does not reach. The details, the
+design, and where the code was kept are in
+[the note on Yamamoto's model](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/yamamoto_kinetic_sgs_model.md).
+
+## Not done
+
+- The closures compared at equal footing on BGK. This needs:
+  - a sweep of each constant on BGK at $64^3$ and $128^3$ (the sweep above gives one or two
+    constants per closure there),
+  - a second initial condition and Reynolds number,
+  - a $256^3$ LBM run.
+- A closure for the compressible physics: see the filtered equations of the thermal case
+  above.

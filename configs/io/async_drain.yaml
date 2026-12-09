@@ -1,0 +1,14 @@
+# Rollout I/O drain estimate + SLURM walltime preempt knobs.
+# HDF5: async-queue depth × per-write rate. ADIOS2: in-flight EndStep flush.
+#
+# Compose into io presets:
+#   defaults:
+#     - /io/async_drain@io.async_drain
+window: 64
+rate_cap_mult: 4.0
+estimate_cap_s: 1800
+min_writes: 32
+floor_s_per_item: 0.001
+ewma_alpha: 0.2
+walltime_preempt: true
+margin_s: 240

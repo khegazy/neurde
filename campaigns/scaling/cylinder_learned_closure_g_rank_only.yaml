@@ -1,0 +1,62 @@
+# Learned closure G rank-only isoflop scaling on flow_around_objects/cylinder.
+#
+# Fix λ/φ hidden widths at reference; sweep shared output rank p under isoflop
+# budgets. Tests whether embedding rank (not hidden width) drives scaling.
+#
+# Plan: python scripts/campaigns/scaling/plan_campaign.py \
+#   --campaign campaigns/scaling/cylinder_learned_closure_g_rank_only.yaml
+name: cylinder_learned_closure_G_rank_only
+
+family: learned_closure_mlp
+case: flow_around_objects/cylinder
+task: train_component
+population: G
+
+reference:
+  width: 128
+  coeff_width: 128
+  basis_width: 128
+  lr: 5.0e-4
+  lr_rule: inv_width
+  scaling_mode: rank_only
+
+axes:
+  rank: [16, 32, 48, 64, 96]
+
+compute:
+  flop_budgets:
+    - 5.0e13
+    - 1.0e14
+    - 3.0e14
+    - 1.0e15
+    - 3.0e15
+    - 5.0e15
+  flop_calibration_factor: 1.0
+  min_steps: 100
+  cooldown_stage_fraction: 0.15
+  cooldown_span_min_steps: 50
+  scheduler_cooldown_fraction: 1.0
+  backward_multiplier: 2.0
+
+training:
+  global_batch_size: 32
+  spatial_shape: [500, 300]
+  pred_length: 1
+  warmup_steps: 100
+  lattice_q: 9
+  renormalization: exponential
+
+run_root: outputs/scaling/cylinder_learned_closure_G_rank_only
+
+launcher:
+  machine: frontier
+  nodes: 1
+  gpus_per_node: 8
+  time: "2:00:00"
+  partition: batch
+  job_prefix: cyl-closureG-p
+  tracker_group: cylinder_learned_closure_G_rank_only_scaling
+
+fixed_overrides:
+  - launch.tracker.enabled=true
+  - gradient_clipping=adaptive

@@ -1,0 +1,1549 @@
+{
+ "BaseEquilibrium": {
+  "abstract": [],
+  "init": "(population_label: str, model_config: ConfigT, lattice_config: LatticeConfig, lattice: Lattice | None = None, *, logger: NeurdeProcessLog, context: NeurdeContext, equilibrium_key: str | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "at_cells": "(self, observables: Mapping[str, Tensor], cells: CellSet, *, like: Fields | None, region: str | None = 'bulk', seed: str | None = None, windowed: bool = False, given: Collection[str] = (), key: Hashable | None = None, context: str) -> Tensor",
+   "checkpoint_state": "(self) -> dict[str, Any] | None",
+   "declare_units": "(self) -> None",
+   "edge_ratio": "(self, fields: Fields) -> Tensor",
+   "equilibrium": "(self, fields: Fields, *, warm_start: str | LambdaWarmStart | None = 'bulk') -> None",
+   "equilibrium_velocity": "(self, fields: Fields) -> Tensor",
+   "fixed_by": "(self, given: Collection[str]) -> bool",
+   "forward": "(self, fields: Fields, *, warm_start: str | LambdaWarmStart | None = 'bulk') -> None",
+   "load_checkpoint_state": "(self, raw: Mapping[str, Any]) -> None",
+   "localize_state": "(self, fn: Callable[[Tensor], Tensor]) -> None",
+   "reset_state": "(self) -> None",
+   "resolve_warm_start": "(self, warm_start: str | LambdaWarmStart | None) -> LambdaWarmStart",
+   "sampled_parameter": "(self, fields: Fields, name: str, default: float | Tensor) -> Tensor",
+   "seed_warm_start": "(self, lambdas: Tensor, *, region: str = 'bulk') -> None",
+   "set_warm_start": "(self, carry: LambdaWarmStart, *, region: str = 'bulk') -> None",
+   "solve_learning_only_inside": "(self, mask: Tensor, run: Callable[[], T], *, region: str = 'bulk') -> T",
+   "solve_on_cells": "(self, cells: CellSet, run: Callable[[LambdaWarmStart], T], *, region: str = 'bulk', seed: str | None = None) -> T",
+   "use_gauge": "(self, gauge: Gauge) -> None",
+   "variables": "classmethod(cls, D: int, label: str | None = None) -> tuple[VariableSpec, ...]",
+   "warm_start": "(self, region: str = 'bulk') -> LambdaWarmStart",
+   "zeroth_moment_at_cells": "(self, observables: Mapping[str, Tensor], cells: CellSet, *, like: Fields | None, region: str | None = 'bulk', context: str) -> Tensor"
+  }
+ },
+ "CLOSURE_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "CNNLambdaMethodConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "type": "string"
+    },
+    "basis_layers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "coeff_conv_layers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "coeff_kernels": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      }
+     ]
+    },
+    "type": {
+     "const": "cnn_lambda",
+     "default": "cnn_lambda",
+     "type": "string"
+    }
+   },
+   "required": [
+    "activation",
+    "coeff_conv_layers",
+    "coeff_kernels",
+    "basis_layers"
+   ],
+   "type": "object"
+  }
+ },
+ "ClosureConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "ClosureConfigBase": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "EQUILIBRIUM_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "EntropicClosure": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "entropic",
+     "default": "entropic",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "EquilibriumMethod": {
+  "abstract": [
+   "forward"
+  ],
+  "init": "(*args: Any, **kwargs: Any) -> None",
+  "kind": "class",
+  "methods": {
+   "arm": "(self, dtype: dtype) -> None",
+   "forward": "(self, features: Tensor, lattice: Tensor, n_dims: int) -> Tensor",
+   "initialize_for_renormalization": "(self, renormalization: str) -> None"
+  }
+ },
+ "EquilibriumRenormalization": {
+  "abstract": [
+   "forward"
+  ],
+  "init": "(*, lattice: Lattice, physics_parameters: Mapping[str, Any], numeric: Numeric, label: str, mass_observable: str) -> None",
+  "kind": "class",
+  "methods": {
+   "forward": "(self, raw_output: Tensor, variables: Mapping[str, Tensor]) -> tuple[Tensor, dict[str, Tensor]]"
+  }
+ },
+ "ExtendedClosure": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "extended",
+     "default": "extended",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "GradClosure": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "role": {
+     "default": "mass",
+     "enum": [
+      "mass",
+      "energy"
+     ],
+     "type": "string"
+    },
+    "type": {
+     "const": "grad",
+     "default": "grad",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "LambdaWarmStart": {
+  "abstract": [],
+  "init": "(lambdas: Tensor | None = None, lambdas_converged_mask: Tensor | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "at_cells": "(self, cells: CellSet) -> LambdaWarmStart",
+   "clone": "(self) -> LambdaWarmStart",
+   "fits": "(self, batch: int, spatial_shape: tuple[int, ...]) -> bool",
+   "from_checkpoint": "classmethod(cls, raw: Mapping[str, Any] | LambdaWarmStart | None) -> LambdaWarmStart",
+   "is_empty": "(self) -> bool",
+   "localize": "(self, fn: Callable[[Tensor], Tensor]) -> None",
+   "to_checkpoint": "(self) -> dict[str, Any]",
+   "with_cells_from": "(self, cells: CellSet, solved: LambdaWarmStart) -> LambdaWarmStart"
+  }
+ },
+ "LearnedClosure": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "ClosureConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "input_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "$ref": "#/$defs/DistRef"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_observables": {
+       "anyOf": [
+        {
+         "items": {
+          "$ref": "#/$defs/DistRef"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "output_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "$ref": "#/$defs/DistRef"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "MethodConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "method": {
+     "$ref": "#/$defs/MethodConfigBase"
+    },
+    "output_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_layout": {
+     "default": "scalar",
+     "enum": [
+      "scalar",
+      "vector_2"
+     ],
+     "type": "string"
+    },
+    "reference_equilibrium": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ClosureConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "renormalization": {
+     "type": "string"
+    },
+    "type": {
+     "const": "learned_equilibrium",
+     "default": "learned_equilibrium",
+     "type": "string"
+    }
+   },
+   "required": [
+    "method",
+    "renormalization"
+   ],
+   "type": "object"
+  }
+ },
+ "LevermoreClosure": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "atol": {
+     "default": 1e-06,
+     "type": "number"
+    },
+    "delta_clip": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": 2.5
+    },
+    "initial_guess": {
+     "default": "zero",
+     "enum": [
+      "zero",
+      "analytic"
+     ],
+     "type": "string"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "jacobian_reg": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": 1e-12
+    },
+    "lambda_clamp": {
+     "default": 1000000.0,
+     "type": "number"
+    },
+    "line_search": {
+     "default": 8,
+     "type": "integer"
+    },
+    "max_iterations": {
+     "default": 50,
+     "type": "integer"
+    },
+    "output_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "levermore",
+     "default": "levermore",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "LevermoreIsothermalClosure": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "atol": {
+     "default": 1e-12,
+     "type": "number"
+    },
+    "delta_clip": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": 2.5
+    },
+    "initial_guess": {
+     "default": "analytic",
+     "enum": [
+      "zero",
+      "analytic"
+     ],
+     "type": "string"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "jacobian_reg": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": 1e-12
+    },
+    "lambda_clamp": {
+     "default": 1000000.0,
+     "type": "number"
+    },
+    "line_search": {
+     "default": 8,
+     "type": "integer"
+    },
+    "max_iterations": {
+     "default": 50,
+     "type": "integer"
+    },
+    "output_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "levermore_isothermal",
+     "default": "levermore_isothermal",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "LinearFluxClosure": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "enum": [
+      "flux_mass",
+      "flux_momentum",
+      "flux_energy",
+      "flux_field",
+      "flux_energy_glm",
+      "flux_field_glm",
+      "flux_psi"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "METHOD_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "METHOD_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "MLPMethodConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "type": "string"
+    },
+    "basis_layers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "coeff_layers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "input_transform": {
+     "default": "none",
+     "enum": [
+      "none",
+      "compressible_dimensionless"
+     ],
+     "type": "string"
+    },
+    "type": {
+     "const": "mlp",
+     "default": "mlp",
+     "type": "string"
+    }
+   },
+   "required": [
+    "activation",
+    "coeff_layers",
+    "basis_layers"
+   ],
+   "type": "object"
+  }
+ },
+ "MethodConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "MethodConfigBase": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "MhdFClosure": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "mhd_f",
+     "default": "mhd_f",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "MhdGClosure": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "mhd_g",
+     "default": "mhd_g",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "MhdGPercompCoeffMethodConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "type": "string"
+    },
+    "basis_layers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "coeff_layers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "type": {
+     "const": "mhd_g_percomp_coeff",
+     "default": "mhd_g_percomp_coeff",
+     "type": "string"
+    }
+   },
+   "required": [
+    "activation",
+    "coeff_layers",
+    "basis_layers"
+   ],
+   "type": "object"
+  }
+ },
+ "MhdGSharedCoeffVecHeadMethodConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "type": "string"
+    },
+    "basis_layers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "coeff_layers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "type": {
+     "const": "mhd_g_shared_coeff_vec_head",
+     "default": "mhd_g_shared_coeff_vec_head",
+     "type": "string"
+    }
+   },
+   "required": [
+    "activation",
+    "coeff_layers",
+    "basis_layers"
+   ],
+   "type": "object"
+  }
+ },
+ "MhdGTraceless2x2MethodConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "type": "string"
+    },
+    "basis_layers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "coeff_layers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "constraint_mode": {
+     "default": "traceless",
+     "enum": [
+      "traceless",
+      "antisymmetric"
+     ],
+     "type": "string"
+    },
+    "head_layers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "type": {
+     "const": "mhd_g_traceless2x2",
+     "default": "mhd_g_traceless2x2",
+     "type": "string"
+    }
+   },
+   "required": [
+    "activation",
+    "coeff_layers",
+    "basis_layers",
+    "head_layers"
+   ],
+   "type": "object"
+  }
+ },
+ "PolynomialClosure": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "physics_type": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "polynomial",
+     "default": "polynomial",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "RENORMALIZATION_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "VECTOR_RENORMALIZATION_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "VectorEquilibriumRenormalization": {
+  "abstract": [
+   "forward"
+  ],
+  "init": "(*, lattice: Lattice, physics_parameters: Mapping[str, Any], label: str) -> None",
+  "kind": "class",
+  "methods": {
+   "forward": "(self, raw_output: Tensor, variables: Mapping[str, Tensor]) -> tuple[Tensor, dict[str, Tensor]]"
+  }
+ },
+ "ViTLambdaMethodConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "type": "string"
+    },
+    "basis_layers": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "depth": {
+     "type": "integer"
+    },
+    "dropout": {
+     "default": 0.1,
+     "type": "number"
+    },
+    "embed_dim": {
+     "type": "integer"
+    },
+    "in_channels": {
+     "default": -1,
+     "type": "integer"
+    },
+    "mlp_dim": {
+     "type": "integer"
+    },
+    "num_heads": {
+     "type": "integer"
+    },
+    "pad_to_patch_multiple": {
+     "default": true,
+     "type": "boolean"
+    },
+    "patch_size": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      }
+     ]
+    },
+    "type": {
+     "const": "vit_lambda",
+     "default": "vit_lambda",
+     "type": "string"
+    }
+   },
+   "required": [
+    "activation",
+    "basis_layers",
+    "patch_size",
+    "embed_dim",
+    "depth",
+    "num_heads",
+    "mlp_dim"
+   ],
+   "type": "object"
+  }
+ },
+ "register_equilibrium": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[TEquilibrium], TEquilibrium]"
+ },
+ "register_equilibrium_method": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[TMethod], TMethod]"
+ },
+ "register_equilibrium_renormalization": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[TRenorm], TRenorm]"
+ },
+ "register_vector_equilibrium_renormalization": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[TRenorm], TRenorm]"
+ }
+}

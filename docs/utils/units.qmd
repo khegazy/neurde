@@ -1,0 +1,588 @@
+---
+title: "Units"
+date: 2026-06-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+  - name: noecaneva
+---
+
+This document describes how Neurde attaches **case units** to simulation
+variables. It covers the run's `Units` (`neurde/units/table.py`) and its `UnitSystem` (`neurde/units/system.py`).
+It also covers how a user selects a unit system, and how the code derives the per-variable unit strings.
+The last topic is why viscosity has two names and no third.
+
+::: {.callout-note}
+**Scope.** The **labels** are metadata: human-readable strings (for example `"kg/m^3"`)
+that Neurde writes to HDF5 and uses for plotting. They perform no numerical scaling.
+`Normalize` does the lattice conversion of values (see
+[Normalization](normalization.qmd)). The two are _rendered from one description_.
+Both read the quantity table in `neurde/units/quantities.py`, so a label and a
+factor cannot disagree. See
+[Where a quantity's units come from](#where-a-quantitys-units-come-from) below.
+:::
+
+The run's context holds one `Units` (`ctx.units`, `neurde/units/table.py`). The solver,
+the physics and every component read one of each of its parts and keep no copy of their
+own:
+
+- `ctx.units.system` is the `UnitSystem` (`neurde/units/system.py`) of the case.
+  It holds the system's name and symbols, the gauges and the validation mode. It is a frozen record,
+  which `resolve_units` makes from the case's `units:` block. `name` is `None` for
+  `units: none`.
+- `ctx.units.conversion` is the `ConversionFactors` (`neurde/units/conversion.py`). It holds how a
+  quantity of that system converts to lattice units: the four characteristic scales
+  (`characteristic_scales`), the derived factors and the physics dimension
+  (`dim`). It is a frozen record too, and it is the identity for a lattice run.
+- The entries of `ctx.units` (`ctx.units[name]`) hold one per quantity (dimension, label,
+  factor, offset). The context writes them after the build. They start
+  with the core quantities. Every model adds what it introduces as it is built, and the
+  solver seals them. See [How the units fill as models bind](#how-the-table-fills-as-models-bind).
+
+The variables of the run are `ctx.variables`. The run declares them into the units and seals them with the units.
+`ctx.variables.catalog` is the catalog that every carrier validates against.
+
+## What a user does
+
+### In the case YAML
+
+The top-level `units:` field selects the unit system:
+
+```yaml
+units: SI # or CGS, or lattice
+```
+
+Or write a dict (the `UnitsConfig` form in `neurde/config/common/units.py`), which
+also carries the numerical reference scales that normalization consumes:
+
+```yaml
+units:
+  system: SI
+  characteristic_scales: # consumed by the conversion, not by the labels
+    density: 1.25 # free gauge scale; see Normalization
+  unit_labels: # optional per-variable unit-label overrides
+    density: "g/cc"
+```
+
+- `system` must be one of `"SI"`, `"CGS"`, `"lattice"`, `"custom"` or `"none"`
+  (`UNIT_SYSTEM_NAMES` in `neurde/config/common/units.py`).
+  The reload-only sentinel `"inherit"` adopts the dataset's stored system (see
+  [Reload precedence](#reload-precedence-units-inherit)). Neurde rejects it outside a
+  dataset reload.
+- `build_context` reads `characteristic_scales` and `validation` once. A
+  number becomes the density or temperature gauge of the run's scales (see
+  [Normalization](normalization.qmd)). A named fluid (`density: water`) becomes the fluid
+  that the cavitation guard checks against. `validation` sets how strictly the startup
+  checks apply. The run's `UnitSystem` holds the resolved values
+  (`density_gauge`, `temperature_gauge`, `density_fluid`, `validation`), and never the
+  config block.
+
+### Programmatically
+
+`build_context` settles a run's units once, and later code reads them off the context.
+There is no runtime setter, because a mid-run change of system would leave
+every already-converted field behind.
+
+```python
+context = solver.context
+context.units.system.name        # -> "SI"
+table = context.units
+table["density"]                 # -> UnitEntry(dimension=..., label="kg/m^3",
+                                 #              factor=..., offset=0.0)
+table["F"].label                 # -> "kg/m^3"  (F sums to the density)
+context.unit_label("density")    # -> "kg/m^3"
+```
+
+The code derives a population's label **from the physics**. Nobody writes it down
+(see [Population units are physics-derived](#population-units-are-physics-derived)).
+
+The `units:` key of a case is a system-name string, or a dict (`UnitsConfig`) with a
+`system` key. The dict holds the six labels of a custom system under `fundamental_units`
+and a per-variable label table under `unit_labels`. A dataset stores the same block under
+older on-disk names. The file's `units` attribute has the keys `"system"`,
+`"fundamental"` (the six labels), `"units"` (the per-variable table) and
+`"conversion_to_SI"`. On reload, `stored_units_config` (`neurde/context/reload.py`) maps
+`"fundamental"` to `fundamental_units` and `"units"` to `unit_labels`. A per-variable table is
+**authoritative metadata**. Neurde merges it onto the derived labels, and it **never
+voids** the system name.
+
+## How the class works
+
+### Named unit systems
+
+The run's `UnitSystem` defines three fundamental-unit tables (string symbols only):
+
+| System    | length | time   | temperature | mass | pressure | energy |
+| --------- | ------ | ------ | ----------- | ---- | -------- | ------ |
+| `lattice` | `cell` | `step` | `T0`        | `m0` | `p0`     | `E0`   |
+| `SI`      | `m`    | `s`    | `K`         | `kg` | `Pa`     | `J`    |
+| `CGS`     | `cm`   | `s`    | `K`         | `g`  | `Ba`     | `erg`  |
+
+The lattice system has real symbols of its own, not `-`. A lattice density is
+`m0/cell^3`, which says "per lattice mass and cell" rather than claiming to be
+dimensionless. Neurde reserves the `-` sentinel for quantities that genuinely have
+no dimension in any system.
+
+`units: none` is the other case. It is a model that carries no unit system at all
+(`Units.system is None`, no symbols). The four scales are 1 (the case's numbers are
+the solver's). Every factor is the identity, and every label is `-`, since there is no
+symbol to name a unit with. The file records `system: "none"` with that table. A
+run that declares `units: inherit` over such a file rebuilds the same context. A
+compressible case under `none` takes `R_specific = 1`, as the code defines no universal gas
+constant for it, and refuses any other value. No scale converts under `none` or under
+`lattice`. The context build refuses a `characteristic_scales` length, time, density or
+temperature other than 1 there. It does not drop it. A lattice-Boltzmann run under
+`none` also needs a unit cell and a unit step, as under `lattice`. A finite-volume run
+keeps the coordinates of its mesh under both.
+
+The six fundamental keys are `length`, `time`, `temperature`, `mass`, `pressure` and
+`energy`. Every named system in `UNIT_SYSTEMS` (`neurde/config/common/units.py`) defines
+all six, and `FundamentalUnitsConfig` requires all six for a custom one.
+
+### How the units fill as models bind {#how-the-table-fills-as-models-bind}
+
+1. `build_context` makes the `UnitSystem` (`resolve_units`), the
+   `ConversionFactors.from_characteristic_scales(scales, D)` and a
+   `Units(system, conversion, stored_labels=...)` on both. The `UnitSystem` is the
+   unit system that the case's `units:` block (or a reloaded dataset's) resolves to.
+   A **named** system takes its
+   symbols from `UNIT_SYSTEMS`, and a **custom** one must supply all six
+   fundamental labels (`fundamental_units` in the config, `"fundamental"` on disk). `D` is the **physics**
+   dimension (`physics.parameters.dimension`, the lattice's by default), which a
+   one-dimensional problem on a two-dimensional strip sets to 1. The new `Units`
+   hold one entry per core quantity. `build_context` adds the physics' entries, since
+   the context holds the physics' parameters.
+2. Every model adds what it introduces as it is built. `Normalize.declare_units`
+   asks the model's class for its `variables` and `unit_dimensions`. A `VariableSpec` states
+   the dimension of its variable (`dimension`, `None` for a pure number), and a mesoscopic
+   spec is a pure number. `unit_dimensions` holds the names that no variable states, such as
+   a parameter or the output of a calculator. The method passes both to
+   `NeurdeContext.declare`. That method adds the variables to `ctx.variables` and renders each
+   quantity's label and factor from its dimension in `ctx.units`. A model whose declarations depend on the
+   instance overrides `declare_units`. An equilibrium names its variables after
+   its population, and the boundary and IBM managers name theirs after their obstacles. The
+   physics adds its populations, its reference offsets and the case's
+   `output_variables`. The solver adds the tracks that runtime control drives and
+   the iteration counts it records.
+3. The context accepts a name declared twice with the same dimension, so two models that
+   both declare a quantity agree harmlessly. A different dimension raises
+   `UnitDeclarationConflictError`, and the error names the variable and both entries. A
+   population takes a copy of its moment's entry (`share_entries`). An
+   affine offset lands on an entry already declared (`set_offsets`).
+4. The solver calls `NeurdeContext.seal()` once its submodels have bound. Sealing checks
+   that every convertible variable has an entry with a factor. It also checks that every
+   recorded variable has an entry. A pure number, such as an obstacle
+   mask, has `-`. The writer puts a unit on every dataset it records. After the seal, the context accepts a
+   declaration already held and refuses a new one. `make_fields` refuses to build a
+   carrier on variables that nobody sealed. The context does not hand out
+   the catalog (`ctx.variables.catalog`) before the seal, so a copy
+   cannot miss a later declaration.
+   A standalone closure or stabilizer is its own solver, and `get_model` seals
+   its table after building it.
+5. A per-variable table stored on a dataset (`stored_labels`) replaces the
+   rendered label on each entry it names (the factor is still the dimension's). It is authoritative, because Neurde cannot recompute a custom system's labels
+   from its name. It does **not** void the system name. This is
+   what lets a stored table round-trip on reload without setting
+   `unit_system=None`, which would break gamma-only compressible gas-constant
+   resolution.
+
+### Where a quantity's units come from {#where-a-quantitys-units-come-from}
+
+A quantity's unit label and its conversion factor are the same fact asked twice.
+Both come from one description: the quantity's **dimension**, in
+`neurde/units/quantities.py`.
+
+A dimension is the exponents of mass, length, time and temperature. Some exponents depend on
+the physics dimension `D`, because a field can be per area or per volume. Each
+exponent is therefore a pair `(constant, coefficient)` that stands for `constant + coefficient * D`:
+
+```python
+DENSITY = UnitDimension(mass=1, length=(0, -1))                  # m L^-D
+PRESSURE = UnitDimension(mass=1, length=(2, -1), time=-2, composite="pressure")
+MAGNETIC = UnitDimension(mass=Fraction(1, 2), length=(1, Fraction(-1, 2)), time=-1)
+```
+
+`composite` lets a pressure print as `Pa` rather than `kg/(m*s^2)` where the unit
+system has its own symbol. The conversion factor still comes from the
+exponents.
+
+Each **contributor** declares only what it introduces. The core table holds the
+shared vocabulary — density, velocity, pressure, the viscosities, the specific
+heats. A physics states the dimension of each variable that it introduces in the spec of
+the variable, and the dimension of each other name by extending `unit_dimensions(D)`:
+
+```python
+class ShallowWater(BasePhysics):
+    @classmethod
+    def variables(cls, D):
+        return (observable("height", D, owner=cls.__name__, dimension=LENGTH), ...)
+
+    @classmethod
+    def unit_dimensions(cls, D):
+        return {**super().unit_dimensions(D), "gravity": ACCELERATION}
+```
+
+A contributor must not declare a name twice with different units. A physics must not
+redefine the core table.
+
+A quantity's factor is the product of the base factors to the powers of its dimension
+(`quantity_factor`). The same dimension therefore gives the same factor wherever a caller asks for it.
+
+::: {.callout-note}
+**Derived heat capacities (`Cv`, `Cp`).** Typed `CompressibleFluidsPhysicsParameters` exposes these
+as properties from `R_specific / (gamma - 1)` and `gamma * Cv`. The properties use the
+lattice-frame inputs after unit conversion, and they do not scale a physical value
+stored at construction. That is convert-then-derive. SI and CGS legs agree on
+derived constants when the operands are exact in lattice units. Residual
+cross-unit differences on _inputs_ stay in test tolerances
+(`tests/normalization/test_unit_invariance.py`), and not in ad-hoc rounding
+of the state.
+:::
+
+The table below is what that description renders to.
+
+### Rendered labels
+
+`quantity_label` derives each variable's unit **string** from its dimension and the
+fundamentals (`L`, `t`, `T`, `m`, `p`, `E`). Representative entries (SI shown):
+
+| Variable                                                                                                                                                                                                                                           | Unit string           | SI                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ---------------------- |
+| `density`                                                                                                                                                                                                                                          | `m/L^3`               | `kg/m^3`               |
+| `velocity`                                                                                                                                                                                                                                         | `L/t`                 | `m/s`                  |
+| `temperature`                                                                                                                                                                                                                                      | `T`                   | `K`                    |
+| `pressure`                                                                                                                                                                                                                                         | `p`                   | `Pa`                   |
+| `specific_energy`                                                                                                                                                                                                                                  | `E/m`                 | `J/kg`                 |
+| `energy_density`                                                                                                                                                                                                                                   | `E/L^3`               | `J/m^3`                |
+| `vorticity`, `dilatation` and their reductions (`abs`, `L1`, `L2`)                                                                                                                                                                                 | `1/t`                 | `1/s`                  |
+| `angular_velocity` (the spin of an immersed body)                                                                                                                                                                                                  | `1/t`                 | `1/s`                  |
+| `temperature_flux` (`wall_flux` of a link wall: `-D dT/dn`)                                                                                                                                                                                        | `L*T/t`               | `m*K/s`                |
+| `temperature_gradient` (`wall_temperature_gradient` of an immersed body)                                                                                                                                                                           | `T/L`                 | `K/m`                  |
+| `kinematic_viscosity`                                                                                                                                                                                                                              | `L^2/t`               | `m^2/s`                |
+| `magnetic_field`                                                                                                                                                                                                                                   | `m^(1/2)/(L^(1/2)*t)` | `kg^(1/2)/(m^(1/2)*s)` |
+| `current` and its reductions (`abs`, `L1`, `L2`), `divergence_b` (the `mhd_b_gradients` calculator emits `current` and `divergence_b`)                                                                                                             | `m^(1/2)/(L^(3/2)*t)` | `kg^(1/2)/(m^(3/2)*s)` |
+| `momentum_flux_tensor` and its reductions                                                                                                                                                                                                          | `p` (pressure)        | `Pa`                   |
+| `q` (acoustic monopole src)                                                                                                                                                                                                                        | `m/(L^3*t)`           | `kg/(m^3 s)`           |
+| `F_src` (acoustic dipole src)                                                                                                                                                                                                                      | `m/(L^2*t^2)`         | `kg/(m^2 s^2)`         |
+| `B_src`, `b_src` (quadrupole stress)                                                                                                                                                                                                               | `m/(L*t^2)`           | `kg/(m s^2)`           |
+| `magnetic_resistivity`                                                                                                                                                                                                                             | `L^2/t`               | `m^2/s`                |
+| `height`                                                                                                                                                                                                                                           | `L`                   | `m`                    |
+| `time`, `dt`                                                                                                                                                                                                                                       | `t`                   | `s`                    |
+| `fluid_sound_speed`, `velocity_init`, `convection_velocity_ref`                                                                                                                                                                                    | `L/t`                 | `m/s`                  |
+| `dynamic_viscosity`                                                                                                                                                                                                                                | `m/(L*t)`             | `kg/(m s)`             |
+| `R_specific`, `Cv`, `Cp`                                                                                                                                                                                                                           | `L^2/(t^2*T)`         | `J/(kg K)`             |
+| **Dimensionless** (`-`): `mach`, `time_index`, `time_convection`, `specific_heat_ratio`, `h_function`, `hellinger`, `time_scale`, `momentum_time_scale`, `tau`, `tau_F`, `tau_G`, `thermal_time_scale`, `stability_scale`, `lambdas`, `fluid_mask` | `-`                   | `-`                    |
+
+The populations are **not** in this table at all (see the next section).
+`h_function` and `hellinger` are functions OF the populations, and they keep `"-"`.
+[`docs/notes/issues/h_function_units.md`](https://github.com/khegazy/kinet/blob/main/docs/notes/issues/h_function_units.md) records a
+caveat.
+
+### Population units are physics-derived {#population-units-are-physics-derived}
+
+A population's dimension is not a convention. The moment it
+reconstructs forces it. The physics take unweighted sums, so
+
+```text
+Sum_q X_q = <observable>   =>   [X_q] = [observable]
+```
+
+The answer differs **between physics**. `F` sums to a density in five of
+them and to a height in shallow water. No single central entry can be right
+for both, so the table above holds nothing about populations.
+
+Instead each physics declares the pairing. `declare_physics_units` (`neurde/physics_schemes/base/parameters.py`)
+derives label and factor from it through `population_units` (`neurde/fields/variables/populations.py`):
+
+```python
+class CompressibleFluids(BasePhysics):
+    population_models = {
+        "lbm": PopulationModel(
+            (
+                Population("F", "Feq", GradPopulationContract.F, ...),
+                Population("G", "Geq", GradPopulationContract.G, ...),
+            ),
+            (
+                Moment("density", Term("F", 0)),
+                Moment("momentum_density", Term("F", 1)),
+                Moment("energy_density", Term("G", 0, 0.5)),
+            ),
+            mass_label="F",
+        ),
+        ...
+    }
+```
+
+| Physics                                 | Dist   | Moment relation in code           | SI label               |
+| --------------------------------------- | ------ | --------------------------------- | ---------------------- |
+| `weakly_compressible_isothermal_fluids` | `F`    | `density = Sum_q F_q`             | `kg/m^3`               |
+| `compressible_fluids`                   | `F`    | `density = Sum_q F_q`             | `kg/m^3`               |
+| `compressible_fluids`                   | `G`    | `Sum_q G_q = 2*rho*E`             | `J/m^3`                |
+| `acoustic`                              | `F`    | `density = Sum_q F_q + q/2`       | `kg/m^3`               |
+| `mhd`                                   | `F`    | `density = Sum_q F_q`             | `kg/m^3`               |
+| `mhd`                                   | `Gmag` | `magnetic_field = Sum_q Gmag_q`   | `kg^(1/2)/(m^(1/2)*s)` |
+| `compressible_mhd`                      | `F`    | `density = Sum_q F_q`             | `kg/m^3`               |
+| `compressible_mhd`                      | `Gmom` | `momentum_density = Sum_q Gmom_q` | `kg/(m^2*s)`           |
+| `compressible_mhd`                      | `G`    | `energy_density = Sum_q G_q`      | `J/m^3`                |
+| `compressible_mhd`                      | `Gmag` | `magnetic_field = Sum_q Gmag_q`   | `kg^(1/2)/(m^(1/2)*s)` |
+| `shallow_water`                         | `F`    | `height = Sum_q F_q`              | `m`                    |
+
+Nobody authors a unit string. The code **copies** the label and the conversion factor from
+the moment quantity's own registered entry. The shared vocabulary therefore stays the
+single definition of that dimension. The lookup key remains the population's
+own name, so a conversion never resolves through a neighbour's key.
+
+The derived family inherits the parent's dimension. Each member is
+linear in the population or a difference of such: `Xeq`, `X_collided`, `Xneq`,
+and `Xneq_L1` / `_L2` / `_abs`.
+
+**Two consequences on disk.** Neurde records populations in the same frame as the
+observables beside them. The moment identity therefore holds in every unit system:
+`Sum_q F` equals the recorded `density` exactly. Recorded populations also
+differ between unit systems by exactly their conversion factor. They used
+to be bit-identical. The lattice trajectory is what stays invariant.
+
+**Caveat for compressible `G`.** The label states G's DIMENSION. Its moment is
+`2*rho*E`, twice an energy density. A reader must therefore not expect `Sum_q G` to
+equal a recorded energy density numerically. See
+[Compressible fluids](../kinetic-theory/compressible.qmd#moments-of-the-populations).
+
+Historical rollouts recorded before this change hold lattice-frame populations
+labelled `"-"`. Neurde does not rewrite them.
+
+**System parameters** (`fluid_sound_speed`, `kinematic_viscosity`, `dynamic_viscosity`, `R_specific`, `Cv`, `Cp`, and the
+physics-specific `gravity`, `reynolds`, …) carry units. The context stores them in case units at
+rest. The solver transforms them to the lattice frame inside `forward()` and back
+at exit (see [Normalization — system parameters](normalization.qmd#what-is-normalized-where)).
+Neurde registers their unit strings here, so the table stays complete and writing
+them to HDF5 metadata never asserts on a missing entry. Purely dimensionless
+inputs such as `mach`, `reynolds` and `prandtl` get no unit strings.
+
+**Note on the viscous time and the time scale.** `time_scale` and `momentum_time_scale` are working
+variables of the lattice step. They are, in that order, the lattice's
+time scale τ = ½ + t and the one that the mass population's collision applied. Neurde labels them `"-"`, and they are mesoscopic, dimensionless and not recorded. A
+run records `viscous_time_<label>`, one per population, and `thermal_time`
+for a gas. The viscous time $t$ is the time that the step asked of the population's hydrodynamic modes (the
+heat flux's, $t/\mathrm{Pr}$). The step asks for it after the flow's closures and floors, and before any numerical
+stabilizer. The closures and floors are the lattice's eddy
+term and boundary floor, and the finite-volume step's vacuum cap and floor. The lattice's stabilizer acts on the mass population: `stability_scale` and
+`momentum_time_scale` record what it did. The finite-volume step has none. These quantities are
+times, so Neurde converts them between unit systems like `dt`, and they are the same quantity on both
+solvers. $\omega = dt/(t + dt/2)$ follows from one of them and the recorded `dt`.
+
+### Writing units to disk
+
+- `NeurdeContext.unit_label(variable)` — the unit label string a dataset records (or
+  `None` when the run declares none).
+- `NeurdeContext.units_metadata()` — the on-disk payload
+  `{"system", "fundamental", "units", "conversion_to_SI"}`, where the `units`
+  sub-key is the full per-variable unit-label table (observables **and**
+  mesoscopic, including the derived population labels).
+- The writers store that payload as a file-level `units` JSON attribute, and the
+  conversion's characteristic scales beside it.
+- `neurde.io.rollout.backends.hdf5.writer.write_dataset_unit_label(...)` — set a
+  `units` attribute on one dataset. The HDF5 writer opts every
+  `mesoscopic/dists/*` dataset into this, and asserts the label is present. A
+  population that reaches disk without a derived label is therefore a loud failure, and not
+  a silent `"-"`.
+
+On disk, everything unit-string-related therefore lives under `units`.
+
+### Round-trip on reload {#reload-precedence-units-inherit}
+
+`NeurdeDataset` reads the file-level `units` attr back (table under `units`) into
+`dataset.units`, and `characteristic_scales` into `dataset.characteristic_scales`.
+Because the table is non-voiding, a stored (even fully custom) system reloads intact.
+
+`Reload.from_dataset`
+([`neurde/context/reload.py`](https://github.com/khegazy/kinet/blob/main/neurde/context/reload.py)) decides which system a reloaded solver adopts.
+It is the build input that training and evaluation hand `build_solver` and `get_model`:
+
+- `units: inherit` → adopt the dataset's stored system (error if none stored).
+- An explicit config system → use the config, but error if it disagrees with a
+  usable stored system. The error suggests `units: inherit` to adopt the dataset's
+  system instead of recreating it. A custom system also compares `fundamental`.
+- Config `units:` omitted → use the dataset's system.
+
+Whichever system Neurde adopts, the dataset's label table and scales are the file's.
+How strictly to validate, and which fluid the density refers to, are always the
+case's.
+
+## Viscosity has two names {#viscosity-has-two-names}
+
+Kinematic viscosity $\nu$ and dynamic viscosity $\mu = \rho\nu$ are separate
+quantities with separate dimensions, declared in `neurde/units/quantities.py`:
+
+| Quantity              | Dimension     | SI label           |
+| --------------------- | ------------- | ------------------ |
+| `kinematic_viscosity` | `L^2/t`       | `m^2/s`            |
+| `dynamic_viscosity`   | `m·L^(2-D)/t` | `kg/(m s)` (D = 3) |
+
+The code registers the bare name `viscosity` nowhere, on purpose. Consider a value filed
+under a name that does not say which of the two it is. It would convert by whichever
+factor the table happened to hold. It would be wrong by exactly one density scale, and
+nothing would raise. Looking it up in the table raises instead. A quantity already in
+lattice units carries the `_lattice` suffix (`kinematic_viscosity_lattice`), and the code
+never converts it again.
+
+The compressible physics consumes `dynamic_viscosity` through
+$\tau_F = \tfrac{1}{2} + \mu_l / (\rho_l R_\mathrm{lat} T_l)$ [@Saadat2019, Eq. 40],
+so the label and the factor agree with how the physics uses the value.
+[Normalization — viscosity](normalization.qmd#viscosity-two-quantities-two-factors) holds the relation, the
+freestream closure that writes both viscosities from a Reynolds number, and the
+$\mu = \nu$ fallback.
+[`docs/units/index.qmd`](../units/index.qmd) holds the per-physics input names.
+
+## Custom unit systems
+
+A `system: custom` config declares six unit **labels** under
+`fundamental_units` (`FundamentalUnitsConfig` in `neurde/config/common/units.py`)
+**and** a `conversion_to_SI` factor table. The labels are `length`, `time`, `temperature`,
+`mass`, `pressure` and `energy`:
+
+```yaml
+units:
+  system: custom
+  fundamental_units: { length: ft, time: min, mass: lb, temperature: R, pressure: psi, energy: BTU }
+  conversion_to_SI: { length: 0.3048, time: 60.0, mass: 0.4536, temperature: 0.5556 } # ft, min, lb, degR -> SI
+  characteristic_scales: { density: 4.0 } # numeric gauge; see Normalization
+```
+
+The config states every value in the custom units. The discretization
+`resolution` (length/time) and the `characteristic_scales` gauge are custom-unit
+values.
+
+### Characteristic scales vs. the discretization (grid)
+
+These are two different objects, and the difference is why a custom system needs
+`conversion_to_SI`:
+
+- **`DiscretizationConfig`** (`neurde/config/common/discretization.py`) is the
+  spatiotemporal **grid spec**. It has `spatial` and `temporal` sub-models, each with `grid`
+  (number of points), `length` (physical domain size), and
+  `resolution = length / grid` (the physical spacing Δx / Δt). It defines _how to
+  discretize the domain_.
+- **`characteristic_scales = {mass, length, time, temperature}`** are the
+  **reference magnitudes** used to normalize every field to the lattice frame (see
+  [Normalization](normalization.qmd)). They are the "one lattice cell = this much
+  physical stuff" gauge.
+
+The link: for a fixed step the code copies the characteristic **length/time from the discretization
+`resolution`** (`_length_and_time_scales` in `neurde/context/build.py`). Mass is the density gauge times
+`length^D` and temperature is the free gauge (default 1). A physics whose temperature is the lattice
+variance replaces the gauge with `C_u^2`. The compressible physics replaces it with the scale of its equation of state. So under a custom system the characteristic length/time inherit the
+custom units of `resolution` (feet, minutes). That is _why_ the code must convert physical constants
+into the same custom frame. These are the constants that it resolves from tabulated SI values (for example the specific gas constant). `conversion_to_SI` provides that conversion.
+
+**An adaptive (finite-volume) run has no step to copy.** A DUGKS case chooses its
+`dt` from the CFL condition as it goes. `temporal.resolution` is therefore not a constant,
+and there is nothing to take the time scale from. A physical system therefore asks
+the case to state it:
+
+```yaml
+units:
+  system: SI
+  characteristic_scales:
+    density: 1.2 # kg/m^3 per solver density unit
+    temperature: 300.0
+    time: 0.5 # seconds per solver time unit
+    length: 2.0 # metres per solver length unit; defaults to the cell size
+```
+
+`time` (and `length`, when one solver length is not a cell) belong to adaptive runs
+only. A fixed step pins both to the cell and the step, and the code refuses a case that states them as
+well. Under `units: lattice` every scale is 1, and the case states nothing. These scales make every
+number that the case writes in its own units the solver's. Such numbers are the
+initial condition, the end time (`temporal.length`) and the face states and
+coordinates. The face states and coordinates are `fixed_state`, `fixed_strip`, `split`, `moving_mach_shock`, and an
+`inlet`'s freestream, whose pressure is `rho R_specific T`. A rollout returns, and
+records, case units again (`tests/solver/finite_volume/test_physical_units.py`).
+
+### `conversion_to_SI` and gas-constant resolution
+
+`conversion_to_SI` gives, for each fundamental, the SI value of **one** custom
+unit. Each factor therefore carries units of **SI / custom** (for example `length` is in
+`m/ft`, `mass` in `kg/lb`, `time` in `s/min`, `temperature` in `K/°R`). Reading it
+as a fraction makes the direction fall out. Multiplying a `custom` value by an
+`SI/custom` factor cancels `custom` and leaves `SI`. The direction is therefore
+always **multiply to go custom → SI, divide to go SI → custom**:
+
+$$
+\text{value}_\text{SI} = \text{value}_\text{custom} \times f, \qquad
+\text{value}_\text{custom} = \frac{\text{value}_\text{SI}}{f}, \qquad
+f = \texttt{conversion\_to\_SI}[x].
+$$
+
+Required keys are `length, time, mass, temperature`. Worked examples (`factor` is
+literally "how many SI units is one custom unit"):
+
+| fundamental   | custom unit  | `conversion_to_SI` value | custom → SI (multiply)     | SI → custom (divide)       |
+| ------------- | ------------ | ------------------------ | -------------------------- | -------------------------- |
+| `length`      | foot (ft)    | `0.3048`                 | `10 ft × 0.3048 = 3.048 m` | `3.048 m / 0.3048 = 10 ft` |
+| `mass`        | pound (lb)   | `0.4536`                 | `5 lb × 0.4536 = 2.268 kg` | `2.268 kg / 0.4536 = 5 lb` |
+| `time`        | minute (min) | `60.0`                   | `2 min × 60 = 120 s`       | `120 s / 60 = 2 min`       |
+| `temperature` | Rankine (°R) | `0.5556` (5/9)           | `540 °R × 5/9 = 300 K`     | `300 K / (5/9) = 540 °R`   |
+
+So `length: 0.3048` reads as "1 ft = 0.3048 m", **not** "1 m = 0.3048 ft".
+`UnitsConfig` validates the table to be finite and strictly positive, and the units
+resolver (`si_factors`) checks that all four keys are present. The table also round-trips through the HDF5 `units`
+attribute, so a reloaded custom dataset can re-resolve constants.
+
+The specific gas constant **auto-resolves** for custom systems via an SI
+round-trip (`resolve_specific_gas_constant` in
+`neurde/physics_schemes/common/thermodynamics.py`):
+
+$$
+R_\text{SI} = \frac{R_\text{universal,SI}}{M_\text{SI}}, \qquad
+R_\text{custom} = R_\text{SI}\,\frac{f_\text{time}^2\, f_\text{temperature}}{f_\text{length}^2}
+$$
+
+where $f_x = \texttt{conversion\_to\_SI}[x]$. This is the same **divide to go
+SI → custom** rule applied to $R$'s dimension $L^2/(t^2\,T)$. Its composite
+custom→SI factor is $f_\text{length}^2/(f_\text{time}^2\,f_\text{temperature})$,
+so $R_\text{custom} = R_\text{SI} \big/ \big[f_\text{length}^2/(f_\text{time}^2\,
+f_\text{temperature})\big]$, exactly the expression above. Mass cancels
+($R_\text{specific}$ is per unit mass), so only length/time/temperature factors
+enter. The code uses the mass factor only to convert a custom-supplied `molar_mass` to
+SI. Pinning
+`parameters.R_specific` is therefore **optional** (an explicit value still
+wins), and `molar_mass` / `fluid` are usable under custom.
+
+Every SI constant that the solver carries into a run's system goes the same way, through
+`neurde/units/si.py`. `si_factors(system, conversion_to_SI)` is the SI value of one
+unit of each fundamental (SI: all 1, CGS: 1e-2 m, 1e-3 kg).
+`si_factor(factors, mass=a, length=b, time=c, temperature=d)` is the SI value of one unit
+of the quantity $M^a L^b t^c T^d$. A named fluid's density (kg/m³) divides by
+`si_factor(mass=1, length=-3)`, its vapor pressure (Pa) by
+`si_factor(mass=1, length=-1, time=-2)`, and the gas constant by
+`si_factor(length=2, time=-2, temperature=-1)`.
+
+### Temperature must be absolute
+
+`conversion_to_SI["temperature"]` is a single multiplicative factor, so it can
+only express an **absolute** (ratio-scale) temperature — Kelvin (`1`) or Rankine
+(`5/9`). Fahrenheit and Celsius carry a zero-point offset that a pure factor
+cannot represent, so they are **invalid** for a custom EOS temperature. This is
+structural. `p = ρ R T` and `R = R_universal / M` are ratio-scale physics with no
+affine offset anywhere in the code. The label must therefore name an absolute scale
+(hence `temperature: R` above, and not `F`).
+
+## Summary
+
+- The run's `Units` = **labels** and factors per variable. It maps variable names →
+  unit strings for HDF5 metadata and plots.
+- Pick a system with `units: SI|CGS|lattice` (or a custom dict).
+- Mesoscopic scalars are always `"-"` (dimensionless). A population takes the label of the moment it reconstructs, as the section "Population units are physics-derived" above states.
+- Numerical scaling lives in `Normalize` ([Normalization](normalization.qmd)).
+  The `characteristic_scales` block under `units:` feeds that, and not the run's
+  `Units`.
+- Viscosity is two quantities, `kinematic_viscosity` and `dynamic_viscosity`, each
+  with its own dimension. The code does not register the bare name `viscosity`.

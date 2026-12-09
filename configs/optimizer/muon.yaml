@@ -1,0 +1,29 @@
+# Muon preset: matrix-like parameters use Muon; biases, norms, and embedding-like
+# parameters use the AdamW branch inside the same optimizer.
+type: Muon
+
+# Muon branch.
+# The Muon branch's rate. The AdamW branch has its own, adamw_lr; a scheduler scales both.
+lr: 5.0e-4
+# The Muon branch's decay.
+weight_decay: 0.0001
+# Momentum of the Muon update (nesterov: Nesterov's form).
+momentum: 0.95
+nesterov: true
+# Newton-Schulz iterations that orthogonalize the update.
+ns_steps: 5
+# The Newton-Schulz coefficients, or the name of a preset set of them.
+ns_coeffs: original
+# Scale the orthogonal update by the matrix's shape (the Moonlight adjustment).
+use_adjusted_lr: true
+# Decay the weights directly instead of adding the decay to the gradient.
+weight_decouple: true
+
+# AdamW fallback branch for 1D and embedding-like parameters.
+adamw_lr: 5.0e-4
+adamw_weight_decay: 0.0001
+adamw_betas: [0.9, 0.95]
+adamw_eps: 1.0e-10
+# A parameter whose name contains one of these goes to the AdamW branch even when it is a
+# matrix.
+exclude_embedding_keywords: [embed, embedding, token, wte, wpe]

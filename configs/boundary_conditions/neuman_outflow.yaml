@@ -1,0 +1,10 @@
+# Zero-gradient (Neumann) outflow on x-high and on both y faces; x-low is left to the case
+# (an inlet or a fixed state).
+x:
+  high:
+    type: neuman
+y:
+  low:
+    type: neuman
+  high:
+    type: neuman

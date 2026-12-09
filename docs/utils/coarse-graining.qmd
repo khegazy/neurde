@@ -1,0 +1,173 @@
+---
+title: "Coarse graining"
+date: 2026-10-14
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+Code: [`neurde/data/coarse_graining/`](https://github.com/khegazy/kinet/tree/main/neurde/data/coarse_graining). Run-level usage and SLURM recipes: [Configuration](../config/run.qmd#coarse-graining).
+
+Neurde coarse-grains ND HDF5 and ADIOS2 rollouts in space and in time. The default
+operator is a box (block) mean. A Fourier cutoff is available for
+pseudospectral data. Neurde never block-averages vorticity. It recomputes the vorticity from the
+coarsened velocity.
+
+## Quick start
+
+```bash
+python -m neurde.apps.coarse_grain case=<group>/<case> task=coarse_grain \
+    task.targets_spatial=[128,128]
+```
+
+## Configuration
+
+Options live on `CoarseGrainConfig` and the Hydra `task=coarse_grain` stub. The task sets each field
+below as `task.<field>`. It differs from `CoarseGrainConfig` in these ways:
+
+- `tier_layout` is `tiers` by default.
+- `targets_spatial` has no default. The task takes `coarse_grain.targets_spatial` of the case, and fails if the case sets none.
+- `input_file` and `output_dir` are optional. The task resolves them from the run, with `source_tier` (default `full`).
+- The output takes the `io:` block of the run. With the root preset `hdf5_async`, `io.compression` is `null` and not `blosc2`.
+- `fluid_fraction` and `superficial` are not task fields. They keep the defaults below.
+
+### I/O
+
+| Field             | Default  | Purpose                                                                                               |
+| ----------------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `input_file`      | required | HDF5 file or ADIOS2 BP directory                                                                      |
+| `output_dir`      | required | Working directory when not writing a tier                                                             |
+| `simulation_dir`  | inferred | Parent of `tiers/full/` when using tier layout                                                        |
+| `tier_layout`     | `auto`   | `auto` and `tiers` write `tiers/<N>/rollout.h5`. `flat` writes `_coarse-<nx>-<ny>` under `output_dir` |
+| `datasets`        | `all`    | `"all"` or an explicit list. Neurde drops vorticity from the inputs and recomputes it                  |
+| `ignore_datasets` | `[]`     | Applied only when `datasets == "all"`                                                                 |
+| `skip_existing`   | `false`  | Skip if the output file already exists                                                                |
+| `io.backend`      | `hdf5`   | `hdf5` or `adios2`                                                                                    |
+| `io.compression`  | `blosc2` | `blosc2`, `gzip`, `lzf`, or `null`. Blosc2 uses the codec and level of a rollout (`zstd`, level 1)    |
+
+### Compute
+
+| Field             | Default                        | Purpose                                                                                                                                                            |
+| ----------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `targets_spatial` | `[128, 128]`                   | Output grid. Its length also sets the spatial rank (`B\|C\|T\|X0…`)                                                                                                |
+| `temporal_factor` | `auto`                         | Box window in time. `auto` uses `max(1, round(n / target))` along the last spatial axis. `1` disables it.                                                          |
+| `time_method`     | `last`                         | Which frame of each window of `temporal_factor` steps is the coarse frame: `last` (the state at the window's last step), `center`, or `mean`                       |
+| `filter`          | `box`                          | `box` or `spectral_cutoff`                                                                                                                                         |
+| `vorticity`       | `auto`                         | `auto` (JSON `boundary_conditions` attr, read as `BoundaryConditions.is_periodic`, and refused when the file has none), `spectral`, `finite_difference`, or `none` |
+| `fluid_fraction`  | `fluid_fraction`               | The `obstacles/` record of the fluid fraction. The average runs over the fluid (below). `null` averages plainly                                                    |
+| `superficial`     | `[velocity, momentum_density]` | Datasets averaged as a flux, `sum(phi q) / N` (below)                                                                                                              |
+| `chunks`          | `auto`                         | `{T: …, X0: …}` or `auto` (rounded to coarsen factors)                                                                                                             |
+| `scheduler`       | `sync`                         | `sync`, `threads`, `processes`, or `mpi`                                                                                                                           |
+| `mesh_shape`      | `null`                         | MPI Cartesian mesh over spatial axes (`prod == world_size`)                                                                                                        |
+
+Neurde fixes the axis layout to `(B, C, T, *spatial)`, with the spatial rank from
+`len(targets_spatial)`. Files with observables only (no `F` or `Feq`) are valid.
+
+`time_method` is how a window of `temporal_factor` fine steps becomes one coarse frame. The
+default `last` takes the spatially filtered state at the last step of the window. A
+coarse run (`dt` larger by `temporal_factor`, acoustic scaling) holds that state at that step. So
+`last` is the reference for comparing with a coarse run and the target for training one. `mean` is a further time
+filter. The frame sits half a window early, fast modes cancel, and nonlinear diagnostics of the mean
+differ from the mean of the diagnostics. `center` picks the middle frame. The windows start at
+the first step, so coarse frame `k` is fine step `(k + 1) * temporal_factor`, which is step
+`k + 1` of the coarse run. A partial window at the end makes no frame.
+
+The initial state is not a slot of the time axis. It is the `initial_conditions/` group of the
+format (one frame, on the fine grid). Neurde filters it like a frame, spatially only, whatever the
+temporal factor. Neurde recomputes its vorticity from its filtered velocity and writes it to the coarse
+file under the same group. So a coarse file has the layout that a coarse run writes. The ADIOS2
+backend writes the initial state as the first step of the stream (which holds no frame), as a BP stream records it.
+
+A rollout in physical units (resolution other than 1) keeps its domain. The
+`discretization` of the output has the resolution grown by the factor that the grid shrank by.
+So `length = grid * resolution` holds on the coarse grid, in space and in time.
+A rollout in lattice units (resolution 1) keeps resolution 1, so its domain shrinks with the grid.
+
+A rollout thinned by `io.save_every_n` has unrecorded slots, where `time/time_index` is NaN. At
+`temporal_factor=1`, the rollout keeps its time axis, gaps included. With `temporal_factor > 1`, the
+frame that a window reads must be recorded. For `last` and `center`, use a factor that is a multiple of
+`io.save_every_n`, so that the windows end on recorded steps. For `mean`, it is enough that any frame in
+the window is recorded (hdf5 backend, local scheduler, averaging the frames that the window recorded).
+With a time reduction, the output is dense, and `time/time_index` is the ordinal of the coarse
+frame (the own step of the coarse run).
+
+### A porous medium
+
+Neurde averages an input that records the fluid volume fraction of each fine cell over the fluid of each coarse
+cell, not over the cell. The record is `obstacles/fluid_fraction`: 1 in fluid, 0 in a grain, and
+fractional where a grain cuts a cell. The name is `fluid_fraction`. A field
+holds its fluid value and 0 in a grain. So the plain box mean of a pressure is the pressure
+times the porosity, and it is biased low wherever there is solid. Here $\phi$ is the fraction, and the sums run over
+the $N$ fine cells of a coarse cell [@Whitaker1999]:
+
+| average     | value                     | for                                                                          |
+| ----------- | ------------------------- | ---------------------------------------------------------------------------- |
+| intrinsic   | $\sum \phi q / \sum \phi$ | a state: pressure, density, populations                                      |
+| superficial | $\sum \phi q / N$         | a flux: the datasets named in `superficial` (`velocity`, `momentum_density`) |
+| porosity    | $\sum \phi / N$           | written as `observables/porosity`                                            |
+
+The superficial velocity is Darcy's. It is what a coarse run with no grains carries (its
+divergence is the mass balance). It is also the porosity times the speed of the fluid. Naming
+no dataset in `superficial` makes the velocity intrinsic. A coarse cell with no fluid reads 0.
+A slot that a thinned rollout did not record stays NaN. The time reduction, the initial
+state (`initial_conditions/observables/porosity`) and the windows are as for any field.
+The output leaves out the fine geometry (`obstacles/`, `geometry/`), because it has no grains
+to resolve. `fluid_fraction=null` averages plainly and keeps everything.
+
+Without a fluid fraction the geometry follows the fields to the coarse grid. Each mask of `geometry/`
+takes the block maximum: the `masks/`, the overlay masks and the mask of a mesh obstacle. A coarse cell gets the flag when any fine cell in it has it, so a wall one cell thick survives. The `fluid` mask takes the block
+minimum. A cell is fluid only when all its fine cells are, so `fluid` stays the complement of `solid`. The
+output keeps the attributes of the overlay groups.
+
+The history of a moving obstacle (`geometry/history`) gets the same masks. The slot of each change moves to
+the first coarse frame whose picked fine frame (`time_method`) is at or after it. Changes that land on one
+coarse frame keep the last. The HDF5 backend does this. A BP input does not coarsen the history.
+
+This needs the `box` filter and the hdf5 backend on a local scheduler. The other filters, backends and schedulers refuse
+a file with a fluid fraction. The porosity is an observable, so a learned model asks for it
+as an `input_observable`. The `porosity_gradient` and `permeability`
+[calculators](../api/calculators.qmd) read it.
+
+The check is on the packed channel of the porosity dataset. The setup is seed 500, last frame, 2048 x 1024 to
+256 x 128, `temporal_factor=10`, and 100 s on one core:
+
+- The mean of the porosity is the fine one, 0.77075.
+- The superficial $u_x$ averaged over $y$ is 0.0999 to 0.1000 in every column. The
+  inflow speed is 0.1, so the flux through the cells is conserved.
+- The intrinsic pressure averaged over the fluid is the fine one, 3.304, where the plain box mean is 2.592.
+- The pressure drop along the channel is 6.456 on both grids.
+
+### Scheduling
+
+- `sync` / `threads` / `processes`: local Dask. Default for a laptop or a single-rank Slurm job.
+- `mpi`: each rank owns a spatial brick aligned to the coarsen factor and writes an HDF5 shard. Rank 0 builds a virtual dataset. Spectral operators use `mpi4py-fft` (`neurde[spectral]`) in an FFT slab or pencil layout (not LBM bricks).
+
+ADIOS2 writes one coarse time step at a time through `Adios2StepWriter` (no full `T × N²` output buffer). `scheduler=mpi` is HDF5-only.
+
+Multi-rank `srun` is only for `scheduler=mpi`. For `sync`, `threads` and `processes`, keep `--single-rank 1`.
+
+## Architecture
+
+```{mermaid}
+flowchart TD
+    input[Input HDF5 or BP] --> classify[Classify fields]
+    classify --> nd[ND fields]
+    classify --> time1d[1D time]
+    classify --> copy[Pass-through]
+    nd --> filter{filter}
+    filter -->|box| box[da.coarsen mean]
+    filter -->|spectral_cutoff| spec[FFT low-pass]
+    box --> write[HDF5 or ADIOS2]
+    spec --> write
+    time1d --> write
+    copy --> write
+    write --> vort[curl of coarse u]
+```

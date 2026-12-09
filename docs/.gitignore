@@ -1,0 +1,24 @@
+# Quartodoc generated files
+reference/*
+!reference/index.qmd
+objects.json
+typings/
+site_libs/
+out/
+
+# Quarto build directories
+_site/
+_freeze/
+.quarto/
+# Local preview HTML (sources stay .qmd / .md)
+**/*.html
+**_files
+_sidebar.yml
+_extensions
+
+/.quarto/
+**/*.quarto_ipynb
+_inv/
+
+# Compiled by `make shaders` from assets/shaders/*.slang
+assets/shaders/*.wgsl

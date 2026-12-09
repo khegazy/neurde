@@ -1,0 +1,46 @@
+# Finite-volume isentropic vortex carried across a periodic box with a component along its axis —
+# 3D, D3Q64, gamma=1.4. The vortex is uniform along z; the flow has w = 0.5, so the box is
+# crossed obliquely by all three axes and the lattice sees a flow that is along none of them.
+# At t = 10 the flow has gone once round x and y and twice round z (the box is 2.5 deep: the
+# cells must be cubes), so the exact solution is the initial state again.
+#
+# Run: python -m neurde.apps.simulate case=isentropic_vortex/finite_volume_3d launch.device=cuda
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d3q64
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: periodic_3d
+
+id: finite_volume_3d
+group: isentropic_vortex
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [48, 48, 12]
+    length: [10.0, 10.0, 2.5]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 100000
+    length: 10.0
+    unit: "-"
+
+physics:
+  parameters:
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 1.0e-05
+
+solver:
+  cfl: 0.15
+
+initial_conditions:
+  density: 1.0
+  pressure: 1.0
+  strength: 5.0
+  radius: 1.0
+  center: [0.5, 0.5]
+  boost: [1.0, 1.0, 0.5]

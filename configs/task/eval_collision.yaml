@@ -1,0 +1,7 @@
+# Job kind; the eval loader and its early-frame skip are the `task/eval_collision` choice.
+# Select it with `task=eval task.target=collision`.
+defaults:
+  - /task/eval_collision@eval: default
+  - _self_
+name: eval
+target: collision

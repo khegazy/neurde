@@ -1,0 +1,79 @@
+# The 2D homogeneous model of [@Xia2022, Figs. 5-6] at tau = 0.80
+# (Q = 21.22), in the paper's own SI units ([@Xia2022, Table 1]): cells of 1 m, a step of 0.5 ms,
+# 1000 kg/m^3, a 25 Hz Ricker wavelet (peak at 1.5 / f_m = 60 ms, which is what the track does by
+# default), 801 x 801 cells, the source at the centre. The first axis is the depth z and the
+# second the lateral x. tau = 0.51 (Q = 636.6) is `physics.parameters.kinematic_viscosity=6.667`.
+#
+# The lattice's own sound speed is dx / (sqrt(3) dt) = 2000 / sqrt(3) = 1154.70... m/s, which the
+# paper rounds to 1155: a layer of exactly that speed is n = 1 lattice sound speed and 2309.40... m/s
+# is n = 2, so no link is interpolated. Written 1155 it would be n = 1.0003, a fractional link
+# for every cell, and the case would run a different, interpolating scheme.
+#
+# The viscosity is [@Xia2022, Eq. 34a], nu = c^2 (tau - 1/2) dt, and sets each layer's quality factor
+# by [@Xia2022, Eq. 36], Q = 1 / (4 pi f_m dt (tau - 1/2)).
+#
+# The paper does not state its boundaries or snapshot time. A 60-cell absorbing layer on every
+# side stands in for an unbounded medium (the exact field the case is checked against,
+# `neurde.reference.acoustic`, is one); its width is in cells and its strength is a fraction of
+# the way back to rest per step, so neither depends on the unit system.
+#
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: polynomial
+id: xia-homogeneous
+group: acoustic
+units:
+  system: SI
+  characteristic_scales: { density: 1000.0, temperature: 1.0 }
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 801
+      - 801
+    resolution: 1.0
+  temporal:
+    grid: 700
+    resolution: 0.0005
+physics:
+  parameters:
+    kinematic_viscosity: 200.00000000000006
+    reference:
+      density: 1000.0
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: monopole
+        control_id: source
+        position: { cell: [400, 400] }
+        amplitude: 2000.0
+        width: 2.0
+        drive:
+          gain: { type: ricker, frequency: 25.0 }
+boundary_conditions:
+  x:
+    low:
+      type: neuman
+      absorbing:
+        width: 60
+        sigma_max: 0.3
+    high:
+      type: neuman
+      absorbing:
+        width: 60
+        sigma_max: 0.3
+  y:
+    low:
+      type: neuman
+      absorbing:
+        width: 60
+        sigma_max: 0.3
+    high:
+      type: neuman
+      absorbing:
+        width: 60
+        sigma_max: 0.3

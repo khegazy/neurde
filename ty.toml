@@ -1,0 +1,50 @@
+# Astral ty. See https://docs.astral.sh/ty/reference/configuration/
+#
+# CI runs `ty check neurde mesh_editor tests simulations experiments`. The diagnostics that predate the gate are
+# listed per rule under `[[overrides]]` below; `python scripts/ty_backlog.py` rewrites that tail
+# (shrinking it as files are cleaned, refusing a diagnostic that is new).
+
+[environment]
+python-version = "3.12"
+
+[analysis]
+# Optional extras (`spectral`, `hyperopt`), mlflow (the `tracking` extra
+# has none on Python 3.15), the MPI stack, the Blosc2 HDF5
+# filter and the PySide6 mesh editor are not installed in the type-check environment.
+allowed-unresolved-imports = [
+  "PySide6.**",
+  "blosc2.**",
+  "deephyper.**",
+  "mlflow.**",
+  "mpi4py.**",
+  "mpi4py_fft.**",
+  "nevergrad.**",
+  "optuna.**",
+]
+
+[src]
+exclude = [
+  "docs/**",
+  "datasets/**",
+  "outputs/**",
+  # Needs `triton`, a CUDA-only package the type-check environment does not have
+  # (with it installed its calls type-check differently, hence the file's ignores).
+  "neurde/kinetic/polynomials/hermite/kernels/hermite_sum_triton.py",
+]
+
+[terminal]
+# Treat warnings as failures so soft diagnostics cannot accumulate silently.
+error-on-warning = true
+
+[rules]
+# Stricter than ty defaults (Astral's recommended "strict-ish" set).
+missing-type-argument = "error"
+possibly-unresolved-reference = "error"
+
+# Tests are exempt from annotation, as they are for ruff's ANN: a bare `dict` or `tuple` in a
+# test's signature or fixture says enough, and the arguments would only restate the literal.
+[[overrides]]
+include = ["tests/**"]
+
+[overrides.rules]
+missing-type-argument = "ignore"

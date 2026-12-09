@@ -1,0 +1,418 @@
+---
+title: "Neurde Configuration: Training and Evaluation"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page is the block reference for training and evaluation. It covers the optimizer, the scheduler, gradient clipping, the loss, the loops, pretraining on several cases and the weights of a run.
+It is a separate page because a reader who tunes a training run needs these blocks and not the rules of composition. Those rules are on [Neurde Configuration](index.qmd). The sibling pages are [Case blocks](case-blocks.qmd), [finite-volume cases](finite-volume.qmd), [Launch, IO and run directories](run.qmd) and [Plots and visualization](plots.qmd).
+
+## Optimizer, scheduler, gradient clipping
+
+`configs/config.yaml` loads these three groups at the root, so you can dot-override them directly. At finalize, `promote_training_sections` **moves** them into `task.train.*`. It lays what the command line already set on `task.train` over the root block, then replaces the target:
+
+```python
+OmegaConf.update(cfg, target, OmegaConf.merge(block, chosen), merge=False)
+```
+
+The root `augmentation` goes to `task.train.dataset.augmentation` in the same way.
+
+### Presets
+
+```bash
+# Swap the whole optimizer
+optimizer=muon
+optimizer=lion
+# Dot-override on top of the loaded preset
+optimizer.lr=2e-4
+optimizer.weight_decay=0.0
+# Swap the whole scheduler
+scheduler=cosine_annealing
+scheduler=rex
+# Dot-override on top (the keys of the preset: T_max for cosine_annealing, total_steps for rex, pct_start for onecycle_lr)
+scheduler.T_max=100
+scheduler.pct_start=0.3
+# Gradient clipping
+gradient_clipping=adaptive
+gradient_clipping.max_grad_norm=1.0
+# Geometric augmentation of the train split (see utils/augmentation.qmd)
+augmentation=geometric
+augmentation.flip=false
+```
+
+| Preset                   | File                              | Notes                                                                                                                                    |
+| ------------------------ | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `adamw` (default)        | `optimizer/adamw.yaml`            | `lr: 5e-4`, `weight_decay: 1e-4`                                                                                                         |
+| `lion`                   | `optimizer/lion.yaml`             | from `pytorch_optimizer`                                                                                                                 |
+| `muon`                   | `optimizer/muon.yaml`             | matrix parameters go to Muon, 1D and embedding parameters fall back to AdamW                                                             |
+| `fixed_warmup` (default) | `scheduler/fixed_warmup.yaml`     | linear warmup then constant `optimizer.lr`                                                                                               |
+| `cosine_annealing`       | `scheduler/cosine_annealing.yaml` | Torch `CosineAnnealingLR`                                                                                                                |
+| `onecycle_lr`            | `scheduler/onecycle_lr.yaml`      | peak LR is `optimizer.lr` only                                                                                                           |
+| `rex`                    | `scheduler/rex.yaml`              | `REXScheduler` from `pytorch_optimizer`                                                                                                  |
+| `cooldown`               | `scheduler/cooldown.yaml`         | constant, then a `1 - sqrt(t/T)` cooldown                                                                                                |
+| `step_lr`                | `scheduler/step_lr.yaml`          | `StepLR`                                                                                                                                 |
+| `static` (default)       | `gradient_clipping/static.yaml`   | scales gradients down to `max_grad_norm: 1.0`. The adaptive clipper is off (`enabled: false`)                                            |
+| `adaptive`               | `gradient_clipping/adaptive.yaml` | ZClip: `enabled: true`, no fixed cap (`max_grad_norm: null`)                                                                             |
+| `geometric`              | `augmentation/geometric.yaml`     | `translate`, `flip` and `permute`, promoted into `task.train.dataset.augmentation` ([geometric augmentation](../utils/augmentation.qmd)) |
+
+`enabled` is the switch of the adaptive clipper, not of clipping. `static` has it off and still clips to its fixed `max_grad_norm`. `adaptive` has it on with no fixed cap. If you set both (`gradient_clipping=adaptive gradient_clipping.max_grad_norm=1.0`), the trainer applies the cap first, then the adaptive rule.
+
+Every scheduler steps once per optimizer step, so `T_max`, `step_size`, `warmup_steps` and `total_steps` are counts of optimizer steps, not epochs. The trainer sets the length of `OneCycleLR` to the length of the run. The file of each preset says what each of its keys does.
+
+**The peak (maximum) learning rate is always `optimizer.lr`.** Neurde does not support `scheduler.max_lr`. A scheduler that requires `max_lr` (for example `OneCycleLR`) receives it from `optimizer.lr`.
+
+Neurde resolves the optimizer `type` from `torch.optim` first, then from `pytorch_optimizer` (except `Muon`, which uses custom parameter grouping). It resolves the scheduler `type` from `torch.optim.lr_scheduler` first, then from `pytorch_optimizer`.
+
+### Checkpoint and logging cadence (step-based)
+
+```bash
+runtime_logging.every_n=100                            # validation, logging, rotating checkpoints
+task.train.loop.save_milestone_steps=[5000,10000]      # milestones, kept forever
+```
+
+**Checkpoint files.** Every `runtime_logging.every_n` steps the trainer writes `_save-latest_step-<N>.pt`. A step whose validation loss is the best so far also writes `_save-optimal_step-<N>.pt` (and moves the `save-optimal.pt` alias). Each kind rotates, so a run holds one of each however long it trains. A save deletes the other `latest` files of its tag in the directory, including those of the run it resumed. It also deletes the other `optimal` files when it writes an optimal one. The deletion does not apply when the component keeps them (`keep_latest`). Milestones and the files of another tag stay. The learned components (learned closures, stabilizer, FNO) write their own latest and optimal files on the same steps. `every_n: 0` turns the periodic saves off. A graceful shutdown (a signal, or the walltime margin of a Slurm job) still writes a `latest`. The trainer asks for a shutdown before each batch, except the first batch of an epoch, and after each optimizer step. The ranks agree on the answer by one all-reduce, so all of them stop after the same step. A shutdown skips the closing validation of the run, and the next job continues it.
+
+The trainer writes **milestones** (`_save-milestone_step-<N>.pt`) only at the global steps in `task.train.loop.save_milestone_steps`, never on the `every_n` cadence. It never deletes them. A milestone is the trainer bundle alone (model, optimizer, scheduler, RNG, curriculum and trainer state). It does not write the component files or touch the rotating `latest` and `optimal`. A milestone between cadence steps therefore cannot replace the newest weights that a resume reads. A run resumes from one with `task.train.from_checkpoint=<path>`. Scaling cooldown jobs do this (see [Scaling Campaigns](../campaigns/scaling.qmd)). Each milestone is a full checkpoint, so list only the steps to branch from.
+
+`runtime_logging.every_n` controls periodic logging for **both** simulation rollouts and training. During simulate and eval it applies to physics solver steps (`[rollout]` heartbeats and simulation statistics). During training it applies to optimizer steps (console loss lines and W&B/MLflow scalars). Learned closure equilibrium plots inherit the same cadence unless you override it with `plots.training.step_every_n`. Set `every_n: 0` to disable periodic log output. The `sim_stats/<component>/<metric>` values are the mean of each metric over the steps since the previous log, reduced over ranks. They cover Newton iteration counts, how hard the stabilizer worked, DUGKS step controls and face predictor-corrector counters. Their maxima are over those steps too. They are not the values of the step that the run happened to log. `sim_stats_summary/*` are the same numbers over the whole rollout. Training forwards automatically suppress rollout logs, and only train metrics emit at the configured cadence.
+
+Solver training also logs **`train/pred_length`** at each tracker step (current curriculum rollout horizon). The value steps up when the explicit curriculum advances.
+
+## The loss {#the-loss}
+
+A case names no loss. The recipe of the task (`configs/task/<task>/default.yaml`) lists every loss term it knows, each with the facts it applies under. One recipe therefore serves every physics:
+
+```yaml
+loss:
+  total_variation_diminishing:
+    scale: 0.1
+    observables: [temperature, velocity, density]
+    when: [feature:shocks]
+  mse_acoustic:
+    metric: mse
+    observables: [density, velocity, Feq]
+    variable_scales: [1.0, 1.0, 0.1]
+    when: [physics:acoustic]
+```
+
+The run uses a term when the run's facts meet it. `when` lists facts that must all hold. `any` lists facts of which at least one must hold. `unless` lists facts that must all be false. The facts are of four kinds:
+
+- `physics:<type>`.
+- `feature:<tag>`, one of the `features:` of the case (`shocks`, `turbulence`, `wake` or `magnetic_divergence`), what its flow has.
+- `stabilizer:<type>`, the stabilizer of the model, so the DEQ family gets `jac_reg`.
+- `targets:<name>`, a mesoscopic variable the dataset supervises.
+
+`metric` names the function when the key is not it, and `target_dists` in an `observables` list stands for the target populations of the dataset. `neurde/runtime/hydra/recipe_terms.py` does the choosing. It refuses a metric that two conditioned terms both claim.
+
+The command line tunes a term by its metric (`task.train.loss.total_variation_diminishing.scale=0.5`, `task.train.loss.mse.variable_scales=[1,1,0.5]`). A term with no condition, keyed by a metric, patches the one that applies as that metric. Add a term as a line of a recipe file, or as a new recipe (`task/train_collision/thermo.yaml`).
+
+A package adds a metric of its own with `register_metric_term`. The recipe is in [Evaluation in Python](../api/evaluation.qmd#extend-it). Four flags of the decorator mark a term that reads more than the one variable that it scores. `whole_state` reads the whole prediction. `reads_scratch` reads the scratch bags of the forward. `requires_spatial_shape` needs the shape of the grid. `reads_equilibrium` reads `Feq` beside `F`. A recipe names the term as it names a built-in one.
+
+The error norms of a field against its data are `mse` and `l1` (means over every cell), `relative_mse` and `relative_l2`. `relative_mse` is each cell's squared error over its own target's square, so a small population counts as much as a large one. `relative_l2` is the norm of the error over the norm of the target. The loss takes it per sample and step over all its channels and cells, then averages it. `relative_l2` is the loss that the Sod scripts of the Neural Equilibria authors train on (`task.train.loss.relative_l2.observables=[Geq]` in place of the `mse` of the recipe).
+
+The run computes and reports a term with `monitor_only: true` (in training steps and mid-train validation, `valid/<metric>-<variable>`), but never adds it to the loss. The recipes carry such monitors for what a run watches rather than optimizes. They are `mean`, `std`, `min` and `max` of the predicted `stability_scale` (a scale with no spread has collapsed to the BGK value 2). They also include `penalize_stability_scale` in `task/train_collision/thermo` (the recipe also holds `second_law_equality`, and loads `Feq` for both), and the divergence of B (`mean_squared` on `divergence_b`). Setting `monitor_only=false` on the command line turns one into a loss term. Validation has no metric set of its own: it scores the terms of the loss. `recipe=spectral` on `train_solver` swaps the objective of a turbulent case for the energy-spectrum terms (`relative_kinetic_energy`, `shell_energy_low_k`, `shell_energy_mid_k`, `shell_energy_high_k_excess`) beside the Huber and second-law terms.
+
+A case says what its flow has with `features: [shocks]`, next to `group:`. The tags mean:
+
+| Tag                   | The flow has                                                                                                                                                               | Example                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `shocks`              | discontinuities the solution must not overshoot (a TVD loss term applies)                                                                                                  | `flow_around_objects/cylinder`          |
+| `turbulence`          | a turbulent flow, scored on its spectrum and the second law                                                                                                                | `taylor_green_vortex/*`                 |
+| `wake`                | vortices shed behind an obstacle                                                                                                                                           | `flow_around_objects/cylinder_acoustic` |
+| `magnetic_divergence` | a magnetic field whose divergence the case records (`mhd_b_gradients`): the solver run reports it, and penalizes it when `task.train.loss.mean_squared.monitor_only=false` | `mhd/orszag_tang_vortex_test`           |
+
+### Diagnostics
+
+What a forecast reports besides the fields is also a recipe, `configs/task/eval_solver/default.yaml`, whose terms take conditions the same way. `shock_flow` (density fluctuation, peak speed, kinetic energy) applies to a `compressible_fluids` case with `shocks`. `vortex_dynamics` (kinetic energy, enstrophy, palinstrophy, divergence-to-vorticity ratio) applies to a case with `turbulence` or `wake`. A weakly compressible case with a wake therefore gets `vortex_dynamics`, not the gas list. The names are scalar series from `neurde/diagnostics/diagnostics.py`. To report others, add a term to the recipe, or set `task.eval.forecast.diagnostics=[...]` on the command line.
+
+### One-step metrics
+
+The `training_eval` block of the same recipe scores the model one step ahead. It computes the `mse` and `l1` of every field that the prediction and the data share, over each split of the data. It writes them as `results/training/metric_evals_<split>.h5` (a name per field, for example `mse-density`). The split is the one that the checkpoint trained on. The eval reads it from the `train_config.yaml` that the trainer saved beside the checkpoint, so it scores `train`, `valid` and `test` apart. An `eval` with no model trained on nothing and writes one file for the whole dataset (`metric_evals_all.h5`). The eval refuses a checkpoint with no such file beside it: name the split with `task.eval.dataset.data_split=[train, valid, test]`, or skip the metrics with `task.eval.training_eval=null`. A batch is one sample. Add metrics by adding terms to `training_eval.evaluation` in the recipe or on the command line (`++task.eval.training_eval.evaluation.relative_mse.observables=[density]`).
+
+## Loops and curriculum
+
+The training length is the task's **recipe** (`configs/task/<task>/`), not the case's. A task loads its `default` recipe, and `recipe=<name>` picks another one for the task being run (`recipe=smoke task=train_solver` is `task/train_solver@task.train=smoke`). A recipe carries a `loop:` block with two sub-blocks:
+
+- **`epochs`** — the epoch budget of non-temporal learned closure/stabilizer pretraining, an integer.
+- **`curriculum`** — the staged rollout curriculum of solver training: `pred_lengths` (rollout horizon per stage) and `N_epochs` (epochs per stage), positionally aligned. Optional `curriculum.patience` advances to the next stage early when validation stops improving (see below).
+
+```yaml
+# configs/task/train_solver/default.yaml
+loop:
+  curriculum:
+    type: explicit
+    patience: 10
+    pred_lengths: [1, 5, 10, 25, 50, 100]
+    N_epochs: [20, 30, 40, 50, 70, 90]
+```
+
+Shipped recipes:
+
+- `default` for every training task (300 epochs for the single-step stages, the 6-stage curriculum above for the solver).
+- `smoke` (one epoch, one-step rollouts).
+- `train_solver/long` (12 stages up to 2500 steps).
+- `train_solver/ipta` (the default with sparse gradient targets, [below](#n-targets)).
+- `train_closure/synthetic` (the step budget of an on-the-fly synthetic stream).
+
+The `train_closure/synthetic` recipe selects the `learned_closure_synthetic` dataloader. Drop a YAML in `configs/task/<task>/` to add one. Any leaf still wins over the recipe: `task.train.loop.epochs=7400`.
+
+The `type` of `curriculum` names a registered curriculum. `explicit` is the one that Neurde ships. A package adds another with `register_curriculum`. The recipe is in [Runtime in Python](../api/runtime.qmd#extend-it). The config keeps its keys: `pred_lengths`, `N_epochs` and `patience`.
+
+Solver training **always requires a curriculum**, and there is no fallback to a single `N_epochs`. If you do not want a curriculum, use `recipe=smoke`, which has a single-stage curriculum with `pred_lengths: [1]`.
+
+### Sparse temporal targets (IPTA) {#n-targets}
+
+For temporal solver training, the dataset can supervise **every** step along the curriculum horizon or only a **sparse** subset. This is **IPTA**, the Incremental Progress Training Algorithm [@Bansal2022], in the sparse-subset form that the entropic learned closure paper uses [@LaraBenitez2026, App. F.4]. Of a rollout of $T$ steps, the loss scores $K$ targets (`n_targets`, the paper's $K_{mem}$). The rollout to each target runs without a graph, and one differentiable step from the state before the target scores it. The gradient is therefore a sum over the $K$ targets, and the memory is that of the evaluations held at once, not of the horizon. `recipe=ipta` on `train_solver` selects $K = 16$ with the `logarithmic` placement, the deterministic schedule of the paper (sparse early, denser toward the end). The stochastic schedule of the paper is not implemented. The spacing and the one-step evaluation of the repository are not verified to be those of the paper exactly (`neurde/training/grad_strategies/chunked.py`).
+
+| Knob                                   | Default                      | Role                                                                                                                                                                        |
+| -------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task.train.dataset.pred_length`       | from dataloader / curriculum | Rollout horizon (curriculum raises this via `reset_pred_length`)                                                                                                            |
+| `task.train.dataset.n_targets`         | `null`                       | Cap on how many target times the dataset loads. `null` or `≥ pred_length` gives dense consecutive targets (`1...pred_length`). `n_targets < pred_length` gives spaced times |
+| `task.train.dataset.temporal_sampling` | `logarithmic`                | Placement of sparse times: `linear` or `logarithmic`                                                                                                                        |
+
+```bash
+# Dense BPTT (default): every step in the horizon is a supervised target
+python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+
+# Sparse: 5 supervised times along the horizon (gaps use the trainer's
+# non-consecutive / no-grad branch)
+python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver \
+    task.train.dataset.n_targets=5 \
+    task.train.dataset.temporal_sampling=logarithmic
+```
+
+A term that compares the steps of a rollout (`total_variation_diminishing`) compares the successive scored targets, however far apart. The total variation of a monotone scheme falls from any state to a later one. A spaced rise is therefore a violation like a consecutive one. The first target of a block has no earlier one to compare with. The gradient of a pair stops at the boundary of a memory chunk (the earlier state of the pair is held without its graph). The value of the term therefore does not depend on how memory splits the block. Its gradient has no part through the earlier state across a boundary. The term refuses a case whose fluid mask moves in time. Before this, the term scored zero on every spaced target.
+
+`n_targets` is an absolute count, not a fraction of `pred_length`. While the curriculum horizon is still `≤ n_targets`, training stays dense. Sparsity appears once the horizon exceeds the cap. This is orthogonal to `launch.train_micro_batch_size` (batch axis only).
+
+Presets: `configs/dataloader/solver_neurde.yaml` exposes `n_targets: null` and `temporal_sampling: logarithmic`.
+
+### Chained calls of a block surrogate {#block-chain}
+
+A block surrogate (`block_size > 1`) maps a state `block_size` solver steps ahead. Its horizon is a chain of calls: the output of one call is the input of the next. A rollout that records every step has `pred_length = n * block_size` for a horizon of `n` calls. Set `task.train.dataset.n_targets` to `n`. The loss then scores every call, and one graph keeps the whole chain. The network keeps only the input of each call while it trains, so the memory grows slowly with `n`. The trainer refuses a horizon whose targets are not the calls 1 to `n`.
+
+```bash
+# A horizon of 4 calls of a 16-step block: every call is scored
+python -m neurde.apps.train case=<group>/<case> task=train_surrogate solver=surrogate surrogate=block_cnn \
+    ++surrogate.block_size=16 \
+    ++task.train.dataset.pred_length=64 ++task.train.dataset.n_targets=4 \
+    ++task.train.dataset.temporal_sampling=linear
+```
+
+The pushforward trick [@Brandstetter2022, Sec. 3.1] feeds the model a state that it made itself. `task.train.loop.pushforward=P` sets the most calls that a step runs without a graph. The step draws a number $m$ from 0 to $P$, uniformly, from its global step. It runs $m$ calls from the input of the sample without a graph. It then trains the next $n - P$ calls on the state that they made, against the targets of those calls. The horizon must hold more than $P$ calls. With $n = 2$ and $P = 1$ the step draws between a one-call loss and the loss of the paper, which unrolls one call without a graph.
+
+```bash
+# A horizon of 4 calls; each step runs 0 to 3 of them without a graph and trains the rest
+... ++task.train.loop.pushforward=3
+```
+
+The trick belongs to a block surrogate. Any other model refuses `loop.pushforward`.
+
+### Jump lengths of one surrogate {#jump-lengths}
+
+A network surrogate with `block_size=1` takes one step to the next frame of its sample, and the frames can be any number of solver steps apart. A rollout that records every step gives any jump length: `pred_length=K` with `n_targets=1` is one jump of `K` steps. One network can learn several jump lengths. Mix the rollout in once for each length. A mixture member takes its own horizon, `pred_length`, in recorded frames after the input frame. A batch is cut from one member. Every batch has one jump length.
+
+```yaml
+task:
+  train:
+    dataset:
+      pred_length: 4        # the run's own rollout: jumps of 4 steps
+      n_targets: 1
+      mixture:              # the same rollout at the other lengths
+        - {simulation: <group>/<case>/<key>, physics_config: {...}, pred_length: 8}
+        - {simulation: <group>/<case>/<key>, physics_config: {...}, pred_length: 16}
+```
+
+The network needs the jump length as an input, or it cannot tell a jump of 4 steps from a jump of 32. `surrogate.time_conditioning=log_channel` appends $\log_2 \mathrm{Co}$ to the input as a constant channel, with $\mathrm{Co}$ the Courant number of the jump. `channel` appends $\mathrm{Co}$. The number comes from the frame table of the sample, so a jump of twice the length is one more unit of the log channel. To roll a trained network out at one jump length, give each call a carrier that holds the clock of its jump (`horizon_time`, `horizon_index`).
+
+Step-based knobs (separate from the curriculum):
+
+```bash
+task.train.loop.save_milestone_steps=[5000,10000]   # milestones only at these steps
+runtime_logging.every_n=100         # validation, logging, rotating checkpoints
+task.train.loop.max_steps=100000    # hard cap on total optimizer steps
+launch.eval_batch_size=2            # mid-train valid/test only; null = train batch
+```
+
+**Every sample is used once.** No split drops a sample, and none weighs twice. The ranks of a run take part in one collective for each batch, so every rank runs the same number of whole batches in an epoch, `ceil(ceil(N / ranks) / batch)` of them. A rank that holds fewer samples than that, and the last batch of a split that does not divide, are filled with samples that the rank drew already. The trainer runs the real samples of a batch only and weighs each by `1 / batch`, so the gradient of an epoch is the sum over the samples of the split over the batch size, on any number of ranks. A micro-batch with no real sample runs one copy at weight 0, so that its collectives and its backward pass pair with the other ranks. A step with fewer real samples is a smaller step: it holds less of the gradient. Validation scores every sample once. A rank with fewer samples runs its last batch again without scoring it, and a mixture batch that the sampler filled with copies scores its real samples only. A validation split with fewer samples than ranks, and a training split with fewer samples than one batch, raise `ValueError`. A mixture that `mixture_weights` weights draws its rollouts with replacement on purpose, and each draw counts.
+
+The trainer runs a batch in micro-batches that the free memory of the device sets, with at most `launch.train_micro_batch_size` samples each. The gradient of the batch is the mean over its samples, however the trainer splits it. A run that acts on the clock takes one sample at a time, in training and in mid-train validation. Examples are runtime-control tracks and a forcing law driven by the step.
+
+Every loss term has a cadence: `every_n_steps` (from step 0), `on_validation` (default `true`) and `enabled`. The cadence does not rescale the term's weight. The `jac_reg` term of the `train_collision` recipe (it applies to the DEQ models) is the one that needs a cadence. It is the Hutchinson estimate of $\|J\|_F^2/d$ of the map of the model. The run evaluates it only on the steps that score it, every 100th. It does not evaluate it in mid-train validation (`jac_reg.on_validation: false`), so valid reports the task metric only. Set `on_validation: true` when you need `valid/jac_reg-*` and can afford it.
+
+### Patience (two independent knobs)
+
+Both default to **off** when omitted or `null`, and training runs the full curriculum or epoch budget.
+
+| Field                                               | Scope                | When evaluated                                                                               | Meaning                                                                                                                                                                                                                                                                                                    |
+| --------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task.train.loop.curriculum.patience` | One curriculum stage | Each **validation event** (`runtime_logging.every_n` optimizer steps), at the next epoch end | After _N_ consecutive validations without beating the best valid loss of the stage, the loop advances to the next `pred_length`, even if `N_epochs` for the stage has not elapsed. An epoch with no new validation counts for nothing. So `every_n` times _N_ steps is the shortest that a stage can last. |
+| `task.train.loop.patience`                          | Whole run            | Each **validation event** (`runtime_logging.every_n` optimizer steps)                        | After _N_ consecutive validations without improvement, the loop stops training early.                                                                                                                                                                                                                      |
+
+Examples:
+
+```bash
+# Default recipe: 6 stages, early advance after 10 validation checks without improvement.
+python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+
+# TGV-style per-stage early advance (`recipe=long` sets it).
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq task=train_solver \
+  task.train.loop.curriculum.patience=3
+
+# Global early stop after 20 validation checks without improvement (20 × every_n steps).
+python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver \
+  task.train.loop.patience=20 runtime_logging.every_n=100
+```
+
+## Pretraining on several cases {#mixed-pretraining}
+
+`data=[caseA, caseB, …]` trains a closure or a stabilizer (`train_component`) on the rollouts of
+several cases at once. The first case is the `case` of the run (you can leave it off: `data=[a,b]` alone means `case=a`), and the
+model is built for it. Compose builds each of the others from the same overrides with only its case swapped, so
+`case.discretization.spatial.grid=[128,128]` reaches every one. Neurde files each under its own identity. Compose
+puts their dataset directories in `task.train.dataset.mixture`. Every split (train, valid, test) is the concatenation
+of the own splits of the cases by time, shuffled together. A batch therefore draws from each case in proportion to its length
+(`MixtureDataset`, `neurde/data/rollout/mixture.py`).
+
+```bash
+python -m neurde.apps.train \
+    'data=[<group>/<case_a>,<group>/<case_b>]' \
+    model=stabilizer_mlp task=train_component task.target=collision
+# one model, two Reynolds numbers (a case file each); evaluate it on each separately
+python -m neurde.apps.eval case=<group>/<case_b> model=stabilizer_mlp \
+    task=eval task.target=collision weights.stabilizer=outputs/<group>/<case_a>/train_component/<job>
+```
+
+The cases can differ in their physics (a Reynolds number, an initial condition) and in **how many cells they are
+on**. One case can be on 256² and another on 512², and each batch is cut from one case (below). The cases must not differ in what the model
+is built for and in what produced the data. These are the lattice, collision, units, the cell size and the time step
+(`discretization.*.resolution`), solver, the closures that made the data, physics type and dtype. Compose refuses a case that
+differs, and it lists each leaf (`physics.type: … 'weakly_compressible_isothermal_fluids', … 'compressible_fluids'`). How many
+cells a grid has, how many steps a rollout ran and what a run recorded (`output_dists`) are not differences. Neurde checks the datasets
+again when it opens them (units, characteristic scales, cell size, step).
+
+**Batches.** A batch is cut from one case, so its samples share a grid and a unit system. `MixtureTrainSampler` and
+`MixtureEvalSampler` shuffle the samples of each case, cut them into whole batches, and shuffle the batches
+together. A case with fewer samples than a batch is refused. `collate_supervised_samples` refuses a batch whose samples state
+different units. A stabilizer or closure network acts on the cells of a sample, so it reads a 256² and a 512² batch alike.
+A model that did not (a CNN or FNO over the whole field) is built for one grid. The sampler draws a batch from each case in
+proportion to its length, unless `task.train.dataset.mixture_weights=[w1,w2,…]` (in the order of `data`) says otherwise. A
+case that is drawn more than it has batches is cycled through again. Neurde does not yet draw mixed batches across ranks.
+
+**Conditioning.** A model can read what differs between the cases. `input_observables` of a model can name, besides a field,
+a scalar that the run recorded or a parameter of the physics of the case. Examples are `viscous_time_F` (the viscous time of the mass population, before the stabilizer) for the scalar, and `reynolds` and
+`mach` for the parameter. The dataset gives every sample these as constant fields of _its own_ case. A sample of the Re 62.5k case reads 62500,
+never the 50000 of the case that the model was built from. Compose lists them in `task.train.dataset.conditions` from the labels
+that the networks of the model read. A label that is neither a field nor either of these is resolved from the context that the model was
+built with, as before.
+
+| Model                     | Reads besides `F`, density, velocity                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `stabilizer_mlp`          | nothing: a state-only stabilizer                                                                               |
+| `stabilizer_mlp_tau`      | `viscous_time_F`: τ − ½ of the case once converted to lattice steps, which sets the viscosity in lattice units |
+| `stabilizer_mlp_reynolds` | `reynolds`                                                                                                     |
+
+At a fixed Mach number, τ − ½ = ν / c_s² = Ma N / (c_s Re) goes as the number of cells over the Reynolds number.
+Here ν = U N / Re and U = Ma c_s (`resolve_kinematic_viscosity`). The same Re on two grids therefore relaxes differently. Compare the τ and Re models
+when the grids differ. Conditioning on a recorded scalar works for training and evaluation on rollouts. A solver rollout
+(`train_solver`) has no sample to read it from and falls back to the parameters of the case.
+
+**Validation by case.** The trainer validates each case on its own, in the same pass of one loader. One pool of workers serves all cases, not one pool per
+case. `valid/loss` (the number that the best checkpoint and the scheduler read) is their mean weighted by samples. It reads each case
+in time order, evenly thinned to `task.train.dataset.valid_samples_per_dataset` samples if the case has more, and cuts it to whole batches. A value below one batch still reads one batch. The cost therefore does
+not grow with the number of cases. Unset reads them all. The tracker gets every metric of every
+case (`valid/<case>/loss`, with `<case>` the case id minus the words that all the cases share, `Re-50k`).
+`<run>/results/valid_by_dataset.csv` gets every case at every validation, whatever the tracker is. The console gets one line.
+With up to four cases, it shows the loss of each case. With more, it shows the count with the minimum, median and maximum and which cases
+are the extremes. The code is in `neurde/training/per_dataset.py`. The loss is a plain mean squared error, so a case whose target varies more
+dominates the pool. Read the per-case values.
+
+Only `train_component` on rollouts takes `data`. The relaxation time of a solver belongs to its physics,
+one per case, so Neurde does not support a solver run on a mixture. The own physics of each case is what Neurde rebuilds an equilibrium
+that its rollout omits from. The default directory and the tracker name of the run are those of the first case (Neurde appends `+N` to the tracker
+name). Give `hydra.run.dir` to name the directory otherwise.
+
+## Weights {#component-pretrain}
+
+`weights.<component>=<ref>` says where the learned components of a run start from. It is one
+spelling for every stage. The stages are a closure finetune, a solver that starts from a trained closure
+and stabilizer, and an eval of a trained solver. It names no case: the weights of a
+closure trained on one problem can start a run on another.
+
+| Name                                     | Component                                                                  |
+| ---------------------------------------- | -------------------------------------------------------------------------- |
+| `solver`                                 | the whole solver (its closures and stabilizer inside), or a surrogate |
+| a population label (`F`, `G`, `Gmag`, …) | that closure                                                               |
+| `stabilizer`                              | the stabilizer                                                        |
+
+A `<ref>` is a checkpoint file or a training run (its directory, or its `checkpoints/`).
+A run means the newest `*_save-optimal_step-*.pt` that it holds for that name. That file is in the component's own directory
+when the run trained several (`checkpoints/G/`, `checkpoints/stabilizer/`, as a
+solver run keeps them). Otherwise it is the own file of the run. Compose replaces the ref with that file, so
+`resolved_config.yaml` records what the run used, and a ref with no checkpoint fails before
+anything is built. The names that a task accepts are the learned components that it builds.
+`train_component` of a closure accepts its `task.population`. `train_component` and `eval` of the collision accept `stabilizer`.
+`train_solver` and `eval` of the solver accept `solver` plus each learned closure and a learned stabilizer
+model of the model. Any other task accepts none. Compose refuses another name and lists the accepted names.
+
+```bash
+# finetune a closure from a synthetic pretrain
+python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component \
+    task.population=G weights.G=outputs/flow_around_objects/cylinder/train_component/seed-683
+# a solver from a trained closure and stabilizer (two runs)
+python -m neurde.apps.train case=... model=<model> task=train_solver \
+    weights.G=outputs/.../train_component/seed-683 weights.stabilizer=outputs/.../train_component/seed-683
+# evaluate a trained solver
+python -m neurde.apps.eval case=... model=<model> task=eval \
+    weights.solver=outputs/.../train_solver/seed-683
+```
+
+A run that starts fresh (no resume bundle in `checkpoints/train/`) loads the weights before its
+first step. A resume continues from its own checkpoints and ignores `weights`. A learned component
+with no entry starts from scratch, and the log says so. Nothing is looked up beside the run. An
+`eval` with a `model` and no `weights` is refused. An `eval` with neither is the
+numeric baseline. A `train_solver` run after a closure run names that run.
+
+**Stable optimal alias:** every time `CheckpointStore` writes an optimal checkpoint, it also updates
+`checkpoints/save-optimal.pt` (a symlink to the latest step file, or a copy). It is a checkpoint file,
+so campaigns can name `weights.stabilizer=outputs/.../checkpoints/save-optimal.pt` without parsing step
+numbers. Compose resolves a symlink, so the run records the step file that it pointed at.
+
+**What a checkpoint is checked against.** The checkpoint of a learned component (a learned closure, a
+stabilizer) carries its _interface_. The interface holds which component it is (the label of a closure, or `stabilizer`),
+its resolved config and its lattice. Neurde writes it under `interface` beside the weights
+(`neurde/checkpoints/interface.py`). Loading the checkpoint, from `weights` or a resume, compares the interface with that of the
+loading component and refuses a difference by name (`component: checkpoint 'G', this run 'F'`,
+`model.method.activation: checkpoint 'relu', this run 'tanh'`). Before, a different
+activation, renormalization, front-end transform or input list loaded without a word and computed
+another function. Only a width that changed a shape was caught. The settings that leave the function
+of the parameters alone are exempt. `INTERFACE_EXEMPT` on each stabilizer config lists them: the filter, how the
+front end was fitted, and the solver tolerances of a DEQ. A checkpoint written before this carries no
+interface and loads with a warning.
+
+## Numerical eval {#numerical-eval}
+
+`task=eval` with no `model` and no `weights` builds the **numeric** solver stack (`equilibrium_closure` / `collision.stabilizer`) and runs the same forecast and metrics path as a trained solver, **without** loading a `.pt` checkpoint.
+
+```bash
+python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval
+```
+
+|                                             | `eval` with a `model`                | `eval` with no `model` and no `weights`                            |
+| ------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
+| Physics stack                               | deploy (`model` over the case)       | simulate (`equilibrium_closure` / `collision.stabilizer`) |
+| Checkpoint discovery / load                 | yes                                  | skipped                                                            |
+| `checkpoints/` under run dir                | created                              | not created (no `site` files)                                     |
+| Eval recipe (forecast, metrics, dataloader) | same case `eval` / `forecast` groups | same                                                               |
+
+Use this for BGK or numeric-equilibrium baselines against the same held-out rollouts as the learned solvers. The task loads no weights and refuses `weights.*`.

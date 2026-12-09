@@ -1,0 +1,23 @@
+# Entropy Root DEQ as the entropic learned closure paper describes it (Appendix C, Table 4): alpha is
+# the DEQ state, alpha_{k+1} = 2 + tanh(g(z, alpha_k - 2, hints)), GroupNorm convolution stacks,
+# the residual hint at gain 1e10 and the Newton hint through tanh at gain 1e3, Broyden forward
+# and backward with the implicit gradient. Under AMP the network is float32 and only the encoder
+# runs in the autocast dtype.
+# Meant to be composed with ``front_end.transform: none`` (the group norm scales the
+# features); see ``models/stabilizer_paper_entropy_root_deq.yaml``.
+#
+# Selected via: defaults: [/collision/stabilizer/learned@stabilizer: paper_entropy_root_deq]
+type: paper_entropy_root_deq
+deq_max_iterations: 18
+deq_tol: 0.001
+f_solver: broyden
+b_solver: broyden
+ift: true
+alpha_init: 2.0
+alpha_min: 1.0
+alpha_max: 3.0
+hidden_dim: 64
+num_layers: 5
+activation: relu
+residual_hint_gain: 1.0e10
+newton_hint_gain: 1.0e3

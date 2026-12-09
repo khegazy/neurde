@@ -1,0 +1,315 @@
+---
+title: "Renormalizations: what a network reads and what it returns"
+date: 2026-11-29
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+filters:
+  - typst-render
+typst-render:
+  root: /
+  format: svg
+---
+
+A learned network does not read or return raw solver values. A fixed map scales what it reads.
+A second map turns what it returns into a field of the solver. This page defines those maps,
+says why each has its form, and states the hypotheses that each one makes. Each hypothesis has
+the measurement that would refute it.
+
+The case and the lattice fix every map on this page. None of them reads a statistic of
+the data. The one exception is `zscore`, which reads the training split and is the comparison.
+
+| Network | Map | Config key | Reads data? |
+| ------- | --- | ---------- | ----------- |
+| Closure | Output form: raw output to populations | `renormalization` | no |
+| Closure | Input map: observables to features | `method.input_transform` | no |
+| Closure and step | Loss: error to a scalar | `task.train.loss` | no |
+| Step | Representation: state to network channels, and back | `representation` | `zscore` only |
+| Step | Output kind: what the network predicts | `output` | no |
+
+: The maps of this page. {#tbl-maps}
+
+The networks themselves are on the page [Learned architectures](architectures.qmd). The
+measurements of the closure maps are in a [research note](https://github.com/khegazy/kinet/blob/main/docs/notes/research/closure_representation_study.md).
+The one-step measurements of the step representations are on the page
+[Population representation](representation.qmd).
+
+## Closure output forms
+
+### Definition
+
+The closure network returns a raw output $z_q \in \mathbb{R}$ for each lattice direction
+$q = 1, \dots, Q$. See the [closure network](architectures.qmd#closure-network-mlp). The output form maps $z_q$ and the observables of the cell to
+the population $f_q$. Let $\rho$ be the density, $\mathbf{u}$ the velocity and $T$ the
+temperature. Let $E = C_v T + |\mathbf{u}|^2/2$ be the specific energy, with $C_v = R/(\gamma - 1)$.
+Let $w_q(T)$ be the lattice weights at the temperature $T$. They sum to 1.
+
+| `renormalization` | $f_q$ | Positive | Sum of $f_q$ | Value at $z = 0$ |
+| ----------------- | ----- | -------- | ------------ | ---------------- |
+| `exponential` | $e^{z_q}$ | yes | free | $1$ |
+| `weighted_exponential` | $w_q\, e^{z_q}$ | yes | free | $w_q$ |
+| `density_exponential` | $\rho\, e^{z_q}$ | yes | free, proportional to $\rho$ | $\rho$ |
+| `density_weighted_exponential` | $\rho\, w_q\, e^{z_q}$ | yes | free, proportional to $\rho$ | $\rho\, w_q$ |
+| `energy_softmax` | $2\rho E \;\dfrac{w_q\, e^{z_q}}{\sum_p w_p\, e^{z_p}}$ | yes | $2\rho E$ | $2\rho E\, w_q$ |
+
+: The output forms of the study. {#tbl-output-forms}
+
+`energy_softmax` is for the energy population $G$, whose sum is $2\rho E$. The softmax runs over
+the lattice directions, and the code holds $w_q$ above the floor of the precision. The other
+forms of the registry follow.
+
+| `renormalization` | $f_q$ | What it conserves |
+| ----------------- | ----- | ----------------- |
+| `identity` | $z_q$ | nothing |
+| `softmax_mass` | $\rho \cdot \mathrm{softmax}_q(z_q + \log w_q)$ | the mass $\rho$ |
+| `linear_mass_correction` | $w_q\,(\rho + z_q - \sum_p w_p z_p)$ | the mass $\rho$, with no sign constraint |
+| `conservative_projection` | $\hat f_q + [M^\top (M M^\top)^{-1}(m - M \hat f)]_q$ | the mass and the momentum, with no sign constraint |
+| `softmax_momentum_correction` | $\rho\, \mathrm{softmax}_q(z_q + \log w_q) + w_q\, \mathbf{c}_q \cdot \Delta\mathbf{p} / T$ | the mass, with no sign constraint. The momentum too when $\sum_q w_q \mathbf{c}_q \mathbf{c}_q = T I$ |
+
+: The other output forms. {#tbl-other-output-forms}
+
+In @tbl-other-output-forms, $\hat f_q = w_q e^{z_q}$ is the candidate of the projection. $M$ is the
+moment map of the lattice, with the rows $1$ and $\mathbf{c}_q$. $m = (\rho, \rho\mathbf{u})$ is the
+target moment. $\Delta\mathbf{p} = \rho\mathbf{u} - \sum_q \mathbf{c}_q f_q$ is the momentum that the softmax
+leaves. `conservative_projection` is the smallest correction in the Euclidean norm of the
+populations.
+
+The last coefficient layer of the network starts at zero for every form but `identity` and
+`conservative_projection`. At $z = 0$ the output equals the last column of @tbl-output-forms for the forms of that table.
+
+### Why these forms
+
+The maximum-entropy equilibrium has three properties. Each form builds in some of them.
+
+- **Positivity.** The equilibrium is an exponential, so it is positive. The exponential and the
+  softmax return positive populations whatever the network returns.
+- **Homogeneity.** The moment constraints of $G$ are linear in $\rho$ at fixed $\mathbf{u}$ and $T$.
+  The equilibrium is therefore $\rho\, G(1, \mathbf{u}, T)$. The density forms apply the factor
+  $\rho$ exactly, so the network does not learn the dependence on $\rho$.
+- **The energy balance.** The population of $G$ sums to $2\rho E$. `energy_softmax` applies that
+  sum exactly. The network then learns the shape across the directions and not the scale.
+
+A fourth property reduces the size of the task for `energy_softmax`. The multipliers of $G$ are
+those of the moment functions $1$ and $\mathbf{c}$, so $\log(G_q/w_q) = \lambda_0 + \boldsymbol{\lambda}\cdot\mathbf{c}_q$. The
+softmax removes $\lambda_0$. The network then needs the $D$ components of $\boldsymbol{\lambda}$ and
+no other, where $D$ is the number of spatial dimensions.
+
+At $z = 0$ the output of `energy_softmax` is $2\rho E\, w_q$. This is the exact $G$ of a gas at rest
+on an unshifted lattice. The Sod and cylinder cases use shifted lattices, which break the
+symmetry. On the subsonic tube the output at rest differs from the exact $G$ by 0.064 in median
+relative error.
+
+### Assumes
+
+- The label is positive. The forms that keep the sign cannot return the negative populations of
+  a state with no equilibrium on the lattice. The sampler can keep its states to those that have
+  one, with `sampling.support.max_edge_ratio`.
+- `energy_softmax` needs $\gamma$ or $C_v$, from the variables or the physics parameters.
+- The weights $w_q(T)$ are positive. On a shifted lattice they can fall below zero at some
+  temperatures, so the code holds them above the precision floor.
+- The forms of the density apply to a population that is proportional to $\rho$. A population
+  that does not scale with $\rho$ has no use for them.
+
+### Hypotheses
+
+| Hypothesis | What refutes it | Status |
+| ---------- | --------------- | ------ |
+| A form that fixes the scale lowers the error against `exponential`. | The error of `energy_softmax` and the density forms is not below that of `exponential`. | Supported. Error on the flow after the training window, 3 problems, 3 seeds: `energy_softmax` is 2.0 to 2.5 times lower than `exponential`. The density forms are between 1 percent higher and 1.6 times lower. |
+| A form that applies the energy balance survives a rollout in the solver. | Runs with `energy_softmax` diverge as often as runs with `exponential`. | Supported at small counts. Trained on draw B3, all 18 runs of `energy_softmax` are stable. 11 of 42 runs of the other forms are stable. The paper arm is stable in 1 of 9 runs. |
+| A form that applies the energy balance extrapolates better in $\gamma$. | The error of `energy_softmax` is not below that of `exponential` outside the trained range. | Supported. At $\gamma = 2$, for a network trained from 1.2 to 1.5, `energy_softmax` is 2.7 times lower on the cylinder and 4.6 times lower on the transonic tube. |
+| `energy_softmax` needs a basis of rank $D$ and no more. | The error does not rise when the basis width falls from 3 to $D$, or it needs more than 3. | Open. The log-linearity of the label holds to $5 \times 10^{-7}$ on the subsonic tube. The width study has not run for this form. |
+| A form that fixes the scale does not help a population that is not proportional to $\rho$. | `density_exponential` lowers the error of a population with no density factor. | Open. No such population has run. |
+
+: Hypotheses of the output forms. {#tbl-output-hypotheses}
+
+## Closure input map
+
+### Definition
+
+The input map $\chi$ applies to the observables of a cell before the coefficient branch. The key is
+`method.input_transform` of the `mlp` method. It has two values.
+
+$$
+\chi_\mathrm{none}(\rho, \mathbf{u}, T) = (\rho, \mathbf{u}, T), \qquad
+\chi_\mathrm{dimensionless}(\rho, \mathbf{u}, T) = \left(\ln \rho,\; \frac{\mathbf{u}}{\sqrt{T}},\; \ln T\right)
+$$ {#eq-input-maps}
+
+Features after the temperature, such as $\gamma$, pass through unchanged. The map has no
+parameter and no statistic of the data. It is smooth and invertible for $\rho > 0$ and $T > 0$.
+
+### Why this form
+
+- **A logarithm of $\rho$ and $T$.** Both are positive and span orders of magnitude over the
+  support. The logarithm turns a ratio of states into a difference of features. By homogeneity
+  the label depends on $\rho$ as a factor, which is an additive term in the logarithm.
+- **$\mathbf{u}/\sqrt{T}$.** This is the velocity in units of the thermal speed of the gas at $R = 1$.
+  The equilibrium of a gas depends on the velocity through this ratio, with $T$ as a second
+  variable.
+
+The map is the closure counterpart of the `physics` representation of a step network. The problem fixes both.
+
+### Assumes
+
+- The first $2 + D$ channels are $\rho$, $\mathbf{u}$ and $T$, in that order. The map raises an
+  error for fewer channels.
+- $\rho$ and $T$ are positive. The logarithm of a value at or below zero is not finite.
+- Nothing in the map handles a second gas parameter. $\gamma$ passes through as it is.
+
+### Hypotheses
+
+| Hypothesis | What refutes it | Status |
+| ---------- | --------------- | ------ |
+| The dimensionless input lowers the error against raw observables. | The errors of the two inputs agree. | Mixed. With `energy_softmax` and `relative_l2` the error falls 2.6 to 3.8 times on the Sod tubes. On the cylinder it moves by 5 to 12 percent. With `exponential` and `mse` it falls 1.4 to 2.3 times on all three problems. |
+| The gain of the input map does not depend on the output form. | The gain differs between `exponential` and `energy_softmax`. | Refuted on the cylinder. See above. |
+
+: Hypotheses of the closure input map. {#tbl-input-hypotheses}
+
+## Losses
+
+### Definition
+
+A loss compares the prediction $\hat y$ with the target $y$. The recipe lists loss terms, each
+with the variables it scores. A term scores one variable at a time. These are the terms that the
+study and the step networks use.
+
+$$
+\mathcal{L}_\mathrm{mse} = \operatorname{mean}\left[(\hat y - y)^2\right], \qquad
+\mathcal{L}_\mathrm{rel\text{-}mse} = \operatorname{mean}\left[\frac{(\hat y - y)^2}{y^2 + \epsilon}\right], \qquad
+\mathcal{L}_\mathrm{rel\text{-}L2} = \operatorname{mean}_b \left[\frac{\lVert \hat y_b - y_b \rVert_2}{\lVert y_b \rVert_2 + \epsilon}\right]
+$$ {#eq-losses}
+
+In @eq-losses, $b$ indexes the samples of a batch. The norm runs over every channel and cell of
+one sample, and over one step of a rollout. $\epsilon$ is the machine epsilon of the dtype of $y$.
+The first loss is `mse`. The others are `relative_mse` and `relative_l2`.
+
+### Why these forms
+
+- **`mse`** gives an error in proportion to $y$ a term in proportion to $y^2$. A state with a large $G$
+  dominates the sum. A state with a small $G$ has little weight.
+- **`relative_l2`** gives each sample the same weight whatever its magnitude. It needs no set
+  weight, and it is the same for any unit of $y$.
+- **`relative_mse`** weights each cell by the inverse square of its target. The cells with the smallest
+  targets dominate it.
+
+The unit of a field sets the weight of an `mse` term. A step network that scores the density and the
+velocity in solver units weights them by the squares of their sizes. `relative_l2` removes this
+without a per-variable weight.
+
+### Hypotheses
+
+| Hypothesis | What refutes it | Status |
+| ---------- | --------------- | ------ |
+| For the closure, `relative_l2` lowers the error on the flow states against `mse`. | The error of the two is the same on the flow panel. | Supported. Main effect on the flow after the training window, 3 seeds: the error falls 3.9, 2.9 and 1.5 times on the three problems. One cell has no gain, `exponential` with the dimensionless input on the cylinder. |
+| `relative_l2` leaves the error on the whole support unchanged. | The error on the uniform panel changes. | Supported. The main effect on the uniform panel is within 6 percent on the three problems. |
+| A step network scored with `relative_l2` weights its variables equally and needs no `variable_scales`. | Two variables of different size reach different relative errors when trained with `relative_l2`. | Open. No step network has run with `relative_l2`. |
+
+: Hypotheses of the losses. {#tbl-loss-hypotheses}
+
+## Step representation
+
+### Definition
+
+The state $x$ of a step network is the channels that it reads. They are the populations
+$f_q$ of the labels in `dists`, then the observables in `observables`. The `representation` has two
+independent parts. `representation.input` gives a centre $\mu$ and a scale $\sigma_\mathrm{in}$ for each
+channel, and the network reads $\tilde x = (x - \mu)/\sigma_\mathrm{in}$ for every frame of the window.
+`representation.output` gives a scale $\sigma_\mathrm{out}$ for each predicted channel, and the formulation
+reads the network output $y$ back as $\sigma_\mathrm{out}\, y$.
+
+$$
+\tilde x_t^{(k)} = \frac{x_{t-k} - \mu}{\sigma_\mathrm{in}}, \qquad
+\hat x_{t+1} = b + \sigma_\mathrm{out}\, y
+$$ {#eq-representation}
+
+In @eq-representation, $k = 0, \dots, \texttt{history}-1$ runs over the frames of the window. The base
+$b$ depends on `output`. For `direct` it is the centre $\mu$. For `residual` it is the extrapolation of
+the window to order `extrapolation_order`, which is the current frame $x_t$ at order 0. For `tendency` it is the same extrapolation, and the Courant number $\mathrm{Co} = \Delta t\, c_0 / \Delta x$ multiplies the correction.
+
+```{typst}
+//| label: fig-step-formulation
+//| cap: "The formulation around every step network. The input map scales the window in and the output scale scales the answer back. The base of the prediction comes from the window."
+//| alt: "Flow chart. The window is scaled with an input map, a centre and a scale per channel, and passed through the network. The output is multiplied by an output scale and added to a base that comes from the window. The sum is the next state."
+#import "/diagrams/step_formulation.typ": step-formulation
+#step-formulation()
+```
+
+The input map sets the centre and the scale of each channel. Let $u_\mathrm{ref}$ be
+`physics_scale`, the reference velocity $\mathrm{Ma}\, c_s$. Let $c_s$ be the reference sound speed
+of the lattice. Let $w_q$ be the static weights, which are the populations at rest with $\rho = 1$.
+
+| `input.kind` | Population $f_q$ | Density $\rho$ | Velocity $\mathbf{u}$ |
+| ------------ | ---------------- | -------------- | --------------------- |
+| `raw` | $\mu = 0,\; \sigma_\mathrm{in} = 1$ | $\mu = 0,\; \sigma_\mathrm{in} = 1$ | $\mu = 0,\; \sigma_\mathrm{in} = 1$ |
+| `center` | $\mu = w_q,\; \sigma_\mathrm{in} = 1$ | $\mu = 1,\; \sigma_\mathrm{in} = 1$ | $\mu = 0,\; \sigma_\mathrm{in} = 1$ |
+| `physics` | $\mu = w_q,\; \sigma_\mathrm{in} = \sqrt{w_q}\, u_\mathrm{ref}$ | $\mu = 1,\; \sigma_\mathrm{in} = (u_\mathrm{ref}/c_s)^2$ | $\mu = 0,\; \sigma_\mathrm{in} = u_\mathrm{ref}$ |
+| `zscore` | `mean`, `std` of each channel | the same | the same |
+
+: The input maps. {#tbl-representations}
+
+The output scale sets $\sigma_\mathrm{out}$ of each predicted channel.
+
+| `output.kind` | $\sigma_\mathrm{out}$ |
+| ------------- | ---------------------- |
+| `input` | $\sigma_\mathrm{in}$ of the channel. The input and the output share one scale. |
+| `physics` | The `physics` scale of the channel, whatever the input map is. |
+| `increment` | `std` of the channel: the rms over the training data of what the network is asked to output, the next state less the base $b$. $y$ then has unit size. |
+| `none` | 1. |
+
+: The output scales. {#tbl-output-scales}
+
+`output` has three values.
+
+| `output` | $\hat x_{t+1}$ |
+| -------- | -------------- |
+| `direct` | $\mu + \sigma_\mathrm{out}\, y$ |
+| `residual` | $\sum_k a_k\, x_{t-k} + \sigma_\mathrm{out}\, y$, with the binomial extrapolation weights $a_k$ |
+| `tendency` | $\sum_k a_k\, x_{t-k} + \mathrm{Co}\, \sigma_\mathrm{out}\, y$ |
+
+: What the network predicts. {#tbl-output-kinds}
+
+The default is `output.kind: input`, so a config that sets only the input map has one scale for both.
+The two parts are otherwise independent. A run can hold the output scale and change the input map,
+or the reverse.
+
+### Why the `physics` scale
+
+The deviation of a population from rest is proportional to $w_q\, u_\mathrm{ref}/c_s$. The scale
+$\sqrt{w_q}\, u_\mathrm{ref}$ gives $\tilde x_q$ a squared norm that is proportional to the linearized
+entropy of the deviation. The lattice identities $\sum_q w_q = 1$, $\sum_q w_q \mathbf{c}_q = 0$ and
+$\sum_q w_q \mathbf{c}_q \mathbf{c}_q = c_s^2 I$ make the vectors $\sqrt{w_q}$, $\sqrt{w_q}\,c_{x,q}$ and
+$\sqrt{w_q}\,c_{y,q}$ orthogonal. Their squared norms are $1$, $c_s^2$ and $c_s^2$. The orthogonal projections of $\tilde x$ give the density and the momentum.
+
+The density scale $(u_\mathrm{ref}/c_s)^2$ is the size of $\delta\rho/\rho$ in a flow at Mach number
+$\mathrm{Ma}$. The velocity scale $u_\mathrm{ref}$ is the size of $\mathbf{u}$.
+
+### Assumes
+
+- The rest state is $w_q$ at $\rho = 1$, the reference density in solver units.
+- `physics_scale` is set by hand. The code does not derive it from the case.
+- `physics` and `center` need a lattice. `zscore` needs `mean` and `std`. `increment` needs `std`, one value for each predicted channel. The config refuses a `std` that no kind uses.
+- The vanilla transformer takes both parts. Its default is the `physics` map in and the `physics` scale
+  out. It recovers the physical observables from the input map to lift them to populations, and the scale of the
+  population features stays `physics`. See [Learned architectures](architectures.qmd#vanilla-transformer).
+- The kinetic transformer returns the next state, so no scale or form wraps its output. It scales its own input
+  and output from `physics_scale`, and its config keeps the `direct` form and the default representation.
+- A block of `representation` that states only one part keeps the architecture's default for the other part.
+
+### Hypotheses
+
+| Hypothesis | What refutes it | Status |
+| ---------- | --------------- | ------ |
+| Centring alone does not help. Scaling does. | `center` reaches the error of `physics` and `zscore`. | Supported at one setting. Block CNN, one 2D decay at $128^2$, populations, one step, 2 epochs, 3 seeds, before the periodic fix of the block CNN: `raw` and `center` are $1.2 \times 10^{-7}$ to $1.5 \times 10^{-7}$ and `physics` and `zscore` are $4.3 \times 10^{-8}$ to $4.4 \times 10^{-8}$. |
+| The `physics` scale reaches the error of `zscore` with no data. | The error of `physics` is above that of `zscore` on a flow that the statistics of `zscore` do not describe. | Open. At 2 epochs the two are within 3 percent. At 10 epochs, with one seed, `zscore` is 13 percent lower. No run holds out a regime. |
+| The input scale and the output scale each matter. | An arm with one scale alone reaches the error of the arm with both. | Open. The code separates the two scales, and the stage-1 and stage-2 runs of the normalization test hold one and change the other. |
+| `residual` suits a step that moves the state little. `direct` suits a jump. | `residual` and `direct` reach the same error on a jump of $K$ steps. | Open. |
+| `tendency` serves steps of different sizes with one network. | A `tendency` network at one step size has a larger error at another size than a network trained at that size. | Open. |
+| The `physics` representation makes the macroscopic projection an orthogonal projection. | The densities and momenta of $\tilde x$ are not orthogonal in the channel space. | Proved from the lattice identities. `test_the_physics_scaling_makes_the_conserved_moments_orthogonal` tests it. |
+
+: Hypotheses of the step representation. {#tbl-representation-hypotheses}

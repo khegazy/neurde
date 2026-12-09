@@ -1,0 +1,12 @@
+# Leblanc shock-tube snapshot: density, pressure and temperature fall by orders of
+# magnitude across the rarefaction, so they are drawn on symlog axes. Use it as
+# `rollout_plots=leblanc`.
+defaults:
+  - snapshot
+  - _self_
+rollout:
+  static:
+    y_scales:
+      density: symlog
+      pressure: symlog
+      temperature: symlog

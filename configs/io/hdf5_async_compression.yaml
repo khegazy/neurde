@@ -1,0 +1,41 @@
+# As hdf5_async, with blosc2/zstd level 1 compression: the preset of the paper pipelines'
+# reference simulations. The keys not noted here are those of hdf5_async.yaml.
+defaults:
+  - /io/async_drain@async_drain
+
+backend: hdf5
+parallel_hdf5: false
+save_every_n: 1
+save_burst: 1
+save_results: true
+# Feq and Geq are recorded (the default); io.record_equilibria=false halves the file and has
+# training rebuild them from the observables.
+record_equilibria: true
+record_populations: true
+# Debug: synchronize the CUDA device between the stages of the LBM stream step.
+dd_stage_sync_debug: false
+use_fill_value: true
+async_writer: true
+# Size the queue as this fraction of host memory (basis below) over a snapshot's size; null
+# or 0: use async_queue_depth.
+async_queue_memory_fraction: 0.70
+async_queue_memory_basis: available
+async_queue_depth: -1
+async_put_timeout_s: 30
+# blosc2 (hdf5_async.yaml lists the others).
+compression: blosc2
+# The blosc2 codec.
+blosc2_cname: zstd
+# The blosc2 level, 0 to 9.
+compression_level: 1
+compression_shuffle: true
+# A ParaView VTKHDF view of the finished rollout, as in hdf5_async.yaml.
+viz:
+  vtkhdf_sidecar: true
+# Used only by the adios2 backend (io=adios2); see adios2.yaml.
+adios2:
+  use_gpu_put: true
+  engine: BP5
+  put_mode: deferred
+  parameters:
+    Profile: "Off"

@@ -1,0 +1,16 @@
+# Evaluation dataloader — temporal data for forecast evaluation at multiple horizons.
+#
+# Cases override `simulation` and `file_name`.
+# HDF5 field keys come from the physics; the case's ``dataloader`` block overlays them.
+#
+# Loaded by the ``task/eval_solver`` recipes (``/dataloader@dataset: eval_neurde``); a recipe that wants
+# another loader selects another preset there.
+is_temporal: true
+pred_length: 1
+batch_size: 128
+shuffle: false
+model_discretization:
+  spatial:
+    type: data
+  temporal:
+    type: data

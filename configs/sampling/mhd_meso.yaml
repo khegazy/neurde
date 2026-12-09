@@ -1,0 +1,12 @@
+# Synthetic pretraining sampling — MHD, mesoscopic mode.
+#
+# Samples lattice-basis coefficients for population-level pretraining.
+# Observables (density, velocity, magnetic_field) are recovered from sampled
+# populations via the physics' finalize_step_observables.
+#
+# Selected via: defaults: [sampling: mhd_meso]
+generation_mode: mesoscopic
+mesoscopic:
+  coeff_range:
+    - -0.08
+    - 0.08

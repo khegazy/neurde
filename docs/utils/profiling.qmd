@@ -1,0 +1,90 @@
+---
+title: "Profiling with Nsight Systems"
+date: 2026-10-14
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+Code: [`neurde/utils/nvtx.py`](https://github.com/khegazy/kinet/blob/main/neurde/utils/nvtx.py), [`scripts/nsys_profile.sh`](https://github.com/khegazy/kinet/blob/main/scripts/nsys_profile.sh).
+
+A compiled run launches different kernels from an eager one (fused Triton kernels
+instead of one ATen kernel per operation). So profile a step in the mode that it runs in.
+`scripts/nsys_profile.sh` runs any command under `nsys` with the two things that Neurde needs.
+The first is named stages on the timeline. The second is a workaround that lets a compiled run finish.
+
+## Run
+
+```bash
+export WANDB_MODE=disabled
+scripts/nsys_profile.sh $TMPDIR/sim python -m neurde.apps.simulate \
+    case=testing/finite_volume_2d_uniform launch.device=cuda launch.compile=true \
+    io.save_results=false ++case.discretization.temporal.grid=100
+nsys stats -r nvtx_gpu_proj_sum $TMPDIR/sim.nsys-rep   # GPU operations per stage
+nsys-ui $TMPDIR/sim.nsys-rep                           # the timeline
+```
+
+`io.save_results=false` keeps the cost of the writer out of the trace. The first compiled
+step includes tracing and kernel compilation. Read the median and minimum of a range,
+not its mean. Or run enough steps for the compile to be a small share.
+
+## Stages
+
+`NEURDE_NVTX=1` (the script sets it) turns on [`nvtx_range`](https://github.com/khegazy/kinet/blob/main/neurde/utils/nvtx.py),
+which labels a stage on the thread that ran it. `nsys` projects each range onto the GPU
+rows, so you can read the kernels that the stage launched off the stage.
+
+| Range                                          | Where                                                                                                              |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `step`                                         | one accepted step, including the unit bracket and every trial                                                      |
+| `begin_trial`, `judge`                         | the time-stepping policy's snapshot and verdict                                                                    |
+| `collide_advect`                               | contains `force_stage` (finite-volume solver), `collide`, `comm`, `advect`                                                         |
+| `domain_faces`, `post_stream`                  | LBM boundary conditions and obstacles                                                                              |
+| `post_advect`                                  | contains `observables` and `equilibrium` (LBM with forcing: `finish_forced_step`; Finite volume: `ibm_fills`, `force_corrector`) |
+| `runtime_control`, `nonfinite_check`, `record` | the rollout loop around a step                                                                                     |
+
+Only eager code emits a range. `torch.compile` cannot trace an NVTX call, and
+a graph break would split the fused kernels under measurement. So inside a compiled function
+the range disappears:
+
+- The finite-volume solver compiles its transform kernels and keeps the trial eager. Every stage is visible,
+  and the compiled kernels sit under the stage that launched them.
+- `torch.compile` compiles an LBM step with a non-iterative equilibrium as a whole. `step` is one bar over
+  its fused kernels. For the stage split, profile with `launch.compile=false`.
+- Levermore-type equilibria compile `collide_advect` only.
+
+## Why the script replaces `file`
+
+Under `nsys`, `/usr/bin/file` prints its answer and then never exits. The initialisation of Triton
+runs it (`platform.architecture()`). So any run that launches a Triton
+kernel stops at its first compiled step, with the main thread waiting on that pipe. The
+Inductor worker pool, a warm cache and `TORCHINDUCTOR_COMPILE_THREADS=1` make no
+difference. Eager runs launch no Triton kernel and are unaffected. The script puts a
+stand-in `file` first on `PATH` for the profiled command only.
+
+## A survey of a list of cases
+
+`scripts/perf_survey.py` measures what a step of each case costs and where it goes, one child process per case and mode:
+
+```bash
+python scripts/perf_survey.py --modes true,false --start 300 --steps 100 --out survey.jsonl \
+    sod/default "sod/default::case.solver.transport.reconstruction.scheme=van_leer" flow_around_objects/cylinder
+```
+
+A case is `group/case`, then `::` and its Hydra overrides separated by `|`. The script reports the slope of the
+time between step `--start` and step `--start + --steps` of the same trajectory. An iterative solve or a face
+corrector settles later than the first steps. For a compiled run, it also reports the kernels that a step launches. It reports the GPU time
+that they sum to as a share of the step, and the heaviest of them. Set `TORCHINDUCTOR_CACHE_DIR` to an empty directory for a cold
+cache. The results of the last survey, and what they say, are in `docs/notes/research/step_cost_survey.md`.
+
+## Other tools
+
+`torch.profiler` records compiled Triton kernels without `nsys`. `ncu` profiles single
+kernels (`-k regex:^triton_`).

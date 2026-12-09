@@ -1,0 +1,32 @@
+# Entropy Root DEQ — free-form α surrogate for the ELBM entropy root.
+#
+# The DEQ state is an unconstrained latent y:
+# y_{k+1} = (1−λ)y_k + λ g_θ(z, tanh(y_k), h_k).
+# α maps tanh(y) onto the full [alpha_min, alpha_max] interval around alpha_init.
+# Damping λ conditions longer-horizon training without changing the fixed point.
+# Under AMP (train_component of the collision / train_solver), α reconstruction, UpdateBlock,
+# entropy, and Broyden stay float32; only the encoder uses bf16.
+# ``physics_hint``: newton | derivative.
+# ``encoder_kernel`` / ``update_kernel``: odd positive ints (same-size pad).
+# Forward inputs: model's ``stabilizer`` block (``models/<name>.yaml``).
+#
+# Selected via: defaults: [/collision/stabilizer/learned@stabilizer: entropy_root_deq]
+type: entropy_root_deq
+deq_max_iterations: 18
+deq_tol: 0.001
+f_solver: broyden
+b_solver: broyden
+ift: true
+use_fixed_iter: false
+alpha_init: 2.0
+alpha_min: 1.0
+alpha_max: 3.0
+deq_damping: 0.1
+hidden_dim: 64
+num_layers: 5
+encoder_kernel: 3
+update_kernel: 3
+residual_hint_gain: 1.0e10
+newton_hint_gain: 1.0e3
+physics_hint: newton
+derivative_hint_gain: 1.0e5

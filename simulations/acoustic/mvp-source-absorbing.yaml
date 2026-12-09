@@ -1,0 +1,76 @@
+# `mvp-source` with a 20-cell absorbing layer on every side, so the waves leave the box instead of
+# wrapping around it: Case I of the heterogeneous-acoustic work. A monopole and a dipole emitter
+# at omega = 0.07 in a 256 x 256 box at tau = 0.51, with the Levermore isothermal equilibrium.
+#
+# The amplitude is 0.1 / 51: the original 0.1 as the fluid saw it. The original solver applied
+# only the fraction (2 tau - 1) / (2 tau) of a source (1/51 at tau = 0.51), because its
+# macroscopic fields never took the half-step source terms of Xiao Eqs. 17-18. On the original
+# code the case has max |rho - 1| of 7.49e-4 at step 100 and 3.904e-3 at step 200; here it is
+# 7.51e-4 and 3.906e-3. Written as 0.1 the dipole diverges at this tau.
+#
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: levermore_isothermal
+id: mvp-source-absorbing
+group: acoustic
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 256
+      - 256
+    resolution: 1
+  temporal:
+    grid: 2000
+    resolution: 1
+physics:
+  parameters:
+    kinematic_viscosity: 0.0033333333333333335
+    reference:
+      density: 1.0
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: monopole
+        control_id: monopole
+        position: { cell: [50, 130] }
+        amplitude: 0.00196078
+        width: 2.0
+        drive:
+          gain: { type: sinusoid, omega: 0.07, ramp_periods: 3.0 }
+      - type: dipole
+        control_id: dipole
+        position: { cell: [170, 50] }
+        amplitude: 0.00196078
+        width: 2.0
+        direction: [1, 0]
+        drive:
+          gain: { type: sinusoid, omega: 0.07, ramp_periods: 3.0 }
+boundary_conditions:
+  x:
+    low:
+      type: neuman
+      absorbing:
+        width: 20
+        sigma_max: 0.3
+    high:
+      type: neuman
+      absorbing:
+        width: 20
+        sigma_max: 0.3
+  y:
+    low:
+      type: neuman
+      absorbing:
+        width: 20
+        sigma_max: 0.3
+    high:
+      type: neuman
+      absorbing:
+        width: 20
+        sigma_max: 0.3

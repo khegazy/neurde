@@ -1,0 +1,653 @@
+---
+title: "Building blocks in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A run in Neurde rests on a few types that every other module takes and returns. A **carrier**
+(`Fields`) holds the tensors. A `SpatialGrid` and a `TimeAxis` say where and when. A velocity set and
+its `Lattice` say how the populations stream. A `Units` table says what the numbers mean. A
+`NeurdeContext` joins them, and a `Numeric` fixes the precision and the device of every tensor.
+
+The module `neurde.api.core` holds these types and a few helpers. A user rarely builds them,
+because a solver builds them from a case. A solver, a physics, a closure or a plugin reads
+them, and a script reads them to check a number. The module has no registry, so a plugin does
+not register anything here. It receives these types and builds on them.
+
+```python
+from neurde.api.core import Fields, NeurdeContext, Lattice, Numeric, SpatialGrid, Units
+```
+
+This page maps the module and builds each family of types from Python, with no Hydra and no
+file. The last cell composes them. `tests/contracts/test_guide_core.py` runs the cells.
+
+## What the module holds
+
+The module holds 51 names. The tables group them by role. The reference holds the fields and
+the docstring of each name: see the [API reference](../reference/index.qmd).
+
+### The carrier and its variables
+
+The [fields contract](../kinetic-theory/fields.qmd) explains the three lifetimes of a carrier.
+
+| Name               | What it is for                                                                                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Fields`           | The carrier. One store of leaves in named partitions, with a dict-like view of each. An assignment is checked against the catalog of the run.                |
+| `PartitionView`    | The dict-like view of one partition, such as `fields.observables`. A write goes through the catalog. `tensor`, `tensors` and `bags` read the leaves by kind. |
+| `Variables`        | The variables of one run. Each model declares into it, then the solver seals it. Its `catalog` raises `RuntimeError` until the seal.                           |
+| `VariableCatalog`  | The sealed table of every variable by partition and name. It answers which names a partition declares and which a rollout records.                           |
+| `NotDeclared`      | The type of `NOT_DECLARED`, the default `dimension` of a `VariableSpec`: the spec leaves the dimension of its variable to the core table or to `unit_dimensions`. |
+| `VariableSpec`     | One declaration: `name`, `partition`, `frame_policy` (`convert`, `lattice_native` or `passthrough`), `components`, `record`, `forecast`, `owner` and `dimension`.   |
+| `RecordPolicy`     | Which leaves of each partition a rollout persists. The default of a partition is `("all",)`. `RecordPolicy.resolve` reads an empty list as all.              |
+| `RecordingPayload` | One snapshot, with one bag for each partition. `Fields.for_recording` makes it and `filter(policy)` keeps the named leaves.                                  |
+| `StagingPool`      | At most `slots` snapshots staged at once. `acquire` returns a free slot, or `None` when every slot waits for the writer.                                     |
+| `StagingSlot`      | The host buffers of one snapshot. `stage` copies a tensor in, `seal` marks the slot filled, `wait` blocks until the copies end and `release` frees it.       |
+
+### Where and when
+
+| Name          | What it is for                                                                                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SpatialGrid` | A resolved grid: `counts`, `lengths` and the cell size `dx`, in one unit system. It is frozen. `from_config`, `scaled` and `cell_centers` build or measure it.   |
+| `TimeAxis`    | A resolved time axis: `steps`, `duration`, `dt` and `unit`. Its `type` is `provided`, `data` or `adaptive`. It is frozen.                                        |
+| `LinkFrame`   | How long each cell's links are, in lattice links. A `scale` of `None` means the lattice's own links, and every conversion is the identity.                       |
+| `Patch`       | A box of the coarse level, refined by `ratio`, with `ghost` fine cells around it. It refuses ghost padding that does not fill whole coarse cells.                |
+| `CellSet`     | A fixed set of cells of the grid, held as flat indices. An obstacle's interior is one. `from_mask` and `from_coords` build it, and `gather` reads a field on it. |
+
+### Velocity sets, populations and moments
+
+The [lattice page](../kinetic-theory/lattice.qmd) explains the velocity set and its weights.
+
+| Name                     | What it is for                                                                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `velocity_set`           | The function that returns the `VelocitySet` named `D{d}Q{q}`. It caches the result and raises `ValueError` for a name with no such set.             |
+| `VelocitySet`            | A velocity set in plain numbers: nodes, weights, `reference_temperature` and `hermite_order`. It holds no tensor and no precision.                  |
+| `DynamicWeights`         | The weights of a set with integer nodes at any temperature. A set with such weights holds one in its `dynamic` field. `D2Q16` holds none.           |
+| `Lattice`                | A velocity set on the precision and the device of a run. It gives `velocities`, `links`, `weights(temperature)` and `reflected_nodes`.           |
+| `Gauge`                  | The frame of a cell, from its velocity and temperature. A solver hands it to an equilibrium closure.                                                 |
+| `FixedGauge`             | The gauge whose nodes are the lattice's own, at rest. Its frame has zero velocity and the `reference_temperature` that its constructor takes.       |
+| `GradPopulationContract` | The contract that a population is reconstructed under: `F` keeps moments to order 3 and `G` to order 2. Its `order` property gives the number.      |
+| `Population`             | One advected population: its `label` and the key of its `equilibrium`, which is the label and `eq`. A vector population must be `signed`.           |
+| `LBMPopulation`          | A population of the lattice solver. It can name the `numeric_closures` that carry its physics.                                                      |
+| `FiniteVolumePopulation`         | A population of the finite-volume solver. Its label ends in `t`. It names its Grad contract and its closed-form equilibrium closure.                |
+| `PopulationModel`        | The populations that one solver advects for a physics, with the moments that are the conserved fields. A physics has one for each solver family.   |
+| `LBMPopulationModel`     | The model of the lattice solver. It says which populations a collision relaxes.                                                                      |
+| `FiniteVolumePopulationModel`    | The model of the finite-volume solver. It adds the Grad contracts and the closed-form equilibrium closure of each population.          |
+| `Moment`                 | A conserved field of the model, written as the sum of its `Term` values. `evaluate` computes it on a dict of populations.                           |
+| `Term`                   | A `factor` times the moment of one population, of order 0, 1 or 2.                                                                                  |
+
+### The context of a run
+
+| Name           | What it is for                                                                                                                                                         |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NeurdeContext` | What is fixed before step one: units, variables, grid, time axis, layout, physics class and parameters, `numeric` and `identity`. A solver exposes it as `context`. |
+| `Numeric`      | The device, the precision and the floors that follow. It makes tensors (`tensor`, `zeros`, `ones`, `full`, `arange`) and clamps (`clamp_eps`, `clamp_floor`).          |
+| `Identity`     | Content hashes of a run, one for each concern. `Identity.from_run` builds it from a config, and `key` names the simulation directory.                                  |
+| `Reload`       | The unit system, the label table and the scales of a dataset that a model reloads. `Reload.from_dataset` chooses them and refuses a conflict.                          |
+
+### Units and scales
+
+The [units reference](../units/index.qmd) and the [units page](../utils/units.qmd) explain the frames and the table.
+
+| Name                   | What it is for                                                                                                                                           |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UnitSystem`           | The record that a case's `units:` block resolves to: `name`, base `symbols`, the gauges, the validation mode and `tolerances`. It is frozen.             |
+| `Units`                | The units of one run: system, conversion and one entry for each quantity. Entries open while models `declare` and close at `seal`.                       |
+| `UnitEntry`            | One quantity of a `Units` table: its label, its dimension and its conversion factor.                                                                      |
+| `UnitDimension`        | The dimension of a quantity as exponents of mass, length, time and temperature. An exponent can depend on the spatial dimension `D`.                     |
+| `ConversionFactors`    | The four base factors `C_x`, `C_t`, `C_rho` and `C_T`, with the derived `C_u`, `C_nu` and `C_p`. It is frozen.                                           |
+| `conversion_factor`    | The function that returns the case-to-lattice divisor of one quantity. It raises `KeyError` for a name the table lacks or a dimensionless quantity.      |
+| `ToleranceConfig`      | The errors that a case accepts, under `units.tolerances`: `compressibility` (default 0.005) and `stability_margin` (default 0.5).                        |
+| `FlowReference`        | The reference scales of a flow (`length`, `velocity`, `temperature`, `density`, `height`) that a grid optimizer reads. A scale the case omits is `None`. |
+| `SimilarityParameters` | The similarity groups of a run: Reynolds, Mach, Prandtl, Knudsen, Froude and magnetic Prandtl. A group the physics lacks is `None`.                      |
+| `ScaleReport`          | What the normalization of one run came out as: the conversion, the scales, the similarity groups and the lattice numbers. It serializes to JSON.         |
+| `OptimalScalesResult`  | What a grid optimizer returns: the resolved `plan` (a `ScaleReport`) and an `audit` list with one line for each constraint.                              |
+| `ObstacleSpeeds`       | The fastest speed of a moving obstacle, `per_time` and `per_step`, in the case's length units. It is false when both are zero.                           |
+| `CheckResult`          | The outcome of one startup check: `name`, `status` (`PASS`, `WARN` or `FAIL`), `value`, `threshold`, `message` and an optional `remediation`.            |
+| `ValidationReport`     | The checks of one `plan`, in `results`. A solver keeps it as `normalization_report`. It has `failed`, `warned`, `render_console` and `raise_if_failed`.   |
+| `NormalizationValidationError` | What `raise_if_failed` raises when a check is `FAIL`, and what a run in `strict` mode raises. The message holds the full report.               |
+| `bgk_stable_tau`       | The least `tau` at which BGK on a `Lattice` is stable for a flow of a given speed in cells per step, held to the `stability_margin` of the tolerances.      |
+
+### Helpers
+
+| Name              | What it is for                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------- |
+| `tensor_to_numpy` | Return the host NumPy array of a tensor with `detach().cpu().numpy()`. The array has no gradient. |
+
+## Use it
+
+Each cell below builds one family of types from public names. The cells run in order in one namespace.
+
+### A velocity set, a lattice and a precision
+
+`velocity_set` returns the plain numbers of a set. A `Numeric` fixes the precision and the device.
+A `Lattice` puts the set on that precision.
+
+```{python}
+#| label: lattice
+import torch
+
+from neurde.api.core import Lattice, Numeric, velocity_set
+
+d2q9 = velocity_set("d2q9")
+print(d2q9.name, d2q9.D, d2q9.Q, d2q9.hermite_order, round(d2q9.reference_temperature, 6))
+print([round(w, 4) for w in d2q9.weights])
+
+numeric = Numeric(dtype=torch.float64, device=torch.device("cpu"))
+print(numeric.eps, numeric.floor)
+print(numeric.clamp_eps(numeric.zeros((1,))).item() == numeric.eps)
+
+lattice = Lattice(d2q9, numeric)
+print(tuple(lattice.velocities.shape), round(lattice.reference_sound_speed, 6))
+for temperature in (1 / 3, 0.3):
+    weights = lattice.weights(numeric.full((1, 1, 1, 1), temperature))
+    print(round(temperature, 4), tuple(weights.shape), round(weights[0, 0].item(), 4))
+
+static = Lattice(d2q9, numeric, use_static_weights=True)
+print(round(static.weights(numeric.full((1, 1, 1, 1), 0.3))[0, 0].item(), 4))
+
+hermite = Lattice(velocity_set("D2Q16"), numeric)
+try:
+    hermite.weights(numeric.full((1, 1, 1, 1), 1.0))
+except NotImplementedError as error:
+    print(str(error).split(":")[0])
+```
+
+`eps` is the roundoff guard of the precision and `floor` is its smallest normal number. A computed
+magnitude takes `eps` and a positive state variable takes `floor`. The weights of `D2Q9`
+change with the temperature, and the static weights do not. A Gauss-Hermite set such as `D2Q16`
+has weights at its reference temperature only, so its lattice needs `use_static_weights=True`.
+
+### Units and conversion
+
+A `UnitSystem` names the system. `ConversionFactors.for_cell` builds the factors of a grid with cell
+size `dx` and step `dt`. A `Units` table holds both and renders the label and the factor of each quantity.
+
+```{python}
+#| label: units
+from neurde.api.core import (
+    ConversionFactors,
+    UnitDimension,
+    Units,
+    UnitSystem,
+    conversion_factor,
+)
+
+si_symbols = {
+    "mass": "kg",
+    "length": "m",
+    "time": "s",
+    "temperature": "K",
+    "pressure": "Pa",
+    "energy": "J",
+}
+system = UnitSystem(name="SI", symbols=si_symbols, conversion_to_SI=None)
+factors = ConversionFactors.for_cell(
+    dim=2, dx=1e-3, dt=1e-5, density=1.2, temperature=300.0
+)
+print({name: round(value, 6) for name, value in factors.as_dict().items()})
+
+table = Units(system, factors)
+for quantity in ("density", "velocity", "pressure", "mach"):
+    entry = table[quantity]
+    factor = None if entry.factor is None else round(entry.factor, 4)
+    print(quantity, entry.label, factor)
+print(round(conversion_factor(table, "velocity"), 6), factors.C_u)
+
+for quantity in ("mach", "no_such_quantity"):
+    try:
+        conversion_factor(table, quantity)
+    except KeyError as error:
+        print(f"{quantity}: {type(error).__name__}")
+
+table.declare({"mass_flux": UnitDimension(mass=1, length=-2, time=-1)})
+flux = table["mass_flux"]
+print(flux.label, round(flux.factor))
+density_dimension = table["density"].dimension
+print([int(density_dimension.at(D)["length"]) for D in (1, 2, 3)])
+```
+
+The label of `density` is `kg/m^2`, because the table is two-dimensional and a density is a mass per
+area. A quantity such as `mach` is dimensionless, so it has the label `-` and no factor. A model
+declares a new quantity with `declare`, and the table renders its label and factor from the dimension.
+
+### Spatial grid, time axis, patch and cell set
+
+`SpatialGrid.from_config` and `TimeAxis.from_config` read a `DiscretizationConfig` from `neurde.api.config`.
+They are the only places that read it. Everything downstream reads the numbers.
+
+```{python}
+#| label: grid
+from neurde.api.config import (
+    DiscretizationConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.core import CellSet, Patch, SpatialGrid, TimeAxis
+
+discretization = DiscretizationConfig(
+    spatial=SpatialDiscretizationConfig(grid=[16, 8], length=[2.0, 1.0], unit="-"),
+    temporal=TemporalDiscretizationConfig(
+        type="adaptive", grid=200, length=0.2, unit="-"
+    ),
+)
+grid = SpatialGrid.from_config(discretization)
+axis = TimeAxis.from_config(discretization)
+print(grid.counts, grid.lengths, grid.dx, grid.D, grid.spatial_type)
+centers = grid.cell_centers(0, device=torch.device("cpu"), dtype=torch.float64)
+print([round(x, 4) for x in centers[:3].tolist()])
+print(axis.type, axis.steps, axis.dt, axis.end_time, axis.adaptive)
+print(grid.scaled(length=0.5).lengths, grid.lengths)
+
+patch = Patch(lo=(2, 2), hi=(6, 6), ratio=2, ghost=2)
+print(patch.shape, patch.interior, patch.halo)
+try:
+    Patch(lo=(2, 2), hi=(6, 6), ratio=2, ghost=3)
+except ValueError as error:
+    print(error)
+
+mask = torch.zeros(4, 4, dtype=torch.bool)
+mask[1:3, 1:3] = True
+cells = CellSet.from_mask(mask)
+field = torch.arange(16.0).reshape(1, 1, 4, 4)
+print(cells.index.tolist(), cells.gather(field).flatten().tolist())
+```
+
+A cell `i` of axis `a` spans `[i dx, (i + 1) dx]`, so the first center is `dx / 2`. `scaled` returns a
+second `SpatialGrid` and leaves the first as it was. The `Patch` pads its `8 x 8` interior with two
+fine cells (one coarse cell) on each side, so its padded shape is `12 x 12`.
+
+### The carrier and its variables
+
+A carrier validates each assignment against a `VariableCatalog`. A `Variables` object builds
+the catalog. Each model declares its variables, and the solver seals the object against the units.
+
+```{python}
+#| label: carrier
+from neurde.api.core import (
+    Fields,
+    PartitionView,
+    RecordPolicy,
+    StagingPool,
+    VariableSpec,
+    Variables,
+    tensor_to_numpy,
+)
+
+run_table = Units(system, factors)
+variables = Variables()
+variables.declare([VariableSpec("density", "observables", "convert")])
+try:
+    variables.catalog
+except RuntimeError as error:
+    print(str(error).split(":")[0])
+variables.seal(run_table)
+catalog = variables.catalog
+print(variables.sealed, catalog.partition_names("observables"))
+print(catalog.recorded("observables"))
+
+carrier = Fields.empty(catalog)
+carrier.observables["density"] = torch.ones(1, 1, 4, 4)
+carrier.observables["time"] = torch.zeros(1)
+print(list(carrier.observables), tuple(carrier.observables.tensor("density").shape))
+
+bad_assignments = {
+    "unknown name": lambda: carrier.observables.__setitem__("entropy", torch.zeros(1)),
+    "wrong partition": lambda: carrier.dists.__setitem__("density", torch.zeros(1)),
+}
+for name, assign in bad_assignments.items():
+    try:
+        assign()
+    except KeyError as error:
+        print(f"{name}: {error.args[0].split('.')[0]}")
+
+carrier.dev["scratch"] = torch.zeros(2)
+print(list(carrier.dev), list(carrier.observables))
+
+view = carrier.observables
+print(type(view).__name__, isinstance(view, PartitionView), "density" in view, len(view))
+carrier.dev["stats"] = {"steps": 3}
+print(list(carrier.dev.tensors()), carrier.dev.bags())
+try:
+    carrier.dev.tensor("stats")
+except TypeError as error:
+    print(error)
+
+payload = carrier.for_recording()
+kept = payload.filter(RecordPolicy.resolve(observables=["density"]))
+print(sorted(payload.observables), sorted(kept.observables))
+print(tensor_to_numpy(kept.observables["density"]).shape)
+
+probe = Fields.ephemeral(dists={"F": torch.ones(1, 9, 2, 2)})
+print(list(probe.dists), probe.catalog)
+
+pool = StagingPool(slots=1)
+slot = pool.acquire()
+print(pool.acquire())
+buffer = slot.stage(torch.arange(3.0))
+slot.seal()
+slot.wait()
+print(buffer.tolist(), slot.held)
+slot.release()
+print(slot.held, pool.acquire() is slot)
+```
+
+The catalog holds the clock (`time`, `dt`, `time_convection` and `time_index`) in every run. The
+catalog marks every one of them as recorded except `dt`. A name that no model declares in a partition raises
+`KeyError`, and so does a name that another partition owns. The `dev` partition declares nothing
+and takes any name that the catalog does not claim. `Fields.ephemeral` builds a carrier with no
+catalog, for a scoped probe. A one-slot pool returns `None` until the writer releases its slot.
+
+Each attribute of a carrier that names a partition is a `PartitionView`. It reads and writes the leaves
+of that partition. `tensor` returns a leaf and raises `TypeError` when the leaf is not a tensor. `tensors`
+lists the tensor leaves, and `bags` lists the leaves that are dictionaries, the scratch bags.
+
+### Populations and moments
+
+A physics has one `PopulationModel` for each solver family: an `LBMPopulationModel` or a
+`FiniteVolumePopulationModel`. The public class `FiniteVolumeCompressibleFluids` shows the finite-volume model. A `Moment` evaluates on a dict of populations of shape `(B, Q, *grid)` and on
+the nodes of a velocity set.
+
+```{python}
+#| label: populations
+from neurde.api.core import Moment, FiniteVolumePopulationModel, Term
+from neurde.api.physics import FiniteVolumeCompressibleFluids
+
+model = FiniteVolumeCompressibleFluids.populations
+assert isinstance(model, FiniteVolumePopulationModel)
+print(model.labels, model.equilibria, model.mass_observable)
+print([moment.name for moment in model.moments])
+print([(p.label, p.grad_contract.name, p.grad_contract.order) for p in model.populations])
+print(model.carrier("density"), model.carries("energy_density"), model.energy_label)
+
+nodes = Lattice(velocity_set("D2Q16"), numeric, use_static_weights=True)
+rest = nodes.weights(numeric.ones((1, 1))).reshape(1, 16, 1, 1)
+populations = {"ft": 2.0 * rest, "gt": 0.5 * rest}
+for moment in model.moments:
+    value = moment.evaluate(populations, nodes.velocities).flatten().tolist()
+    print(moment.name, [round(x, 9) for x in value])
+
+for build in (lambda: Moment("empty"), lambda: Term("ft", 3)):
+    try:
+        build()
+    except ValueError as error:
+        print(error)
+```
+
+The `ft` population is the mass population and `gt` is the energy population. The moment
+`energy_density` sums half the second moment of `ft` and the zeroth moment of `gt`. With
+`ft = 2 w` and `gt = w / 2`, the cell prints a density of 2, a momentum of zero and an energy density of 2.5.
+The model refuses a moment with no term and a term of order 3.
+
+### Gauges
+
+A gauge says in which frame the nodes of a cell sit. A `FixedGauge` keeps them on the nodes of the lattice,
+whatever the velocity and the temperature of the cell. The cell below reuses the lattice of the first cell and puts one cell
+at velocity `0.1` and temperature `0.5`.
+
+```{python}
+#| label: gauges
+from neurde.api.core import FixedGauge, Gauge
+
+velocity = numeric.full((1, 2, 1, 1), 0.1)
+temperature = numeric.full((1, 1, 1, 1), 0.5)
+reference = d2q9.reference_temperature
+print(round(reference, 6), lattice.velocities[1].tolist())
+
+gauge = FixedGauge(reference)
+frame = gauge.frame(velocity, temperature)
+cell_nodes = gauge.nodes(lattice, velocity, temperature)
+print(type(gauge).__name__, isinstance(gauge, Gauge))
+print(frame.velocity.flatten().tolist(), round(frame.temperature.item(), 6))
+print(round(gauge.variance(temperature).item(), 6), tuple(cell_nodes.shape))
+print([round(x, 4) for x in cell_nodes[0, 1, :, 0, 0].tolist()])
+try:
+    Gauge()
+except TypeError as error:
+    print(str(error).split(" without")[0])
+```
+
+A fixed gauge ignores the velocity and the temperature of the cell and reads only their shape. Its frame is at rest
+at `reference_temperature`, so its nodes are the lattice's own when that is the temperature of the lattice.
+The second node of `D2Q9` is `(0, 1)`. `Gauge` is abstract: it declares
+`frame`, `variance` and `nodes`.
+
+### A context and its identity
+
+A solver builds a `NeurdeContext` from a case. The context holds what the run fixes before
+step one. An `Identity` hashes the same case by concern, without building anything.
+
+```{python}
+#| label: context
+import neurde
+from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.core import Identity, NeurdeContext
+from neurde.api.physics import (
+    CompressibleFluidsParameters,
+    CompressibleFluidsPhysicsConfig,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import FiniteVolumeSolverConfig
+
+
+def make_run(cfl):
+    case = CaseConfig(
+        id="core_guide",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[16], length=[1.0], unit="-"),
+            temporal=TemporalDiscretizationConfig(
+                type="adaptive", grid=200, length=0.2, unit="-"
+            ),
+        ),
+        physics=CompressibleFluidsPhysicsConfig(
+            parameters=CompressibleFluidsParameters(
+                dimension=1, specific_heat_ratio=1.4, dynamic_viscosity=1e-5
+            ),
+        ),
+        lattice=LatticeConfig(type="D2Q16", shifts=[0.0, 0.0], use_static_weights=True),
+        solver=FiniteVolumeSolverConfig(cfl=cfl),
+        boundary_conditions=BoundaryConditions(
+            x=AxisFaces(low=NeumanFace(), high=NeumanFace())
+        ),
+    )
+    return SolverRunConfig(case=case)
+
+
+run_cfg = make_run(0.2)
+solver = neurde.build_solver(
+    run_cfg,
+    logger=NeurdeProcessLog.null("example"),
+    process_config=single_process_config(device="cpu"),
+)
+context = solver.context
+print(isinstance(context, NeurdeContext), context.physics_cls.__name__)
+print(context.grid.counts, context.grid.dx, context.time.type, context.time.steps)
+print(context.units.system.name, context.numeric.dtype, context.numeric.eps)
+print(context.variables.sealed, context.units.sealed, context.in_solver_units)
+
+mine = Identity.from_run(run_cfg)
+other = Identity.from_run(make_run(0.3))
+print(mine == context.identity, len(mine.key), mine.control)
+print(other.physics == mine.physics, other.numerics == mine.numerics)
+print(other.generator == mine.generator, other.key == mine.key)
+```
+
+The solver builds the context once. It seals the units and the variables when it finishes
+building. `Identity.from_run` gives the same identity as the context holds. A change of the CFL number
+moves the `generator` hash and the `key`, because the solver decides how the run produces its data.
+It leaves the `physics` and `numerics` hashes where they were.
+
+### Scales, tolerances and reload
+
+A `ScaleReport` records what the normalization of a run came out as. The other types of
+this family are the inputs and the outputs of the grid derivation and of the startup checks.
+
+```{python}
+#| label: scales
+from neurde.api.config import OptimalDerivationConfig
+from neurde.api.core import (
+    CheckResult,
+    FlowReference,
+    ObstacleSpeeds,
+    OptimalScalesResult,
+    Reload,
+    ScaleReport,
+    SimilarityParameters,
+    ToleranceConfig,
+)
+
+report = ScaleReport.from_characteristic_scales(
+    characteristic_scales=factors.characteristic_scales,
+    dim=2,
+    unit_system="SI",
+    physics_name="compressible_fluids",
+    similarity=SimilarityParameters(reynolds=100.0, mach=0.1),
+)
+print(round(report.density_reference, 6), round(report.conversion.C_u, 6))
+print(report.similarity.as_dict(), report.discretization_mode)
+print(sorted(report.to_dict())[:4], len(report.tracker_scalars()))
+
+flow = FlowReference.from_mapping({"length": 2, "velocity": 0.5})
+print(flow.length, flow.density, flow.density_or_unit)
+print(bool(ObstacleSpeeds()), bool(ObstacleSpeeds(per_step=0.5)))
+
+tolerance = ToleranceConfig()
+print(tolerance.compressibility, tolerance.stability_margin)
+knobs = OptimalDerivationConfig(tau_target=0.7)
+print(knobs.tau_target)
+result = OptimalScalesResult(plan=report, audit=["tau binds the grid"])
+print(result.plan is report, result.audit)
+check = CheckResult(name="Re", status="PASS", value=100.0, threshold="1e-12", message="ok")
+print(check.name, check.status, check.remediation)
+
+reload = Reload.from_dataset(
+    case_units="inherit",
+    stored_units="CGS",
+    characteristic_scales=None,
+    dataset_label="demo",
+)
+print(reload.units.system, reload.characteristic_scales)
+
+refusals = {
+    "compressibility of 1.5": lambda: ToleranceConfig(compressibility=1.5),
+    "an unknown knob": lambda: OptimalDerivationConfig(bogus=1),
+}
+for name, build in refusals.items():
+    try:
+        build()
+    except ValueError as error:
+        print(f"{name}: {error.errors()[0]['msg']}")
+try:
+    Reload.from_dataset(
+        case_units="SI",
+        stored_units="CGS",
+        characteristic_scales=None,
+        dataset_label="demo",
+    )
+except ValueError as error:
+    print(str(error).split(".")[0])
+```
+
+`Reload` shows the rule of `units: inherit`. The case adopts the system that the dataset stored. A case
+that names another system than the dataset raises `ValueError`, and the message points at `units: inherit`.
+The two config models refuse a value out of range and a key that they do not know.
+
+### Stability and the startup report
+
+`bgk_stable_tau` gives the least `tau` at which BGK is stable on a lattice. The flow has a speed in
+cells per step, and it is held to the `stability_margin` of the tolerances. The function refuses a
+flow above that part of the stable speed. A `ValidationReport` holds the `CheckResult` rows of
+one plan. A solver keeps the report of its run in `normalization_report`. The cell builds one by hand.
+
+```{python}
+#| label: stabilizer
+from neurde.api.core import NormalizationValidationError, ValidationReport, bgk_stable_tau
+
+slow = bgk_stable_tau(lattice, 0.03, tolerance)
+fast = bgk_stable_tau(lattice, 0.1, tolerance)
+print(round(slow, 4), round(fast, 4))
+try:
+    bgk_stable_tau(lattice, 0.25, tolerance)
+except ValueError as error:
+    print(str(error).split(" that ")[0])
+print(round(bgk_stable_tau(lattice, 0.25, ToleranceConfig(stability_margin=1.0)), 4))
+
+too_fast = CheckResult(
+    name="Re", status="FAIL", value=2.0, threshold="<= 1", message="Re is above 1", remediation="lower Re"
+)
+validation = ValidationReport(plan=report, results=[check, too_fast])
+print(validation.failed, validation.warned, sorted(validation.to_dict())[0])
+print(validation.render_console().splitlines()[0].strip())
+try:
+    validation.raise_if_failed()
+except NormalizationValidationError as error:
+    print(str(error).splitlines()[-1])
+```
+
+The stable `tau` rises with the speed: the flow of 0.03 cells per step needs a `tau` of 0.5001, and 0.1 needs
+0.519. A flow of 0.25 is above half of the stable speed 0.4226 of D2Q9, so the function refuses it. A margin
+of 1 lets it pass, with a `tau` of 0.5786. The report with a `FAIL` row prints its title and raises on
+`raise_if_failed`.
+
+## Compose it
+
+The last cell uses the types together. It takes the context of the run above and builds a carrier in
+the catalog and the precision of that run. It records one variable through a policy, and it converts
+a density with the SI table of the units cell.
+
+```{python}
+#| label: compose
+catalog_of_run = context.variables.catalog
+snapshot = Fields.empty(catalog_of_run)
+snapshot.observables["density"] = context.numeric.full((1, 1, *context.grid.counts), 1.0)
+snapshot.observables["time"] = context.numeric.zeros((1,))
+
+kept_density = snapshot.for_recording().filter(RecordPolicy.resolve(observables=["density"]))
+density = tensor_to_numpy(kept_density.observables["density"])
+print(sorted(kept_density.observables), density.shape, density.dtype)
+print(context.unit_label("density"), conversion_factor(context.units, "density"))
+print(round(float(density.max()) * conversion_factor(table, "density"), 6), table["density"].label)
+print(sorted(catalog_of_run.partition_names("dists")))
+print(type(solver.lattice).__name__, solver.lattice.name)
+```
+
+The carrier takes the dtype of the context. The density has shape `(1, 1, 16)` and holds `float64`.
+The run is in lattice units, so the factor of its density is 1. The SI table of the units cell
+converts the same lattice value of 1 to `1.2 kg/m^2`. The solver of the run holds a `Lattice`
+of `D2Q16`, the velocity set that the case names.
+
+## See also
+
+- [Lattice](../kinetic-theory/lattice.qmd): the velocity set, its weights and the shifted lattices.
+- [Fields contract](../kinetic-theory/fields.qmd): the partitions, the three lifetimes and how names enter the catalog.
+- [The solver and its run](../kinetic-theory/solver-and-run.qmd): how a run's context is built, and what `Numeric` and the bracket do.
+- [Physics](../kinetic-theory/physics.qmd): the populations of a physics and the observables that come from their moments.
+- [Units reference](../units/index.qmd): the frames, `ScaleReport` and the startup validation.
+- [Units](../utils/units.qmd): the table, the labels and the round trip on reload.
+- [Normalization](../utils/normalization.qmd): the bracket that converts between the case's units and lattice units.
+- [Discretization](../units/discretization.qmd) and [Optimize the grid](../campaigns/optimize-grid.qmd): the derivation that `OptimalScalesResult` serves.
+- [Adaptive mesh refinement of the lattice Boltzmann solver](../lattice-boltzmann/amr.qmd) and [The finite-volume solver: adaptive mesh refinement](../finite-volume/amr.qmd): the use of `Patch`.
+- [Using Neurde from Python](../tutorials/library.qmd): the build of a run that this page copies.
+- [The public API](index.qmd) and the [API reference](../reference/index.qmd): the page of each name of `neurde.api.core`.

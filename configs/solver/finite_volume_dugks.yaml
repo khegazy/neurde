@@ -1,0 +1,19 @@
+# The finite-volume solver with the DUGKS face-flux transport (``solver.type: finite_volume``).
+# defaults: [/solver: finite_volume_dugks]
+#
+# A case overrides what differs for it (a ``solver:`` block in the case YAML): the CFL number
+# (3-D cases take 0.15), the reconstruction ``scheme`` (``mp5``: fifth order; ``van_leer`` is the
+# paper's) and the slope ``limiter`` of the seed and the sources, the face predictor's seed and
+# temperature average (under ``transport:``), the telemetry switch.
+# See docs/finite-volume/solver.qmd.
+type: finite_volume
+cfl: 0.2
+transport:
+  type: dugks
+  reconstruction:
+    muscl: true
+    scheme: mp5
+    limiter: van_leer
+  face_pc:
+    temperature_average: sqrt
+stabilizer_telemetry: false

@@ -1,0 +1,9 @@
+# Regularized collision in the frame of the lattice: the Hermite moments above the stress
+# are projected out of the departure from equilibrium ([@Latt2006]), so the
+# viscosity is BGK's and a nearly inviscid flow (tau just above 1/2) does not grow
+# grid-scale noise. Not Galilean invariant: see recursive_regularized for a flow with a
+# velocity of more than a few tenths of the speed of sound.
+#
+# Selected via: collision@case.collision=regularized
+type: MRT
+basis: hermite

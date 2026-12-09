@@ -1,0 +1,80 @@
+# Plane Poiseuille flow between two bounce-back walls: the exact steady profile.
+#
+# A uniform body force g along x drives a gas at rest between two plates (no-slip,
+# halfway links, so the no-slip plane sits on the face between the last fluid cell and
+# the first wall cell). Periodic along the plates. At low Mach number
+# and in the steady state the momentum balance is nu u'' = -g with u = 0 on both faces:
+#
+#   u(y) = g / (2 nu) (y - y_a) (y_b - y),    u_max = g H^2 / (8 nu),
+#
+# where y_a and y_b are the faces (half a cell beyond the last wall cell) and H = y_b - y_a.
+# ``simulations/poiseuille/analytic.py`` evaluates it; the case is its own reference.
+#
+# The viscosity is the physics' ``nu = Ma c_s N_x / Re`` with the grid's first axis as the
+# length (8 cells), 0.0462, so the gap of 16 cells settles in about H^2 / (pi^2 nu) = 560
+# steps (4500 settle it to a part in 1e3); u_max = 0.021. The measured profile is within
+# 0.3 % of the parabola, the first node 2.5 % low: the no-slip plane is 0.012 cells from the
+# face. The gas is isothermal and weakly compressible
+# (the physics the LBM's body force is written for).
+#
+# Run:
+#   python -m neurde.apps.simulate case=poiseuille/plates
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: short
+
+equilibrium_closure:
+  F: polynomial
+id: plates
+group: poiseuille
+features: []
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [8, 32]
+    resolution: 1
+  temporal:
+    grid: 4500
+    resolution: 1
+
+lattice:
+  shifts: [0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 0.1
+    reynolds: 10
+    reference:
+      density: 1.0
+  forcing_term:
+    type: constant
+    force: [3.0e-5, 0.0]
+
+boundary_conditions:
+  Periodic:
+    axes: [x, y]
+
+obstacles:
+  - kind: Box
+    enforcement: link_wall
+    control_id: bottom
+    low: [0, 0]
+    high: [7, 7]
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      interior: fixed_equilibrium
+  - kind: Box
+    enforcement: link_wall
+    control_id: top
+    low: [0, 24]
+    high: [7, 31]
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      interior: fixed_equilibrium

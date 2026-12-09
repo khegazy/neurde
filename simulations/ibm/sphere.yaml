@@ -1,0 +1,59 @@
+# Analytic Sphere continuum-IBM smoke (D3Q27 / ND Peskin).
+#
+# Matched twin of ibm/sphere_link_wall — same freestream
+# and radius, enforcement continuum_ibm with Fibonacci surface markers.
+#
+# Run: python -m neurde.apps.simulate case=ibm/sphere
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: entropic_bgk
+  - /lattice: d3q27
+  - /collision/stabilizer@collision.stabilizer: entropic
+  - /forecast: default
+
+equilibrium_closure:
+  F: entropic
+id: sphere
+group: ibm
+features: [shocks, wake]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [48, 48, 48]
+    resolution: 1
+  temporal:
+    grid: 200
+    resolution: 1
+
+lattice:
+  shifts: [0.0, 0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 0.1
+    reynolds: 100
+    reference:
+      density: 1.0
+  output_variables:
+    - all
+
+boundary_conditions:
+  Periodic:
+    axes: [x, y, z]
+
+obstacles:
+  - kind: Sphere
+    enforcement: continuum_ibm
+    control_id: body
+    center: { cell: [24, 24, 24] }
+    radius: 8.0
+    ibm:
+      delta: peskin_4
+      interior: blanked
+      marker_spacing: 1.5
+      stiffness: 1.0
+      weight_calibration: diagonal
+      thermal: none

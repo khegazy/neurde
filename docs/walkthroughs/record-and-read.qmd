@@ -1,0 +1,479 @@
+---
+title: "Run, record, read back"
+date: 2026-11-27
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A run that nobody can read again has no use. Neurde writes one file per run, the rollout, and every later stage reads that file.
+Training, evaluation and visualization take their data from it, and so does a plot on this page.
+This page runs a small pulse for 20 steps and writes the file. It reads the file back with the public reader and prints its layout.
+It then proves that the read-back arrays equal the arrays of the run, and it measures what the recording options cost on disk.
+You run nothing. The site runs the cells when it builds, and a test runs them too.
+
+## What you will see
+
+- The first figure (@fig-layout) shows the file as a treemap. Each box is one array, and its area is the size of the array.
+- The second figure (@fig-field) shows the density pulse of the run, read back from the file. A slider moves through the 20 saved steps.
+- The third figure (@fig-sizes) shows the size of two files, one with the populations and one without.
+
+Every figure is interactive. Hover for values and drag to zoom.
+
+## Step 1: set up and run the pulse in memory
+
+The first cell loads the packages and sets the look of every figure on the page once, as the [Sod walkthrough](sod.qmd) does.
+Plotly draws the figures. The site theme is dark, so the template is `plotly_dark` on a transparent background.
+
+```{python}
+#| label: setup
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import plotly.graph_objects as go
+import plotly.io as pio
+import torch
+
+import neurde
+from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
+from neurde.api.closures import PolynomialClosure
+from neurde.api.collisions import BGKCollision
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    WeaklyCompressibleParameters,
+    WeaklyCompressiblePhysicsConfig,
+    constant_temperature,
+)
+from neurde.api.runtime import GroupedRolloutReader, IOConfig, NeurdeProcessLog, single_process_config
+from neurde.api.solvers import LBMSolverConfig
+
+# One look for every figure of the page: the dark template of the site theme on a
+# transparent background, so that a figure sits on the page.
+pio.templates["neurde"] = go.layout.Template(
+    layout={
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "margin": {"l": 55, "r": 20, "t": 95, "b": 45},
+        "title": {"x": 0.0, "xanchor": "left", "y": 0.97, "yanchor": "top"},
+    }
+)
+pio.templates.default = "plotly_dark+neurde"
+```
+
+The case is a weakly compressible gas on a periodic box of 48 by 48 cells, with Reynolds number 100 and Mach number 0.1.
+The solver is the lattice Boltzmann method on the D2Q9 velocity set with a BGK collision.
+At the start the gas rests. Its density has a Gaussian bump of height 0.01 and width 3 cells in the middle of the box.
+The bump splits into a ring of sound that moves out. The case states everything in Python, as [Using Neurde from Python](../tutorials/library.qmd) does.
+
+The function `lbm_run` takes the `io` block, which says what the run records. `pulse` paints the bump on the cell centers.
+The function `build` builds the solver of a run, and `fresh` paints the start state.
+The cell runs the 20 steps in one call with `record_forecast=True`, which keeps the density, the pressure and the velocity of every step in memory.
+The next steps compare these arrays with the file.
+
+```{python}
+#| label: case
+CELLS = 48
+STEPS = 20
+AMPLITUDE = 0.01
+WIDTH = 3.0
+
+
+def lbm_run(io):
+    case = CaseConfig(
+        id="record_and_read",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[CELLS, CELLS], resolution=1),
+            temporal=TemporalDiscretizationConfig(grid=STEPS, resolution=1),
+        ),
+        physics=WeaklyCompressiblePhysicsConfig(
+            parameters=WeaklyCompressibleParameters(reynolds=100.0, mach=0.1)
+        ),
+        lattice=LatticeConfig(type="D2Q9"),
+        solver=LBMSolverConfig(),
+        collision=BGKCollision(),
+        equilibrium_closure={"F": PolynomialClosure()},
+        boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=["x", "y"])),
+    )
+    return SolverRunConfig(case=case, io=io)
+
+
+def pulse(physics):
+    def observables(x, y):
+        x, y = torch.meshgrid(x, y, indexing="ij")
+        radius2 = (x - CELLS / 2) ** 2 + (y - CELLS / 2) ** 2
+        density = 1.0 + AMPLITUDE * torch.exp(-radius2 / (2 * WIDTH**2))
+        temperature = constant_temperature(physics, density[None, None]).item()
+        velocity = torch.zeros(CELLS, CELLS, 2, dtype=density.dtype)
+        return {"density": density, "velocity": velocity, "temperature": temperature}
+
+    return observables
+
+
+def build(io):
+    run_cfg = lbm_run(io)
+    solver = neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("record"),
+        process_config=single_process_config(device="cpu"),
+    )
+    return run_cfg, solver
+
+
+def fresh(run_cfg, solver):
+    return initial_state(solver, run_cfg, pulse(solver.physics))
+
+
+run_cfg, solver = build(IOConfig(use_fill_value=True))
+state = fresh(run_cfg, solver)
+painted = state.observables["density"].reshape(CELLS, CELLS).numpy().copy()
+with torch.no_grad():
+    state = solver(state, pred_length=STEPS, save_results=False, record_forecast=True)
+memory = {
+    "density": state.observables["density"][0, 0].numpy(),
+    "pressure": state.observables["pressure"][0, 0].numpy(),
+    "velocity": state.observables["velocity"][0].permute(1, 0, 2, 3).numpy(),
+}
+print(type(solver).__name__, run_cfg.case.lattice.type, run_cfg.case.physics.type)
+print(f"density on the carrier {tuple(state.observables['density'].shape)}")
+print(f"density {memory['density'].shape}, velocity {memory['velocity'].shape}, {memory['density'].dtype}")
+print(f"painted density: peak {painted.max():.5f}, mass {painted.sum():.4f}")
+```
+
+The returned state holds one frame for each step on the axis `(batch, channel, time, *space)`, so the cell takes the batch and the channel.
+Without `record_forecast=True` it holds the last step only. Every array is float64. The painted bump has mass 2304.5655, which is the 2304 cells at density 1 plus the bump.
+
+## Step 2: record the run and read it back
+
+A run writes a file when you pass `save_results=True` and an `output_path`. The block `IOConfig` holds the recording options.
+The option `use_fill_value=True` gives an unwritten time slot the value NaN, so a reader can tell a gap from a zero.
+The other options keep their defaults: the HDF5 backend, every step saved and the populations recorded.
+
+The function `record` steps a built run from a fresh state, writes the file to a temporary directory and reads it back.
+It opens the file with `GroupedRolloutReader`, the public reader. The reader lists the saved slots and reads one field of one slot as an array of the grid shape.
+It also lists every array of the file with its shape and type, and it reads the stored initial state.
+The temporary directory vanishes when the cell ends, so the page leaves no file behind.
+
+```{python}
+#| label: record
+def record(run_cfg, solver):
+    state = fresh(run_cfg, solver)
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "rollout.h5"
+        with torch.no_grad():
+            solver(state, pred_length=STEPS, save_results=True, save_dir=directory, output_path=str(path))
+        found = {"size": path.stat().st_size}
+        with GroupedRolloutReader.open(path) as reader:
+            stored = reader.datasets()
+            found["layout"] = [(name, array.shape, array.nbytes) for name, array in stored.items()]
+            found["groups"] = sorted({name.split("/")[0] for name in stored})
+            found["painted"] = reader.read_initial_condition("density")[0, 0, 0]
+            meta = reader.meta()
+            found["backend"] = meta.backend
+            found["n_times"] = meta.n_times
+            found["observables"] = meta.fields()
+            found["mesoscopic"] = meta.fields("mesoscopic")
+            found["dists"] = meta.fields("dists")
+            found["slots"] = reader.recorded_slots().tolist()
+            found["all_times"] = reader.read_time_values()
+            found["times"] = found["all_times"][found["slots"]]
+            gaps = sorted(set(range(meta.n_times)) - set(found["slots"]))
+            found["gap"] = reader.read_slab("density", gaps[0]) if gaps else None
+            found["back"] = {
+                "density": np.stack([reader.read_slab("density", s) for s in found["slots"]]),
+                "pressure": np.stack([reader.read_slab("pressure", s) for s in found["slots"]]),
+                "velocity": np.stack(
+                    [
+                        np.stack([reader.read_slab("velocity", s, channel=c) for c in (0, 1)])
+                        for s in found["slots"]
+                    ]
+                ),
+            }
+    return found
+
+
+recorded = record(run_cfg, solver)
+print(f"{recorded['backend']} file of {recorded['size'] / 1e6:.2f} MB with {recorded['n_times']} time slots")
+print("observables:", recorded["observables"])
+print("mesoscopic:", recorded["mesoscopic"], "and dists:", recorded["dists"])
+print("saved slots:", recorded["slots"][:3], "...", recorded["slots"][-1], "at times", recorded["times"][:3], "...", recorded["times"][-1])
+```
+
+The file holds 20 time slots, one for each step, and every slot holds a frame. Slot `k` holds step `k + 1`, so the times run from 1 to 20 lattice time units.
+The initial state has no slot. The next step shows where it goes.
+
+## Step 3: print the layout of the file
+
+The cell prints the tree of the file. Each line is one array with its shape and its size in bytes.
+A field of the file has the shape `(batch, channel, time, *space)`. A series has the shape `(time,)`.
+
+```{python}
+#| label: tree
+def tree_lines(rows):
+    lines, seen = [], set()
+    for name, shape, size in rows:
+        *groups, leaf = name.split("/")
+        for depth in range(len(groups)):
+            path = "/".join(groups[: depth + 1])
+            if path not in seen:
+                seen.add(path)
+                lines.append("  " * depth + groups[depth] + "/")
+        lines.append("  " * len(groups) + f"{leaf}  {shape}  {size:,} B")
+    return lines
+
+
+print("\n".join(tree_lines(recorded["layout"])))
+print("top-level groups:", recorded["groups"])
+```
+
+Five groups hold the run. The group `observables` holds the macroscopic fields, with a time axis of 20.
+The group `mesoscopic` holds the populations `F` and the equilibria `Feq` under `dists`, and the relaxation times beside them.
+The group `time` holds the clock, one value for each slot. The group `geometry` holds the masks of the cells.
+The group `initial_conditions` holds the state before the first step, in arrays with a time axis of 1.
+So the file keeps the start of the run apart from the slots of the steps.
+
+The figure draws the same tree. The area of a box is the size of the array in bytes.
+
+```{python}
+#| label: fig-layout
+#| fig-cap: "The layout of the rollout file. The area of a box is the size of the array."
+#| fig-alt: "A treemap of the rollout file. The groups are mesoscopic, observables, initial_conditions, geometry and time. The populations F and Feq under mesoscopic have the largest boxes. The velocity is the largest box under observables."
+def treemap_of(rows):
+    leaves = {name: size for name, _, size in rows}
+    shapes = {name: shape for name, shape, _ in rows}
+    totals = {"": 0}
+    for name, size in leaves.items():
+        parts = name.split("/")
+        for depth in range(len(parts) + 1):
+            key = "/".join(parts[:depth])
+            totals[key] = totals.get(key, 0) + size
+    ids = [key for key in totals if key]
+    return go.Treemap(
+        ids=["file"] + ids,
+        labels=["rollout.h5"] + [key.split("/")[-1] for key in ids],
+        parents=[""] + [key.rpartition("/")[0] or "file" for key in ids],
+        values=[totals[""]] + [totals[key] for key in ids],
+        customdata=[""] + [str(shapes.get(key, "group")) for key in ids],
+        branchvalues="total",
+        hovertemplate="%{id}<br>%{customdata}<br>%{value:,} B<extra></extra>",
+    )
+
+
+fig_layout = go.Figure(treemap_of(recorded["layout"]))
+fig_layout.update_layout(title="The groups and arrays of the rollout file", height=460)
+fig_layout
+```
+
+Hover over a box for the path, the shape and the size. The populations `F` and `Feq` hold more than three quarters of the bytes of the file.
+
+## Step 4: prove the round trip
+
+The run in memory and the file come from two runs of the same case. A round trip is exact when the arrays are equal, not close.
+The cell compares each read-back array with the array of the same step in memory.
+It also checks the conservation of mass on the read-back data. The box is periodic, so the sum of the density over the cells stays constant.
+The painted state sits in `initial_conditions`, and its density follows the painted bump to roundoff.
+
+```{python}
+#| label: roundtrip
+fields = ("density", "pressure", "velocity")
+for name in fields:
+    back = recorded["back"][name]
+    print(f"{name:9s} {back.shape}  equal to memory: {np.array_equal(back, memory[name])}")
+mass = recorded["back"]["density"].sum(axis=(1, 2))
+drift = float(np.abs(mass - painted.sum()).max())
+print(f"mass of the painted state {painted.sum():.4f}, largest drift over 20 steps {drift:.1e}")
+gap = float(np.abs(recorded["painted"] - painted).max())
+print(f"initial_conditions/observables/density against the painted state: {gap:.1e}")
+```
+
+All three fields are equal to the arrays of the run, so the file loses nothing of what it records.
+The mass drifts by less than 1e-10 over the 20 steps. The stored initial state differs from the painted state by roundoff only.
+
+## Step 5: plot the field from the file
+
+The figure draws only the arrays that the reader gave. The left panel is the density fluctuation over the box, as a heatmap.
+The right panel is the same field along the middle line of the box. The slider moves both panels through the 20 saved steps.
+The cell rounds the values to six digits and keeps the whole grid, which keeps the figure small.
+
+```{python}
+#| label: fig-field
+#| fig-cap: "The density fluctuation of the pulse at the 20 saved steps, read back from the rollout file."
+#| fig-alt: "A heatmap of the density fluctuation over a 48 by 48 box and a line plot of the same field along the middle line, with a time slider. The Gaussian bump at the center splits into a ring that moves outward and weakens."
+fluctuation = np.round(recorded["back"]["density"] - 1.0, 6)
+centers = np.arange(CELLS) + 0.5
+limit = float(fluctuation[2:].max())
+line_row = CELLS // 2
+
+
+def panels(frame):
+    return [
+        go.Heatmap(z=fluctuation[frame].T, x=centers, y=centers),
+        go.Scatter(x=centers, y=fluctuation[frame][:, line_row]),
+    ]
+
+
+fig_field = go.Figure(data=panels(0))
+fig_field.data[0].update(zmin=-limit, zmax=limit, colorscale="RdBu_r", colorbar={"title": "rho - 1", "x": 0.43})
+fig_field.data[1].update(xaxis="x2", yaxis="y2", mode="lines", name="middle line")
+fig_field.frames = [
+    go.Frame(name=f"{time:g}", traces=[0, 1], data=panels(index))
+    for index, time in enumerate(recorded["times"])
+]
+fig_field.update_layout(
+    height=460,
+    showlegend=False,
+    xaxis={"domain": [0.0, 0.4], "title": "x", "constrain": "domain"},
+    yaxis={"title": "y", "scaleanchor": "x", "constrain": "domain"},
+    xaxis2={"domain": [0.58, 1.0], "title": "x", "range": [0, CELLS]},
+    yaxis2={"title": "density - 1 along y = 24", "range": [-limit, 1.1 * fluctuation[0].max()], "anchor": "x2"},
+    sliders=[
+        {
+            "active": 0,
+            "currentvalue": {"prefix": "t = "},
+            "pad": {"t": 40},
+            "steps": [
+                {
+                    "label": frame.name,
+                    "method": "animate",
+                    "args": [[frame.name], {"mode": "immediate", "frame": {"duration": 0, "redraw": True}}],
+                }
+                for frame in fig_field.frames
+            ],
+        }
+    ],
+)
+ix = np.arange(CELLS)
+radius = np.hypot(*np.meshgrid(ix - (CELLS - 1) / 2, ix - (CELLS - 1) / 2, indexing="ij"))
+
+
+def crest(frame):
+    ring = [fluctuation[frame][(radius >= low) & (radius < low + 1)].mean() for low in range(CELLS // 2 - 2)]
+    return int(np.argmax(ring)) + 0.5
+
+
+crests = {step: crest(step - 1) for step in (5, 10, 15, 20)}
+first_negative = 1 + int(np.argmax(fluctuation.min(axis=(1, 2)) < -1e-4))
+print(f"heatmap range +-{limit:.5f}, peak {fluctuation[0].max():.5f} at step 1 and {fluctuation[-1].max():.5f} at step 20")
+print("radius of the crest of the ring in cells:", crests)
+print("first step with a fluctuation below -0.0001:", first_negative)
+fig_field
+```
+
+The color scale ends at plus and minus 0.007, so the first two frames saturate at the center. The line plot shows their true values.
+Drag the slider. The bump of height 0.01 spreads into a ring, and the ring moves outward and weakens.
+The peak falls from 0.0094 at step 1 to 0.0016 at step 20.
+The crest of the ring sits at radius 2.5 cells at step 5. It sits at 7.5, 10.5 and 12.5 cells at steps 10, 15 and 20.
+From step 8 on, the density near the center falls below the ambient value 1.
+
+## Step 6: measure what `record_populations` costs
+
+A lattice rollout writes the populations `F` and the equilibria `Feq` beside the observables, so training can read the kinetic state.
+The option `record_populations` switches the populations off, and the option `record_equilibria` switches the equilibria off.
+The cell runs the case a second time with `record_populations=False` and compares the two files.
+A dataset that trains on the populations refuses the smaller file, so the choice depends on the task.
+
+```{python}
+#| label: costs
+without = record(*build(IOConfig(use_fill_value=True, record_populations=False)))
+populations = [size for name, _, size in recorded["layout"] if name == "mesoscopic/dists/F"][0]
+print(f"with the populations:    {recorded['size'] / 1e6:.2f} MB, dists {recorded['dists']}")
+print(f"without the populations: {without['size'] / 1e6:.2f} MB, dists {without['dists']}")
+print(f"the array F holds {populations / 1e6:.2f} MB, the file shrinks by {(recorded['size'] - without['size']) / 1e6:.2f} MB")
+print(f"ratio {recorded['size'] / without['size']:.2f}")
+same = all(np.array_equal(without["back"][name], recorded["back"][name]) for name in fields)
+print("the observables of the smaller file are equal:", same)
+```
+
+The populations `F` take 3.32 MB, which is 9 populations × 2304 cells × 20 steps × 8 bytes.
+The file with the populations is 8.54 MB and the file without them is 5.06 MB. The populations cost 3.48 MB, and the larger file is 1.69 times the size of the smaller one.
+The observables of the smaller file equal the observables of the larger one.
+
+```{python}
+#| label: fig-sizes
+#| fig-cap: "The size of the rollout file with and without the populations, by what the arrays hold."
+#| fig-alt: "A stacked horizontal bar chart of two rollout files in megabytes. The file with the populations is 8.54 megabytes and holds the populations, the equilibria, the observables and other arrays. The file without the populations is 5.06 megabytes and lacks the populations segment."
+def kind(name):
+    if name == "mesoscopic/dists/F":
+        return "populations F"
+    if name == "mesoscopic/dists/Feq":
+        return "equilibria Feq"
+    if name.startswith("observables/"):
+        return "observables"
+    return "initial state, time, geometry and scalars"
+
+
+labels = {"record_populations=True": recorded, "record_populations=False": without}
+fig_sizes = go.Figure()
+for part in ("populations F", "equilibria Feq", "observables", "initial state, time, geometry and scalars"):
+    sizes = [sum(size for name, _, size in found["layout"] if kind(name) == part) / 1e6 for found in labels.values()]
+    fig_sizes.add_bar(y=list(labels), x=np.round(sizes, 3), name=part, orientation="h")
+fig_sizes.update_layout(
+    barmode="stack",
+    title="Bytes of the arrays in the rollout file",
+    xaxis_title="MB",
+    height=340,
+    legend={"orientation": "h", "y": -0.3},
+)
+fig_sizes
+```
+
+The bars add the sizes of the arrays. The file on disk is a little larger than the bars, because it also holds the attributes and the chunk headers.
+
+## What to look for
+
+- **The layout.** The file has five groups. Fields have the axes `(batch, channel, time, *space)`, and the populations `F` and `Feq` have 9 channels, one for each velocity of the D2Q9 set.
+- **The round trip.** The density, the pressure and the velocity read back equal to the arrays of the run, not close to them.
+- **The mass.** The sum of the density of the read-back data stays at the painted mass of 2304.5655.
+- **The cost.** The populations take 3.3 MB of data in a file of 8.5 MB. Without them the file is 5.1 MB.
+
+## Try it
+
+The option `save_every_n` thins the rollout. The run records step 1, every multiple of `save_every_n` and the last step.
+The cell below records the pulse with `save_every_n` of 1, 2, 5 and 10 and prints the saved slots and the size of each file. The value 1 is the file of step 2.
+To try the other changes, set `record_equilibria=False` in the `IOConfig` of `without`, or change `CELLS` in the case cell. Then run the page again.
+
+```{python}
+#| label: thinning
+thinned = {}
+for every in (1, 2, 5, 10):
+    thinned[every] = recorded if every == 1 else record(*build(IOConfig(use_fill_value=True, save_every_n=every)))
+    found = thinned[every]
+    print(f"save_every_n={every:2d}: {len(found['slots']):2d} frames, slots {found['slots']}, {found['size'] / 1e6:.2f} MB")
+print("steps of the last file:", thinned[10]["times"].tolist())
+sparse = thinned[10]
+print(f"time slots {sparse['n_times']}, NaN in the time axis: {int(np.isnan(sparse['all_times']).sum())}")
+print("a slot with no frame reads as NaN:", bool(np.isnan(sparse["gap"]).all()))
+```
+
+The file keeps 20, 11, 5 and 3 frames, and it shrinks from 8.54 MB to 4.89 MB, 2.46 MB and 1.65 MB.
+The slot of a thinned frame keeps its place on the time axis, so the slots are not consecutive.
+The file with every tenth step still has 20 slots. Its time axis holds NaN in 17 of them, and a slot with no frame reads as NaN in every cell.
+That is the effect of `use_fill_value=True`. The step times in `time/time` tell which step each slot holds. A reader walks `recorded_slots` and not the whole axis.
+
+## Where this lives in Neurde
+
+- [Runtime in Python](../api/runtime.qmd) lists `IOConfig`, `GroupedRolloutReader` and the other names of the rollout file.
+- [Input and output](../utils/io.qmd) describes the layout, the two backends and the options of the writer.
+- [Using Neurde from Python](../tutorials/library.qmd) builds and steps a run without Hydra.
+- [Sod shock tube](sod.qmd) uses the same pattern for a finite-volume run.

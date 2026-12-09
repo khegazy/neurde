@@ -1,0 +1,6 @@
+# A stabilizer MLP on F, density and velocity. Chosen with model=stabilizer_mlp.
+defaults:
+  - /collision/stabilizer/learned@stabilizer: mlp_simple
+stabilizer:
+  input_dists: [F]
+  input_observables: [density, velocity]

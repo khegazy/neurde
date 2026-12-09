@@ -1,0 +1,9 @@
+# Shallow water physics — free-surface gravity-driven flows.
+#
+# Selected via: defaults: [physics: shallow_water]
+# Cases must set parameters.gravity (and usually Fr / transport).
+# Dam-break / profile knobs live under case initial_conditions.
+type: shallow_water
+parameters:
+  reference:
+    height: 1.0

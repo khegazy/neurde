@@ -1,0 +1,44 @@
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: bgk
+  - /lattice: d3q27
+  - /forecast: very_long
+equilibrium_closure:
+  F: polynomial
+id: Re-1k_Ma-1en1_linear_forced_3d
+group: homogeneous_isotropic_turbulence
+features: [turbulence]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 128
+      - 128
+      - 128
+    resolution: 1
+  temporal:
+    grid: 5000
+    resolution: 1
+physics:
+  parameters:
+    mach: 0.1
+    reynolds: 1000
+  output_variables:
+    - vorticity
+  forcing_term:
+    type: linear
+    rate: 0.00046
+    rate_policy: bassenne
+    target_u_rms: 0.0333
+    solenoidal: true
+initial_conditions:
+  density: 1.0
+  k0: 4
+  random_seed: 42
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y
+      - z

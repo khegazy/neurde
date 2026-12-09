@@ -1,0 +1,69 @@
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+equilibrium_closure:
+  F: extended
+id: cylinder_acoustic
+group: flow_around_objects
+features: [shocks, wake]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 500
+      - 240
+    resolution: 1
+  temporal:
+    grid: 20000
+    resolution: 1
+physics:
+  parameters:
+    reynolds: 37500
+    mach: 0.173
+    reference:
+      density: 1.0
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: dipole
+        control_id: dipole
+        position: { cell: [400, 40] }
+        amplitude: 0.015
+        width: 3.0
+        direction: [0, 1]
+        drive:
+          gain: { type: sinusoid, omega: 0.24, ramp_periods: 3.0 }
+boundary_conditions:
+  x:
+    high:
+      type: neuman
+      absorbing:
+        width: 30
+        sigma_max: 0.5
+    low:
+      type: inlet
+      absorbing:
+        width: 30
+        sigma_max: 0.3
+  y:
+    low:
+      type: neuman
+      absorbing:
+        width: 15
+        sigma_max: 0.15
+    high:
+      type: neuman
+      absorbing:
+        width: 15
+        sigma_max: 0.15
+obstacles:
+  - kind: Cylinder
+    enforcement: link_wall
+    center: { cell: [100, 120] }
+    radius: 10
+    wall:
+      type: fixed_equilibrium

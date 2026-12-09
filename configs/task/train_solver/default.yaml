@@ -1,0 +1,104 @@
+# Rollout curriculum: the horizon grows stage by stage, each stage with its epoch budget.
+# The horizon must stay below the number of recorded steps of the dataset.
+#
+# The loss is every term whose condition the run's facts meet (see
+# neurde/runtime/hydra/recipe_terms.py): `when` lists facts that must all hold, `any` at least
+# one, `unless` none; facts are `physics:<type>`, `feature:<tag>` (the case's `features:`),
+# `stabilizer:<type>` and `targets:<name>` (what the dataset supervises). `metric` names the
+# function when the key is not it. In an `observables` list `target_dists` stands for the
+# dataset's target populations.
+defaults:
+  - /dataloader@dataset: solver_neurde
+  - _self_
+loop:
+  curriculum:
+    type: explicit
+    patience: 10
+    pred_lengths: [1, 5, 10, 25, 50, 100]
+    N_epochs: [20, 30, 40, 50, 70, 90]
+loss:
+  # What a physics is scored on. A run that holds its stabilizer to the teacher's scale
+  # (`mse_stability_scale`) has no second mse.
+  mse_all:
+    metric: mse
+    observables: all
+    unless: [feature:shocks, feature:turbulence, physics:acoustic, physics:mhd, targets:stability_scale]
+  mse_acoustic:
+    metric: mse
+    observables: [density, velocity, Feq]
+    variable_scales: [1.0, 1.0, 0.1]
+    when: [physics:acoustic]
+  mse_mhd:
+    metric: mse
+    observables: [density, velocity, magnetic_field]
+    variable_scales: [1.0, 1.0, 0.05]
+    when: [physics:mhd]
+  l1_mhd:
+    metric: l1
+    scale: 0.1
+    observables: [density, velocity, magnetic_field]
+    variable_scales: [1.0, 1.0, 0.05]
+    when: [physics:mhd]
+  # Flows with shocks: the populations, and no new extrema.
+  mse_shocks:
+    metric: mse
+    observables: [target_dists]
+    when: [feature:shocks]
+  # Penalizes a rise of the total variation from one step of the rollout to the next, so it
+  # is zero until the curriculum's horizon is 2 steps. The term is a mean over space, so its
+  # scale depends on the grid: on the 3001 cells of a shock tube 0.1 leaves it more than ten
+  # orders of magnitude below the data loss, and the scales that worked there are 1e8 to 1e9
+  # (docs/experiments/neural-equilibria.qmd). Set it per case.
+  total_variation_diminishing:
+    scale: 0.1
+    observables: [temperature, velocity, density]
+    when: [feature:shocks]
+  # Turbulence: the fields, their spectrum, and the second law.
+  huber_loss:
+    observables: [density, velocity, vorticity]
+    params: { delta: 1.0e-4 }
+    when: [feature:turbulence]
+  relative_spectral_error:
+    observables: [density, velocity, vorticity]
+    when: [feature:turbulence]
+  thermo_second_law:
+    scale: 10.0
+    observables: [all]
+    when: [feature:turbulence]
+  # A model that learns the stabilizer is scored on its scale too.
+  mse_stability_scale:
+    metric: mse
+    mesoscopic: [stability_scale]
+    when: [targets:stability_scale]
+  # What the stabilizer predicts, watched over the validation set: a scale that
+  # collapses to one value (the BGK 2) has no spread. Monitors are reported, never
+  # optimized.
+  scale_mean:
+    metric: mean
+    mesoscopic: [stability_scale]
+    monitor_only: true
+    when: [targets:stability_scale]
+  scale_std:
+    metric: std
+    mesoscopic: [stability_scale]
+    monitor_only: true
+    when: [targets:stability_scale]
+  scale_min:
+    metric: min
+    mesoscopic: [stability_scale]
+    monitor_only: true
+    when: [targets:stability_scale]
+  scale_max:
+    metric: max
+    mesoscopic: [stability_scale]
+    monitor_only: true
+    when: [targets:stability_scale]
+  # The divergence of B, which a magnetic flow keeps at zero (the case records it with
+  # `features: [magnetic_divergence]`): reported, and a penalty once
+  # `task.train.loss.mean_squared.monitor_only=false` says so (`scale` sets its weight,
+  # `campaigns/sweep/train_solver.yaml` sweeps it).
+  divergence_b:
+    metric: mean_squared
+    observables: [divergence_b]
+    monitor_only: true
+    when: [feature:magnetic_divergence]

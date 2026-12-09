@@ -1,0 +1,18 @@
+# Learned closure synthetic pretraining dataset — random distributions, no rollout data.
+#
+# Selected by ``recipe=synthetic`` on ``task=train_component``; pair with a sampling profile on the
+# case defaults, e.g. ``- /sampling: compressible_macroscopic``.
+#
+# Training draws an infinite on-the-fly stream; the step budget is loop.max_steps.
+# Validation uses a fixed random panel of valid_num_samples for diagnostics only.
+#
+data_type: synthetic_equilibrium
+target_observables: []
+generation_device: cuda
+is_temporal: false
+input_observables: all
+valid_num_samples: 256
+random_seed: 2025
+cache_chunks: 4
+batch_size: 8
+shuffle: true

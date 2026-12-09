@@ -1,0 +1,60 @@
+# Stabilizer DEQ hidden-width isoflop scaling on Taylor–Green.
+#
+# The model is a plain-update-net DEQ (`layer_widths`), the knob this family scales.
+# Feature channels match TGV collision training inputs: F(9)+ρ(1)+u(2)+ω(1)=13;
+# the update net sees +3 DEQ hints (α, residual, Newton) → input dim 16.
+#
+# Plan: python scripts/campaigns/scaling/plan_campaign.py \
+#   --campaign campaigns/scaling/dp_stabilizer_deq.yaml
+name: dp_stabilizer_deq
+
+family: stabilizer_deq
+case: doubly_periodic/shear_layer
+model: stabilizer_deq_mlp
+task: train_component
+population: ""
+
+reference:
+  width: 64
+  lr: 5.0e-4
+  lr_rule: inv_width
+
+axes:
+  hidden_width: [32, 48, 64, 96, 128]
+
+compute:
+  flop_budgets:
+    - 1.0e14
+    - 3.0e14
+    - 1.0e15
+    - 3.0e15
+    - 1.0e16
+  flop_calibration_factor: 1.0
+  min_steps: 100
+  cooldown_stage_fraction: 0.10
+  cooldown_span_min_steps: 50
+  scheduler_cooldown_fraction: 1.0
+  backward_multiplier: 2.0
+
+training:
+  global_batch_size: 8
+  spatial_shape: [256, 256]
+  pred_length: 1
+  warmup_steps: 100
+  lattice_q: 9
+  stabilizer_feature_channels: 13
+  deq_max_iterations: 10
+
+run_root: outputs/scaling/dp_stabilizer_deq
+
+launcher:
+  machine: frontier
+  nodes: 1
+  gpus_per_node: 8
+  time: "2:00:00"
+  partition: batch
+  job_prefix: dp-deq
+  tracker_group: dp_stabilizer_deq_scaling
+
+fixed_overrides:
+  - launch.tracker.enabled=true

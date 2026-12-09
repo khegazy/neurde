@@ -1,0 +1,357 @@
+---
+title: "Forcing in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A forcing term adds momentum or energy to a flow: gravity, a pressure gradient, a drive that
+sustains turbulence, a drag from a porous medium. A case lists the term in the `forcing_term`
+block of its physics. The block is a config model that its `type` selects, and `sum` adds several
+terms into one. The solver builds a **forcing law** from that model. The law is a `torch` module
+of the run, and it returns the sources of each step.
+
+The module `neurde.api.forcing` holds both halves. It has the config models that a case names. It
+also has the base class and the registries that a new law uses. A script
+validates a term and a plugin package adds a law. A case's `initialize.py` does not need the module.
+
+```python
+from neurde.api.forcing import ConstantForcingTermConfig, ForcingLaw, register_forcing
+```
+
+This page maps the module, runs one example and shows the recipe of a plugin law. The method and
+the laws themselves are in the pages of [See also](#see-also).
+`tests/contracts/test_guide_forcing.py` runs this page, and the recipe in it.
+
+## What the module holds
+
+A `type` names every config model. A tag selects one model among the registered ones, so
+`{type: constant, force: [0.5]}` is a `ConstantForcingTermConfig`.
+
+### The terms of a case
+
+Each model reads one law. Its fields are the knobs of the law.
+
+| Name                                | Tag                 | What it is for                                                                                                          |
+| ----------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `ConstantForcingTermConfig`         | `constant`          | An acceleration `force` that is uniform in space and time, with one component per axis (1 to 3).                        |
+| `LinearForcingTermConfig`           | `linear`            | The drive of homogeneous isotropic turbulence. The force is the carrier times `rate` times the velocity minus its mean. |
+| `RandomModesForcingTermConfig`      | `random_modes`      | A random, divergence-free acceleration of low wavenumber, drawn from a `seed`. The only stateful law.                   |
+| `UniformEnergyForcingTermConfig`    | `uniform_energy`    | An energy source `rate` that is the same in every cell. The LBM refuses it.                                             |
+| `DarcyForchheimerForcingTermConfig` | `darcy_forchheimer` | The drag of a porous medium on the flow. It needs a `porous_medium` in the physics.                                     |
+| `MultipoleSourcesForcingTermConfig` | `multipole_sources` | Monopole, dipole and quadrupole sources of mass, force and stress. It is a block of its own, not a term.                |
+| `MultipoleSourceConfig`             | none                | One source of the list `sources`: its `type`, `position`, `amplitude`, `width`, and optional `drive`.                   |
+| `SumForcingTermConfig`              | `sum`               | Two or more terms that act together. Their sources add. The sum states `force_centering`, a term does not.              |
+
+### Base classes and markers
+
+| Name                        | What it is for                                                                                                       |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `ForcingTermConfigBase`     | The base of every config model. It has the field `type`, forbids extra keys and is frozen.                           |
+| `CenteredForcingTermConfig` | A config that states `force_centering`, how a finite-volume step centers its force in time. `None` takes the solver's.        |
+| `LeafForcingTerm`           | The marker of a law that adds to the momentum or energy equation. A config that extends it can be a term of a `sum`. |
+| `ForcingLaw`                | The base class of a law on the solver side. A law implements `calculate_sources` and returns the sources by channel. |
+
+### Registries and helpers
+
+| Name                    | What it is for                                                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `FORCING_CONFIGS`       | The registry of the config models by `type`. `FORCING_CONFIGS.register` adds a model. `.models` maps tag to model.          |
+| `FORCING_REGISTRY`      | The `dict` of the law classes by tag. `register_forcing` fills it. It is lazy: empty at import, loaded at the first lookup. |
+| `LEAF_FORCING_CONFIGS`  | The models of `FORCING_CONFIGS` that extend `LeafForcingTerm`, so the models that a `sum` takes as terms.                   |
+| `register_forcing`      | The decorator that registers a `ForcingLaw` subclass under a tag. A second class under the same tag raises `ValueError`.    |
+| `forcing_law_class`     | The function that returns the law class of a tag. Its first call loads the laws. An unknown tag raises `ValueError`.        |
+| `list_forcing_types`    | The function that returns the sorted tags of `FORCING_REGISTRY` as a list. It loads nothing.                                |
+| `ForcingTermConfig`     | The annotated type of the `forcing_term` field. It validates a mapping into the model that its `type` selects.              |
+| `LeafForcingTermConfig` | The annotated type of the `terms` field of a sum. It validates into a model of `LEAF_FORCING_CONFIGS`.                      |
+
+The reference holds the fields and the docstring of each name: see the
+[API reference](../reference/index.qmd).
+
+Two registries stand behind one tag. `FORCING_CONFIGS` holds the config model, and `FORCING_REGISTRY`
+holds the law class. A tag with a class and no model fails when a case names
+it. A tag with a model and no class fails when the solver builds. The built-in laws hold the same tags
+in both, and `tests/forcing/test_forcing_plugin.py` checks it.
+
+The two fill at different times. `FORCING_CONFIGS` holds the built-in models after the import of
+the module. `FORCING_REGISTRY` is lazy and stays empty then. The config layer imports a module of the package. The package therefore cannot import the laws at its own import. The first call of `forcing_law_class`
+imports the modules of the built-in laws and the plugins of the project. The solver makes that call
+when it builds a law. `list_forcing_types` only reads `FORCING_REGISTRY`, so it lists what has
+registered so far. Code that reads `FORCING_REGISTRY` directly calls `forcing_law_class` first. The first
+cell of [Use it](#use-it) shows both.
+
+## Use it
+
+The cell below validates three terms, refuses three bad ones, and steps a run that a term forces.
+It builds the run in Python, as the [library tutorial](../tutorials/library.qmd) does: a one-dimensional finite-volume gas on
+16 cells at rest.
+
+```{python}
+#| label: terms
+from pydantic import ValidationError
+
+import neurde
+import torch
+from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.forcing import (
+    FORCING_CONFIGS,
+    LEAF_FORCING_CONFIGS,
+    ConstantForcingTermConfig,
+    ForcingLaw,
+    LinearForcingTermConfig,
+    SumForcingTermConfig,
+    forcing_law_class,
+    list_forcing_types,
+)
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    CompressibleFluidsParameters,
+    CompressibleFluidsPhysicsConfig,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import FiniteVolumeSolverConfig
+
+print("terms of a case:", sorted(FORCING_CONFIGS.models))
+print("terms of a sum: ", sorted(LEAF_FORCING_CONFIGS.models))
+print("laws before a lookup:", list_forcing_types())
+print("class of constant:", forcing_law_class("constant").__name__)
+print("laws after a lookup: ", list_forcing_types())
+try:
+    forcing_law_class("nope")
+except ValueError as error:
+    print("unknown tag:", str(error)[:40])
+
+constant = ConstantForcingTermConfig(force=[0.5])
+total = SumForcingTermConfig(
+    terms=[{"type": "constant", "force": [0.3]}, {"type": "linear", "rate": 0.25}]
+)
+print(constant.type, constant.force, constant.force_centering)
+print("sum:", [term.type for term in total.terms], total.force_centering)
+
+multipole = {
+    "type": "multipole_sources",
+    "sources": [{"type": "monopole", "position": [1.0], "amplitude": 1.0, "width": 1.0}],
+}
+refusals = {
+    "rate below zero": lambda: LinearForcingTermConfig(rate=-1.0),
+    "one term in a sum": lambda: SumForcingTermConfig(
+        terms=[{"type": "constant", "force": [1.0]}]
+    ),
+    "a multipole in a sum": lambda: SumForcingTermConfig(
+        terms=[multipole, {"type": "constant", "force": [1.0]}]
+    ),
+    "centering on a term": lambda: SumForcingTermConfig(
+        terms=[
+            {"type": "constant", "force": [1.0], "force_centering": "explicit"},
+            {"type": "constant", "force": [1.0]},
+        ]
+    ),
+}
+for name, build in refusals.items():
+    try:
+        build()
+    except ValidationError as error:
+        print(f"{name}: {error.errors()[0]['msg']}")
+```
+
+A model refuses a value that its law cannot use. A sum accepts the models of
+`LEAF_FORCING_CONFIGS` only, so the multipole block is not a term. A term states no `force_centering`,
+because the sum centers the total force once. In a fresh session `list_forcing_types` returns an empty list
+until `forcing_law_class` loads the laws. An unknown tag raises `ValueError`, which the cell cuts at 40 characters.
+The full message lists the registered tags. It also says that a plugin law registers when an installed package or
+the `plugins:` list of the project imports its module.
+
+The next cell puts a term into a case and steps it. A gas at rest under the constant acceleration
+`0.5` gains `0.5` of velocity per unit time. A sum of two constants gains the sum of their
+accelerations, because the sources add. The cell uses no Hydra and writes no file.
+
+```{python}
+#| label: step
+def forced_run(forcing):
+    case = CaseConfig(
+        id="forcing_guide",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[16], length=[1.0], unit="-"),
+            temporal=TemporalDiscretizationConfig(
+                type="adaptive", grid=200, length=0.2, unit="-"
+            ),
+        ),
+        physics=CompressibleFluidsPhysicsConfig(
+            parameters=CompressibleFluidsParameters(
+                dimension=1, specific_heat_ratio=1.4, dynamic_viscosity=1e-5
+            ),
+            forcing_term=forcing,
+        ),
+        lattice=LatticeConfig(type="D2Q16", shifts=[0.0, 0.0], use_static_weights=True),
+        solver=FiniteVolumeSolverConfig(cfl=0.2),
+        boundary_conditions=BoundaryConditions(
+            x=AxisFaces(low=NeumanFace(), high=NeumanFace())
+        ),
+    )
+    return SolverRunConfig(case=case)
+
+
+def at_rest(x):
+    return {
+        "density": torch.ones_like(x),
+        "velocity": torch.zeros_like(x),
+        "pressure": torch.ones_like(x),
+    }
+
+
+def step_forced(forcing, steps=20):
+    run_cfg = forced_run(forcing)
+    solver = neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("example"),
+        process_config=single_process_config(device="cpu"),
+    )
+    with torch.no_grad():
+        stepped = solver(
+            initial_state(solver, run_cfg, at_rest), pred_length=steps, save_results=False
+        )
+    return solver.forcing_term, stepped.observables
+
+
+law, observables = step_forced(constant)
+time = observables["time"].item()
+speed = observables["velocity"][0, 0].mean().item()
+print(type(law).__name__, isinstance(law, ForcingLaw), sorted(law.channels))
+print(f"{int(observables['time_index'])} steps to t = {time:.5f}")
+print(f"velocity {speed:.6f}, force * t = {0.5 * time:.6f}")
+
+_, unforced = step_forced(None)
+print(f"unforced velocity {unforced['velocity'][0, 0].abs().max().item():.1f}")
+
+split = {
+    "type": "sum",
+    "terms": [
+        {"type": "constant", "force": [0.3]},
+        {"type": "constant", "force": [0.2]},
+    ],
+}
+law_sum, summed = step_forced(split)
+print(type(law_sum).__name__, f"velocity {summed['velocity'][0, 0].mean().item():.6f}")
+```
+
+`step_forced` returns the law that the solver built. A law answers `calculate_sources` with a dict of
+named channels, here the single channel `momentum`. The pages of [See also](#see-also) say which
+channels each solver applies.
+
+## Extend it
+
+A plugin adds a law with two registrations that share one tag: the config model with
+`FORCING_CONFIGS.register`, and the class with `register_forcing`. The config model extends
+`LeafForcingTerm`, so a case names the law alone or as a term of a `sum`. Its `type` is a `Literal`
+of the tag. The class extends `ForcingLaw[Config]` and implements `calculate_sources`. The
+decorator `register_forcing` raises `ValueError` when the tag belongs to another class.
+
+```python
+# plugin: gravity
+from collections.abc import Mapping
+from typing import Any, ClassVar, Literal
+
+import torch
+from pydantic import Field
+
+from neurde.api.core import NeurdeContext
+from neurde.api.forcing import (
+    FORCING_CONFIGS,
+    ForcingLaw,
+    LeafForcingTerm,
+    register_forcing,
+)
+from neurde.api.physics import BasePhysics
+
+
+@FORCING_CONFIGS.register
+class GravityForcingTermConfig(LeafForcingTerm):
+    type: Literal["gravity"] = "gravity"
+    acceleration: float = Field(gt=0.0)
+    axis: int = Field(default=0, ge=0)
+
+
+@register_forcing("gravity")
+class GravityForcing(ForcingLaw[GravityForcingTermConfig]):
+    preserves_isotropy: ClassVar[bool] = False
+    force: torch.Tensor
+
+    def __init__(
+        self,
+        context: NeurdeContext,
+        physics: BasePhysics[Any],
+        config: GravityForcingTermConfig,
+    ) -> None:
+        super().__init__(context, physics, config)
+        dimension = context.grid.D
+        if config.axis >= dimension:
+            raise ValueError(f"gravity axis {config.axis} is not one of {dimension} axes")
+        force = self.numeric.zeros((1, dimension, *([1] * dimension)))
+        force[0, config.axis] = -config.acceleration
+        self.register_buffer("force", force, persistent=False)
+
+    def calculate_sources(
+        self,
+        observables: Mapping[str, torch.Tensor],
+        *,
+        dt: float | torch.Tensor,
+        step: int | torch.Tensor,
+        state: dict[str, Any] | None,
+    ) -> tuple[dict[str, torch.Tensor], dict[str, Any] | None]:
+        del dt, step
+        return {"momentum": self.momentum_carrier(observables) * self.force}, state
+```
+
+The law reads the momentum carrier (`density` for a gas) with `momentum_carrier` and returns the force
+density `carrier * force`. It has no state, so it passes `state` back unchanged. The class attribute
+`preserves_isotropy` is `False` because a force along one axis is not the same along every axis.
+`ForcingLaw` declares the other facts of a law as class attributes with defaults:
+`channels` (`momentum`), `stateful` (`False`), `preserves_translation` (`True`),
+`lbm_source_application` (`body_force`) and `implicit_stepping` (`False`).
+
+A case now names the law as it names `constant`. `physics.forcing_term` takes
+`{type: gravity, acceleration: 0.5}`, and a `sum` takes the same mapping as a term. In the run of
+[Use it](#use-it), the gas at rest gains `-0.5` of velocity per unit time. A sum of `gravity` and a
+`constant` of `+0.5` leaves it at rest. A `gravity` on an axis that the grid lacks raises
+`ValueError` when the solver builds.
+
+Both registries are plain `dict`s. After the recipe, `forcing_law_class("gravity")` returns `GravityForcing`,
+`list_forcing_types()` lists `gravity` and `FORCING_CONFIGS.models["gravity"]` is the config model. A test of a
+plugin calls `pop` on `FORCING_CONFIGS.models` and `FORCING_REGISTRY`. Then the plugin does not stay for the rest of the session. `tests/contracts/test_guide_forcing.py` does this and checks that
+`forcing_law_class("gravity")` then raises `ValueError`.
+
+A project loads the module that holds this code before it builds a run. How a project, an entry
+point or a script imports it is in [Extending Neurde with plugins](../tutorials/plugins.qmd).
+
+## See also
+
+- [Forcing terms](../kinetic-theory/forcing.qmd): the contract of the sources, the support table by solver and the plugin law.
+- [Forcing laws](../kinetic-theory/forcing-laws.qmd): the laws `linear`, `random_modes`, `sum` and `darcy_forchheimer`.
+- [DUGKS compressible forcing](../kinetic-theory/dugks-compressible-forcing.qmd): how the finite-volume step applies the `momentum` and `energy` sources.
+- [Mechanical forcing](../lattice-boltzmann/forcing.qmd): how the LBM applies a force and what the solver accepts.
+- [Forcing and immersed boundaries](../tutorials/forcing-and-ibm.qmd): the operator guide for the case YAML.
+- [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
+- [Using Neurde from Python](../tutorials/library.qmd): the build of a run that this page copies.
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.forcing`.

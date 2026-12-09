@@ -1,0 +1,27 @@
+# Synthetic pretraining sampling — compressible fluids, macroscopic mode with
+# randomized system parameters (specific_heat_ratio).
+#
+# Per-sample gamma is sampled and derived thermodynamic params (Cv, Cp, R) are
+# computed and passed to the reference equilibrium (Levermore) at target-gen time.
+#
+# Selected via: defaults: [sampling: compressible_macroscopic_random_gamma]
+generation_mode: macroscopic
+density:
+  distribution: uniform
+  low: 0.4
+  high: 2.2
+velocity:
+  distribution: uniform
+  max: 0.4
+temperature:
+  distribution: uniform
+  low: 0.15
+  high: 0.45
+parameters:
+  specific_heat_ratio:
+    distribution: uniform
+    low: 1.2
+    # 5/3, the monatomic gas. Every state of this box has an equilibrium on D2Q9 up to
+    # gamma 2: the Levermore solve converged in 2048 of 2048 draws at 1.5, 1.667 and 2.0
+    # in float32 and float64.
+    high: 1.667

@@ -1,0 +1,563 @@
+---
+title: "Neurde Configuration"
+date: 2026-06-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+# Neurde Configuration
+
+[Hydra](https://hydra.cc/) configures Neurde entirely. This page describes the config system from the perspective of the user. It shows how to run the common workflows (generate data, train, evaluate). It also shows the layout of the config tree and how the config groups compose into one validated `NeurdeRunConfig`. A `NeurdeRunConfig` is a `SolverRunConfig` plus the task, the launch, the paths and the plots of one app invocation. A `SolverRunConfig` is all a solver is built from, and [Using Neurde from Python](../tutorials/library.qmd) writes it by hand. The page also documents the less obvious parts of the override machinery. You meet them once you sweep hyperparameters or customise cases.
+
+## Quick start
+
+All entry points live in `neurde/apps/`. Run one as `python -m neurde.apps.<app> case=<group>/<case> [overrides...]`.
+
+```bash
+# Generate simulation data (defaults to task=simulate)
+python -m neurde.apps.simulate case=acoustic/mvp
+
+# Train a model (task is required for train)
+python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_deq_fneq \
+    task=train_solver
+
+# Evaluate a trained solver (an eval names the weights it scores)
+python -m neurde.apps.eval case=doubly_periodic/shear_layer \
+    weights.solver=outputs/doubly_periodic/shear_layer/train_solver/<job>
+
+# Build a lower-resolution tier from an existing rollout
+python -m neurde.apps.coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
+    task=coarse_grain task.targets_spatial=[64,64]
+
+# Pre-flight sanity check before submitting to SLURM
+python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.check ... check_yes=true   # non-interactive
+```
+
+The `case=` argument is always `<group>/<case>`, as in `acoustic/mvp`, `doubly_periodic/shear_layer` and `sod/default`. Physics YAMLs live under `simulations/<group>/`.
+
+Some apps set a default task, so you can omit it. `train` and `check` always require an explicit `task=`.
+
+| App                     | Command                                                             | Default task       | Purpose                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `simulate`              | `python -m neurde.apps.simulate`                                     | `simulate`         | Generate a rollout HDF5 file                                                                                            |
+| `train`                 | `python -m neurde.apps.train`                                        | _(none)_           | Train a closure, the collision, the solver or an FNO                                                                                 |
+| `eval`                  | `python -m neurde.apps.eval`                                         | `eval`             | Evaluate the solver, the numeric baseline (no `model`, no `weights`) or the stabilizer (`task.target=collision`) |
+| `coarse_grain`          | `python -m neurde.apps.coarse_grain`                                 | `coarse_grain`     | Build lower-resolution tiers                                                                                            |
+| `visualize`             | `python -m neurde.apps.visualize`                                    | _(none — no case)_ | Render snapshots and videos from a rollout file                                                                         |
+| `analyze_periodic_flow` | `python -m neurde.apps.analyze_periodic_flow` / `neurde-analyze-flow` | _(none — no case)_ | Compute the spectra and statistics of a periodic flow in a rollout ([diagnostics](../utils/diagnostics.qmd))            |
+| `check`                 | `python -m neurde.apps.check`                                        | _(required)_       | Check the config and the dataset before a submission                                                                    |
+
+### SLURM submission
+
+Machine-specific bash wrappers live in `slurm_scripts/`. A wrapper forwards everything after `--` to the Hydra app as CLI overrides:
+
+```bash
+bash slurm_scripts/submit_perlmutter.sh train --nodes 1 --time 12:00:00 --qos regular -- \
+    case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq task=train_solver
+bash slurm_scripts/submit_perlmutter.sh simulate --nodes 1 --time 06:00:00 --qos regular -- \
+    case=taylor_green_vortex/Re-50k_Ma-1en1
+```
+
+## The config tree
+
+Hydra composable presets live under `configs/` of the **project** a run reads. The project is `$NEURDE_PROJECT`, else the nearest directory at or above the working directory with a `configs/config.yaml`. This repository is a project, and `neurde init <dir>` makes another (see the [quickstart](../tutorials/quickstart.qmd#a-project-to-run-in)). [`configs/README.md`](https://github.com/khegazy/kinet/blob/main/configs/README.md) maps every group: what a preset is, who selects it, and how. To add a preset, a recipe, a model or a case, see [Authoring configs](../tutorials/authoring-configs.qmd).
+
+```
+configs/
+  config.yaml                 # Hydra root: defaults list + runtime knobs
+  task/                       # simulate, train_component, train_solver, eval, ...; task/<option>/ are the recipes (loop, loss terms, diagnostics) of a task option
+  solver/ physics/ lattice/ boundary_conditions/   # what a case runs on (solver: lbm, surrogate, finite_volume_*)
+  collision/ collision/stabilizer/ collision/stabilizer/learned/   # the collision and the scale it relaxes with
+  equilibrium_closure/learned/                                     # learned equilibrium closures
+  subgrid/eddy/ subgrid/shock/ forcing/ conservation_monitor/   # opt-in closures, body forces, what a run monitors
+  dataloader/ forecast/ sampling/           # dataset and forecast presets a recipe selects
+  optimizer/ scheduler/ gradient_clipping/  # training presets (root-level)
+  augmentation/ surrogate/                  # train-split symmetries (opt in); a surrogate's architecture
+  launch/ distributed/ domain_decomposition/ # runtime presets
+  io/                                       # IO backend presets
+  plots/                                    # figures a train / eval / simulate run draws
+  rollout_plots/                            # standalone rollout file viz presets
+  standalone/                               # Hydra roots of the standalone apps (visualize, analyze)
+
+models/                                     # learned closures + stabilizer, one flat YAML each (model=<name>)
+
+simulations/
+  acoustic/
+    initialize.py
+    mvp.yaml
+    ...
+  sod/
+    subsonic.yaml
+    default.yaml
+    initialize.py
+  lax/
+    default.yaml
+    initialize.py
+  ...
+```
+
+### Case file resolution
+
+`case=acoustic/mvp` resolves to `simulations/acoustic/mvp.yaml`. The `simulations/` prefix is implicit. The main finite-volume case of a benchmark is `case=<benchmark>/default`, which resolves to `simulations/<benchmark>/default.yaml`. Other finite-volume cases have names of their own, such as `sod/finite_volume_3d`.
+
+A case YAML names what it runs on. Its `defaults:` list selects the physics, lattice, collision, boundary conditions, I/O and forecast presets, and the case states its own identity, grid and initial conditions. The recipe of the task (`configs/task/<task>/`) sets what the task trains with (loop, loss, dataloader). The model (`models/`) is the learned part. A case with no `defaults:` and every value written out is equally valid (see [Authoring configs](../tutorials/authoring-configs.qmd)).
+
+## Root config anatomy
+
+`configs/config.yaml` is the Hydra entry point. Every comment in the file says what its block is. Its `defaults:` list names the groups a run takes from the root. A case adds its own groups (`physics`, `lattice`, `collision`, ... ) from its own `defaults:` list.
+
+```yaml
+defaults:
+  - task: ???
+  - model: null # the learned closures and stabilizer a task trains or deploys (models/<name>.yaml)
+  - case: ??? # case config (e.g. acoustic/mvp, doubly_periodic/Re-50k_..., flow_around_objects/cylinder)
+  - domain_decomposition: decomp
+  - distributed: single_process
+  - io: hdf5_async
+  - launch: cuda
+  - plots: default # no training/forecast plots; opt in via plots=learned_closure_pretrain, plots=forecast, …
+  # Training presets — loaded natively by Hydra so dot-overrides work
+  # (e.g. optimizer.lr=1e-4). Non-train tasks ignore them.
+  - optimizer: adamw
+  - scheduler: fixed_warmup
+  - gradient_clipping: static
+  - augmentation: null # train-split symmetries; opt in with augmentation=geometric
+  - surrogate: null
+  - _self_
+
+data_tier: null # null = full resolution; int for coarse-graining
+plugins: [] # modules that register what the project adds (a physics, a closure)
+
+precision: # the one home of the precision of a run
+  dtype: torch.float64
+  amp_enabled: false
+  amp_dtype: bf16
+
+case: {} # populated by the selected case YAML
+check_yes: false
+check_synthetic: null
+
+hydra:
+  searchpath: [...] # finds simulations/ and models/
+  run:
+    dir: outputs/${case.group}/${case.id}/${task.name}/job_${oc.env:STAMP,${now:%y%m%d_%H%M%S_%f}}
+
+runtime_logging:
+  every_n: 100
+  store_cell_maps: false
+
+runtime_control:
+  tracks: {}
+  bindings: []
+
+paths:
+  data_root: ./datasets
+  run_dir: null
+  resume_from: null
+  preprocessing_dir: null
+```
+
+Key points:
+
+- `task` and `case` are **required** (`???`).
+- Hydra loads the training presets (`optimizer`, `scheduler`, `gradient_clipping`, `augmentation`, `surrogate`) at the root, so you can dot-override them directly (`optimizer.lr=1e-4`). Non-train tasks ignore them.
+- Output directory pattern: `outputs/<group>/<case_id>/<task.name>/job_<STAMP>`.
+- **`STAMP`**: the SLURM submit scripts (`slurm_scripts/lib/run_layout.sh`) set it before `sbatch`, so that stdout and stderr of SLURM go to the same directory. Local runs omit it, and Hydra falls back to `${now:%y%m%d_%H%M%S_%f}`.
+- SLURM stdout and stderr land in `<run_dir>/logs/<jobid>/slurm.{out,err}` (through the `sbatch` `%j` substitution).
+- **`run_layout.sh` run-dir precedence** (SLURM submit): `paths.resume_from` → `hydra.run.dir` → `paths.run_dir` → the default timestamped `job_<STAMP>`. `paths.resume_from` nests a fresh `hydra/job_<STAMP>` under the resume tree, and `_launch.py` keeps the checkpoints in `paths.resume_from`. When `hydra.run.dir` is not already on the CLI, the submit scripts append `hydra.run.dir=${NEURDE_RUN_DIR}`. A local run applies the same rule to `paths.run_dir` (`normalize_case_cli_overrides`), so the directory it names also holds the `.hydra/` of Hydra. Never co-locate `hydra.run.dir` with `paths.resume_from` on multi-rank jobs: the ranks rewrite `.hydra/` while the resume reads it.
+
+## Case configs
+
+A case YAML has three parts. The first is a `defaults:` list, which selects composable groups. The second is the identity and scalar fields (`id`, `group`, `units`, `N_simulations`, `discretization`). The third is the case-specific overrides.
+
+### A minimal LBM case — `simulations/acoustic/mvp.yaml`
+
+```yaml
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: polynomial
+id: mvp
+group: acoustic
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 220
+      - 180
+    resolution: 1
+  temporal:
+    grid: 2000
+    resolution: 1
+physics:
+  parameters:
+    kinematic_viscosity: 0.00033333333333333365
+    reference:
+      density: 1.0
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y
+```
+
+The `defaults:` entries use the package-override syntax of Hydra to place groups at specific locations:
+
+- `equilibrium_closure: {F: polynomial}` is the numeric closure of population `F`. It is its `type` alone. A closure with an option is a mapping (`F: {type: levermore, atol: 1.0e-8}`), and the command line spells it `equilibrium_closure.F=polynomial`.
+- **The learned part is not in the case.** A case holds the numerics that generate its data (`equilibrium_closure` and the `stabilizer` of the collision). The learned closures and the stabilizer are a **model** (`models/<name>.yaml`), chosen with `model=<name>` (see "Models" below).
+- **Dataloaders are not in the case.** The loader of a task (batch size, split, temporal behaviour) is part of its recipe. Each `task/<option>` file selects a preset from `configs/dataloader/` (`learned_closure_neurde`, `solver_neurde`, `stabilizer_neurde`, `eval_neurde`, `learned_closure_synthetic`) as its `dataset:`. `recipe=synthetic` swaps the learned closure loader for the synthetic stream. The **field keys** (`input_dists`, `target_dists`, `input_observables`, ...) come from the physics, the model and the task (`derived_field_keys` in `task_recipe.py`). The inputs are the populations of the physics and every observable. The targets are the equilibrium of each closure the model learns (`Geq` for `learned_closure_mlp_g`, only the `task.population` for a closure task). For a stabilizer task the only target is the stability scale. The task reads the populations that its model declares (`Feq` for a `neq` input). A solver run whose model learns a stabilizer also scores the scale. It scores it against the scale that the numeric stabilizer of the case recorded, so there is no second `mse` on the fields. A case writes none of the field keys. The keys that the recipe writes win per key over the derived ones. The command line (`task.train.dataset.*`) wins over both. Mid-train validation uses the **same** train `batch_size`, unless you set `launch.eval_batch_size` (null keeps the train batch). The `dataset.batch_size` of the eval recipe applies only to `eval_*` tasks, not to mid-train validation.
+- `/forecast: …` presets (for example `default` and `doubly_periodic`) supply the rollout eval horizons (`times` with `start` / `pred_lengths`). The horizons are step counts that depend on the rollout, so they are the choice of the case (`forecast=short` on the command line). Compose moves them into `task.eval.forecast` for the solver evals. A horizon can extend past the length of the eval HDF5. The solver then rolls open-loop and writes `pred_*` only for those steps, with no targets and no supervised error panels.
+- `/sampling: …` presets (for example `compressible_macroscopic`) say how `recipe=synthetic` draws its random fields (`generation_mode` and the draws). `sampling=mhd_meso` on the command line chooses another. Compose lays the preset under `task.train.dataset`, with the grid as the spatial shape.
+- The pointwise snapshots of `eval` with `target=collision` (`evaluate.times`, the scale they score) belong to its recipe (`configs/task/eval_collision/default.yaml`). `task.eval.evaluate.times=[...]` picks others.
+
+### A finite-volume case — `simulations/sod/default.yaml`
+
+```yaml
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: open_ends
+
+id: default
+group: sod
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [600]
+    length: [1.0] # state two of grid / length / resolution; the third is derived
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 200000
+    length: 0.2
+    unit: "-"
+
+physics:
+  parameters:
+    dimension: 1 # the physics dimension; defaults to the lattice's (2 for d2q16)
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 1.0e-05
+
+initial_conditions:
+  interface: 0.5
+  left: { density: 1.0, pressure: 0.15 }
+  right: { density: 0.125, pressure: 0.015 }
+```
+
+```bash
+python -m neurde.apps.simulate case=sod/default
+```
+
+Finite-volume cases differ from LBM cases in several ways (see [finite-volume specifics](finite-volume.qmd#finite-volume-specifics) for the full picture). They have no `collision`/`stabilizer`/`closure`/`loop`/`loss`/`dataset`/`dists`/`forecast` groups (simulate-only for now). They use physical lengths and adaptive timestepping in `discretization`. They use the same **face-first** `boundary_conditions` layout as LBM (`Periodic` + `x`/`y`/`z` with `type` per `low`/`high` slot), and a `defaults: [/boundary_conditions: …]` preset can supply it.
+
+## Tasks
+
+A task is `configs/task/<task>.yaml`, which holds its `name` and options. The train and eval tasks also select a recipe from `configs/task/<task>/` (the loop, the loss and the dataloader), chosen with `recipe=<variant>`. Compose derives the field keys that the dataset reads from the physics and the model.
+
+| Task                    | File                              | Purpose                                                                                                    |
+| ----------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `optimize_grid`         | `task/optimize_grid.yaml`         | Derive a case's grid from its physics before any run ([Optimize the grid](../campaigns/optimize-grid.qmd)) |
+| `simulate`              | `task/simulate.yaml`              | Generate a rollout HDF5 file                                                                               |
+| `coarse_grain`          | `task/coarse_grain.yaml`          | Build lower-resolution tiers (the fields of its task model have real defaults)                             |
+| `train_component`       | `task/train_closure.yaml`, `task/train_collision.yaml` | Train one learned component alone: the closure of a population (`target=closure`) or the collision's stabilizer (`target=collision`) |
+| `train_solver`          | `task/train_solver.yaml`          | Train the full solver                                                                                      |
+| `train_surrogate`       | `task/train_surrogate.yaml`       | Train an end-to-end surrogate (FNO, block CNN). It needs `solver=surrogate`                                |
+| `eval`                  | `task/eval_solver.yaml`, `task/eval_collision.yaml` | Evaluate a trained solver (`target=solver`, the default) or its stabilizer on snapshots (`target=collision`). With no `model` and no `weights`, evaluate the numeric solver |
+| `verify`                | `task/verify.yaml`                | Check a case against its analytic or paper reference (`python -m neurde.apps.verify`)                       |
+| `visualize`             | `task/visualize.yaml`             | Plot a rollout or render a video of it (`task.input_file`, no case)                                        |
+| `analyze_periodic_flow` | `task/analyze_periodic_flow.yaml` | Diagnostics of a periodic flow (`task.input_file`, no case, see [diagnostics](../utils/diagnostics.qmd))   |
+
+`coarse_grain.yaml` holds only the task name. The coarse-graining knobs (`targets_spatial`, `temporal_factor`, `filter`, `scheduler`, …) are fields of `CoarseGrainTaskConfig` (`neurde/config/task_models.py`). `task=train_component` and `task=eval` name a task whose recipe depends on its `target`. The target is `task.target=<name>`. For `train_component` it is also the one component that `model=` learns, so `model=learned_closure_mlp_g` trains a closure and `model=stabilizer_mlp` trains the collision. Compose then selects the recipe group `task/train_closure`, `task/train_collision`, `task/eval_solver` or `task/eval_collision`. `train_closure.yaml` also exposes `population: null`, which compose resolves.
+
+For a closure, you must also pass the population to train, either explicitly or implicitly:
+
+```bash
+python -m neurde.apps.train case=mhd/orszag_tang_vortex model=learned_closure_mlp_mhd task=train_component task.population=F
+```
+
+If you omit `task.population`, compose infers it from the single key in `model.equilibrium_closure`. Compose raises an error if the model has multiple keys.
+
+For `eval` with `target=collision`, compose uses the deploy stack (the model laid over the numerics of the case). The `task/eval_collision` choice fixes the snapshots it scores. Override them with `task.eval.evaluate.times=…`, `task.eval.evaluate.mesoscopic=…` or another `task.eval.evaluate.*` key.
+
+```bash
+python -m neurde.apps.eval \
+    case=doubly_periodic/shear_layer task=eval task.target=collision \
+    weights.stabilizer=outputs/doubly_periodic/shear_layer/train_component/<job> \
+    task.eval.evaluate.times=[500,1000]
+```
+
+Coarse graining builds the tiers that `data_tier` selects. Its knobs and the SLURM recipes are in [Coarse graining](run.qmd#coarse-graining).
+
+## How a run config is assembled
+
+The compose pipeline lives in `neurde/runtime/hydra/compose.py`. It is intentionally thin. The `defaults:` mechanism of Hydra loads the composable groups. `compose.py` settles a few things on the case and assembles `task.train` and `task.eval`. It also promotes the optimizer and the scheduler, and it resolves the paths and the boundary conditions. The case (`run_cfg.case`) is the one home of the physics of a run, and nothing copies it into another block.
+
+```{mermaid}
+flowchart TD
+    A["CLI args"] --> B["rewrite_overrides\none function: ++ on every key that is not a group choice;\nphysics/collision/lattice/solver/conservation/io and the\ncase's blocks are spelled under case.*"]
+    B --> E["Hydra compose\n(config_name='config'), native overrides"]
+    E --> F["finalize_composed_cfg — once"]
+
+    subgraph F["finalize_composed_cfg"]
+        direction TB
+        F2["apply_optimal_grid\nmerge a derived grid"]
+        F2a["resolve_cell_addresses\n{cell: [i, j]} to the middle of the cell"]
+        F3["finalize_composed_case_bc\ncheck the boundary conditions, finite-volume axis map"]
+        F4["apply_case_physics\nconvection selector on case.physics"]
+        F5["apply_task_recipe\nbuild task.train / task.eval under what the CLI set"]
+        F6["promote_training_sections"]
+        F7["fold_case_blocks\ncase.io / runtime_logging / runtime_control into the root"]
+        F9["coarse_grain task only\nthe coarse_grain block of the case, under task.*"]
+        F8["apply_data_tier_to_task_datasets\ntier → spatial_resolution"]
+        F10["strip_dataset_file_names / weights → checkpoint files"]
+        F2 --> F2a --> F3 --> F4 --> F5 --> F6 --> F7 --> F9 --> F8 --> F10
+    end
+
+    F --> I["run_config_of\ndrop compose-only root keys, NeurdeRunConfig.model_validate\n(Pydantic, extra='forbid'), file under the identity"]
+```
+
+After the Pydantic validation, `run_config_of` calls `check_run_against_registries`
+(`neurde/runtime/run_checks.py`). It refuses a model that learns a closure or a collision for a
+population that the physics does not advect, and a lattice run that states no closure for a population. It also refuses a stabilizer dataset that lacks what
+the model reads. The checks need the physics and calculator registries, which lie above the config layer.
+`neurde.build_solver` does not run them. A library run that skips compose is not checked, and what it gets wrong shows up where the build fails. `run_config_of` then files the
+validated run under its identity with `apply_simulation_paths` (`neurde/io/dataset/paths.py`). The function sets `case.simulation_subdir` and, for a train
+or eval task, the `simulation` that the dataset of the task reads from. A synthetic dataset reads
+no rollout, so the function leaves it unset.
+
+### The case is the one config block
+
+Each fact of the physics of a run has one home on `run_cfg.case`. Readers ask the case, or
+one of the accessors of the run. Nothing builds a second copy:
+
+- **Solver**: `case.solver`. The `/solver:` selection of the case sets it (`configs/solver/*.yaml`),
+  and a `solver=<name>` choice on the command line lands there. A case without a selection gets
+  the lattice Boltzmann solver (`CaseConfig.solver` in `neurde/config/case_models.py`). The finite-volume knobs live in the same block ([the solver block](#the-solver-block)).
+- **Convection selector**: `apply_case_physics` resolves it on `case.physics.parameters.convection_velocity`
+  at compose, so the identity hashes the resolved value.
+- **Closures and stabilizer are task-dependent.** Readers go through
+  `run_cfg.equilibrium_closures` and `run_cfg.stabilizer`. For `task=simulate` and `task=eval`,
+  they read `case.equilibrium_closure` and `case.collision.stabilizer`. For a
+  deploy task (training tasks and `eval` of a trained model), the run lays `model.equilibrium_closure` over
+  `case.equilibrium_closure` per population, and it uses `model.stabilizer`.
+- **Precision**: the root `precision` block (`run_cfg.precision`) is the one home. Nothing copies it.
+- **Normalization targets**: the home is the root `normalization` block (`run_cfg.normalization`).
+- **Surrogate**: it comes from the root `surrogate` group (not the case), which compose folds into `solver.model`. It requires `solver.type=surrogate`. For `train_surrogate`, compose creates `{"type": "fno"}` if the group is absent. The FNO model then supplies its defaults (`n_modes: 32`, `hidden_channels: 64`). Compose derives `n_dim` from `len(case.discretization.spatial.grid)`. The dataset reads the populations that `solver.model.dists` names and every observable, so a macroscopic surrogate (`dists: []`) reads no population. It can train on the rollout of a finite-volume case, which records none. The surrogate steps one recorded frame at a time, and the dataset gives it the time and the step count of each frame of the horizon, so a rollout thinned by `io.save_every_n` or taking a CFL step is a valid source. The network reads the time of its step as a Courant number through `time_conditioning` and `output: tendency` ([The time of a step](../learned-closures/windowed-surrogates.qmd#the-time-of-a-step)).
+
+### Train / eval recipe assembly
+
+`apply_task_recipe(cfg)` builds `task.train` and `task.eval` from the case recipe groups:
+
+- A training task gets the derived field keys under the `dataset:` of its recipe (and, for `recipe=synthetic`, the sampling preset of the case). The loss is the loss of the recipe (see [The loss](training.qmd#the-loss)): the terms that apply to the case. This step does **not** add the optimizer, the scheduler and `gradient_clipping`. `promote_training_sections` promotes them separately.
+- An eval task gets the same keys, the `forecast` horizons of the case and the diagnostics that apply. The horizons apply to solver evals only, because a stabilizer rolls nothing out.
+- Compose lays what is already on `task.train` and `task.eval` (the keys of the recipe and of the command line) over what it builds.
+
+### What gets stripped
+
+Before `NeurdeRunConfig` validation, `run_config_of` removes the root keys that compose consumes (`COMPOSE_ONLY_KEYS` in `neurde/runtime/hydra/compose.py`). They are `check_yes`, `check_synthetic`, `optimizer`, `scheduler`, `gradient_clipping`, `augmentation`, `surrogate`, `data_tier`, `plugins` and `optimal_grid` (the marker of a derived grid).
+
+## Models
+
+A **model** is the learned part of a run. It holds the closures and the collisions that it learns, keyed by the population they replace (`F`, `G`, `Gmag`). It also holds the stabilizer that it deploys. It lives in `models/<name>.yaml`, names no case and no training stage, and you choose it with `model=<name>`. `models/` is a Hydra search path next to `simulations/`, and both are flat directories.
+
+```yaml
+# models/learned_closure_mlp_g.yaml
+defaults:
+  - /equilibrium_closure/learned@equilibrium_closure.G: mlp_exponential_compressible # architecture, from configs/equilibrium_closure/learned
+equilibrium_closure:
+  G:
+    input_observables: [density, velocity, temperature] # what the network is fed
+```
+
+A model file is mostly a `defaults:` list that picks architecture fragments from `configs/equilibrium_closure/learned` and `configs/collision/stabilizer/learned`, plus the inputs the network reads. To add one, drop a YAML in `models/`. `tests/config/test_models.py` asks for a case on which the model trains.
+
+- **Simulate** runs the case's own numerics (`equilibrium_closure`, `collision.stabilizer`). `model=` does not apply.
+- **A task that deploys** (`train_component`, `train_solver`, `eval` of a trained model, `train_surrogate`) lays the model over the case per population. A model that learns only `G` keeps the numeric `F` of the case. A model with no stabilizer keeps the stabilizer of the case. A learned closure that states no `reference_equilibrium` takes the block of the numeric closure, with its settings.
+- **A task that trains** needs something to train. `train_component` with `target=closure` needs a closure (compose infers `task.population` from the single key of `model.equilibrium_closure`), with `target=collision` it needs a stabilizer, and `train_solver` needs either. Compose refuses the run otherwise. Compose also refuses a model that learns a population that its physics does not advect.
+- **A learned collision** (`model.collision.<label>`, `models/corbetta.yaml`) replaces the collision of the case for an unsigned scalar population (`F`, `G`). The replacement is the symmetric, conserving MLP [@Corbetta2023]. The case keeps its own numeric collision for the other populations, and `train_solver` trains the learned collision through the rollout. The network reads neither the relaxation time nor the scale of a stabilizer. Compose therefore refuses what acts through them: a stabilizer with a learned `F` (take it off with `++case.collision.stabilizer=null`), a forcing term, `case.subgrid.eddy`, `effective` or `shock`. The weights of the learned collision are `weights.collision_<label>` and `checkpoints/collision_<label>/`.
+- The case and the model are two choices, so the same model can run on any case whose physics it fits: `python -m neurde.apps.train case=<case> model=learned_closure_mlp_g task=train_component`. Tune a model with the usual overrides (`model.equilibrium_closure.G.method.coeff_layers=[...]`).
+
+Presets for the fragments live under `configs/equilibrium_closure/learned/` and `configs/collision/stabilizer/learned/` (`entropy_root_deq`, `mlp`, `mlp_simple`, …). The numeric closures have no presets: a case names their `type`. The numeric stabilizers live under `configs/collision/stabilizer/` (`entropic`, `piecewise`, `entropy_limiter`, `kbc`).
+
+Example (the Taylor-Green vortex at high Reynolds number, with reference data from a numeric stabilizer, training a learned DEQ):
+
+```bash
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq task=train_component task.target=collision
+```
+
+## The solver block {#the-solver-block}
+
+`case.solver` holds the settings of the numerical solver that steps the physics. It is chosen by `type`, with one member for each solver family (`neurde/config/components/solver.py`). Each member refuses the keys of the others. A plugin solver registers its member in `SOLVER_CONFIGS`. A mistyped key fails at compose, with the field named.
+
+| `type`              | Member                  | Keys                                                                                                                           | Presets                                                                               |
+| ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `lbm` (the default) | `LBMSolverConfig`       | `gather`, `interpolation`, `shifted_populations`                                                                               | `solver/lbm`                                                                          |
+| `finite_volume`              | `FiniteVolumeSolverConfig`      | `cfl` (required), `cfl_min`, `min_dt`, `stall_cfl_ratio`, `stall_steps`, `transport`, `diagnostics`, `vacuum_density` | `solver/finite_volume_dugks`, `solver/finite_volume_semi_lagrangian`, `solver/finite_volume_semi_lagrangian_tvd` |
+| `surrogate`         | `SurrogateSolverConfig` | `model` (required)                                                                                                             | `solver/surrogate`                                                                    |
+
+A case that selects no solver gets the `lbm` member. A `solver:` block that states no `type` and selects no preset is an `lbm` block at compose.
+
+A case selects a preset with one line of its `defaults:` list, `- /solver: finite_volume_dugks`, and states under `solver:` what differs. On the command line, `solver=finite_volume_semi_lagrangian` swaps the preset. `solver.cfl=0.5` sets one key. On the DUGKS transport, `solver.transport.reconstruction.scheme=mp5` sets a nested one. An LBM case refuses the key of another member, so `solver.cfl=0.5` on it fails.
+
+`FiniteVolumeSolverConfig.cfl` has no default, because the right value depends on the transport (0.2 for DUGKS and 0.5 for semi-Lagrangian). The presets set it. A finite-volume case that states no `cfl` fails at validation.
+
+The solver block is part of the `generator` digest of the identity key. That block holds the finite-volume settings, so a finite-volume run has a new key and writes its benchmark output again. The keys of LBM and surrogate runs did not move.
+
+The block is open: a plugin adds a member ([Solvers in Python](../api/solvers.qmd#extend-it)). `FiniteVolumeSolverConfig.transport` stays closed. `vacuum_density` reads as policy of the physics and not of the solver. The stall limits (`cfl_min`, `min_dt`, `stall_*`) set when the run stops and not how it steps. All of them sit flat in the finite-volume member.
+
+## Block reference pages
+
+The block-by-block reference is on five sibling pages, grouped by what you are doing. This page keeps the concepts: the tree, the assembly of a run, models, the solver block and the overrides.
+
+| You are                                   | Block or task                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Page                                      |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| Authoring a case                          | [A refined patch](case-blocks.qmd#refinement), [boundary conditions](case-blocks.qmd#boundary-conditions), [initial conditions](case-blocks.qmd#initial-conditions), [positions in a case](case-blocks.qmd#where-things-are-positions-in-a-case)                                                                                                                                                                                                                               | [Case blocks](case-blocks.qmd)            |
+| Authoring a finite-volume case                     | [finite-volume specifics](finite-volume.qmd#finite-volume-specifics): the solver, transport and vacuum settings, solid obstacles, initial conditions                                                                                                                                                                                                                                                                                                                                                      | [finite-volume cases](finite-volume.qmd)                    |
+| Tuning a training run                     | [Optimizer, scheduler, gradient clipping](training.qmd#optimizer-scheduler-gradient-clipping), [checkpoint and logging cadence](training.qmd#checkpoint-and-logging-cadence-step-based), [the loss](training.qmd#the-loss), [loops and curriculum](training.qmd#loops-and-curriculum), [sparse temporal targets (IPTA)](training.qmd#n-targets)                                                                                                                                | [Training and evaluation](training.qmd)   |
+| Training on several cases or from weights | [Pretraining on several cases](training.qmd#mixed-pretraining), [weights](training.qmd#component-pretrain), [numerical eval](training.qmd#numerical-eval)                                                                                                                                                                                                                                                                                                                      | [Training and evaluation](training.qmd)   |
+| Launching a job and finding its output    | [Launch config](run.qmd#launch-config), [HPC launch presets](run.qmd#hpc-launch-presets), [distributed and domain decomposition](run.qmd#distributed-and-domain-decomposition), [IO config](run.qmd#io-config), [run directories and output paths](run.qmd#run-directories-and-output-paths), [the identity key](run.qmd#identity-key), [how `data_tier` reaches the data](run.qmd#data-tier-resolution), [resume](run.qmd#resume), [coarse graining](run.qmd#coarse-graining) | [Launch, IO and run directories](run.qmd) |
+| Drawing figures and videos                | [Plots and visualization](plots.qmd#plots-and-visualization), [the visualize app](plots.qmd#standalone-visualize-app)                                                                                                                                                                                                                                                                                                                                                          | [Plots and visualization](plots.qmd)      |
+
+## Override mechanics
+
+This section documents the less obvious parts of how Hydra processes overrides. Most users do not need the details, but they matter once you sweep or write complex per-case overrides.
+
+### Where a key lives
+
+One function, `rewrite_overrides` (`neurde/runtime/hydra/overrides.py`), turns what you type into overrides that Hydra composes natively. The app CLI and `compose_cfg` both use it. The table shows four cases:
+
+| You type                                                                                                        | Hydra gets                                                                                                          | Why                                                                                                                                                                               |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `optimizer.lr=1e-4`, `task.train.dataset.batch_size=7`, `data_tier=64`, `case.discretization.temporal.grid=100` | `++key=value`                                                                                                       | `++` sets a key whether or not the composed config has it (a preset lacking `scheduler.T_max`, a key built later). The run refuses a key that no model declares when it validates |
+| `io.save_every_n=5`, `runtime_logging.every_n=10`                                                               | `++case.<key>=value`                                                                                                | these blocks belong to the case, so the root spelling means `case.`                                                                                                               |
+| `collision=bgk`, `lattice=d2q16`, `conservation_monitor=open`                                                   | `collision@case.collision=bgk` (`+collision@case.collision=…` when the case file does not select that group itself) | Hydra composes a group that the case selects under `case`, and the case file says which                                                                                           |
+| `task=…`, `launch=…`, `optimizer=muon`, `~key`, `hydra.*`, `--cfg job`                                          | unchanged                                                                                                           | the spelling of Hydra itself                                                                                                                                                      |
+
+You never write the prefixes yourself.
+
+### One compose pass
+
+`case.*` overrides are native Hydra overrides, so they are in the composed config before `finalize_composed_cfg` runs. It runs once. A `case.discretization.temporal.grid=100` override reaches `task.train.dataset` and its `model_discretization` because the pipeline builds the recipe from the case after the override is in it.
+
+Compose lays what the command line put on `task.train` / `task.eval` over the generated recipe, so `task.train.dataset.min_time_index=9` beats the own `min_time_index` of the recipe. The `coarse_grain:` block of a coarse-graining case sits under what the command line put on `task.*`, the same way.
+
+### Natural nested case overrides
+
+For ad-hoc smoke runs, app entrypoints accept natural nested case overrides:
+
+```bash
+python -m neurde.apps.simulate case=sod/subsonic \
+    case.discretization.temporal.grid=100 \
+    paths.data_root=./datasets_smoke
+```
+
+`rewrite_overrides` spells these `++case.*` before Hydra sees them.
+
+### Attaching a preset group to a case
+
+You attach a component preset (`collision`, `subgrid/eddy`, `forcing`, `equilibrium_closure/…`) with a Hydra config-group override with an `@` package. The spelling depends on whether the `defaults:` of the case already has the group. `tests/config/test_presets.py` composes every shipped preset with these spellings.
+
+| Situation                                              | Spelling                                                                                                                                    |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Group is in the case's `defaults:`                     | `collision@case.collision=bgk` replaces it                                                                                                  |
+| Group is not in the case                               | `+subgrid/eddy@case.subgrid.eddy=wale` appends it, and a `~` before it deletes what it adds                                                 |
+| Block already exists (forcing term, learned stabilizer) | `~case.physics.forcing_term`, then `+forcing@case.physics.forcing_term=<preset>`. A bare `+` merges into the block and fails `extra=forbid` |
+| Force-add of a group                                   | `++group@…` is unsupported. A key already in the schema takes `++key=value`                                                                 |
+| Package path                                           | must start with `case.`: `collision/stabilizer@collision.stabilizer` fails                                                                  |
+| Inline structured value                                | Put a space after the colon (`+case.x={type: constant, force: [...]}`) and quote YAML-special words (`'off'`)                               |
+
+A preset that looks broken can be a preset that the physics refuses. Multipole sources and the `mrt`, `regularized`, `recursive_regularized`, `hrr`, `kbc` and `kbc_central` collisions refuse `testing/minimal` (acoustic). Subgrid closures need `testing/minimal_weakly`. Guo forcing needs BGK with the polynomial equilibrium (`collision@case.collision=bgk`, `++case.equilibrium_closure.F=polynomial`). `random_modes` forcing is weak-fluid only on the LBM, and the finite-volume step takes it on its three models. D2Q16 and D3Q64 have no exact streaming. Shallow water needs D2Q9.
+
+## Sweeps and scaling campaigns
+
+Multi-run studies (hyperparameter sweeps, isoflop scaling campaigns) live outside the Hydra case tree. Specs are under [`campaigns/`](https://github.com/khegazy/kinet/tree/main/campaigns), orchestration code is under [`neurde/campaigns/`](https://github.com/khegazy/kinet/tree/main/neurde/campaigns), and operator scripts are under [`scripts/campaigns/`](https://github.com/khegazy/kinet/tree/main/scripts/campaigns).
+
+- **[Neurde Quickstart](../tutorials/quickstart.qmd)** — install, SLURM, single-case simulate → train → eval
+- **[Hyperparameter Sweeps](../campaigns/sweeps.qmd)** — `campaigns/sweep/`, `python -m neurde.campaigns.sweep.run`
+- **[Scaling Campaigns](../campaigns/scaling.qmd)** — `campaigns/scaling/`, `scripts/campaigns/scaling/`
+- **[Campaigns overview](../campaigns/index.qmd)** — how cases and campaigns relate
+
+## Pre-flight check
+
+Before you submit to SLURM, run `neurde.apps.check` to verify the dataset paths and the config:
+
+```bash
+python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.check ... check_yes=true   # non-interactive (errors still exit 1)
+```
+
+It checks directory and file existence and basic grid consistency, and it prompts on warnings and errors unless `check_yes=true`. For a synthetic pretraining run (`task=train_component recipe=synthetic`), `check_synthetic=<path>` also writes the validation panel that its sampling preset draws (see [random pretraining](../tutorials/random-pretraining.qmd)).
+
+## Common recipes
+
+### Generate data, then train, then eval
+
+```bash
+# 1. Generate full-resolution rollout
+python -m neurde.apps.simulate case=taylor_green_vortex/Re-50k_Ma-1en1
+
+# 2. (Optional) Build a coarse tier for faster training
+python -m neurde.apps.coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
+    task=coarse_grain task.targets_spatial=[64,64]
+# SLURM: --single-rank 1; see config-run.qmd#coarse-graining
+
+# 3. Train the solver on the coarse tier
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq \
+    task=train_solver data_tier=64
+
+# 4. Evaluate (names the weights that it scores)
+python -m neurde.apps.eval case=taylor_green_vortex/Re-50k_Ma-1en1 \
+    weights.solver=outputs/taylor_green_vortex/Re-50k_Ma-1en1/train_solver/<job>
+```
+
+### Modular training pipeline
+
+You train the components separately and compose them:
+
+1. Train `learned_closure` for each population (`task=train_component task.population=F`).
+2. Train `stabilizer` model if needed for high-Reynolds flows (`task=train_component task.target=collision`).
+3. Train full `solver` (loads pretrained components from checkpoints, `task=train_solver`).
+
+### Ad-hoc overrides
+
+```bash
+# Change grid resolution for a smoke test
+python -m neurde.apps.simulate case=acoustic/mvp \
+    case.discretization.spatial.grid=[64,64] \
+    case.discretization.temporal.grid=200
+
+# Swap optimizer and learning rate
+python -m neurde.apps.train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+    optimizer=lion optimizer.lr=2e-4
+
+# Use a different scheduler with overrides
+python -m neurde.apps.train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+    scheduler=cosine_annealing scheduler.T_max=50 scheduler.eta_min=1e-6
+
+# Disable tracking for a quick local run
+python -m neurde.apps.train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+    launch=local_cuda
+
+# Resume from a previous run
+python -m neurde.apps.train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+    paths.resume_from=outputs/acoustic/mvp/train_solver/job_250628_143052_992351
+```

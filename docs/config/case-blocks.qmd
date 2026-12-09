@@ -1,0 +1,235 @@
+---
+title: "Neurde Configuration: Case Blocks"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page is the block reference for the parts of a case that describe the domain. It covers a refined patch, the boundary conditions and the initial conditions.
+It is a separate page because a reader who authors a case needs these blocks and not the rules of composition. Those rules are on [Neurde Configuration](index.qmd). The sibling pages are [Training and evaluation](training.qmd), [finite-volume cases](finite-volume.qmd), [Launch, IO and run directories](run.qmd) and [Plots and visualization](plots.qmd).
+
+## A refined patch {#refinement}
+
+A case (or the command line) asks for a refined patch of its grid with a `refinement` block, in
+cells of the coarse grid:
+
+```yaml
+refinement:
+  lo: [8, 0]    # the first coarse cell of the box, per axis
+  hi: [24, 32]  # one past the last
+  ratio: 2      # fine cells per coarse cell along an axis
+```
+
+```bash
+python -m neurde.apps.simulate case=testing/minimal_weakly \
+  '++case.refinement={lo: [4, 0], hi: [12, 16], ratio: 2}' \
+  ++case.discretization.spatial.grid=[16,16]
+```
+
+The run is the run of the coarse level: its `Fields`, its clock, its recorder and its checkpoints.
+The block leaves some things to the solver. You do not author them. The case derives them: the padding of the patch, the axes it spans in full, and the patch's own run
+(`neurde/solver/base/refinement/fine_run.py`). The run of the patch is the coarse run on the cells of the padded patch. The run measures its Reynolds number on the length of the coarse box (`physics.parameters.reference.length`, the length of the case itself when it states one). The solver family says what else changes. The lattice Boltzmann solver changes the time step of the patch, and the finite-volume solver adds an open boundary. `LBMSolver` and `FiniteVolumeSolver` build their hierarchy
+from it. The details of each family are in
+[the lattice Boltzmann hierarchy](../lattice-boltzmann/amr.qmd#running-a-refined-case) and
+[the finite-volume one](../finite-volume/amr.qmd#running-a-refined-case).
+
+- **Recorded:** the file of the run holds the coarse level. The run averages the patch down onto the coarse cells under it (the composite at coarse resolution). Its sum is the integral of the composite. The conservation monitor, the mass-drift line and every reader of a rollout file therefore work as for one grid. For a run that saves, the patch has a file of its own beside it:
+  `<simulation dir>/patches/0/patch.h5`. The file is an ordinary grouped rollout of the solver of the patch on its
+  padded patch. The box is the cells `ghost` in from each side of every axis that the patch does not
+  span in full. The file has one slot per slot of the file of the run, on the clock of the run. `time` is the same number in the case's units. A `config.yaml` beside it gives the box (`patch:` `lo`,
+  `hi`, `ratio`, `ghost`). The file is not named `rollout.h5` and is in no tier, so a search for
+  the rollout of the run does not find it.
+- **Checkpoints:** the `Fields` of the patch is the component `patch`. What its solver carries
+  (the CFL number of a time-step policy, a warm start) is `patch/<name>`. A resume continues as the
+  straight run does. A refined run refuses a checkpoint that a run on one grid wrote.
+- **Counted:** the modules of the patch report their step statistics and FLOPs under the same component names as the coarse level. The totals of the run are therefore the sums of the two levels.
+- **The dataset key** moves with the block (the identity hashes `refinement` with the grid). A run without
+  the block keeps its key.
+- **Refused up front:** a decomposed domain, obstacles, a porous medium, a forcing term and runtime control.
+  Also refused is a coarse grid that the run does not state. The config refuses all of these when it is built (`CaseConfig` and `SolverRunConfig`). The hierarchies refuse the rest. The lattice Boltzmann solver refuses a box that is not a slab. The finite-volume solver refuses a patch that touches an edge of a periodic axis. The hierarchies also refuse a vector population.
+
+## Boundary conditions
+
+LBM and the finite-volume solver share one face-first `case.boundary_conditions` mapping. Each domain
+face slot declares a string `type` and the parameters of that type. The optional nested
+`absorbing` key is LBM-only (acoustic sponge).
+
+Shared fragments live in `configs/boundary_conditions/`. A case can include them with
+`defaults: [/boundary_conditions: periodic_2d]` or inline them:
+
+### LBM and the finite-volume solver — face-first layout
+
+```yaml
+# Inline periodic BC
+boundary_conditions:
+  Periodic:
+    axes: [x, y]
+```
+
+```yaml
+# Open channel: inlet on x low, Neumann elsewhere (see configs/boundary_conditions/inlet_neuman_2d.yaml)
+boundary_conditions:
+  x:
+    low: { type: inlet }
+    high: { type: neuman }
+  y:
+    low: { type: neuman }
+    high: { type: neuman }
+```
+
+`boundary_conditions` is a typed block
+(`neurde.config.common.boundary_conditions.BoundaryConditions`). `Periodic` names its
+`axes` explicitly. Each face is one model per `type`, and it takes only the keys that type
+takes. A misspelt key, an unknown type or a missing required key is an error that names the
+face at compose (`finalize_case_boundary_conditions`). Only one solver family implements some face types. LBM alone implements `wall`, `characteristic_outflow`, `convective_outflow`, `riemann_outflow`, `pressure_outlet` and `robin`. The finite-volume solver alone implements `outflow`, `reflective`, `fixed_state`, `fixed_strip`, `split` and `moving_mach_shock`. The other family refuses such a type by name and does not
+ignore it. When `solver.type` is `finite_volume`, `finalize_case_finite_volume_bc` validates completeness
+through `resolve_finite_volume_axis_map`.
+
+### The finite-volume solver — compose-time translation
+
+Compose translates the face-first YAML into the finite-volume solver face map
+(`BoundaryState.faces` as `{axis: (low, high)}` of resolved ghost specs). Face `type: neuman` maps to
+The finite-volume solver `outflow`. `type: fixed_state` carries a `state: [rho, *u, p]`, with one velocity per spatial dimension.
+Compose refuses any other length, in `fixed_strip`, `moving_mach_shock` and `inlet`
+states too. An isothermal physics takes the pressure and ignores it. On a face of a three-dimensional box, the coordinate of a `fixed_strip` band is that of the lowest-numbered axis along the face. The same holds for a `split` threshold and a `moving_mach_shock` front. That axis is `y` on an `x` face, and `x` on a `y` or a `z` face.
+`type: inlet` is the LBM-shared freestream convenience. It expands to
+`fixed_state` from the face `state` or from the freestream observables of the physics (`velocity_init` /
+`mach` + `specific_heat_ratio` + reference density and temperature). Periodic axes
+use the top-level `Periodic`. finite-volume-only types (`split`,
+`moving_mach_shock`, `fixed_strip`, `reflective`, …) use the same `x`/`y`/`z`
+layout with the corresponding `type` on each slot.
+
+The physics closes a face that states a state by its mass and pressure into a frame state. This holds for `fixed_state`, `inlet`, `fixed_strip`, `moving_mach_shock`, and a `split` holding one. For a gas it sets $T = p / (R\rho)$.
+For the isothermal fluid, the temperature is the one constant of the fluid, and the physics does not read the stated
+pressure. Validation refuses a physics that cannot close such a face. These are compressible MHD, whose state has a field, and shallow water, which has a depth and no pressure. Such a physics keeps `periodic`,
+`reflective` and `outflow`. A finite-volume face refuses an `absorbing` sponge and does not drop it, because
+only the lattice Boltzmann step has one.
+
+1D open ends (via preset):
+
+```yaml
+defaults:
+  - /boundary_conditions: open_ends
+```
+
+2D example (RMI — preset `configs/boundary_conditions/rmi_finite_volume.yaml`):
+
+```yaml
+boundary_conditions:
+  Periodic:
+    axes: [y]
+  x:
+    low:
+      type: fixed_state
+      state: [3.33333, 2.07063, 0.0, 7.125]
+    high:
+      type: neuman
+```
+
+Complex 2D faces use finite-volume-only `type` values (`split`, `moving_mach_shock`,
+`fixed_strip`, `reflective`, …) on the same `low` / `high` slots. See
+`configs/boundary_conditions/dmr_finite_volume.yaml` for double Mach reflection.
+
+`finalize_case_finite_volume_bc(cfg)` validates completeness when `solver.type` is `finite_volume`. Neurde does not support the legacy `boundary_conditions.finite_volume`.
+
+> **Quirk**: YAML `off`/`on` tokens must be quoted as `"off"`/`"on"`. PyYAML
+> coerces bare `off`/`on` to Python booleans, which the finite-volume policy validator
+> rejects.
+
+## Initial conditions
+
+Initial-condition (IC) modules live at the **group level**, not per case: `simulations/<group>/initialize.py`. For example, all acoustic cases share `simulations/acoustic/initialize.py`.
+
+### Resolution
+
+`load_group_module(case_group(case_path), "initialize")` (`neurde.config.project`) maps a case path to the group `initialize.py`:
+
+- `acoustic/mvp` → group `"acoustic"` → `simulations/acoustic/initialize.py`
+- `sod/default` → `simulations/sod/initialize.py` (the initializer registered for `default`)
+
+### Dispatch pattern
+
+A group registers what paints its cases with the `initializer` decorator. The name of a
+function carries no meaning. One function serves every case id it lists. It declares the
+``initial_conditions`` keys it reads as a model. [Initial states in
+Python](../api/initialization.qmd#extend-it) holds the recipe that a test runs.
+
+Two optional methods of the initializer register beside the painter. A
+`population_corrector` is a function of the solver, the observables and the validated block.
+It returns the analytic non-equilibrium seed of the population. A `parameters` hook derives the
+physics parameters, as the next sections describe.
+
+The runtime loads ``simulations/<group>/initialize.py`` and picks the initializer
+registered for ``ctx.case_id`` (`neurde.initialization.loader.load_initialize`). It
+validates the ``initial_conditions`` block of the case against the declared model, so the hook never
+reads the raw block. A Riemann problem needs no hook of its own.
+`neurde.config.components.riemann.RiemannIC` states it in the case file, and
+`neurde.initialization.riemann.paint_riemann` paints it. A contract test
+(``tests/simulations/test_case_hooks.py``) checks three things: every case file has exactly one
+initializer, no initializer serves a missing case, and every block validates.
+
+The runtime finds the ``parameters`` hook (for example ``flow_around_objects``) through
+`neurde.initialization.hooks.load_parameters_calculator` and runs it at
+context-build time in `neurde.physics_schemes.base.parameters.complete_parameters`.
+
+### InitializeContext (unified path)
+
+Both LBM and the finite-volume solver hooks receive a single typed
+`neurde.initialization.context.InitializeContext` built by
+`neurde.initialization.context.InitializeContext.from_run`:
+
+```python
+from neurde.api.initialization import InitializeContext
+
+ctx = InitializeContext.from_run(run_cfg, run_cfg.case.discretization)
+fields = initialize(solver, ctx)
+```
+
+``ctx`` exposes ``case_id``, ``group``, ``dimension``, ``discretization``,
+``physics``, ``boundary_conditions``, ``authored_initial_conditions`` (what the
+loader validates), and ``N_simulations``. Finite-volume boundary conditions live on
+``ctx.boundary_conditions``. The validated case IC is the ``ic`` argument.
+
+The physics freestream and background scales live under the composed
+``physics.parameters.reference`` (at run time: ``physics.physics_parameters.reference``).
+`neurde.initialization.reference.reference_state` is the one rule for an ambient
+value. It takes the stated IC, else the reference of the physics, else the authored
+reference of the case, else a default.
+
+### Optional system-parameters calculator
+
+A case group can register a ``parameters`` hook (``@<initializer>.parameters``) in the
+same ``initialize.py``. The hook runs inside ``complete_parameters`` during
+``build_context``, before the solver is constructed and after the freestream
+closure. It computes derived system parameters (for example viscosity from obstacle
+geometry). ``ctx`` is a `neurde.physics_schemes.base.parameters.ParametersHookContext`
+with ``case_id``, ``parameters``, ``obstacles``, ``initial_conditions``, ``physics_type``, ``grid`` and ``members``. The hook
+returns the closed parameters and nothing else. A consumer that needs a value later
+(an initializer, a reference, a verify hook) re-derives it there from the solver
+that it receives. The hook does not carry the value.
+
+A hook states a velocity that it sets on an obstacle in the case's units, as a case file
+states every other value. An immersed plate takes it as `ContinuumIBMObstacle.stated_wall_velocity`, one entry per
+axis (m/s in SI). The manager converts it to cells per step when it sets the plate up. A
+hook for a link wall converts it with `solver.scalar_to("velocity", u)`. Under `units: lattice` the numbers do not change.
+
+### Where things are: positions in a case
+
+A position in a case is a distance from the corner of the box, in the length units of the case. This holds for every solver family and for everything that a case places. `x = 0` and `x = L` are the walls (or the periodic seam), and cell `i` is centred at `(i + 1/2) dx`. A profile such as `y (L - y)` is therefore written as it reads. The reference solution of a finite-volume solver benchmark is the same function of `x` that the case paints.
+
+When a source or an obstacle must sit in a particular cell, `(i + 1/2) dx` is an awkward number for that. `{cell: [i, j]}` states it: it gives the integer index of the cell, and the position is the middle of that cell. A case can state it wherever it states a position (a source's `position`, an obstacle's `center`, the `origin` of a driven track). Before anything else reads the case, compose replaces it by the position of the middle of the cell, so the run records that position. A cell address needs the case to state the length of a cell (`discretization.spatial.resolution`, or `length` and `grid`). It is a position in that grid. If you change the resolution of a case, a `cell:` keeps the same index and names a different place.
+
+An initializer receives the cell centres (`SpatialGrid.cell_centers`) in the same frame. A state that is a function of position therefore reads the same for the two solver families. A state defined on a box of its own size takes the centres as fractions of the box with `box_fractions(solver, *centres)`. Examples are a vortex on $[0, 2\pi)^2$ and a benchmark on the unit square. Cell `i` of `N` is at `(i + 1/2) / N`, whatever the cell count or the length unit of the case. A bump of a width in cells takes `cells_from_middle(solver, *centres)`, which returns the distance of each centre from the middle of the box in cells. A field that is the same everywhere is a plain number (`"velocity": 0.0` is a fluid at rest). The mesoscopic start of a model (a stability scale) is `paint_observables(..., mesoscopic={"stability_scale": 2.0})`.
+
+### Finite-volume IC wrapper
+
+The initial state of a group is a function of the cell centres that returns the observables of the physics by name. [Initial states in Python](../api/initialization.qmd) maps `paint_observables`, which paints it for either solver family. A case written in Python calls `initial_state` ([Using Neurde from Python](../tutorials/library.qmd)). Boundary conditions come from composed YAML, not from the initializer.

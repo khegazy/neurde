@@ -1,0 +1,29 @@
+# Synthetic pretraining sampling: the whole support of the compressible G closure, with a
+# specific heat ratio drawn for each sample.
+#
+# `compressible_macroscopic_support` plus `specific_heat_ratio`. The support depends on the
+# ratio, and a cell keeps the ratio of its sample while it is drawn again, so the states
+# of a sample follow the ranges conditioned on the support of its own ratio. The edge
+# test matched the Newton solve at gamma 1.2, 1.4 and 1.667.
+#
+# Selected via: defaults: [sampling: compressible_macroscopic_support_random_gamma]
+generation_mode: macroscopic
+density:
+  distribution: uniform
+  low: 0.4
+  high: 2.2
+velocity:
+  distribution: uniform
+  max: 1.0
+temperature:
+  distribution: uniform
+  low: 0.02
+  high: 0.95
+parameters:
+  specific_heat_ratio:
+    distribution: uniform
+    low: 1.2
+    high: 1.667
+support:
+  max_edge_ratio: 0.999
+  max_rounds: 100

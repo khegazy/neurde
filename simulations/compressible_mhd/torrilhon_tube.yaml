@@ -1,0 +1,58 @@
+# The example of [@Torrilhon2002], gamma = 5/3: a non-planar shock tube of ideal MHD. The field
+# across the tube is turned by 1.5 radians from the left state to the right state. The
+# solution has a fast fan, an Alfven wave and a slow fan to the left of the contact and a slow
+# shock, an Alfven wave and a fast shock to the right. The compressible MHD solver has no open
+# ends yet, so the box is periodic and the left state fills a band from 0.25 to 0.75 of its
+# length. The band has two interfaces. The one at 0.75 is the shock tube, and the one at 0.25
+# is the tube with its states exchanged. The box is a strip of 1024 x 4 cells. The case needs
+# u_z and B_z, so it states `dimension: 3`. The states are scaled so that their fastest wave
+# crosses `cfl` cells a step. The waves of the two interfaces meet at step 2870, so the
+# 2500 steps of the case stay before it. The reference of the group is the exact solution
+# at each interface.
+#
+# Run:
+#   python -m neurde.apps.simulate case=compressible_mhd/torrilhon_tube launch.device=cuda
+defaults:
+  - /physics: compressible_mhd
+  - /collision: regularized
+  - /lattice: d2q9
+  - /forecast: short
+equilibrium_closure:
+  F: flux_mass
+  Gmom: flux_momentum
+  G: flux_energy
+  Gmag: mhd_g
+id: torrilhon_tube
+group: compressible_mhd
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 1024
+      - 4
+    resolution: 1
+  temporal:
+    grid: 2500
+    resolution: 1
+physics:
+  parameters:
+    dimension: 3
+    relaxation_excess: 0.0034
+initial_conditions:
+  cfl: 0.1
+  interface: 0.25
+  normal_field: 1.5
+  left:
+    density: 3.0
+    pressure: 3.0
+    transverse_field: [1.0, 0.0]
+  right:
+    density: 1.0
+    pressure: 1.0
+    transverse_field: [0.0707372016677029, 0.997494986604054]
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y

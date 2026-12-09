@@ -1,0 +1,395 @@
+---
+title: "Learned architectures"
+date: 2026-11-29
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+filters:
+  - typst-render
+typst-render:
+  root: /
+  format: svg
+---
+
+Neurde trains networks in two roles. A *closure* network replaces the equilibrium solve of one
+cell. A *step* network replaces a block of solver steps over the whole grid. This page defines
+each network, says why it has that form, and states what it assumes. Each section ends with
+the hypotheses that the form makes and the measurement that would refute each one.
+
+The page defines the networks. It does not define the maps that scale their inputs and
+outputs. [Renormalizations](renormalizations.qmd) defines those maps: the output form and the
+input map of a closure, and the representation of a step network.
+
+| Role | Network | Reads | Returns | Selected by |
+| ---- | ------- | ----- | ------- | ----------- |
+| Closure | MLP with a basis branch (`mlp`) | the observables of one cell | the populations of one cell | `model.equilibrium_closure.<label>.method.type` |
+| Step | block CNN | a window of frames | the frame $K$ steps later | `surrogate=block_cnn` |
+| Step | U-Net, CNO, FNO | a window of frames | the frame one step later | `surrogate=unet`, `cno`, `fno` |
+| Step | vanilla transformer | the observables of one frame | the observables one step later | `surrogate=transformer` |
+| Step | kinetic transformer | the observables of one frame | the observables one step later | `surrogate=kinetic_transformer` |
+
+## Closure network: `mlp`
+
+### Definition
+
+A closure maps the observables of a cell to the populations $g_q$ of a population label, such as $G$.
+Let $x \in \mathbb{R}^{C}$ be the input features of one cell. For a compressible gas in two
+dimensions they are the density, two velocity components and the temperature, so $C = 4$. Let
+$c_q \in \mathbb{R}^{D}$ be the velocity of lattice direction $q = 1, \dots, Q$. The network
+has two branches. The coefficient branch reads the cell. The basis branch reads the lattice.
+
+$$
+\lambda(x) = \mathrm{MLP}_\lambda(x) \in \mathbb{R}^{p}, \qquad
+\varphi(c_q) = \mathrm{MLP}_\varphi(c_q) \in \mathbb{R}^{p}, \qquad
+z_q(x) = \sum_{k=1}^{p} \lambda_k(x)\, \varphi_k(c_q)
+$$ {#eq-closure-logit}
+
+In @eq-closure-logit, $p$ is the last width of both branches, `coeff_layers[-1]` and
+`basis_layers[-1]`. The output map `renormalization` turns the raw output $z_q$ into the
+population. For `exponential` the population is $\exp(z_q)$. For `weighted_exponential` it is
+$w_q \exp(z_q)$, with the lattice weights $w_q$.
+
+Both branches are dense networks with one activation after each layer except the last. A
+branch with widths $(n_0, n_1, \dots, n_L)$ has $\sum_{l=1}^{L} (n_{l-1} + 1)\, n_l$
+parameters. The widths of the two branches are independent. The two branches share only the last width.
+
+```{typst}
+//| label: fig-closure-mlp
+//| cap: "The `mlp` closure. The coefficient branch reads one cell. The basis branch reads the lattice. Green nodes have trained parameters and white nodes have none."
+//| alt: "Flow chart. Observables of one cell pass through an input map and a coefficient MLP. Lattice velocities pass through a basis MLP. A contraction joins the two and an output form returns the populations."
+#import "/diagrams/closure_mlp.typ": closure-mlp
+#closure-mlp()
+```
+
+### Why this form
+
+The maximum-entropy equilibrium of a set of moments has the form $\log f_q = \sum_k
+\lambda_k(U)\, \varphi_k(c_q)$ [@Levermore1996]. The multipliers $\lambda_k$ depend on the
+observables $U$ of the cell, and the moment functions $\varphi_k$ depend on the lattice direction.
+For the energy population $G$ of a compressible gas, the moment functions are $1$, $c_x$ and
+$c_y$. The logarithm of $G_q$ over its lattice weight then has three multipliers as coefficients.
+The Newton solve of the `levermore` closure finds these multipliers.
+
+@eq-closure-logit keeps this structure. The coefficient branch plays the role of the
+multipliers, as a function of the observables. The basis branch plays the role of the moment
+functions, as a function of the lattice velocity. The closure of the paper [@LaraBenitez2025]
+has this form. The network replaces the iterative solve with one forward pass.
+
+### What the form assumes
+
+- The target is a function of the observables of one cell. The network reads no neighbour, and
+  every cell uses the same weights.
+- The basis branch runs once for each call, on the $Q$ lattice velocities. The cost for
+  each cell is the cost of the coefficient branch.
+- The basis branch reads the lattice velocities of the run, with the shift added. The
+  network therefore applies to any lattice with the same $D$. Its accuracy on a lattice other
+  than the training lattice is not tested.
+- The input map `input_transform` applies before the coefficient branch. `compressible_dimensionless`
+  replaces $(\rho, \mathbf{u}, T)$ with $(\log \rho, \mathbf{u}/\sqrt{T}, \log T)$.
+
+### Size
+
+| Width $w$ | Coefficient branch | Basis branch | Total |
+| --------- | ------------------ | ------------ | ----- |
+| 32 | 3328 | 3264 | 6592 |
+| 64 | 12800 | 12672 | 25472 |
+
+: Parameters of the `mlp` method for $C = 4$ input features, $D = 2$ velocity components
+and four layers of width $w$ in each branch. {#tbl-closure-size}
+
+### Hypotheses
+
+| Hypothesis | What refutes it | Status |
+| ---------- | --------------- | ------ |
+| A learned basis of width $p$ above the number of multipliers represents the equilibrium. | The error does not fall as $p$ grows, or it needs a width far above 3. | Open. The width study changes the coefficient and basis widths together. |
+| A pointwise network replaces the Newton solve at a lower cost for the same cell count. | The step with the network costs more than the step with the solve, on the same device and precision. | Mixed. On one RTX 5090 with the compiled step, the network is 2.2 times cheaper at 15 thousand cells in float64. At 1.5 million cells it is 1.5 times dearer in float64 and 1.2 times cheaper in float32. Its error is 1000 times that of the default solve. The [speed benchmark note](https://github.com/khegazy/kinet/blob/main/docs/notes/research/learned_closure_speed_benchmark.md) has the rows. |
+| A network trained on a range of $\gamma$ does not extrapolate outside it. | The error stays flat outside the range. | Supported. In the closure study the error of every arm rises with the distance of $\gamma$ from the trained range of 1.2 to 1.5. |
+
+: Hypotheses of the closure network. {#tbl-closure-hypotheses}
+
+### Other methods
+
+`cnn_lambda` and `vit_lambda` replace the coefficient branch with a network over the grid.
+They read the neighbours of a cell, so they are not pointwise. The `mhd_g_*` methods return
+two components for each population. [Equilibrium closures](learned-closure.qmd#learned-methods) lists
+their fields.
+
+## Step networks
+
+### What they share
+
+A step network is one network inside the formulation of `NetworkSurrogate`. The formulation
+builds the window of earlier frames, scales the channels, runs the network and reads the
+output back. A model file supplies only the network. The `block_size` $K$ of a block CNN is
+the number of solver steps that one forward pass advances. The transformers advance one
+coarse step, which is the stride of the recorded frames. The figure on the page
+[Renormalizations](renormalizations.qmd#step-representation) shows the formulation.
+
+The convolutional networks and the transformers wrap around the domain by default.
+`use_periodic_bc` is true, and every convolution reads the cells on the far side of the
+domain. A periodic convolutional network commutes with a shift of the grid by whole cells.
+The transformers do not, because their position features mark the absolute position.
+
+### Block CNN
+
+**Definition.** Let $\tilde x \in \mathbb{R}^{C_\mathrm{in} \times H \times W}$ be the scaled input
+channels, with $C_\mathrm{in}$ the state channels times the window length. The network is a
+stack of $L$ periodic convolutions of width $w$ and kernel size $k$.
+
+$$
+v_0 = W_0 \tilde x, \qquad
+v_l = \mathrm{GELU}\!\left(W_l \ast v_{l-1}\right) \;\; (l = 1, \dots, L), \qquad
+y = W_{L+1}\, v_L
+$$ {#eq-block-cnn}
+
+In @eq-block-cnn, $W_0$ and $W_{L+1}$ are $1 \times 1$ convolutions. Each $W_l$ for
+$1 \le l \le L$ is a $k \times k$ convolution whose padding wraps around the domain. The
+defaults are $w = 64$, $L = 6$ and $k = 3$. There is no skip connection, no normalization
+and no input of $K$. $y$ is the output that [the formulation](renormalizations.qmd#step-representation) reads as the state or its correction, as `output` says.
+
+```{typst}
+//| label: fig-block-cnn
+//| cap: "The block CNN. A lift, a stack of $L$ periodic convolutions and a projection. The stack has no skip connection."
+//| alt: "Flow chart. The state window passes through a one by one convolution, a stack of periodic k by k convolutions with GELU, and a one by one convolution to the prediction."
+#import "/diagrams/block_cnn.typ": block-cnn
+#block-cnn()
+```
+
+**Size.** With the observables as state, $C_\mathrm{in} = C_\mathrm{out} = 3$, the network has
+222019 parameters.
+
+**Why this form.** A solver step is a local rule, so a convolution of small radius is the
+smallest model that can match it. A stack of $L$ convolutions sees a radius of
+$R = L \lfloor k/2 \rfloor$ cells. Weight sharing makes the map commute with a shift.
+
+**Assumes.**
+
+- The next state of a cell depends on the cells within $R$ of it. The default radius is 6
+  cells. A rule that couples farther cells is outside the network.
+- The map has no memory beyond the window.
+- A case with a wall or an open boundary sets `use_periodic_bc` to false, and the
+  convolutions then pad with zeros.
+
+| Hypothesis | What refutes it | Status |
+| ---------- | --------------- | ------ |
+| A jump of $K$ steps needs a receptive radius $R$ that covers the distance that a signal travels in $K$ steps. | The error of a jump does not fall when $R$ grows past the distance that the flow moves in $K$ steps. | Open. |
+| The network commutes with a shift of the grid at every depth. | A shifted input gives an output that is not the shifted output. | Tested. `test_a_periodic_block_cnn_commutes_with_a_shift_at_every_depth` holds it. |
+
+: Hypotheses of the block CNN. {#tbl-block-cnn-hypotheses}
+
+### U-Net, CNO and FNO
+
+These three networks use the same formulation. They differ in how they mix scales.
+
+- `unet` is a U-Net of residual blocks with group normalization and GELU [@Ronneberger2015].
+  The grid must divide by $2^{n_\mathrm{levels}}$, or Neurde pads it.
+- `cno` is a convolutional neural operator. Each activation is band-limited
+  [@Raonic2023]. The page [Windowed surrogates](windowed-surrogates.qmd) states how Neurde
+  approximates the resampling filter.
+- `fno` is a Fourier neural operator. It keeps `n_modes` Fourier modes along each axis
+  [@Li2020a].
+
+### Vanilla transformer
+
+**Definition.** The network reads the observables $m = (\rho, \mathbf{u})$ of one frame on an
+$H \times W$ grid. It lifts them to populations $f$, scales both, and runs a hidden stream
+over one token for each cell. The lift of observables to populations is the second-order
+polynomial equilibrium of the lattice.
+
+$$
+f_q = w_q\, \rho \left(1 + \frac{\mathbf{c}_q \cdot \mathbf{u}}{c_s^2}
++ \frac{(\mathbf{c}_q \cdot \mathbf{u})^2}{2 c_s^4} - \frac{|\mathbf{u}|^2}{2 c_s^2}\right)
+$$ {#eq-lift}
+
+In @eq-lift, $w_q$ are the lattice weights and $c_s$ is the sound speed of the lattice. The kinetic
+transformer scales the observables and the populations with the Mach number
+$\mathrm{Ma} = u_\mathrm{ref} / c_s$ of the flow. The vanilla transformer scales the populations in the same
+way. It reads the observables after the input map of the solver, and the default map is the one below.
+
+$$
+\tilde{\rho} = \frac{\rho - 1}{\mathrm{Ma}^2}, \qquad
+\tilde{\mathbf{u}} = \frac{\mathbf{u}}{u_\mathrm{ref}}, \qquad
+\tilde{f}_q = \frac{f_q / w_q - 1}{\mathrm{Ma}}
+$$ {#eq-transformer-scales}
+
+The reference velocity $u_\mathrm{ref}$ is `physics_scale`. No statistic of the data enters.
+
+The token of a cell $x$ is a linear embedding of three groups of features. The groups are
+its scaled observables, its scaled populations and $4 n_\mathrm{harm}$ periodic sinusoidal position features,
+with $n_\mathrm{harm}$ harmonics along each axis. Block $l$ adds a linear map of the scaled populations to
+the tokens $h$. It then applies three residual updates.
+
+$$
+h \leftarrow h + P_l \tilde{f}, \qquad
+h \leftarrow h + \mathrm{GELU}\!\left(W \ast \mathrm{LN}(h)\right), \qquad
+h \leftarrow h + \mathrm{Proj}\,\mathrm{Attn}\!\left(\mathrm{LN}(h)\right), \qquad
+h \leftarrow h + \mathrm{MLP}\!\left(\mathrm{LN}(h)\right)
+$$ {#eq-stream-block}
+
+In @eq-stream-block, $W \ast$ is a periodic $3 \times 3$ convolution, $\mathrm{LN}$ is
+layer normalization, and $\mathrm{Attn}$ is multi-head attention over all $HW$ tokens
+[@Vaswani2017]. The head $W_\mathrm{out}$ is a linear map that starts at zero. The network returns
+
+$$
+y = W_\mathrm{out} h_{n}, \qquad n = \texttt{n\_layers}
+$$ {#eq-vanilla-output}
+
+and the formulation of the solver reads it back ([Renormalizations](renormalizations.qmd#step-representation)).
+With the defaults, the input map is the `physics` map of @eq-transformer-scales and the output scale is
+the `physics` scale, so $m_{t+1} = m_t + \sigma_\mathrm{out}\, y$. The network is the identity at initialization.
+It conserves nothing. Both parts of the `representation` can change. The scale of the population features
+$\tilde{f}_q$ does not change, because they are not channels of the state.
+
+```{typst}
+//| label: fig-vanilla-transformer
+//| cap: "The vanilla transformer. The hidden stream answers in the units of the output scale. The lift of the observables to populations feeds the embedding and every block."
+//| alt: "Flow chart. Observables are scaled by the input map, embedded and passed through a stack of hidden-stream blocks and a linear head. The head output is multiplied by the output scale and added to the observables. A lift to populations feeds the embedding and each block."
+#import "/diagrams/transformer.typ": vanilla-transformer
+#vanilla-transformer()
+```
+
+```{typst}
+//| label: fig-stream-block
+//| cap: "One block of the hidden stream. The block adds a linear map of the populations to the tokens. Then it applies three residual updates."
+//| alt: "Flow chart. Tokens receive a linear map of the scaled populations. A convolution, an attention layer and an MLP follow, each a residual update after a layer norm."
+#import "/diagrams/transformer.typ": stream-block
+#stream-block()
+```
+
+**Size.** With the defaults $d = 128$, $n = 4$ blocks, 4 heads and 16 harmonics, the network
+has 1399811 parameters.
+
+**Why this form.** The network is the control for the kinetic transformer. It has the same
+hidden stream, so a difference in the results comes from the conservative structure and not
+from the stream.
+
+**Assumes.** The next observables follow from the current observables. Attention over all cells lets
+a cell read the whole grid. The position features and the attention make the map depend on
+absolute position.
+
+**Limit.** The cost of global attention grows with the square of the cell count $HW$.
+
+| Hypothesis | What refutes it | Status |
+| ---------- | --------------- | ------ |
+| An unconstrained network drifts in total mass and momentum. | The drift is at round-off. | Supported once. One seed, scratch version of the network, $64^2$ shear layer, stride 256: the mass drift is 0.27 and the momentum drift is 0.37, where the total mass is 4096. |
+
+: Hypothesis of the vanilla transformer. {#tbl-vanilla-hypotheses}
+
+### Kinetic transformer
+
+**Definition.** The network reads the same observables and runs the same hidden stream. It does
+not predict the next observables directly. It predicts the transport and the collision of the
+populations, and it takes the moments of the result. Let $M \in \mathbb{R}^{(1+D) \times Q}$
+be the moment map, whose rows are $1$ and the lattice velocities. Then $\rho = \sum_q f_q$
+and $\rho \mathbf{u} = \sum_q \mathbf{c}_q f_q$. The network starts from the lift of
+@eq-lift. Each of $n$ layers does three things. The last layer stops after its transport.
+
+1. The hidden stream updates its tokens $h$ with @eq-stream-block.
+2. The *transport* moves each population between the cells of a window. The offsets $d$ run
+   over $\{-r, \dots, r\}^2$. The flux of population $q$ from $x$ to $x + d$ is
+
+   $$
+   \psi_q(x, d) = f_q(x)\, \eta_q(x, d), \qquad
+   \eta_q(x, d) = \kappa_q \tanh\!\left(\frac{\langle \mathcal{Q} h(x),\, \mathcal{K} h(x + d)\rangle}{\sqrt{d_k}} + \beta_{q,d}\right)
+   $$ {#eq-flux}
+
+   and the new population is
+
+   $$
+   f'_q(x) = f_q(x) + \sum_{d} \psi_q(x - d, d) - \sum_{d} \psi_q(x, d)
+   $$ {#eq-transport}
+
+3. The *collision* changes the populations inside one cell, in the kernel of $M$.
+
+   $$
+   f''_q(x) = f'_q(x) + \mathrm{Ma}\, \big[\Pi\,(w \odot \delta(x))\big]_q, \qquad
+   \Pi = I - M^{\top} (M M^{\top})^{-1} M
+   $$ {#eq-collision}
+
+The last layer has no collision. A collision after the last transport leaves the moments
+unchanged, so it cannot change the output. The network has $n$ transports and $n - 1$
+collisions.
+
+The network returns $\rho = \sum_q f_q$ and $\mathbf{u} = \sum_q \mathbf{c}_q f_q / \rho$.
+
+In these equations, $\mathcal{Q}$ and $\mathcal{K}$ are linear maps of width $d_k$
+(`key_dim`) and $\beta_{q,d}$ is a learned bias for each population and offset. The gate
+$\eta_q$ has a learned scale $\kappa_q$ that starts at zero. $\delta(x) \in \mathbb{R}^{Q}$ is the output of
+an MLP of the token and the scaled populations, and its last layer starts at zero. $\Pi$ is
+the projector onto the kernel of $M$, and $\odot$ is the product over directions. The
+defaults are $r = 5$, $d_k = 32$ and $n = 4$.
+
+**Conservation.** The flux terms of @eq-transport cancel when summed over a periodic grid, so
+$\sum_x f'_q(x) = \sum_x f_q(x)$ for each $q$ whatever the weights are. Then
+$M \Pi = 0$ gives $M f'' = M f'$ in each cell. The mass $\sum_x \rho$ and the momentum
+$\sum_x \rho \mathbf{u}$ of the grid are therefore exact for every weight. The transport, the
+collision and the moments run in the precision of the run's carrier, and the hidden stream
+runs in float32. The drift of the totals is the round-off of the carrier. A test holds it
+below $10^{-11}$ with random weights.
+
+**Identity at initialization.** The gate scales $\kappa_q$ and the last layer of $\delta$ are zero,
+so each layer leaves the populations unchanged. The network then returns the observables that
+it read.
+
+```{typst}
+//| label: fig-kinetic-transformer
+//| cap: "The kinetic transformer. The network lifts the observables to populations and applies $n$ layers of transport and collision. The last layer has no collision. Blue nodes keep the mass and the momentum for every weight."
+//| alt: "Flow chart. Observables are scaled and lifted to populations. A stack of conservative layers moves and relaxes the populations. The moments of the result give the next observables. A hidden stream embeds the scaled observables and sets the gates of each layer."
+#import "/diagrams/kinetic_transformer.typ": kinetic-transformer
+#kinetic-transformer()
+```
+
+```{typst}
+//| label: fig-kt-layer
+//| cap: "One layer of the kinetic transformer. The hidden stream reads the scaled populations and sets the flux gates of the transport and the update of the collision. It never changes the populations itself."
+//| alt: "Flow chart. Tokens pass through a hidden stream that outputs new tokens, a flux gate for the transport and an update for the collision. Populations pass through the transport and then the collision."
+#import "/diagrams/kinetic_transformer.typ": kt-layer
+#kt-layer()
+```
+
+**Size.** With the defaults $d = 128$, $n = 4$ and $r = 5$ the network has 1493315
+parameters. The transport carries $Q (2r + 1)^2 = 1089$ flux entries for each cell and
+layer.
+
+**Why this form.** A solver step is a streaming step followed by a collision. Streaming
+moves each population along its lattice direction, and it is linear and conservative. The
+collision acts on one cell, it is nonlinear, and it conserves mass and momentum. The kinetic
+transformer keeps this split. It learns a transport over a window in place of the fixed
+one-cell shift, and it learns a collision in place of the fixed relaxation. The two keep the
+conservation laws that the solver step keeps [@Toro2009].
+
+**Assumes.**
+
+- The lattice is isothermal, unshifted and periodic. The state holds the density and the
+  velocity only, so there is no energy channel and no wall.
+- The populations are rebuilt from the observables at each step. The network carries no
+  non-equilibrium part of the populations between steps.
+- The grid is at least as wide as the transport window along each axis.
+- Nothing keeps a population positive.
+
+| Hypothesis | What refutes it | Status |
+| ---------- | --------------- | ------ |
+| The network conserves the mass and the momentum of the grid for every weight. | A total drifts above the round-off of the carrier. | Proved above and tested. |
+| Conservation does not cost accuracy. | The error of the network exceeds that of the vanilla transformer with the same stream. | Mixed. One seed, scratch version, 4000 training steps, $64^2$ shear layer, stride 256: the velocity errors are equal (1.18e-6 and 1.21e-6). The density error is 1.8 times higher (1.95e-7 and 1.10e-7). The repository's networks match the scratch version to $2 \times 10^{-16}$ and have not run this study. |
+| A learned window transport represents advection at the scales of the flow. | The error at the highest wavenumbers of the grid does not fall under training. | Open. A spectral term and a shear-wave test are not built. |
+| Conservation gives a rollout that stays bounded. | A rollout of the conservative network diverges as fast as that of the vanilla one. | Open. Conservation of two moments does not bound the other modes. |
+
+: Hypotheses of the kinetic transformer. {#tbl-kinetic-hypotheses}
+
+## Configuration
+
+| Network | Config | Preset |
+| ------- | ------ | ------ |
+| block CNN | `BlockCNNSurrogateModelConfig` | `configs/surrogate/block_cnn.yaml` |
+| vanilla transformer | `VanillaTransformerSurrogateModelConfig` | `configs/surrogate/transformer.yaml` |
+| kinetic transformer | `KineticTransformerSurrogateModelConfig` | `configs/surrogate/kinetic_transformer.yaml` |
+
+Both transformers require `physics_scale`, which is $\mathrm{Ma}\, c_s$ of the case. See
+[Windowed surrogates](windowed-surrogates.qmd#architectures) for the commands.

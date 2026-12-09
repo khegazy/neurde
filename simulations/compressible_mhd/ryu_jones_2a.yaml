@@ -1,0 +1,61 @@
+# Ryu and Jones' test 2a [@Ryu1995], gamma = 5/3: a shock tube of ideal MHD. Its solution has
+# seven waves: a fast shock, a slow shock and an Alfven wave on each side of the contact. The
+# states are in the units where the field is divided by sqrt(4 pi), so the magnetic pressure is
+# B^2 / 2. The compressible MHD solver has no open ends yet, so the box is periodic and the
+# left state fills a band from 0.25 to 0.75 of its length. The band has two interfaces. The one
+# at 0.75 is the shock tube, and the one at 0.25 is the tube with its states exchanged. The
+# box is a strip of 1024 x 4 cells. The case needs u_z and B_z, so it states `dimension: 3`
+# (D2Q9, three components). The states are scaled so that their fastest wave crosses `cfl`
+# cells a step. The wave of the second interface that moves fastest crosses 0.22 of the box
+# in the 3000 steps, and the waves of the two interfaces do not meet before step 4700. The
+# reference of the group (`simulations/compressible_mhd/reference.py`) is the exact solution
+# of [@Torrilhon2002] at each interface.
+#
+# Run:
+#   python -m neurde.apps.simulate case=compressible_mhd/ryu_jones_2a launch.device=cuda
+defaults:
+  - /physics: compressible_mhd
+  - /collision: regularized
+  - /lattice: d2q9
+  - /forecast: short
+equilibrium_closure:
+  F: flux_mass
+  Gmom: flux_momentum
+  G: flux_energy
+  Gmag: mhd_g
+id: ryu_jones_2a
+group: compressible_mhd
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 1024
+      - 4
+    resolution: 1
+  temporal:
+    grid: 3000
+    resolution: 1
+physics:
+  parameters:
+    dimension: 3
+    relaxation_excess: 0.0034
+initial_conditions:
+  cfl: 0.1
+  interface: 0.25
+  normal_field: 0.564189583547756
+  left:
+    density: 1.08
+    pressure: 0.95
+    velocity: [1.2, 0.01, 0.5]
+    transverse_field: [1.01554125038596, 0.564189583547756]
+  right:
+    density: 1.0
+    pressure: 1.0
+    velocity: [0.0, 0.0, 0.0]
+    transverse_field: [1.12837916709551, 0.564189583547756]
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y

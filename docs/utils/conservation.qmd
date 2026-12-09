@@ -1,0 +1,86 @@
+---
+title: "Conservation monitoring"
+date: 2026-07-24
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+The conservation monitor is a global mass ledger, with optional momentum and energy, for accepted-step
+rollouts. It catches silent leaks from positivity clamps, incorrect Guo forcing
+on shifted lattices, and similar bugs. The continuum-IBM thermal Couette case
+drove the creation of this feature.
+
+## Config
+
+The monitor is a **case-owned** Hydra group, with the same pattern as `diagnostics` and `collision`. The root
+default is `null`. Cases opt in through their `defaults:` list. The cadence still
+inherits the root `runtime_logging.every_n`. Set that option when debugging, and you
+get the conservation lines together with `[sim-stats]` and the tracker heartbeats.
+
+| Preset | Use |
+| ------ | --- |
+| *(omit)* | Disabled |
+| `none` | Explicitly disabled |
+| `closed` | Periodic / no-flux: warn on mass drift |
+| `open` | Inlets/outlets, or **blanked** IBM solids (reservoir) |
+| `forced` | Body-force / IBM. Mass is closed under correct Guo. Blanked solids
+  redistribute the solid-side δ force and return overwrite mass to the fluid shell |
+
+Case selection:
+
+```yaml
+defaults:
+  - /conservation_monitor: forced
+# optional fine-tune on the case obstacle:
+conservation_monitor:
+  action: fail
+  mass_rel: 1.0e-10
+```
+
+CLI (the same short group override as ``collision=``, which compose promotes onto
+``case.conservation_monitor``):
+
+```bash
+python -m neurde.apps.simulate case=ibm/thermal_couette conservation_monitor=closed
+# equivalent explicit package form:
+#   conservation_monitor@case.conservation_monitor=closed
+```
+
+`expect: closed` enforces mass drift against \(M_0\), which Neurde seeds after the initial-condition observables.
+`open` and `source` still log totals but do not warn or fail on \(\Delta M\).
+`check_at_end` always samples once after the last accepted step when enabled,
+even if `runtime_logging.every_n` is `0` (periodic samples off).
+
+## Observability
+
+Console: `[conservation]` lines on the runtime-logging cadence, plus a short
+rollout summary.
+
+Tracker scalars (W&B / MLflow) under `conservation/`:
+
+- `mass`, `mass0`, `mass_rel_drift_from_t0`, `mass_delta_from_t0`
+- `momentum_*` (and optional `*_rel_drift_from_t0`)
+- `energy` / `energy_rel_drift_from_t0` when `specific_energy` is present
+- `violations` (per sample), plus run summaries `mass_rel_drift_final`,
+  `violation_events`
+
+The monitor sums the observables over the cells and does not multiply by a cell volume.
+The fields it reads sit on one grid with one cell volume, which cancels in each relative
+drift. The checks and the tolerances read only the drifts. The absolute values (`mass`,
+`mass0`, `momentum_*`, `energy` and `mass_delta_from_t0`) are in units of the cell volume.
+
+## Code
+
+- Schema: `neurde/config/components/conservation_monitor.py`.
+- Monitor: `neurde/simulation/conservation.py`.
+- `BaseSolver.forward` samples the monitor after an accepted step, next to `SimulationStatistics`.
+- Policy on `case.conservation_monitor` (compose promotes the root `conservation_monitor` group onto the case).

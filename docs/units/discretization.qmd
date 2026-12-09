@@ -1,0 +1,219 @@
+---
+title: "Discretization"
+date: 2026-08-05
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page describes how neurde obtains the spatial grid `N`, the physical cell size `δx_p` and
+the physical time step `δt_p`. The grid is either **given** or **optimal**. For a **given**
+grid the user supplies them, as in every pre-existing config. For an **optimal** grid neurde
+derives them from the physics. The page is a companion to the normative
+[Units reference](index.qmd).
+
+## The two degrees of freedom and the master relation
+
+With the physical problem fixed, the athermal numerical setup has exactly
+**two free parameters**. They are the resolution `N` and either the lattice velocity
+`u_l` or the relaxation time τ [@Krueger2017, Sec. 7.2]. The master relation ties them to the matched
+Reynolds number:
+
+```
+tau - 1/2 = u_l · N / (Re · θ)        (θ = 1/3 on the D2Q9 family)
+```
+
+Every conflict below is a consequence of this relation. At fixed Re you
+cannot independently choose small `u_l`, small `N` and a comfortable τ. In
+the **compressible** regime one freedom disappears. With the temperature anchored,
+`u_l = Ma·√(γθ₀)` follows, which leaves `N` as the only grid
+knob. The matching order has one knob per similarity group, and the order matters:
+
+- Temperature ratios → the anchor.
+- γ → the physics' thermodynamics.
+- Ma → `u_l` (compressible: derived).
+- Re → `ν_l = u_l·N/Re` → τ_F.
+- Pr → τ_G.
+
+## Given and derived grids
+
+```yaml
+# Given: the case authors the grid.
+discretization:
+  spatial:
+    grid: [128, 128]
+    resolution: 1 # physical cell size
+  temporal:
+    grid: 1000
+    resolution: 1
+
+# Derived: the case authors the optimal block and a duration only.
+discretization:
+  optimal: # OptimalDerivationConfig — knobs for the derivation (see below)
+    tau_target: 0.809 # a design choice; or resolve_kolmogorov: true
+  temporal:
+    grid: 1000 # or length: <end time>; the step comes from the derivation
+```
+
+- **`provided`/`data` (given):** the grid counts and resolutions come from the
+  config. The code pins the characteristic length and time scales to the resolutions,
+  so the physical spacing is `spatial.resolution` alone.
+- **`optimal` (derived):** a **preprocessing step**, never part of a run.
+  `python -m neurde.apps.optimize_grid case=<exp>/<case>` resolves the unit
+  system and checks the physics' required inputs. It then runs the physics' grid
+  optimizer (`neurde/physics_schemes/<physics>/optimize_grid.py`, looked up with
+  `get_grid_optimizer`). The optimizer derives both axes together and returns a full
+  `ScaleReport`. The app validates the report strictly, and writes
+  `simulations/<exp>/preprocessing/<case_id>/optimal_grid.yaml`. Every other
+  app merges that file into the case at compose (`apply_optimal_grid`), so the
+  solver only ever sees a given grid. `build_context` (through
+  `resolve_discretization`) refuses an optimal case that has no such file.
+  Deriving at run time would be circular. The grid fixes dx and
+  dt, which fix the conversion factors that convert the physics parameters. An end-to-end test
+  (`tests/runtime/hydra/test_optimal_grid.py::test_simulate_runs_on_the_derived_grid`)
+  asserts that the **realized** runtime τ equals the **derived** τ. The spatial grid is
+  the domain's cells: `discretization.spatial.length` per axis, else `reference.length` on
+  every axis (acoustic: always the stated length). How to run it:
+  [Optimize the grid](../campaigns/optimize-grid.qmd).
+
+## Physical problem specification
+
+Physical inputs are the physics' own `parameters`: the dimensionless numbers and
+transport coefficients (`reynolds`, `mach`, `kinematic_viscosity`, ...) and a
+`reference` block holding the flow scales. The reference block is a
+`BaseReferenceSpec` subclass (`neurde/config/physics/base.py`), and each physics'
+`parameters.py` declares the fields it accepts. The compressible physics takes
+`density`, `temperature`, `length` (L0_p) and `velocity` (U0_p). The other
+physics take the subset they use (a rest `density`, a sound speed, a depth).
+`resolve_reynolds_for_optimal` (`neurde/units/optimal.py`) takes Re from
+`parameters.reynolds`, or forms it as `reference.velocity` times
+`reference.length` over `kinematic_viscosity`, and each optimizer's
+`missing_inputs` names what a case
+must author. Where the weakly-compressible or MHD physics carries `mach`, Mach-matching
+**overrides** the `u_lattice` knob (so the derived τ equals the τ the physics realizes
+at runtime). The compressible physics refuses `u_lattice` outright.
+
+## The shared constraint solver: `resolve_N`
+
+[`neurde/units/optimal.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/optimal.py). `N` is the maximum
+over every active lower bound. The audit names the binding constraint
+(no silent caps):
+
+| Constraint         | Bound                                                    | Default / label                                                                               |
+| ------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| stability          | `solve_N_for_tau(τ_stable, Re, u_l, θ)`                  | always, for a physics whose BGK stability is modelled (`error_models.py`). A lower bound only |
+| Kolmogorov scale   | `N ≥ Re^(3/4) / kolmogorov_spacing`                      | opt-in (`resolve_kolmogorov`). Spacing 1.0 [@Peng2010]                                            |
+| wall slip          | `1/√(A + tol) ≤ N ≤ 1/√(A − tol)`, `A = 16u_l²/(3Re²θ²)` | opt-in (`slip_tolerance`). Halfway bounce-back, BGK [@Krueger2017, Eq. 5.67]                      |
+| τ target           | `solve_N_for_tau(τ_target, Re, u_l, θ)`                  | opt-in design choice (`tau_target`, for example 0.809 [@Zhao2013]). Never a FAIL          |
+| points per feature | `N ≥ ppf · L0/feature_length`                            | opt-in (`points_per_feature`, `feature_length`)                                               |
+| cell Reynolds      | `N ≥ Re / cell_reynolds_max` (`Re_cell = Re/N`)          | opt-in (`cell_reynolds_max`), heuristic                                                       |
+| boundary layer     | ≥ `n_boundary_layer_points` across `L·Re^(−1/2)`         | **opt-in, default off** — laminar flat-plate rule, wrong for periodic benchmarks (TGV/HIT)    |
+| `max_grid` budget  | hard ceiling                                             | exceeding raises with the L3 remediation                                                      |
+
+The configuration is `OptimalDerivationConfig`, attached at `discretization.optimal`.
+The key `u_lattice`, when unset, takes the speed at which the density
+variation is `units.tolerances.compressibility`. The other keys are `tau_target`, `resolve_kolmogorov`,
+`kolmogorov_spacing: 1.0`, `slip_tolerance`, `points_per_feature` and `feature_length`.
+Further keys are `resolve_boundary_layer: false`, `n_boundary_layer_points: 5`,
+`cell_reynolds_max` and `max_grid`.
+Only the weakly-compressible physics reads `scaling: acoustic | diffusive`.
+`sound_speed` and `points_per_reference_length` apply to the acoustic physics, and `obstacle_mach`
+to the compressible physics. Shallow water reads `u_lattice` as its target celerity and requires it.
+
+## Time-step scaling laws
+
+[`neurde/units/anchoring.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/anchoring.py) implements the laws, following Latt
+2008:
+
+- **acoustic** (`δt ∝ δx` at fixed `u_l`): `δt_p = u_l·δx_p/U0_p`. The scaling is mandatory
+  whenever the sound speed is physical (compressible, aeroacoustic,
+  unsteady-wave targets). Steps for a fixed physical duration scale as `N`.
+  The total cost is `∝ N^(D+1)`.
+- **diffusive** (`δt ∝ δx²` at fixed τ): `δt_p = ν_l·δx_p²/ν_p`. The scaling is correct for
+  steady incompressible convergence. The choice holds the O(Ma_l²)
+  compressibility error at or below the O(δx²) discretization error
+  [@Latt2008]. This page cites the paper without an equation number, because nobody has
+  verified one. Ma_l → 0 with N. Steps are `∝ N²` and the cost is `∝ N^(D+2)`. The
+  diffusive limit silently takes the physical sound speed to infinity, so
+  the diffusive scaling is wrong whenever acoustics matter.
+- **compressible anchoring** (`δt` forced, not chosen): the temperature
+  anchor fixes `C_u = √(R_p·T_ref_p/θ₀)` and `δt_p = δx_p/C_u`
+  (`R_lat = 1`, [@Frapolli2020, Sec. 2.1]). The only knob is the placement of `T_ref`
+  within the flow's temperature band.
+
+The Reynolds number is invariant under both scalings (tested). In the
+weakly-compressible regime, raising `u_l` **is** enlarging `δt_p` (invert
+`u_l = U0_p·δt_p/δx_p`). It is the same move seen from two frames. That is why
+loop L1's first remedy is cheaper than free.
+
+The three velocity thresholds are **nested and distinct**. Do not conflate them.
+Population existence (|u_l| < √3, `LATTICE_VELOCITY_EXISTENCE_BOUND`) contains linear stability
+(|u_l| < (√3−1)·c_s, [@Wissocq2020]: 0.4226 on D2Q9). Linear stability contains practical accuracy
+(Ma = 0.1, `u_l` = 0.0577 on D2Q9, where the density variation is `compressibility`).
+The startup validator FAILs at the stability limit and WARNs at the practical one.
+It does not use the existence bound. Only a lattice-frame `convection_velocity_ref`
+above it WARNs.
+
+## Per-physics derivations (constraint sets)
+
+Each physics owns a tailored grid optimizer in
+`neurde/physics_schemes/<physics>/optimize_grid.py`. Its `missing_inputs` names what a
+case must author, and its `optimize` derives the grid. Shared math lives in
+`optimal.py`, `anchoring.py` and `relaxation.py`:
+
+1. **weakly-compressible** — the derivation matches Re (`reynolds`, or `reference.velocity`,
+   `reference.length` and `kinematic_viscosity`). `u_l` is the free error knob unless
+   `mach` is present (Mach-matching override, runtime-consistent). The derivation sets
+   `ν_l = u_l·N/Re` and `τ = time_scale_of(ν_l / θ)`. The clock is acoustic or diffusive.
+2. **compressible** — `u_l` is **derived, never chosen**. Under temperature anchoring,
+   `u_l = Ma·√(γθ₀)`. A user-set `u_lattice`
+   raises with the implied inadmissible lattice temperature (guard T7b).
+   Mach comes from `mach` or from `reference.velocity`. The gas identity gives `R_p`.
+   The derivation takes τ_F at the reference state and τ_G from Pr. It checks an optional
+   `temperature_range` against `lattice.temperature_window()` (L4). A moving obstacle sets
+   `u_obstacle_l` (from `obstacle_mach` or its tracks), which the lattice-velocity check reads beside `u_l`.
+3. **shallow-water** — the celerity `c_p = √(g·h)` anchors the clock
+   (`δt_p = c_l·δx_p/c_p`). The target lattice celerity `c_l` is the required
+   `discretization.optimal.u_lattice`. It stays below the largest celerity the
+   `pressure_split` is stable at. Then `u_l = Fr·c_l` (Froude matching).
+   The derivation matches Re and sets `τ = time_scale_of(ν_l / θ)`.
+4. **acoustic** — grid **sizing** [@Xiao2025]. `N` comes from points per
+   wavelength (`points_per_feature` over `feature_length`, default 16 points), or
+   from `points_per_reference_length` over `reference.length` where that cell is
+   finer. The acoustic-Courant clock is `δt_p = δx_p·√θ₀/c0_p`, with `c0_p` the physical sound
+   speed `discretization.optimal.sound_speed`. τ follows the shared BGK map
+   `τ = ½ + ν_l/θ₀` with `ν_l = ν_p/C_ν`. `kinematic_viscosity` is a required input,
+   and the derivation asserts τ > ½. No Re/τ trade-off sizes the grid, because `N` comes from the wavelength.
+5. **MHD** — `N` must satisfy the constraints for **both** transport
+   coefficients. The magnetic constraint is the fluid one at the effective
+   Reynolds `Re·Pm`. The audit reports the binding side (`fluid:` / `magnetic:`).
+   `tau_mag` carries the Hénon −½. At `Pm` far from 1 the two τ differ widely.
+   This is classic MHD stiffness, not a bug.
+
+There is no mixed mode. A case with a `discretization.optimal` block refuses an
+authored spatial grid or an authored `spatial.resolution` or `temporal.resolution`
+beside it. It states only the duration (`temporal.grid` or `temporal.length`)
+(`tests/runtime/hydra/test_optimal_grid.py`).
+
+## Remediation loops (full mechanism / cost / price)
+
+The mechanism, cost and price of the loops L1 to L5 are in
+[Remediation loops (full mechanism / cost / price)](validation.qmd#remediation-loops-full-mechanism-cost-price).
+The validator prints compact versions of them, listed under [Remediation loops](validation.qmd#remediation-loops).
+
+## Output layout
+
+The run persists the resolved discretization as the `discretization` file
+attribute. That attribute holds the spatial and temporal blocks only. The `optimal`
+derivation knobs are run-config, not persisted state. The run persists the full `ScaleReport` as the
+additive `normalization_plan` attribute. The identity key of a simulate run
+stays the same for `given` configs. The plan returns the same characteristic
+scales that the run was built with.

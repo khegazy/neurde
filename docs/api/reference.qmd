@@ -1,0 +1,725 @@
+---
+title: "Analytic references in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+An analytic reference is a field that a formula or a closed-form solver gives, so that a run has something exact to match.
+Neurde holds five. The first is the pressure of point sources in a **layered half-space**, the medium of the Xia acoustic cases. The half-space has an
+optional wall, a top layer that holds the sources and an optional plane interface over an infinite bottom layer. A layer
+can lose energy, as the medium that a BGK lattice relaxes into. The second is the exact solution of a **Riemann problem** of an ideal gas,
+the third is Shu's **isentropic vortex**, the fourth is the **waves of ideal MHD** in a periodic box, and the fifth is the exact solution of a **Riemann problem of ideal MHD**.
+
+The module `neurde.api.reference` holds the medium (`Layer`, `Interface`, `Wall`, `LayeredHalfSpace`), the sources (`Emitter`,
+`viscous_monopole`, `gaussian_monopole`, `ricker`) and two solvers. `solve` computes the exact field and steps nothing in space or time. `fdtd` steps a
+finite-difference field, for a medium that has no exact field. `IdealGasState`, `star_pressure`, `exact_riemann` and
+`exact_riemann_field` give the Riemann solution, `isentropic_vortex` gives the vortex, `MhdWave` with `mhd_wave_speeds` give the MHD waves, and `exact_mhd_riemann` with `MhdState` give the MHD Riemann solution. These formulas evaluate a field at a time `t`
+and step nothing. The module has no registry, so a plugin does not extend it. A script composes its names instead.
+
+```python
+from neurde.api.reference import Emitter, Layer, LayeredHalfSpace, solve
+```
+
+This page maps the module and runs ten cells. The method, the checks against other answers and the limits of the acoustic field are in
+[Exact acoustic reference](../utils/acoustic-reference.qmd). `tests/contracts/test_guide_reference.py` runs the cells of this page.
+
+## What the module holds
+
+The module has 19 names. In the acoustic names, positions are in cells and depth is the axis along which the medium changes. Depth increases away from
+the wall.
+
+### The medium
+
+| Name                                                                                            | What it is for                                                                                                                                                                                                                                                                  |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`Layer`](../reference/api.reference.Layer.qmd)                                                 | A uniform fluid: `sound_speed`, `density` and a `longitudinal_viscosity` (default 0, a lossless layer). `Layer.relaxing(c, rho, tau, dt)` builds the layer that a BGK lattice of relaxation time `tau` represents, and refuses a `tau` below 1/2. `Layer.impedance` is `rho c`. |
+| [`Interface`](../reference/api.reference.Interface.qmd)                                         | The plane at `depth` that separates the top layer from the `bottom` layer. A node at a smaller depth is in the top layer.                                                                                                                                                       |
+| [`Wall`](../reference/api.reference.Wall.qmd)                                                   | A plane above the top layer that reflects pressure with a fixed `reflection` coefficient, at most 1 in magnitude. `+1` is a rigid wall and `-1` is a free surface.                                                                                                              |
+| [`LayeredHalfSpace`](../reference/api.reference.LayeredHalfSpace.qmd)                           | The `top` layer, an optional `interface` and an optional `wall`. `fastest` is the largest sound speed. `rasterize(shape)` samples the sound speed and the viscosity on a grid, for `fdtd`.                                                                                      |
+| [`normal_incidence_coefficients`](../reference/api.reference.normal_incidence_coefficients.qmd) | The pressure that a plane wave reflects and transmits at an interface head on. It takes the `top` and the `bottom` layer and returns `(R, T)`, with `R = (Z_b - Z_t) / (Z_b + Z_t)` and `T = 1 + R`.                                                                            |
+
+Every model is a frozen dataclass. A value that cannot describe a medium raises `ValueError` when the model is built.
+
+### The sources
+
+| Name                                                                    | What it is for                                                                                                                                                                                                      |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`Emitter`](../reference/api.reference.Emitter.qmd)                     | The nodes of one source and what drives them: `depth`, `lateral` and `weight` (tensors of one shape `(n,)`), a `waveform` of time, a `kind` (`monopole`, the default, or `dipole`) and the `direction` of a dipole. |
+| [`gaussian_monopole`](../reference/api.reference.gaussian_monopole.qmd) | Builds one monopole `Emitter`: a Gaussian profile `exp(-ln 2 r^2 / w^2)` on `2 reach + 1` nodes along each axis, driven by a `waveform`. A `layer` puts its `c^2` into the weights.                                 |
+| [`ricker`](../reference/api.reference.ricker.qmd)                       | Builds a Ricker wavelet of a peak `frequency` and its time derivative. It returns `(Q, dQ/dt)`, two functions of a tensor of times that are zero before `t = 0`.                                                    |
+| [`viscous_monopole`](../reference/api.reference.viscous_monopole.qmd)   | Builds the emitters of a Gaussian monopole with a Ricker wavelet, as the BGK scheme delivers it in a given layer. It returns a list of two emitters on the same nodes.                                              |
+
+An `Emitter` is the one source type of both solvers. A monopole adds `waveform(t)` as a mass rate. A dipole applies it as a force along
+`direction`. The `weight` of a node is the source field there, and `solve` multiplies it by the area of a cell.
+
+### The solvers and their results
+
+| Name                                                                | What it is for                                                                                                                                                         |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`solve`](../reference/api.reference.solve.qmd)                     | The exact pressure of emitters in a `LayeredHalfSpace`, on a grid and at receivers.                                                                                    |
+| [`Field`](../reference/api.reference.Field.qmd)                     | What `solve` returns: `wavefields` `(frames, depth, lateral)` and `receivers` `(steps, receivers)`.                                                                    |
+| [`fdtd`](../reference/api.reference.fdtd.qmd)                       | A second-order finite-difference solution of the same Kelvin–Voigt medium, for any `sound_speed` and `viscosity` arrays of shape `(depth, lateral)` and one monopole.  |
+| [`stable_substeps`](../reference/api.reference.stable_substeps.qmd) | The fewest substeps per `dt` that keep `fdtd` stable, for the arrays of `sound_speed` and `viscosity` and the spacing `dx`. `fdtd` calls it when `substeps` is `None`. |
+| [`FdtdField`](../reference/api.reference.FdtdField.qmd)             | What `fdtd` returns: `pressure` and `stress`, each `(frames, depth, lateral)`. The stress is the quantity that is continuous across an interface.                      |
+
+`solve` and `fdtd` take the same `Emitter`, so the two answer one problem. The exact field is the oracle for a layered medium.
+The finite-difference field serves where no exact field exists, and a layered medium is the case to check it on.
+
+### The Riemann solution and the vortex
+
+These names take gas states, not a medium. The Riemann problem is the one [@Toro2009, ch. 4]: two uniform states of an ideal gas that meet at
+`x0`. The vortex is the steady solution [@Hu1999, Example 3.3]. The two config blocks, `RiemannIC` and `IsentropicVortexIC`, are in
+[`neurde.api.initialization`](initialization.qmd).
+
+| Name                                                                        | What it is for                                                                                                                                                                                                                                                                 |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`IdealGasState`](../reference/api.reference.IdealGasState.qmd)             | One side of the problem: `IdealGasState(rho, u, p, gamma)`. Each value is a number or a tensor, and a tensor holds a batch of problems. It refuses a density or a pressure that is not positive. `sound` is `sqrt(gamma p / rho)`, and `pressure_function(p)` returns the velocity change `f_K(p)` across the wave to the pressure `p` and its derivative. |
+| [`star_pressure`](../reference/api.reference.star_pressure.qmd)             | The pressure between the waves, for a left and a right `IdealGasState`, as a tensor of the batch shape. It finds the root of `f_L + f_R + (u_R - u_L)` with Newton steps kept in a bracket. It raises `RuntimeError` after 200 steps without convergence, and when one problem of a batch has a vacuum.                                                      |
+| [`exact_riemann`](../reference/api.reference.exact_riemann.qmd)             | The exact solution on the positions `x` at the time `t`. It takes the six values `rhoL`, `uL`, `pL`, `rhoR`, `uR`, `pR`, `gamma`, `x0` and a `gas_constant`. The states and `gamma` are numbers or tensors that broadcast against `x`, so one call solves a batch of problems, each at its own position. It returns `x`, `density`, `velocity`, `pressure` and `temperature`, or `None` for `t <= 0`.                      |
+| [`exact_riemann_field`](../reference/api.reference.exact_riemann_field.qmd) | The same solution for a `RiemannIC` on a mesh. The plane of the problem can be oblique, and a `boost` carries it. It returns `density`, `pressure` and `temperature` of the mesh shape and `velocity` with one more axis for the components.                                   |
+| [`isentropic_vortex`](../reference/api.reference.isentropic_vortex.qmd)     | Shu's vortex of an `IsentropicVortexIC` on a mesh of at least two axes, at a time `t`. The boost carries it, and a periodic box wraps it. It returns `density`, `pressure` and `velocity`.                                                                                     |
+
+`exact_riemann` handles two rarefactions that leave a vacuum between them. The density and the pressure there are zero.
+
+### The waves of ideal MHD
+
+A wave is a function of `k . x - omega t` on a uniform plasma at rest, with a whole number of waves in the box along each axis. Its `mode` names it:
+`circular` is the circularly polarised Alfvén wave, an exact solution of ideal MHD at any amplitude [@Stone2008, Sec. 8.4]. `alfven`, `fast` and `slow` are the
+linear modes, from the eigenvectors of the system in the primitive variables [@Stone2008, Appendix]. The code absorbs `mu_0` into `B`.
+
+| Name                                                                  | What it is for                                                                                                                                                                                                                                                                                     |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`MhdWave`](../reference/api.reference.MhdWave.qmd)                   | One wave: `mode`, `density`, `pressure`, `field`, `amplitude`, `cycles` and the `angle` between the field and the wave vector. It refuses a state that is not positive and an angle that does not suit the mode. `fields` evaluates it on a mesh, `speed` is its phase speed and `scaled` sets its fastest speed. |
+| [`mhd_wave_speeds`](../reference/api.reference.mhd_wave_speeds.qmd)   | The fast, Alfvén and slow speeds of a plasma at rest, from the closed forms, at an angle between the wave vector and the field.                                                                                                                                                                    |
+
+`fields` returns `density` and `pressure` of the mesh shape and `velocity` and `magnetic_field` with a last axis of three components. A wave with `k` in the
+plane of a two-dimensional grid has the transverse components in the plane and along `z`. The circular wave and the Alfvén mode move the field along `z`, so a
+two-dimensional run needs `physics.parameters.dimension: 3` (`compressible-mhd.qmd`, "Out-of-plane components"). The cases `compressible_mhd/alfven_wave`,
+`fast_wave` and `slow_wave` paint the wave and sample it later, as the reference of their group.
+
+### The Riemann problem of ideal MHD
+
+`exact_mhd_riemann` solves two uniform states with the same normal field `bx` and gives the fields on a mesh at the time `t`. A `MhdState` holds the density, the velocity
+`(u, v, w)`, the transverse field `(By, Bz)` and the pressure of one side. The solution is the regular one of [@Torrilhon2002]. It has a fast wave, an Alfvén wave and a slow wave
+on each side of the contact. A fast or slow wave is a shock or a fan, and an Alfvén wave turns the transverse field. The fast shock is a root of a cubic and the slow shock is a root
+of a quadratic. A fan is the integral curve of an eigenvector. The five path variables that fix the waves come from Newton's method on the five continuity conditions at the contact,
+with a continuation from the trivial problem for the cases that it misses.
+
+| Name                                                                  | What it is for                                                                                                                                                                                                |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`exact_mhd_riemann`](../reference/api.reference.exact_mhd_riemann.qmd) | The solution on a mesh `x` at the time `t`, for an interface at `x0`: `density`, `pressure`, and `velocity` and `magnetic_field` with a last axis `(x, y, z)`. It gives `None` for a time that is not positive. |
+| [`MhdState`](../reference/api.reference.MhdState.qmd)                   | One side of the problem.                                                                                                                                                                                      |
+| [`MhdRiemannError`](../reference/api.reference.MhdRiemannError.qmd)     | The error for a problem that needs a wave that the solver does not compute, or on which Newton's method does not converge.                                                                                    |
+
+The solver refuses a state with no normal field, a transverse field smaller than $10^{-6}\sqrt{p}$, a vacuum between the two sides, and a problem whose solution has an intermediate shock, a
+switch-on or switch-off wave or a compound wave. The Riemann problem of MHD can have more than one solution when it is coplanar, which means that the transverse fields point in opposite
+directions, and the other solutions have non-regular waves [@Torrilhon2003]. The Brio-Wu problem [@Brio1988] is coplanar. The solver gives its regular solution, in which one Alfvén wave turns
+the field by half a turn. The non-regular solution is the one that numerical schemes show for that problem [@Takahashi2013]. The tests hold the solver to the table of the example of [@Torrilhon2002] to six digits, to the Rankine-Hugoniot
+conditions across every discontinuity and to the equations of the fans at every point of a fan.
+
+The compressible MHD solver has no open ends yet. The cases `compressible_mhd/ryu_jones_2a` [@Ryu1995] and `compressible_mhd/torrilhon_tube` put a band of the left state in the right state of a
+periodic box, so the box has two interfaces. The reference of the group is the solution of each interface on its half of the box, and it holds until two waves meet.
+
+## Use it
+
+The first cell builds a medium and refuses what cannot be one. A BGK lattice of relaxation time `tau` has the longitudinal viscosity
+`2 c^2 (tau - 1/2) dt`, and `Layer.relaxing` builds it. The quality factor at a frequency `f` is
+`c^2 / (omega eta)` with `omega = 2 pi f`.
+
+```{python}
+#| label: medium
+import dataclasses
+import math
+
+import torch
+
+from neurde.api.reference import (
+    Emitter,
+    FdtdField,
+    Field,
+    Interface,
+    Layer,
+    LayeredHalfSpace,
+    Wall,
+    fdtd,
+    solve,
+    viscous_monopole,
+)
+
+water = Layer(sound_speed=0.5, density=1.0)
+print(water, "impedance", water.impedance)
+
+omega = 2.0 * math.pi * 0.0125
+for tau in (1.0, 0.6):
+    layer = Layer.relaxing(0.5, 1.0, tau=tau)
+    quality = layer.sound_speed**2 / (omega * layer.longitudinal_viscosity)
+    print(f"tau {tau}: viscosity {layer.longitudinal_viscosity:.3f}, Q {quality:.2f}")
+
+medium = LayeredHalfSpace(
+    water, Interface(depth=40.0, bottom=Layer(0.4, 2.5)), Wall(-10.0, reflection=1.0)
+)
+print("fastest sound speed", medium.fastest)
+coarse_speed, coarse_viscosity = LayeredHalfSpace(
+    water, Interface(depth=3.5, bottom=Layer(0.4, 2.5))
+).rasterize((8, 4))
+print("rasterized", tuple(coarse_speed.shape), coarse_speed[:, 0].tolist())
+
+
+def refusal(build):
+    try:
+        build()
+    except ValueError as error:
+        return str(error)
+
+
+node = torch.zeros(2, dtype=torch.float64)
+refusals = {
+    "negative sound speed": lambda: Layer(sound_speed=-1.0, density=1.0),
+    "negative viscosity": lambda: Layer(0.5, 1.0, longitudinal_viscosity=-0.1),
+    "relaxation time below 1/2": lambda: Layer.relaxing(0.5, 1.0, tau=0.45),
+    "wall reflects more than all": lambda: Wall(depth=0.0, reflection=1.5),
+    "interface at the wall": lambda: LayeredHalfSpace(
+        water, Interface(5.0, water), Wall(5.0, 1.0)
+    ),
+    "nodes of different shapes": lambda: Emitter(
+        node, node[:1], node, waveform=torch.sin
+    ),
+    "dipole with no direction": lambda: Emitter(
+        node, node, node, waveform=torch.sin, kind="dipole"
+    ),
+    "rasterize a wall": lambda: medium.rasterize((8, 8)),
+}
+for name, build in refusals.items():
+    print(f"{name}: {refusal(build)}")
+```
+
+`Layer.relaxing` refuses a `tau` below 1/2, which would give a negative viscosity. Every refusal of the medium and of `solve` that states a number prints it to six significant digits, so `-1.0` reads `-1`.
+`LayeredHalfSpace` refuses an interface that is not deeper than the wall. `rasterize` refuses a wall, because a grid has none. A node that is deeper
+than the interface belongs to the bottom layer.
+
+The next cell builds an `Emitter` by hand and solves for it. The source is one node at depth 24 and lateral position 24 of a
+grid of 48 by 48 cells. Its waveform is a smooth pulse that is zero to round-off at `t = 0`. A dipole along the depth
+makes a field that changes sign across the plane of the source. A monopole makes the same field on both sides.
+Two receivers sit 10 cells above and below the source.
+
+```{python}
+#| label: solve
+def pulse(t):
+    return torch.exp(-(((t - 60.0) / 12.0) ** 2))
+
+
+at = torch.tensor([24.0], dtype=torch.float64)
+dipole = Emitter(
+    depth=at,
+    lateral=at,
+    weight=torch.ones_like(at),
+    waveform=pulse,
+    kind="dipole",
+    direction=(1.0, 0.0),
+)
+monopole = dataclasses.replace(dipole, kind="monopole")
+
+box = LayeredHalfSpace(water)
+grid = dict(shape=(48, 48), dx=1.0, dt=1.0, steps=140)
+sides = [(14, 24), (34, 24)]
+for name, emitter in (("monopole", monopole), ("dipole", dipole)):
+    field = solve(box, [emitter], receivers=sides, frame_steps=[100], **grid)
+    above, below = field.receivers[:, 0], field.receivers[:, 1]
+    print(
+        f"{name}: above + below {(above + below).abs().max().item():.1e}, "
+        f"above - below {(above - below).abs().max().item():.1e}"
+    )
+print(type(field).__name__, isinstance(field, Field))
+print("wavefields", tuple(field.wavefields.shape), "receivers", tuple(field.receivers.shape))
+
+below_wall = LayeredHalfSpace(water, wall=Wall(5.0, 1.0))
+under_interface = LayeredHalfSpace(water, Interface(20.0, water))
+bad_solves = {
+    "wall below node 0": lambda: solve(below_wall, [monopole], **grid),
+    "source below the interface": lambda: solve(under_interface, [monopole], **grid),
+    "lateral period shorter than the grid": lambda: solve(
+        box, [monopole], lateral_period=40, **grid
+    ),
+}
+for name, build in bad_solves.items():
+    print(f"{name}: {refusal(build)}")
+```
+
+`solve` takes the time step `dt` and the node spacing `dx` as numbers that you state: `1.0` and `1.0` give lattice units. It records
+`frame_steps` wavefields and the `receivers` at every step. The time of step `n` is `n dt`. The first time that
+`receivers` holds is 0, and a frame at step `n` is at time `n dt`.
+
+The keywords of `solve` that the cell leaves at their default set the transforms. `lateral_period` is the period of
+the lateral transform in cells. `None` (default) takes the shortest period that keeps every image of a source out of the run.
+`time_pad_factor` (default 4.0), `damping_tol` (default 1e-6) and `spectral_tol` (default 1e-10) set the time transform.
+`device` (default `"cpu"`) moves the computation.
+
+## Compose it
+
+The module has no registry, so a reader extends the concept by composing its names. This section builds the problems that the
+exact field answers in closed form, and checks the finite-difference field against it. Cells run in order in one
+namespace, so these cells reuse the names of the cells above.
+
+### A source and a medium
+
+`viscous_monopole` builds the emitters of a source in a layer. It takes the `center` depth, the peak `frequency` in cycles per
+unit of the clock and the `layer`. The `amplitude` and the `width` set the Gaussian profile. The first emitter is the Gaussian
+monopole. Its weights carry `c^2` of the layer, so the field that `solve` returns is the pressure. The second emitter is the
+viscous term of the BGK scheme. Its weights are zero in a lossless layer.
+
+The cell below solves four problems with it. An interface between two identical layers leaves the field unchanged. An interface
+to a different layer adds an echo, which cannot arrive before the wave has gone down to the interface and back. A rigid wall
+equals the same source mirrored in the wall plane. The viscous term changes the field of a lossy layer.
+
+```{python}
+#| label: compose
+def relative(measured, exact):
+    return ((measured - exact).abs().max() / exact.abs().max()).item()
+
+
+options = dict(amplitude=1.0, width=2.0, reach=4)
+emitters = viscous_monopole(16, 0.05, layer=water, **options)
+print(len(emitters), "emitters", tuple(emitters[0].depth.shape), "nodes each")
+print("viscous weights in a lossless layer", emitters[1].weight.abs().max().item())
+
+run = dict(shape=(48, 48), dx=1.0, dt=1.0, steps=140, receivers=[(16, 16)])
+free = solve(LayeredHalfSpace(water), emitters, frame_steps=[100], **run)
+
+same = solve(
+    LayeredHalfSpace(water, Interface(40.0, water)), emitters, frame_steps=[100], **run
+)
+print("identical layers", relative(same.receivers, free.receivers) < 1e-12)
+
+echo = solve(
+    LayeredHalfSpace(water, Interface(40.0, Layer(0.4, 2.5))),
+    emitters,
+    frame_steps=[100],
+    **run,
+)
+change = (echo.receivers - free.receivers)[:, 0].abs() / free.receivers.abs().max()
+print(f"echo before step 80: {change[:80].max().item() < 1e-6}")
+print(f"echo after step 80: {change[80:].max().item():.3f} of the peak")
+
+walled = solve(
+    LayeredHalfSpace(water, wall=Wall(-10.0, 1.0)), emitters, frame_steps=[100], **run
+)
+mirrors = [dataclasses.replace(e, depth=-20.0 - e.depth) for e in emitters]
+imaged = solve(LayeredHalfSpace(water), emitters + mirrors, frame_steps=[100], **run)
+gap = relative(walled.wavefields, imaged.wavefields)
+print("wall equals the mirrored source", gap < 1e-12)
+
+lossy = Layer.relaxing(0.5, 1.0, tau=0.8)
+pair = viscous_monopole(16, 0.05, layer=lossy, **options)
+plain = solve(LayeredHalfSpace(lossy), pair[:1], **run)
+with_term = solve(LayeredHalfSpace(lossy), pair, **run)
+change = relative(plain.receivers, with_term.receivers)
+print(f"viscous term changes the record by {change:.2f} of its peak")
+```
+
+A source at depth `d` and a wall at depth `w` have the image at depth `2 w - d`. A rigid wall (`+1`) gives the image
+the weights of the source. The cell compares the two fields to round-off. The page [Exact acoustic reference](../utils/acoustic-reference.qmd) lists the checks that `solve` passes.
+
+### A source from its parts
+
+`viscous_monopole` builds its first emitter from two names of the module. `ricker` gives the waveform, and
+`gaussian_monopole` gives the nodes and the weights. The cell builds the same source by hand and
+solves for it. `normal_incidence_coefficients` gives the other half of this section: what an interface does to a
+plane wave.
+
+```{python}
+#| label: parts
+from neurde.api.reference import gaussian_monopole, normal_incidence_coefficients, ricker
+
+wavelet, rate = ricker(0.05)
+times = torch.tensor([0.0, 50.0, 100.0], dtype=torch.float64)
+print("Q(0) below 1e-18:", wavelet(times[:1]).abs().item() < 1e-18)
+print("Q at the peak, 2.5 / f = 50:", wavelet(times[1:2]).item())
+print("dQ/dt at the peak:", rate(times[1:2]).abs().item() < 1e-18)
+
+later = torch.tensor([30.0], dtype=torch.float64, requires_grad=True)
+slope = torch.autograd.grad(wavelet(later).sum(), later)[0]
+print("rate is the derivative:", torch.allclose(slope, rate(later)))
+
+by_hand = gaussian_monopole(16, lambda t: wavelet(t + 1.0), layer=water, **options)
+bare = gaussian_monopole(16, wavelet, **options)
+print(tuple(by_hand.depth.shape), by_hand.weight.max().item(), bare.weight.max().item())
+from_parts = solve(LayeredHalfSpace(water), [by_hand], frame_steps=[100], **run)
+print("equals viscous_monopole:", relative(from_parts.receivers, free.receivers) < 1e-12)
+
+bottom = Layer(0.4, 2.5)
+reflected, transmitted = normal_incidence_coefficients(water, bottom)
+print(water.impedance, bottom.impedance, round(reflected, 4), round(transmitted, 4))
+print("identical layers:", normal_incidence_coefficients(water, water))
+for name, density in (("a far denser bottom", 1e6), ("a far lighter bottom", 1e-6)):
+    r, t = normal_incidence_coefficients(water, Layer(0.4, density))
+    print(f"{name}: R {r:.4f}, T {t:.4f}")
+viscous_bottom = Layer(0.4, 2.5, longitudinal_viscosity=3.0)
+print("viscosity is ignored:", normal_incidence_coefficients(water, viscous_bottom) == (reflected, transmitted))
+```
+
+The peak of `ricker` comes `periods / frequency` in, and `periods` is 2.5 by default, so `Q(0)` is
+below `1e-18`. The default of `viscous_monopole` shifts the waveform by `-1` step, and the cell does the same with
+`t + 1.0`. `gaussian_monopole` with no `layer` leaves `c^2` out of the weights: its largest weight is 1,
+and with the water layer it is `c^2 = 0.25`.
+
+The coefficients take the two impedances `Z = rho c` and ignore the viscosity. An interface between identical
+layers reflects nothing, as the identical layers of the cell above show. A bottom layer of a far
+larger impedance gives `R = 1`, and one of a far smaller impedance gives `R = -1`. A `Wall` of reflection `+1`
+or `-1` reflects the same.
+
+### The finite-difference field against the exact one
+
+`fdtd` takes the arrays that `rasterize` returns and one monopole. It steps the stress and the pressure of the same medium. A
+second-order scheme has numerical dispersion, so the difference from the exact field is not zero. The cell prints it as
+the largest difference over the largest exact value. `fdtd` takes no wall and no dipole, and a frame step outside `[0, steps]` raises `ValueError`.
+
+```{python}
+#| label: fdtd
+from neurde.api.reference import stable_substeps
+
+
+def compare(medium, source, size, step):
+    exact = solve(
+        medium, [source], shape=size, dx=1.0, dt=1.0, steps=step + 1, frame_steps=[step]
+    ).wavefields[0]
+    speed, viscosity = medium.rasterize(size)
+    approx = fdtd(speed, viscosity, source, steps=step, frame_steps=[step])
+    return exact, approx
+
+
+for name, layer in (("lossless", water), ("lossy, tau 0.8", lossy)):
+    source = viscous_monopole(80, 0.02, amplitude=1e-3, width=2.0, layer=layer)[0]
+    exact, approx = compare(LayeredHalfSpace(layer), source, (161, 161), 200)
+    gap = relative(approx.stress, approx.pressure)
+    print(
+        f"{name}: {type(approx).__name__} {tuple(approx.pressure.shape)}, "
+        f"error {relative(approx.pressure[0], exact):.3f}, "
+        f"stress differs from pressure by {gap:.3f}"
+    )
+
+speed, viscosity = LayeredHalfSpace(water).rasterize((48, 48))
+fdtd_refusals = {
+    "a dipole": lambda: fdtd(speed, viscosity, dipole, steps=5, frame_steps=[5]),
+    "a frame past the last step": lambda: fdtd(
+        speed, viscosity, monopole, steps=5, frame_steps=[9]
+    ),
+}
+for name, build in fdtd_refusals.items():
+    print(f"{name}: {refusal(build)}")
+
+lossy_speed, lossy_viscosity = LayeredHalfSpace(lossy).rasterize((48, 48))
+media = {"lossless": (speed, viscosity), "lossy": (lossy_speed, lossy_viscosity)}
+for name, (c, eta) in media.items():
+    fewest = [stable_substeps(c, eta, dx=1.0, dt=dt) for dt in (1.0, 2.0)]
+    print(f"{name}: substeps at dt 1 and dt 2 {fewest}")
+
+
+def lossy_peak(substeps):
+    pressure = fdtd(
+        lossy_speed,
+        lossy_viscosity,
+        monopole,
+        steps=200,
+        frame_steps=[200],
+        substeps=substeps,
+    ).pressure
+    return pressure.abs().max().item()
+
+
+print(f"lossy, stable_substeps: peak {lossy_peak(None):.1e}")
+print(f"lossy, one substep: peak {lossy_peak(1):.1e}")
+```
+
+`stable_substeps` counts the substeps of one `dt` from the largest sound speed, the largest viscosity and the
+spacing `dx`. The lossless layer needs one substep at `dt = 1`, and the lossy layer needs three. One substep
+lets the field of the lossy layer grow to `1e11` in 200 steps. A longer `dt` needs more substeps.
+
+The stress and the pressure are one field in a lossless layer. In a lossy layer the stress is the pressure plus `tau_r` times its time
+derivative, with `tau_r = eta / c^2`, so they differ.
+
+The keywords of `fdtd` that the cell leaves at their default are `dt` and `dx` (1.0), `substeps`, `sponge` and `sponge_e_folds`. `substeps`
+(`None`) divides `dt` into the steps that `stable_substeps` counts. `sponge` (0 cells) is the width of an absorbing layer at the edges,
+and `sponge_e_folds` (10.0) is the e-folds of amplitude across it. The edges are zero walls behind the sponge. `device` (default `"cpu"`) moves the computation.
+
+### A layered lossy medium
+
+The last cell is the case that the finite-difference field exists for: two lossy layers. Their relaxation times are 1.0 over 0.6, and
+the sound speed doubles at the interface. `rasterize` puts a node deeper than the interface in the bottom layer. The cell compares
+the two fields and prints the layer that each row of the grid reads.
+
+```{python}
+#| label: layered
+layered = LayeredHalfSpace(
+    Layer.relaxing(0.5, 1.0, tau=1.0),
+    Interface(69.5, Layer.relaxing(1.0, 1.0, tau=0.6)),
+)
+source = viscous_monopole(
+    40, 0.025, amplitude=1e-3, width=2.0, layer=layered.top, lateral=60
+)[0]
+exact, approx = compare(layered, source, (121, 121), 120)
+speed, viscosity = layered.rasterize((121, 121))
+print("rows 69 and 70 read c =", speed[69:71, 0].tolist())
+print("rows 69 and 70 read eta =", viscosity[69:71, 0].round(decimals=3).tolist())
+print(f"layered error {relative(approx.pressure[0], exact):.3f}")
+print(isinstance(approx, FdtdField), approx.stress.dtype)
+```
+
+The two solvers take the same medium, which `rasterize` samples. An error of a few percent is the dispersion of the second-order scheme.
+The page [Exact acoustic reference](../utils/acoustic-reference.qmd) says how it changes with the cells per wavelength.
+
+## The exact Riemann solution and the isentropic vortex
+
+The second and third family take the config blocks of [`neurde.api.initialization`](initialization.qmd) and the gas ratio `gamma`. A shipped
+case paints the same block at `t = 0`, so the reference and the initial state share one source. The cells below use the blocks of `sod/default` and
+`isentropic_vortex/default`.
+
+### A shock tube on a line
+
+The first cell solves the Sod problem at `t = 0.2` on 2000 cells. The states are those of `sod/default`. `star_pressure` gives the pressure
+between the waves. The velocity of the star region follows from the two pressure functions, `u* = (u_L + u_R) / 2 + (f_R(p*) - f_L(p*)) / 2`.
+Three waves leave the interface: the head of the left rarefaction at `u_L - c_L`, the contact at `u*` and the right shock at
+`u_R + c_R sqrt((gamma + 1) p* / (2 gamma p_R) + (gamma - 1) / (2 gamma))`. The cell reads the same three positions from the profile.
+
+```{python}
+#| label: riemann
+from neurde.api.initialization import IsentropicVortexIC, RiemannIC
+from neurde.api.reference import (
+    IdealGasState,
+    exact_riemann,
+    exact_riemann_field,
+    isentropic_vortex,
+    star_pressure,
+)
+
+sod_block = {
+    "interface": 0.5,
+    "left": {"density": 1.0, "pressure": 0.15},
+    "right": {"density": 0.125, "pressure": 0.015},
+}
+sod = RiemannIC.model_validate(sod_block)
+gamma, final_time = 1.4, 0.2
+tube = sod.problem(1.0, x0=0.5)
+gas_left = IdealGasState(tube["rhoL"], tube["uL"], tube["pL"], gamma)
+gas_right = IdealGasState(tube["rhoR"], tube["uR"], tube["pR"], gamma)
+
+p_star = star_pressure(gas_left, gas_right)
+u_star = 0.5 * (gas_left.u + gas_right.u) + 0.5 * (
+    gas_right.pressure_function(p_star)[0] - gas_left.pressure_function(p_star)[0]
+)
+print(f"star pressure {p_star:.6f}, {p_star / gas_left.p:.4f} of the left pressure")
+print(f"star velocity {u_star:.6f}")
+print(f"sound speeds {gas_left.sound:.6f} and {gas_right.sound:.6f}")
+
+shock_speed = gas_right.u + gas_right.sound * math.sqrt(
+    (gamma + 1) / (2 * gamma) * p_star / gas_right.p + (gamma - 1) / (2 * gamma)
+)
+speeds = {
+    "head": gas_left.u - gas_left.sound,
+    "contact": u_star,
+    "shock": shock_speed,
+}
+
+centres_1d = (torch.arange(2000, dtype=torch.float64) + 0.5) / 2000
+profile = exact_riemann(**tube, gamma=gamma, x=centres_1d, t=final_time)
+density_1d, pressure_1d = profile["density"], profile["pressure"]
+between = 0.5 * (centres_1d[1:] + centres_1d[:-1])
+pressure_step, density_step = pressure_1d.diff().abs(), density_1d.diff().abs()
+read = {
+    "head": centres_1d[pressure_1d < gas_left.p * (1 - 1e-9)].min().item(),
+    "contact": between[
+        torch.where(pressure_step < 1e-12, density_step, 0.0).argmax()
+    ].item(),
+    "shock": between[pressure_step.argmax()].item(),
+}
+for wave, speed_of_wave in speeds.items():
+    print(
+        f"{wave}: speed {speed_of_wave:.4f}, "
+        f"x = {0.5 + speed_of_wave * final_time:.4f} from the speed, {read[wave]:.4f} read"
+    )
+
+probes = torch.tensor([0.2, 0.45, 0.55, 0.6, 0.8], dtype=torch.float64)
+at_probes = exact_riemann(**tube, gamma=gamma, x=probes, t=final_time)
+print(
+    "density at",
+    probes.tolist(),
+    "is",
+    [round(d, 4) for d in at_probes["density"].tolist()],
+)
+print("temperature at x = 0.55:", round(at_probes["temperature"][2].item(), 4))
+```
+
+The star pressure is 0.3031 of the left pressure. The contact moves right, and the shock moves right faster. The densities at `0.55` and
+`0.6` are the two star densities: the one behind the contact and the one between the contact and the shock. The positions that the cell reads
+from the profile differ from the closed forms by less than one cell, `5e-4`. The test pins the star densities
+against the closed forms [@Toro2009].
+
+The next cell shows what the names refuse and what they do at the limits. `IdealGasState` refuses a negative density. `exact_riemann`
+returns `None` at `t = 0`, where the solution is the initial state. Two gases that fly apart fast enough leave a vacuum. `exact_riemann`
+returns zero density there, and `star_pressure` finds no star region and raises.
+
+```{python}
+#| label: riemann_limits
+def message(build):
+    try:
+        build()
+    except (ValueError, RuntimeError) as error:
+        return f"{type(error).__name__}: {error}"
+
+
+print("negative density:", message(lambda: IdealGasState(-1.0, 0.0, 1.0, gamma)))
+print("t = 0:", exact_riemann(**tube, gamma=gamma, x=probes, t=0.0))
+
+receding = dict(rhoL=1.0, uL=-10.0, pL=1.0, rhoR=1.0, uR=10.0, pR=1.0)
+fast_left = IdealGasState(1.0, -10.0, 1.0, gamma)
+fast_right = IdealGasState(1.0, 10.0, 1.0, gamma)
+vacuum = exact_riemann(**receding, gamma=gamma, x=centres_1d, x0=0.5, t=0.1)
+print(
+    "vacuum in the middle:",
+    vacuum["density"][1000].item(),
+    vacuum["pressure"][1000].item(),
+)
+print(
+    "star pressure of a vacuum:", message(lambda: star_pressure(fast_left, fast_right))
+)
+```
+
+### The same problem on a mesh
+
+`exact_riemann_field` reads a `RiemannIC` and the geometry of a mesh. The geometry is the one-dimensional `coordinates` of the cell centres, the lower
+corner `lo`, the `length` of the box and the time. The cell uses the `sod_block` of the cell above. With the plane along the first axis, the field is the line
+solution repeated along the second axis. A `normal` tilts the plane, and a `boost` carries both states. The Euler equations are Galilean
+invariant. So a boosted field is the field at rest on a mesh moved back by `boost * t`, plus the boost in the velocity.
+
+```{python}
+#| label: riemann_field
+domain = dict(
+    gamma=gamma, gas_constant=1.0, lo=[0.0, 0.0], length=[1.0, 1.0], t=final_time
+)
+along_x = (torch.arange(100, dtype=torch.float64) + 0.5) / 100
+along_y = (torch.arange(20, dtype=torch.float64) + 0.5) / 20
+flat = exact_riemann_field(sod, coordinates=[along_x, along_y], **domain)
+line = exact_riemann(**tube, gamma=gamma, x=along_x, t=final_time)
+print({name: tuple(value.shape) for name, value in flat.items()})
+print(
+    "flat field is the line:",
+    torch.equal(flat["density"], line["density"][:, None].expand(100, 20)),
+)
+print("velocity along y:", flat["velocity"][..., 1].abs().max().item())
+
+slanted = RiemannIC.model_validate({**sod_block, "normal": (1.0, 1.0)})
+carried = RiemannIC.model_validate(
+    {**sod_block, "normal": (1.0, 1.0), "boost": (0.3, -0.1)}
+)
+cells_2d = (torch.arange(64, dtype=torch.float64) + 0.5) / 64
+at_rest = exact_riemann_field(slanted, coordinates=[cells_2d, cells_2d], **domain)
+moving = exact_riemann_field(carried, coordinates=[cells_2d, cells_2d], **domain)
+print(
+    "corner densities:",
+    at_rest["density"][0, 0].item(),
+    at_rest["density"][-1, -1].item(),
+)
+along_plane = at_rest["density"].flip(1).diagonal()
+print(
+    "spread along the line x + y = 1:", (along_plane.max() - along_plane.min()).item()
+)
+
+moved_back = [cells_2d - 0.3 * final_time, cells_2d + 0.1 * final_time]
+rest_there = exact_riemann_field(slanted, coordinates=moved_back, **domain)
+print(
+    "boosted density is the carried one:",
+    torch.allclose(moving["density"], rest_there["density"], atol=1e-12),
+)
+boost = torch.tensor([0.3, -0.1], dtype=torch.float64)
+print(
+    "velocity gains the boost:",
+    torch.allclose(moving["velocity"], rest_there["velocity"] + boost, atol=1e-12),
+)
+```
+
+### The isentropic vortex
+
+`isentropic_vortex` takes an `IsentropicVortexIC`, `gamma`, the same mesh arguments and a time. The block of `isentropic_vortex/default` is a vortex of
+strength 5 and core 1 in the middle of a box of side 10. The gas has density and pressure 1 and moves at `(1, 1)`. The cell
+evaluates it on 100 by 100 cells. The module says that the field comes back to itself after one period of the box, which is `10 / 1` here.
+The cell evaluates the field at the start, at a half period and at a full period.
+
+```{python}
+#| label: vortex
+vortex_block = {
+    "density": 1.0,
+    "pressure": 1.0,
+    "strength": 5.0,
+    "radius": 1.0,
+    "center": [0.5, 0.5],
+    "boost": [1.0, 1.0],
+}
+vortex = IsentropicVortexIC.model_validate(vortex_block)
+cells_v = (torch.arange(100, dtype=torch.float64) + 0.5) / 10
+
+
+def vortex_at(time):
+    return isentropic_vortex(
+        vortex,
+        gamma=gamma,
+        coordinates=[cells_v, cells_v],
+        lo=[0.0, 0.0],
+        length=[10.0, 10.0],
+        t=time,
+    )
+
+
+start, half, period = vortex_at(0.0), vortex_at(5.0), vortex_at(10.0)
+print({name: tuple(value.shape) for name, value in start.items()})
+print("centre density:", round(start["density"].min().item(), 6))
+print("centre pressure:", round(start["pressure"].min().item(), 6))
+
+nearest = 2 * 0.05**2
+theta = 1 - (gamma - 1) * 5.0**2 / (8 * gamma * math.pi**2) * math.exp(1 - nearest)
+print("closed form of the centre density:", round(theta ** (1 / (gamma - 1)), 6))
+
+swirl = (start["velocity"] - torch.tensor([1.0, 1.0], dtype=torch.float64)).norm(dim=-1)
+print(
+    "fastest swirl:",
+    round(swirl.max().item(), 4),
+    "beta a / 2 pi:",
+    round(5.0 / (2 * math.pi), 4),
+)
+
+print("density minimum at half period:", round(half["density"].min().item(), 6))
+print(
+    "half period differs from the start by",
+    round((half["density"] - start["density"]).abs().max().item(), 4),
+)
+back = max((period[name] - start[name]).abs().max().item() for name in start)
+print("full period returns to the start:", back < 1e-12)
+```
+
+The centre density is the closed form at the cell centre nearest the vortex, at `r^2 = 2 (0.05)^2` in units of the core. The largest swirl speed on the grid
+is below `beta a / (2 pi)` by less than `1e-4`, with `a = sqrt(p / rho)`. After half a period the vortex
+is at the corner of the box, and the density minimum is the same. The field differs from the start, so the vortex moved. After a full period
+the largest difference of the three fields is round-off, as the module says.
+
+## See also
+
+- [Exact acoustic reference](../utils/acoustic-reference.qmd): the reflectivity method, the Kelvin–Voigt layer, the checks against other answers and the limits.
+- [Acoustic media](../kinetic-theory/acoustic.qmd): the acoustic physics that these references check.
+- [Compressible fluids](../kinetic-theory/compressible.qmd): the `compressible_fluids` physics that the Sod tube and the vortex run on.
+- [The finite-volume solver](../finite-volume/solver.qmd): the finite-volume solver of the Sod and vortex cases.
+- [Initial states in Python](initialization.qmd): the guide to `RiemannIC`, `IsentropicVortexIC` and the painters that read them.
+- [Case verification](../utils/verification.qmd): the gates that a run passes beside the exact field.
+- [The public API](index.qmd): every module of `neurde.api`.
+- [Using Neurde from Python](../tutorials/library.qmd): the build of a run in Python.
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.reference`.

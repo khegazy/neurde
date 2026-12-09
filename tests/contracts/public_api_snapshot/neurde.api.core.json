@@ -1,0 +1,530 @@
+{
+ "CellSet": {
+  "abstract": [],
+  "init": "(index: Tensor, spatial_shape: tuple[int, ...], layout: tuple[int, ...] | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "compact": "(self, values: Tensor) -> Tensor",
+   "from_coords": "classmethod(cls, coords: Tensor, spatial_shape: tuple[int, ...]) -> CellSet",
+   "from_mask": "classmethod(cls, mask: Tensor) -> CellSet",
+   "from_planes": "classmethod(cls, spatial_shape: tuple[int, ...], axis: int, planes: tuple[int, ...], *, device: device) -> CellSet",
+   "gather": "(self, field: Tensor) -> Tensor",
+   "gather_observables": "(self, observables: Mapping[str, Any]) -> dict[str, Any]",
+   "mask": "property(self) -> Tensor",
+   "read": "(self, population: Tensor) -> Tensor",
+   "write": "(self, population: Tensor, values: Tensor) -> Tensor"
+  }
+ },
+ "CheckResult": {
+  "abstract": [],
+  "init": "(name: str, status: Status, value: float | None, threshold: str, message: str, remediation: str | None = None, citation: str | None = None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "ConversionFactors": {
+  "abstract": [],
+  "init": "(C_x: float, C_t: float, C_rho: float, C_T: float, C_m: float, dim: int) -> None",
+  "kind": "class",
+  "methods": {
+   "C_nu": "property(self) -> float",
+   "C_p": "property(self) -> float",
+   "C_u": "property(self) -> float",
+   "as_dict": "(self) -> dict[str, float]",
+   "characteristic_scales": "property(self) -> dict[str, float]",
+   "for_cell": "classmethod(cls, *, dim: int, dx: float, dt: float, density: float, temperature: float) -> ConversionFactors",
+   "from_characteristic_scales": "classmethod(cls, characteristic_scales: Mapping[str, float], dim: int) -> ConversionFactors"
+  }
+ },
+ "DynamicWeights": {
+  "abstract": [],
+  "init": "(orbit_of: tuple[tuple[int, ...], ...], polynomials: tuple[tuple[float, ...], ...]) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "Fields": {
+  "abstract": [],
+  "init": "(catalog: VariableCatalog | None = None, _store: dict[str, FieldValue] = <factory>, _partitions: dict[str, FieldPartition] = <factory>, units: dict[FieldPartition, str | None] = <factory>, normalization_type: dict[FieldPartition, str] = <factory>) -> None",
+  "kind": "class",
+  "methods": {
+   "boundary": "property(self) -> PartitionView",
+   "build": "classmethod(cls, *, catalog: VariableCatalog | None, dists: Mapping[str, FieldValue] | None = None, mesoscopic: Mapping[str, FieldValue] | None = None, observables: Mapping[str, FieldValue] | None = None, forcing: Mapping[str, FieldValue] | None = None, obstacles: Mapping[str, FieldValue] | None = None, boundary: Mapping[str, FieldValue] | None = None, dev: Mapping[str, FieldValue] | None = None, units: str | None = None, normalization_type: str | None = None) -> Fields",
+   "clone": "(self) -> Fields",
+   "clone_subset": "(self, *, dists: tuple[str, ...] = (), observables: tuple[str, ...] = (), mesoscopic: tuple[str, ...] = ()) -> Fields",
+   "dev": "property(self) -> PartitionView",
+   "dists": "property(self) -> PartitionView",
+   "empty": "classmethod(cls, catalog: VariableCatalog | None = None) -> Fields",
+   "ephemeral": "classmethod(cls, *, dists: Mapping[str, FieldValue] | None = None, mesoscopic: Mapping[str, FieldValue] | None = None, observables: Mapping[str, FieldValue] | None = None, forcing: Mapping[str, FieldValue] | None = None, obstacles: Mapping[str, FieldValue] | None = None, boundary: Mapping[str, FieldValue] | None = None, dev: Mapping[str, FieldValue] | None = None, like: Fields | None = None, units: str | None = None, normalization_type: str | None = None) -> Fields",
+   "for_recording": "(self, *, forecast: bool = False) -> RecordingPayload",
+   "forcing": "property(self) -> PartitionView",
+   "mesoscopic": "property(self) -> PartitionView",
+   "observables": "property(self) -> PartitionView",
+   "obstacles": "property(self) -> PartitionView",
+   "replace": "(self, *, dists: Mapping[str, FieldValue] | None = None, mesoscopic: Mapping[str, FieldValue] | None = None, observables: Mapping[str, FieldValue] | None = None, forcing: Mapping[str, FieldValue] | None = None, obstacles: Mapping[str, FieldValue] | None = None, boundary: Mapping[str, FieldValue] | None = None, dev: Mapping[str, FieldValue] | None = None) -> Fields",
+   "restore_subset": "(self, source: Fields, *, dists: tuple[str, ...] = (), observables: tuple[str, ...] = (), mesoscopic: tuple[str, ...] = ()) -> None",
+   "signature": "property(self) -> Signature",
+   "tagged": "(self, *, units: str | None = None, normalization_type: str | None = None, partitions: tuple[FieldPartition, ...] = ('dists', 'observables', 'forcing', 'obstacles', 'boundary')) -> Fields"
+  }
+ },
+ "FiniteVolumePopulation": {
+  "abstract": [],
+  "init": "(label: str, *, vector: bool = False, signed: bool = False, grad_contract: GradPopulationContract, equilibrium_closure: ClosureConfig) -> None",
+  "kind": "class",
+  "methods": {
+   "equilibrium": "property(self) -> str"
+  }
+ },
+ "FiniteVolumePopulationModel": {
+  "abstract": [],
+  "init": "(populations: tuple[P, ...], moments: tuple[Moment, ...], gas_energy: bool = True, min_hermite_order: int = 4, *, mass_label: str) -> None",
+  "kind": "class",
+  "methods": {
+   "contracts": "property(self) -> frozenset[GradPopulationContract]",
+   "equilibrium_closures_under": "(self, authored: Mapping[str, ClosureConfig] | None) -> dict[str, ClosureConfig]",
+   "has_gas_energy": "property(self) -> bool"
+  }
+ },
+ "FixedGauge": {
+  "abstract": [],
+  "init": "(reference_temperature: float) -> None",
+  "kind": "class",
+  "methods": {
+   "frame": "(self, velocity: Tensor, temperature: Tensor) -> NodeFrame",
+   "nodes": "(self, lattice: Lattice, velocity: Tensor, temperature: Tensor) -> Tensor",
+   "variance": "(self, temperature: Tensor) -> Tensor"
+  }
+ },
+ "FlowReference": {
+  "abstract": [],
+  "init": "(length: float | None = None, velocity: float | None = None, temperature: float | None = None, density: float | None = None, height: float | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "density_or_unit": "property(self) -> float",
+   "from_mapping": "classmethod(cls, reference: Mapping[str, Any] | None) -> FlowReference",
+   "length_or_unit": "property(self) -> float",
+   "velocity_or_unit": "property(self) -> float"
+  }
+ },
+ "Gauge": {
+  "abstract": [
+   "frame",
+   "nodes",
+   "variance"
+  ],
+  "init": "()",
+  "kind": "class",
+  "methods": {
+   "frame": "(self, velocity: Tensor, temperature: Tensor) -> NodeFrame",
+   "nodes": "(self, lattice: Lattice, velocity: Tensor, temperature: Tensor) -> Tensor",
+   "variance": "(self, temperature: Tensor) -> Tensor"
+  }
+ },
+ "GradPopulationContract": {
+  "kind": "enum",
+  "members": {
+   "F": "'f'",
+   "G": "'g'"
+  }
+ },
+ "Identity": {
+  "abstract": [],
+  "init": "(physics: str, numerics: str, generator: str, representation: str, control: str | None = None, schema_version: int = 1) -> None",
+  "kind": "class",
+  "methods": {
+   "as_attrs": "(self) -> dict[str, Any]",
+   "from_run": "classmethod(cls, run_cfg: SolverRunConfig) -> Identity",
+   "key": "property(self) -> str"
+  }
+ },
+ "LBMPopulation": {
+  "abstract": [],
+  "init": "(label: str, *, vector: bool = False, signed: bool = False, numeric_closures: frozenset[str] | None = None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "LBMPopulationModel": {
+  "abstract": [],
+  "init": "(populations: tuple[P, ...], moments: tuple[Moment, ...], *, mass_label: str) -> None",
+  "kind": "class",
+  "methods": {
+   "refuse_foreign_equilibrium_closures": "(self, equilibrium_closures: Mapping[str, ClosureConfig]) -> None",
+   "relaxed_by": "(self, relaxes: Relaxes) -> tuple[str, ...]"
+  }
+ },
+ "Lattice": {
+  "abstract": [],
+  "init": "(spec: VelocitySet, numeric: Numeric, use_static_weights: bool = False, shifts: Sequence[float] | Tensor | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "direction_label": "(self, q: int, *, include_index: bool = True) -> str",
+   "direction_labels": "(self, indices: list[int] | tuple[int, ...] | None = None, *, include_index: bool = True) -> list[str]",
+   "grad_abscissae": "property(self) -> Tensor",
+   "inflow_channels": "(self, axis: int, n_out: float) -> Tensor",
+   "integer_links": "property(self) -> Tensor",
+   "peculiar_frame": "(self, velocity: Tensor) -> tuple[Tensor, Tensor]",
+   "peculiar_velocities": "(self, bulk_velocity: Tensor, temperature: Tensor, *, grad_abscissae: bool = False) -> Tensor",
+   "reference_sound_speed": "property(self) -> float",
+   "reflected_nodes": "(self, axes: Sequence[int]) -> Tensor",
+   "temperature_window": "(self) -> tuple[float, float] | None",
+   "weights": "(self, temperature: Tensor) -> Tensor"
+  }
+ },
+ "LinkFrame": {
+  "abstract": [],
+  "init": "(scale: Tensor | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "has_whole_links": "property(self) -> bool",
+   "in_unit_links": "(self, values: Tensor) -> Tensor",
+   "on_physical_links": "(self, values: Tensor) -> Tensor"
+  }
+ },
+ "Moment": {
+  "abstract": [],
+  "init": "(name: str, *terms: Term) -> None",
+  "kind": "class",
+  "methods": {
+   "evaluate": "(self, populations: Mapping[str, Tensor], nodes: Tensor | Mapping[str, Tensor]) -> Tensor"
+  }
+ },
+ "NeurdeContext": {
+  "abstract": [],
+  "init": "(units: Units, variables: Variables, grid: SpatialGrid, time: TimeAxis, layout: DomainDecomposition, physics_cls: type[BasePhysics[Any]], physics_parameters: BasePhysicsParameters, numeric: Numeric, identity: Identity | None = None, initial_conditions: Mapping[str, Any] = mappingproxy({}), assets: Mapping[str, Path] = mappingproxy({})) -> None",
+  "kind": "class",
+  "methods": {
+   "core_observables": "property(self) -> list[str]",
+   "declare": "(self, variables: Iterable[VariableSpec] = (), unit_dimensions: Mapping[str, UnitDimension | None] = mappingproxy({})) -> None",
+   "geometry": "property(self) -> SpatialGeometry",
+   "in_solver_units": "property(self) -> bool",
+   "physics_parameters_as": "(self, kind: type[ParametersT], *, reader: str, case_units: bool = False) -> ParametersT",
+   "seal": "(self) -> None",
+   "solver_physics_parameters": "(self) -> BasePhysicsParameters",
+   "to_case_units": "(self) -> None",
+   "to_solver_units": "(self) -> bool",
+   "unit_label": "(self, variable: str) -> str | None",
+   "units_metadata": "(self) -> dict[str, Any]"
+  }
+ },
+ "NormalizationValidationError": {
+  "abstract": [],
+  "init": "(...)",
+  "kind": "class",
+  "methods": {}
+ },
+ "NotDeclared": {
+  "kind": "enum",
+  "members": {
+   "NOT_DECLARED": "'not declared'"
+  }
+ },
+ "Numeric": {
+  "abstract": [],
+  "init": "(dtype: dtype, device: device) -> None",
+  "kind": "class",
+  "methods": {
+   "arange": "(self, *bounds: float) -> Tensor",
+   "clamp_eps": "(self, x: Tensor) -> Tensor",
+   "clamp_floor": "(self, x: Tensor) -> Tensor",
+   "eps": "property(self) -> float",
+   "floor": "property(self) -> float",
+   "full": "(self, shape: Sequence[int], value: float) -> Tensor",
+   "ones": "(self, shape: Sequence[int]) -> Tensor",
+   "optional": "(self, value: TensorLike | None) -> Tensor | None",
+   "tensor": "(self, value: TensorLike) -> Tensor",
+   "zeros": "(self, shape: Sequence[int]) -> Tensor"
+  }
+ },
+ "ObstacleSpeeds": {
+  "abstract": [],
+  "init": "(per_time: float = 0.0, per_step: float = 0.0) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "OptimalScalesResult": {
+  "abstract": [],
+  "init": "(plan: ScaleReport, audit: list[str] = <factory>) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "PartitionView": {
+  "abstract": [],
+  "init": "(fields: Fields, partition: FieldPartition) -> None",
+  "kind": "class",
+  "methods": {
+   "bags": "(self) -> dict[str, dict[str, Any]]",
+   "tensor": "(self, key: str) -> Tensor",
+   "tensors": "(self) -> dict[str, Tensor]"
+  }
+ },
+ "Patch": {
+  "abstract": [],
+  "init": "(lo: tuple[int, ...], hi: tuple[int, ...], ratio: int, ghost: int, through: tuple[int, ...] = ()) -> None",
+  "kind": "class",
+  "methods": {
+   "composite_integral": "(self, coarse: Tensor, fine: Tensor, *, coarse_dx: float, fine_dx: float) -> Tensor",
+   "covered": "property(self) -> tuple[slice, ...]",
+   "dim": "property(self) -> int",
+   "ghost_cells": "(self, axis: int) -> int",
+   "halo": "property(self) -> int",
+   "inside": "property(self) -> tuple[slice, ...]",
+   "interior": "property(self) -> tuple[int, ...]",
+   "of": "classmethod(cls, config: PatchConfig, *, counts: Sequence[int], periodic_axes: Collection[int], ghost: int) -> Self",
+   "shape": "property(self) -> tuple[int, ...]"
+  }
+ },
+ "Population": {
+  "abstract": [],
+  "init": "(label: str, *, vector: bool = False, signed: bool = False) -> None",
+  "kind": "class",
+  "methods": {
+   "components_in": "(self, components: int) -> int",
+   "equilibrium": "property(self) -> str"
+  }
+ },
+ "PopulationModel": {
+  "abstract": [],
+  "init": "(populations: tuple[P, ...], moments: tuple[Moment, ...], *, mass_label: str) -> None",
+  "kind": "class",
+  "methods": {
+   "carrier": "(self, moment: str) -> str",
+   "carries": "(self, moment: str) -> bool",
+   "energy_label": "property(self) -> str | None",
+   "equilibria": "property(self) -> tuple[str, ...]",
+   "has_energy": "property(self) -> bool",
+   "labels": "property(self) -> tuple[str, ...]",
+   "mass_observable": "property(self) -> str",
+   "named": "(self, name: str) -> P",
+   "subset": "(self, dists: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "vector_components": "(self, components: int) -> dict[str, int]"
+  }
+ },
+ "RecordPolicy": {
+  "abstract": [],
+  "init": "(observables: tuple[str, ...] = ('all',), mesoscopic: tuple[str, ...] = ('all',), forcing: tuple[str, ...] = ('all',), obstacles: tuple[str, ...] = ('all',), boundary: tuple[str, ...] = ('all',)) -> None",
+  "kind": "class",
+  "methods": {
+   "resolve": "classmethod(cls, *, observables: Sequence[str] | None = None, mesoscopic: Sequence[str] | None = None, forcing: Sequence[str] | None = None, obstacles: Sequence[str] | None = None, boundary: Sequence[str] | None = None) -> RecordPolicy"
+  }
+ },
+ "RecordingPayload": {
+  "abstract": [],
+  "init": "(observables: FlatRecordBag, mesoscopic: MesoscopicBag, forcing: FlatRecordBag = <factory>, obstacles: FlatRecordBag = <factory>, boundary: FlatRecordBag = <factory>, staging: StagingSlot | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "filter": "(self, policy: RecordPolicy) -> RecordingPayload",
+   "filter_to_device": "(self, policy: RecordPolicy, *, device: device, detach: bool = True) -> RecordingPayload",
+   "flat_bags": "(self) -> list[tuple[str, FlatRecordBag]]",
+   "queue_item_storage_bytes": "(self) -> int",
+   "release_staged": "(self) -> None",
+   "staged": "(self, slot: StagingSlot) -> RecordingPayload",
+   "to_device": "(self, device: device, *, detach: bool = True, non_blocking: bool | None = None) -> RecordingPayload",
+   "wait_staged": "(self) -> None",
+   "with_mesoscopic": "(self, mesoscopic: MesoscopicBag) -> RecordingPayload"
+  }
+ },
+ "Reload": {
+  "abstract": [],
+  "init": "(units: UnitsConfig, characteristic_scales: Mapping[str, float] | None) -> None",
+  "kind": "class",
+  "methods": {
+   "from_dataset": "classmethod(cls, *, case_units: str | UnitsConfig | None, stored_units: StoredUnits, characteristic_scales: Mapping[str, float] | None, dataset_label: str) -> Reload"
+  }
+ },
+ "ScaleReport": {
+  "abstract": [],
+  "init": "(physics_name: str | None, lattice_name: str | None, discretization_mode: Literal['given', 'optimal'], unit_system: str | None, physical: dict[str, float], conversion: ConversionFactors, lattice: dict[str, float], similarity: SimilarityParameters, scales: dict[str, float], density_reference: float, pressure_policy: str | None = None, p_ref: float | None = None, grid: SpatialGrid | None = None, time: TimeAxis | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "from_characteristic_scales": "classmethod(cls, *, characteristic_scales: dict[str, float], dim: int, unit_system: str | None, physics_name: str | None = None, lattice_name: str | None = None, grid: SpatialGrid | None = None, time: TimeAxis | None = None, discretization_mode: Literal['given', 'optimal'] = 'given', pressure_policy: str | None = None, p_ref: float | None = None, lattice: dict[str, float] | None = None, similarity: SimilarityParameters | None = None, physical: dict[str, float] | None = None) -> ScaleReport",
+   "to_dict": "(self) -> dict[str, Any]",
+   "to_json": "(self) -> str",
+   "tracker_scalars": "(self) -> dict[str, float]"
+  }
+ },
+ "SimilarityParameters": {
+  "abstract": [],
+  "init": "(reynolds: float | None = None, mach: float | None = None, prandtl: float | None = None, knudsen: float | None = None, froude: float | None = None, prandtl_magnetic: float | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "as_dict": "(self) -> dict[str, float]",
+   "stated": "classmethod(cls, *, reynolds: float | Tensor | None = None, mach: float | Tensor | None = None, prandtl: float | Tensor | None = None, froude: float | Tensor | None = None) -> SimilarityParameters"
+  }
+ },
+ "SpatialGrid": {
+  "abstract": [],
+  "init": "(counts: tuple[int, ...], lengths: tuple[float, ...], dx: float, length_unit: str | None, spatial_type: Literal['data', 'provided'], physical_dimension: int, link_frame: LinkFrame = LinkFrame(scale=None, has_unit_links=True), porous_medium: PorousMedium | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "D": "property(self) -> int",
+   "cell_centers": "(self, axis: int, *, device: device, dtype: dtype) -> Tensor",
+   "components": "property(self) -> int",
+   "from_config": "classmethod(cls, config: DiscretizationConfig, *, physical_dimension: int | None = None) -> SpatialGrid",
+   "scaled": "(self, *, length: float) -> SpatialGrid",
+   "spacings": "property(self) -> tuple[float, ...]",
+   "to_attr_dict": "(self) -> dict[str, Any]"
+  }
+ },
+ "StagingPool": {
+  "abstract": [],
+  "init": "(slots: int) -> None",
+  "kind": "class",
+  "methods": {
+   "acquire": "(self) -> StagingSlot | None",
+   "recycle": "(self, slot: StagingSlot) -> None"
+  }
+ },
+ "StagingSlot": {
+  "abstract": [],
+  "init": "(pool: StagingPool) -> None",
+  "kind": "class",
+  "methods": {
+   "release": "(self) -> None",
+   "seal": "(self) -> None",
+   "stage": "(self, value: Tensor) -> Tensor",
+   "wait": "(self) -> None"
+  }
+ },
+ "Term": {
+  "abstract": [],
+  "init": "(population: str, order: int, factor: float = 1.0, node_axis: int = 1) -> None",
+  "kind": "class",
+  "methods": {
+   "evaluate": "(self, populations: Mapping[str, Tensor], nodes: Tensor | Mapping[str, Tensor]) -> Tensor"
+  }
+ },
+ "TimeAxis": {
+  "abstract": [],
+  "init": "(steps: int | None, duration: float | None, dt: float | None, unit: str | None, type: Literal['data', 'provided', 'adaptive']) -> None",
+  "kind": "class",
+  "methods": {
+   "adaptive": "property(self) -> bool",
+   "end_time": "property(self) -> float | None",
+   "fixed_dt": "property(self) -> float",
+   "from_config": "classmethod(cls, config: DiscretizationConfig) -> TimeAxis",
+   "scaled": "(self, *, time: float) -> TimeAxis",
+   "to_attr_dict": "(self) -> dict[str, Any]"
+  }
+ },
+ "ToleranceConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "compressibility": {
+     "default": 0.005,
+     "exclusiveMaximum": 1.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "stability_margin": {
+     "default": 0.5,
+     "exclusiveMinimum": 0.0,
+     "maximum": 1.0,
+     "type": "number"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "UnitDimension": {
+  "abstract": [],
+  "init": "(mass: ExponentArg = (Fraction(0, 1), Fraction(0, 1)), length: ExponentArg = (Fraction(0, 1), Fraction(0, 1)), time: ExponentArg = (Fraction(0, 1), Fraction(0, 1)), temperature: ExponentArg = (Fraction(0, 1), Fraction(0, 1)), composite: Literal['pressure', 'energy'] | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "at": "(self, D: int) -> Exponents"
+  }
+ },
+ "UnitEntry": {
+  "abstract": [],
+  "init": "(dimension: UnitDimension | None, label: str, factor: float | None, offset: float = 0.0) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "UnitSystem": {
+  "abstract": [],
+  "init": "(name: str | None, symbols: Mapping[str, str], conversion_to_SI: Mapping[str, float] | None, density_fluid: str | None = None, density_gauge: float = 1.0, temperature_gauge: float = 1.0, validation: ValidationMode = 'warn', tolerances: ToleranceConfig = <factory>) -> None",
+  "kind": "class",
+  "methods": {
+   "si_factors": "property(self) -> dict[str, float] | None"
+  }
+ },
+ "Units": {
+  "abstract": [],
+  "init": "(system: UnitSystem, conversion: ConversionFactors, *, stored_labels: Mapping[str, str] = mappingproxy({})) -> None",
+  "kind": "class",
+  "methods": {
+   "declare": "(self, unit_dimensions: Mapping[str, UnitDimension | None]) -> None",
+   "get": "(self, name: str) -> UnitEntry | None",
+   "items": "(self) -> ItemsView[str, UnitEntry]",
+   "matches": "(self, saved: Mapping[str, Any]) -> bool",
+   "record": "(self) -> dict[str, Any]",
+   "seal": "(self) -> None",
+   "set_offsets": "(self, offsets: Mapping[str, float]) -> None",
+   "share_entries": "(self, entries: Mapping[str, UnitEntry]) -> None"
+  }
+ },
+ "ValidationReport": {
+  "abstract": [],
+  "init": "(plan: ScaleReport, results: list[CheckResult] = <factory>) -> None",
+  "kind": "class",
+  "methods": {
+   "failed": "property(self) -> bool",
+   "raise_if_failed": "(self) -> None",
+   "render_console": "(self) -> str",
+   "to_dict": "(self) -> dict[str, Any]",
+   "warned": "property(self) -> bool"
+  }
+ },
+ "VariableCatalog": {
+  "abstract": [],
+  "init": "(specs: Mapping[CatalogKey, VariableSpec]) -> None",
+  "kind": "class",
+  "methods": {
+   "convertible": "(self) -> tuple[VariableSpec, ...]",
+   "get": "(self, name: str, partition: CatalogPartition) -> VariableSpec | None",
+   "names": "(self) -> tuple[str, ...]",
+   "partition_names": "(self, partition: CatalogPartition) -> tuple[str, ...]",
+   "partitions_of": "(self, name: str) -> tuple[CatalogPartition, ...]",
+   "recorded": "(self, partition: CatalogPartition | None = None, *, forecast: bool = False) -> tuple[str, ...]",
+   "refuse_unmet_reads": "(self, readers: Mapping[str, Collection[str]]) -> None",
+   "with_variables": "(self, *specs: VariableSpec) -> VariableCatalog"
+  }
+ },
+ "VariableSpec": {
+  "abstract": [],
+  "init": "(name: str, partition: CatalogPartition, frame_policy: FramePolicy = 'passthrough', components: int = 1, record: bool = True, forecast: bool = False, owner: str = '', dimension: UnitDimension | None | NotDeclared = <NotDeclared.NOT_DECLARED: 'not declared'>) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "Variables": {
+  "abstract": [],
+  "init": "() -> None",
+  "kind": "class",
+  "methods": {
+   "catalog": "property(self) -> VariableCatalog",
+   "declare": "(self, variables: Iterable[VariableSpec]) -> None",
+   "seal": "(self, units: Units) -> None"
+  }
+ },
+ "VelocitySet": {
+  "abstract": [],
+  "init": "(name: str, D: int, Q: int, reference_temperature: float, nodes: tuple[tuple[float, ...], ...], weights: tuple[float, ...], links: tuple[tuple[int, ...], ...] | None, hermite_order: int, dynamic: DynamicWeights | None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "bgk_stable_tau": {
+  "kind": "function",
+  "signature": "(lattice: Lattice, speed: float, tolerances: ToleranceConfig) -> float | None"
+ },
+ "conversion_factor": {
+  "kind": "function",
+  "signature": "(table: Units, name: str) -> float"
+ },
+ "tensor_to_numpy": {
+  "kind": "function",
+  "signature": "(t: Tensor) -> ndarray"
+ },
+ "velocity_set": {
+  "kind": "function",
+  "signature": "(name: str, reference_temperature: float | None = None) -> VelocitySet"
+ }
+}

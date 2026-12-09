@@ -1,0 +1,42 @@
+# Finite-volume double rarefaction — 1D.
+#
+# Run: python -m neurde.apps.simulate case=double_rarefaction/default
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: open_ends
+
+id: default
+group: double_rarefaction
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [800]
+    length: [1.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 200000
+    length: 0.1
+    unit: "-"
+
+# The vacuum of the centre is collisionless at tau = mu / p and cuts the step 10 times: it
+# relaxes in a crossing time below this density (docs/finite-volume/solver.qmd).
+solver:
+  vacuum_density: 1.0e-4
+
+physics:
+  parameters:
+    dimension: 1
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 0.001
+
+initial_conditions:
+  interface: 0.5
+  left: { density: 1.0, velocity: -2.0, pressure: 0.1 }
+  right: { density: 1.0, velocity: 2.0, pressure: 0.1 }

@@ -1,0 +1,43 @@
+# The finite-volume solver Sod shock tube, its interface at 30 degrees to the mesh — 2D, gamma=1.4, mu=1e-5.
+#
+# The exact solution is the 1-D one along the normal (simulations/oblique_riemann/verify.py),
+# so the flow tests what the 1-D tubes cannot: a front that is not aligned with the mesh or
+# the lattice. The waves do not reach a face before t = 0.2, but the zero-gradient faces
+# disturb the corners where the front meets them; verify.py scores the interior.
+#
+# Run: python -m neurde.apps.verify case=oblique_riemann/default
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: open_2d
+
+id: default
+group: oblique_riemann
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [200, 200]
+    length: [1.0, 1.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 200000
+    length: 0.2
+    unit: "-"
+
+physics:
+  parameters:
+    dimension: 2
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 1.0e-05
+
+initial_conditions:
+  interface: 0.5
+  normal: [0.8660254037844386, 0.5]
+  left: { density: 1.0, pressure: 0.15 }
+  right: { density: 0.125, pressure: 0.015 }

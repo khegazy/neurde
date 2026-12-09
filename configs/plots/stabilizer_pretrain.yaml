@@ -1,0 +1,16 @@
+# Stabilizer pretrain visualization — spatial α (stability_scale) snapshots.
+# Logs prediction/target/error plots to the tracker every N optimizer steps.
+backend: matplotlib
+output:
+  format: png # png | jpg | svg | pdf
+  dpi: 150 # raster formats; a figure is laid out at 100 px per inch
+training:
+  enabled: true
+  # Omit step_every_n to inherit root ``runtime_logging.every_n``.
+  sample_index: 0
+  variables: [stability_scale]
+  tracker_prefix: stabilizer
+  log_tracker: true
+  save_disk: true
+  correlation_matrix:
+    enabled: false

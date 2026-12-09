@@ -1,0 +1,100 @@
+# Planar box face as a piston — parametric ``high.x`` + auto wall velocity.
+#
+# Quiescent ambient. Box ``piston`` right face advances via
+# ``geometry.piston.params.high.x``; the engine sets uniform
+# ``wall_velocity.x = Δ(high.x)/Δt`` (physical for a flat face, unlike radial
+# cylinder growth). A bounce-back wall with Ladd's correction (a moving wall needs it) + sponges.
+#
+# Run:
+#   python -m neurde.apps.simulate case=motion/box_piston
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: box_piston
+group: motion
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [320, 120]
+    resolution: 1
+  temporal:
+    grid: 500
+    resolution: 1
+
+lattice:
+  shifts: [0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 0.2
+    convection_velocity: mach
+    reynolds: 200
+    freestream_hold: reynolds
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    R_specific: 1.0
+    reference:
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+
+# Face speed ≈ (120-40)/400 = 0.2 lattice cells / step.
+runtime_control:
+  tracks:
+    face_x:
+      type: linear
+      time: accepted_step
+      t0: 0
+      t1: 400
+      y0: 40.0
+      y1: 120.0
+  bindings:
+    - track: face_x
+      target: geometry.piston.params.high.x
+
+boundary_conditions:
+  x:
+    low:
+      type: neuman
+      absorbing: { width: 24, sigma_max: 0.25 }
+    high:
+      type: neuman
+      absorbing: { width: 32, sigma_max: 0.35 }
+  y:
+    low:
+      type: neuman
+      absorbing: { width: 16, sigma_max: 0.25 }
+    high:
+      type: neuman
+      absorbing: { width: 16, sigma_max: 0.25 }
+
+obstacles:
+  - kind: Box
+    enforcement: link_wall
+    control_id: piston
+    low:
+      - 0
+      - 20
+    high:
+      - 40
+      - 100
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: isothermal
+      wall_temperature: 0.2
+      interior: fixed_equilibrium
+      apply_ladd_correction: true

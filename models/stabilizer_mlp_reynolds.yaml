@@ -1,0 +1,9 @@
+# stabilizer_mlp that is also told the Reynolds number of the case each sample is of.
+# At a fixed Mach number, tau - 1/2 goes as the number of cells over Re, so Re alone does
+# not say how a case relaxes once the grids differ (compare stabilizer_mlp_tau).
+# Chosen with model=stabilizer_mlp_reynolds.
+defaults:
+  - /collision/stabilizer/learned@stabilizer: mlp_simple
+stabilizer:
+  input_dists: [F]
+  input_observables: [density, velocity, reynolds]

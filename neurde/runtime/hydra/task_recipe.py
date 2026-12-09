@@ -1,0 +1,369 @@
+# Copyright (c) 2025-2026 The Neurde authors
+# SPDX-License-Identifier: Apache-2.0
+"""
+The task recipe step: fill ``task.train`` and ``task.eval`` from the groups of a case.
+
+:func:`apply_task_recipe` derives the dataset field keys that the physics, the model and
+the task fix. It selects the loss terms and the diagnostics whose conditions the run
+meets. It adds the forecast horizons of the case.
+
+``compose.py`` calls it as a finalize step. It is separate from ``compose.py``, which is
+already long, and from ``recipe_terms.py``, which holds the choice rule and no config
+objects.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from omegaconf import DictConfig, OmegaConf, open_dict
+from pydantic import BaseModel
+
+from neurde.config.components.metric_terms import metric_term_registration
+from neurde.config.components.training import SYNTHETIC_DATA_TYPE
+from neurde.config.plain import to_plain_dict
+from neurde.config.task_models import EVAL_TASKS, TRAIN_TASKS
+from neurde.runtime.hydra.recipe_terms import select_diagnostics, select_loss_terms
+
+
+def _resolve_closure_population(cfg: DictConfig) -> str:
+    closures = OmegaConf.select(cfg, "model.equilibrium_closure")
+    if not closures:
+        raise ValueError(
+            "train_component with target=closure trains a closure of the model: "
+            "choose one with model=<name>"
+        )
+    keys = list(closures.keys())
+    dist = OmegaConf.select(cfg, "task.population")
+    if dist and dist not in keys:
+        raise ValueError(
+            f"train_component trains {dist!r}, which the model does not learn "
+            f"(its equilibrium closures: {keys})"
+        )
+    if dist:
+        return str(dist)
+    if len(keys) == 1:
+        return str(keys[0])
+    raise ValueError(
+        "train_component with target=closure requires task.population=... when the "
+        f"model learns several populations: {keys}"
+    )
+
+
+def _task_label(cfg: DictConfig) -> str:
+    """The label of the composed task: ``train_closure``, ``eval_solver``, ..."""
+    name = cfg.task.name
+    if name == "train_component":
+        return f"train_{cfg.task.target}"
+    if name == "eval":
+        return f"eval_{cfg.task.target}"
+    return str(name)
+
+
+def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
+    """
+    Derive the dataset field keys that the physics, the model and the task fix.
+
+    The inputs are the populations of the physics and every observable. The targets
+    follow what the task trains:
+
+    * A closure task scores the equilibrium of each closure that the model learns. For
+      ``train_component`` with ``target=closure`` that is the ``task.population``.
+    * A solver run scores the populations themselves where the model learns their
+      collision. The closure fixes the equilibrium, and the collision fixes what departs
+      from it.
+    * A collision task scores the stability scale only. It reads the populations that
+      its model declares.
+
+    A solver run with a learned stabilizer scores its scale too. It scores it
+    against the scale that the numeric stabilizer of the case recorded. A
+    finite-volume (``finite_volume``) case has no populations to read, so nothing derives. A
+    surrogate reads and predicts the populations that its model names, and every
+    observable. A macroscopic surrogate therefore reads no population, so it trains on
+    the rollout of a solver that records none.
+
+    Args:
+        cfg: The composed root config. Its ``task`` is the one being composed.
+
+    Returns:
+        The dataset keys ``conditions``, ``input_dists``, ``target_dists``,
+        ``input_observables``, ``target_observables``, ``input_mesoscopic`` and
+        ``target_mesoscopic``, and ``input_obstacles`` for a surrogate that reads
+        obstacle fields. The dict is empty for a finite-volume case.
+
+    Raises:
+        ValueError: If the model learns a closure for a population that the physics does
+            not advect.
+    """
+    from neurde.physics_schemes.registry import get_populations
+
+    label = _task_label(cfg)
+    solver_type = OmegaConf.select(cfg, "case.solver.type", default="lbm")
+    if solver_type == "finite_volume":
+        return {}
+    if solver_type == "surrogate":
+        dists = list(OmegaConf.select(cfg, "case.solver.model.dists") or [])
+        obstacles = list(OmegaConf.select(cfg, "case.solver.model.obstacles") or [])
+        return {
+            "conditions": [],
+            "input_dists": dists,
+            "target_dists": dists,
+            "input_observables": "all",
+            "target_observables": "all",
+            "input_mesoscopic": [],
+            "target_mesoscopic": [],
+            **({"input_obstacles": obstacles} if obstacles else {}),
+        }
+    populations = get_populations(cfg.case.physics.type, "lbm")
+    labels = [p.label for p in populations.populations]
+    keys: dict[str, Any] = {
+        "conditions": _conditions_read(cfg),
+        "input_dists": labels,
+        "target_dists": [populations.named(populations.mass_label).equilibrium],
+        "input_observables": "all",
+        "target_observables": "all",
+        "input_mesoscopic": [],
+        "target_mesoscopic": [],
+    }
+    if label in ("train_collision", "eval_collision"):
+        keys |= {
+            "target_dists": [],
+            "target_observables": [],
+            "target_mesoscopic": ["stability_scale"],
+        }
+        keys["input_dists"] = [*labels, *sorted(_populations_read(cfg) - set(labels))]
+        return keys
+    if label in ("train_solver", "eval_solver") and _teaches_the_scale(cfg):
+        keys["target_mesoscopic"] = ["stability_scale"]
+    learned = (
+        [OmegaConf.select(cfg, "task.population")]
+        if label == "train_closure"
+        else list(OmegaConf.select(cfg, "model.equilibrium_closure") or ())
+    )
+    collided = (
+        list(OmegaConf.select(cfg, "model.collision") or ())
+        if label in ("train_solver", "eval_solver")
+        else []
+    )
+    if learned or collided:
+        equilibrium = {p.label: p.equilibrium for p in populations.populations}
+        if unknown := [label for label in learned if label not in equilibrium]:
+            raise ValueError(
+                f"the model learns closures for {unknown}, which the "
+                f"{cfg.case.physics.type!r} physics does not advect "
+                f"(populations {labels})"
+            )
+        keys["target_dists"] = [
+            *dict.fromkeys([*(equilibrium[label] for label in learned), *collided])
+        ]
+    return keys
+
+
+def _conditions_read(cfg: DictConfig) -> list[str]:
+    """
+    The observables that the networks of the model read.
+
+    A sample can lack some of them as a field. The dataset then supplies them from a
+    parameter of the case or from a scalar that the run recorded.
+
+    Args:
+        cfg: The composed root config.
+
+    Returns:
+        The sorted observable names.
+    """
+    from neurde.config.components.model import ModelConfig
+    from neurde.solver.base.input_spec import resolve_input_spec
+
+    model = OmegaConf.select(cfg, "model")
+    if not model:
+        return []
+    typed = ModelConfig.model_validate(to_plain_dict(model))
+    learned: list[BaseModel] = [*(typed.equilibrium_closure or {}).values()]
+    if typed.stabilizer is not None:
+        learned.append(typed.stabilizer)
+    return sorted(
+        {
+            label
+            for config in learned
+            for label in resolve_input_spec(config).input_observables
+        }
+    )
+
+
+def _teaches_the_scale(cfg: DictConfig) -> bool:
+    """
+    Whether a learned stabilizer is held to the scale in the data.
+
+    The numeric stabilizer of the case recorded that scale. A solver run teaches it
+    when the model learns a stabilizer and the case has a numeric one.
+
+    Args:
+        cfg: The composed root config.
+
+    Returns:
+        True if the model has a stabilizer and the case has a numeric stabilizer.
+    """
+    teacher = OmegaConf.select(cfg, "case.collision.stabilizer.type")
+    return bool(OmegaConf.select(cfg, "model.stabilizer")) and teacher is not None
+
+
+def _populations_read(cfg: DictConfig) -> set[str]:
+    """
+    The populations that the stabilizer of the run reads from each batch.
+
+    A ``neq`` calculator of ``F`` reads ``Feq`` too. An entropy-root model reads the
+    equilibrium of its first population. The model's own stabilizer counts, else
+    the case's.
+
+    Args:
+        cfg: The composed root config.
+
+    Returns:
+        The population labels.
+    """
+    from neurde.calculators.composite import populations_read
+    from neurde.config.components.model import ModelConfig
+    from neurde.config.components.stabilizer import LearnedStabilizerConfig
+
+    stabilizer = OmegaConf.select(cfg, "model.stabilizer") or OmegaConf.select(
+        cfg, "case.collision.stabilizer"
+    )
+    if stabilizer is None:
+        return set()
+    typed = ModelConfig.model_validate({"stabilizer": to_plain_dict(stabilizer)})
+    entries = getattr(typed.stabilizer, "input_dists", None) or []
+    reads = populations_read(entries)
+    if isinstance(typed.stabilizer, LearnedStabilizerConfig) and (
+        typed.stabilizer.reads_equilibrium
+    ):
+        reads.add(f"{entries[0]}eq")
+    return reads
+
+
+def _finish_synthetic_dataset(cfg: DictConfig) -> None:
+    """
+    Lay the sampling profile and the grid of the case under the synthetic stream.
+
+    The synthetic stream is ``task.train.dataset``. The function takes the draws and the
+    ``generation_mode`` from the profile and the grid as the spatial shape. It sets no
+    input populations when the draws are macroscopic.
+    """
+    plain = to_plain_dict(cfg.task.train.dataset)
+    profile = to_plain_dict(cfg.case.get("sampling") or {})
+    mode = plain.setdefault("generation_mode", profile.pop("generation_mode", None))
+    plain["sampling"] = {**profile, **(plain.get("sampling") or {})}
+    if not plain.get("spatial_shape"):
+        plain["spatial_shape"] = list(cfg.case.discretization.spatial.grid)
+    if mode != "mesoscopic":
+        plain["input_dists"] = []
+    cfg.task.train.dataset = plain
+
+
+def _run_facts(cfg: DictConfig) -> set[str]:
+    """
+    What the conditions of a recipe are checked against.
+
+    These are the physics and the features of the case and the stabilizer type of the
+    model.
+
+    Args:
+        cfg: The composed root config.
+
+    Returns:
+        The ``kind:value`` facts.
+    """
+    facts = {f"physics:{cfg.case.physics.type}"}
+    facts |= {f"feature:{tag}" for tag in cfg.case.get("features") or ()}
+    stabilizer = OmegaConf.select(cfg, "model.stabilizer.type")
+    if stabilizer:
+        facts.add(f"stabilizer:{stabilizer}")
+    return facts
+
+
+def _applicable_loss(cfg: DictConfig) -> dict[str, Any]:
+    """
+    The loss terms of the recipe that apply to the run.
+
+    The facts include what the dataset supervises
+    (:mod:`neurde.runtime.hydra.recipe_terms`).
+
+    Args:
+        cfg: The composed root config.
+
+    Returns:
+        The selected loss terms, by metric.
+    """
+    dataset = cfg.task.train.dataset
+    facts = _run_facts(cfg)
+    facts |= {f"targets:{name}" for name in dataset.get("target_mesoscopic") or ()}
+    return select_loss_terms(
+        to_plain_dict(cfg.task.train.get("loss") or {}),
+        facts,
+        list(dataset.get("target_dists") or ()),
+    )
+
+
+def _load_equilibrium_for_the_loss(cfg: DictConfig) -> None:
+    """
+    Add the equilibrium of the mass population to the inputs of a stabilizer dataset.
+
+    The mirror entropy and the scale regularizer of the loss read it from the batch. A
+    model that reads it already has it. The step changes nothing when the loss holds no
+    such term.
+
+    Args:
+        cfg: The composed root config, whose ``task.train`` holds the dataset and the
+            selected loss. The function updates it in place.
+    """
+    from neurde.physics_schemes.registry import get_populations
+
+    dataset = cfg.task.train.dataset
+    reads_equilibrium = any(
+        metric_term_registration(name).reads_equilibrium for name in cfg.task.train.loss
+    )
+    if not reads_equilibrium or not dataset.get("input_dists"):
+        return
+    populations = get_populations(cfg.case.physics.type, "lbm")
+    equilibrium = populations.named(populations.mass_label).equilibrium
+    if equilibrium not in dataset.input_dists:
+        dataset.input_dists = [*dataset.input_dists, equilibrium]
+
+
+def apply_task_recipe(cfg: DictConfig) -> None:
+    """
+    Fill ``task.train`` and ``task.eval`` with what the run fixes.
+
+    The keys of the recipe and what the command line put there win. The function sets
+    the field keys of the dataset, the loss and the diagnostics that apply, and the
+    forecast horizons of the case.
+
+    Args:
+        cfg: The composed root config, which the function updates in place.
+    """
+    task_name = cfg.task.name
+    label = _task_label(cfg)
+    with open_dict(cfg):
+        if task_name in TRAIN_TASKS:
+            if label == "train_closure":
+                cfg.task.population = _resolve_closure_population(cfg)
+            cfg.task.train = OmegaConf.merge(
+                {"dataset": derived_field_keys(cfg)}, cfg.task.train
+            )
+            if cfg.task.train.dataset.get("data_type") == SYNTHETIC_DATA_TYPE:
+                _finish_synthetic_dataset(cfg)
+            cfg.task.train.loss = _applicable_loss(cfg)
+            if label == "train_collision":
+                _load_equilibrium_for_the_loss(cfg)
+        elif task_name in EVAL_TASKS:
+            fixed: dict[str, Any] = {"dataset": derived_field_keys(cfg)}
+            # A collision rolls nothing out: it is scored on snapshots.
+            if cfg.case.get("forecast") and label != "eval_collision":
+                fixed["forecast"] = to_plain_dict(cfg.case.forecast)
+            body = to_plain_dict(OmegaConf.merge(fixed, cfg.task.eval))
+            terms = body.pop("diagnostics", None)
+            forecast = body.get("forecast")
+            # A list on the command line is the run's, whatever the recipe says.
+            if terms and forecast is not None and "diagnostics" not in forecast:
+                forecast["diagnostics"] = select_diagnostics(terms, _run_facts(cfg))
+            cfg.task.eval = body

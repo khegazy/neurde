@@ -1,0 +1,302 @@
+---
+title: "Startup validation and remediation"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page states what the startup validation checks, which thresholds it uses and which fix each failed check prints. It also holds the full mechanism behind each remediation loop.
+The page split off the [units reference](index.qmd) and the [discretization](discretization.qmd) page, which both listed the loops.
+Its siblings are the [time channels](time-channels.qmd) and the [pressure convention](pressure-convention.qmd).
+
+## Startup validation
+
+[`validation.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/validation.py) runs at solver
+construction against the plan.
+The mode comes from `units.validation` (`strict | warn | off`). Unset, the mode is `warn`.
+A derived grid was already
+validated strictly by the `optimize_grid` app before the run existed. Strict FAILs print the full
+report and raise `NormalizationValidationError`.
+The validation skips a check whose inputs are absent, so a legacy or lattice plan runs only grid sanity.
+A physics appends its own checks through `BasePhysics.validation_checks`.
+The weakly compressible physics and MHD both derive from `IsothermalPhysics`, which appends the isothermal consistency check `γ·R·θ == reference_temperature`.
+For `isothermal_consistency` FAIL, the report prints: `set gamma*R*temperature = lat_ref_temperature
+(the isothermal EOS sound speed must equal the lattice sound speed); the defaults
+gamma=R=1, T=lat_ref_temperature satisfy this`.
+
+### Checks and thresholds
+
+A bound is a law (a viscosity is positive), a model of
+[`error_models.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/error_models.py) inverted at a tolerance of
+`units.tolerances` ([`tolerances.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/tolerances.py)), or an
+internal invariant. `θ` is the lattice's reference temperature and `c_s = √θ`.
+
+| Check                          | FAIL                                         | WARN                                                 | Source                                                                                                       |
+| ------------------------------ | -------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `tau1/tau2/tau_mag`            | τ ≤ 0.5 (non-physical viscosity)             | —                                                    | positive viscosity `c_s²(τ − ½)δt`                                                                           |
+| `u_l`                          | \|u_l\| ≥ (√3−1)·c_s                         | density variation `u_l²/(2θ)` > `compressibility`    | [@Wissocq2020] (critical Mach of a second-order equilibrium); [@Dellar2003] (`δρ/ρ ≈ Ma²/2`)                 |
+| `bgk_stability`                | τ below the least stable τ at margin 1       | τ below the least stable τ at `stability_margin`     | [@Sterling1996] (`bgk_stable_tau`, the bound that the grid derivation enforces)                              |
+| `u_max` (acoustic)             | max \|u\| ≥ c_s (a running rollout)          | density variation of max \|u\| > `compressibility`   | linearized-physics validity; [@Dellar2003] (read off the state, every accepted step)                         |
+| `u_max` (weakly compressible)  | max \|u\| ≥ (√3−1)·c_s (a running rollout)   | density variation of max \|u\| > `compressibility`   | [@Wissocq2020; @Dellar2003] (lattice step; read off the state, every accepted step)                          |
+| `u_pore`                       | max \|u\|/ε ≥ (√3−1)·c_s (a running rollout) | density variation of max \|u\|/ε > `compressibility` | pore flow of a homogenized medium; [@Wissocq2020; @Dellar2003] (weakly compressible, with a `porous_medium`) |
+| `Re round-trip`                | rel. error > 10⁻¹²                           | —                                                    | internal pipeline invariant                                                                                  |
+| `reference temperature window` | θ₀ outside `temperature_window()`            | within 10% of a window edge                          | [@Frapolli2020] + numeric weight scan                                                                        |
+| `grid`                         | N < 1                                        | —                                                    | —                                                                                                            |
+| `openlb_parity`                | athermal τ and ν_l disagree > 1e-12 rel.     | —                                                    | OpenLB 1.8.1 `UnitConverter` [@OpenLB_1_8_1_unitConverter] / [@Krueger2017, Eq. 4.17]                        |
+
+`u_l` is the reference speed the case states through its Mach number. It applies to the isothermal physics (weakly compressible and MHD).
+The check skips `u_l` when the plan has no reference temperature of the lattice.
+The check reads the larger of `u_l` and `u_obstacle_l`, the lattice speed of a moving obstacle,
+which a compressible optimal grid records. The window of the
+temperature check warns within 10% of an edge (`edge_warn`).
+The WARN compares the density variation with `compressibility` up to the round-off of the units pipeline (a relative 10⁻¹²).
+A Mach number of 0.1 puts `Ma²/2` on the default tolerance 0.005. The last bit of `u_l` then varies from one grid to the next, and a bare comparison would flip between PASS and WARN.
+
+`bgk_stability` tests the first time scale against the least τ at which BGK is stable at the peak speed. It calls `bgk_stable_tau`, the function that the grid derivation uses.
+The WARN is the least τ at the `stability_margin` of `units.tolerances`. The margin is a choice, so a τ below it only WARNs.
+The FAIL is the least τ at margin 1. Below it the flow is linearly unstable whatever the margin.
+A speed above the stable speed of the `u_l` row has no stable τ. The `u_l` row reports it, so `bgk_stability` does not run there.
+The bound holds for the plain BGK collision on the second-order polynomial equilibrium, with no stabilizer and no learned collision.
+Any other run gets a PASS row that starts with `not applied:` and gives the reason. The row is absent where the plan has no `tau1` or no `u_l`.
+For example, a grid of 64 cells at Re 1000 and Ma 0.2 has τ = 0.5222. The least stable τ is 0.541, which needs 118.4 cells, so the row warns.
+
+`u_max` is one of two rows that are not read at startup. A source drives a jet of about
+`F / (rho w)` that no setup check can see.
+For that reason, the acoustic physics' `rollout_checks`
+reads the flow speed off the state after every accepted step.
+It compares the speed with the sound speed (FAIL) and, through `compressibility`, with the density variation it drives
+(WARN).
+The weakly compressible physics on the lattice does the same against the stable
+speed of its second-order equilibrium.
+The row is `u_max`, or `u_pore` in a medium.
+Each status appears in the log once, at the step where the rollout first reaches it.
+In `strict` mode a
+FAIL stops the rollout (`stop_reason = solver_stopped:u_max`, or `solver_stopped:u_pore`
+in a medium).
+In `warn` mode (the default) the check only reports the FAIL.
+The `off` mode skips the check.
+
+`u_pore` is the same kind of row for a flow through a homogenized medium (`porous_medium`).
+The volume-averaged velocity `u` moves through the fluid fraction `ε` of a cell at `u/ε`.
+Therefore the weakly compressible model is at the Mach number of the pore flow.
+The LBM at
+porosity `ε` is the plain LBM at that speed [@Guo2002b]. The cells carry the pore velocity,
+and the weakly compressible physics' `rollout_checks` reads `max |u|/ε` off the state.
+
+### What the report holds
+
+The report built when the solver binds itself to its run (`BaseSolver._settle_scales`) carries what the
+physics states of the setup, and the startup checks read it:
+
+- `lattice`: the `reference_temperature`.
+  For the physics whose collision time is the same at every cell of the setup, it also holds `nu_l` and `tau1`.
+  Those physics are acoustic, weakly compressible, MHD, and shallow water in its
+  lattice pressure split.
+  `nu_l` is the viscosity the parameters ask for.
+  `tau1` is the collision time the physics states for it (`tau_mag` for the magnetic field of MHD).
+  For the isothermal physics, it holds `u_l = Ma c_s`.
+  Shallow water in its depth split and the
+  compressible physics have a collision time that depends on the state and state none.
+- `similarity`: the groups the case states (`BasePhysicsParameters.similarity`), with the
+  Knudsen number `Ma / Re` they imply.
+- `physical`: the reference scales (density, temperature, length, velocity) as the case
+  states them, in its units.
+
+Because `nu_l` is read from the parameters and `tau1` from the collision, `openlb_parity`
+compares two derivations.
+The `Re round-trip` check compares the stated Reynolds number with
+`u_l N / nu_l`.
+
+### Error models and tolerances
+
+Each model predicts one error from lattice quantities and inverts to a bound on a
+lattice parameter at a tolerance. The models read the velocity set's links and weights.
+
+| Model (`error_models.py`)                            | Predicts                                                                                            | Tolerance (`units.tolerances`) / argument                               | Source                                                                       |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `compressibility_error`, `speed_for_compressibility` | density variation `Ma²/2` of a flow of lattice speed `u`                                            | `compressibility` (0.005: `Ma = 0.1`)                                   | [@Dellar2003, Sec. 2; @Krueger2017, Sec. 4.5.4]                              |
+| `stable_speed`                                       | critical speed `(√3−1)·c_s` of a second-order equilibrium                                           | —                                                                       | [@Wissocq2020; @Sterling1996]                                                |
+| `bgk_stable_speed`, `bgk_min_time_scale`             | least τ at which BGK on the lattice is linearly stable at a speed                                   | `stability_margin` (0.5): fraction of the stable speed a flow may reach | [@Sterling1996]; computed by scanning the linearized collide-stream operator |
+| `bounce_back_slip`                                   | wall slip of halfway bounce-back with BGK, over the centreline speed `(16Λ/3 − 1)/N²`, `Λ = (τ−½)²` | `slip_tolerance` (unset: not applied)                                   | [@Krueger2017, Eq. 5.67]                                                     |
+| `kolmogorov_points`                                  | cells across the integral length that resolve the Kolmogorov length: `Re^(3/4)/spacing`             | `kolmogorov_spacing` (1.0: LBE; 2.1 pseudo-spectral)                    | [@Peng2010, Eq. 29; @Wang2016]                                               |
+
+The optimal-grid derivation (`optimal.py`, `discretization.optimal`) sizes `N` as the
+largest of the constraints that are set.
+The first constraint is the least `N` that keeps BGK stable at the
+flow's `u_l`. It is `stabilizer`, always present for a physics with a stabilizer.
+The others are the ones
+the case asks for: `resolve_kolmogorov`,
+`slip_tolerance`, `tau_target` (a design choice
+with no error attached), `points_per_feature`, `resolve_boundary_layer` and
+`cell_reynolds_max`. Stability bounds `N` from below and says nothing of accuracy.
+So the derivation refuses a
+case that sets none of the others. `u_lattice` unset takes the speed at which
+the density variation is `compressibility`. The checks and the derivation read the
+same tolerances, and the tolerances are part of the optimal-grid fingerprint.
+
+### `openlb_parity`: the athermal τ ↔ ν relation, checked against OpenLB {#openlb_parity-the-athermal-τ-ν-relation-checked-against-openlb}
+
+The athermal Chapman–Enskog result [@Krueger2017, Eq. 4.17]
+
+$$
+\nu_l = \left(\tau - \tfrac{1}{2}\right)\theta_0
+$$
+
+is what OpenLB writes as `nu_l = (tau - 0.5) / invCs2` with `invCs2 = 1/c_s²`.
+`check_openlb_parity` recomputes `ν_l` from the plan's own τ and θ₀ and compares the two values.
+The check catches a plan that derives τ and `ν_l` from _different_ inputs before
+the rollout.
+Without the check, such a plan shows up as a wrong transport coefficient.
+The tolerance is float64 round-off (1e-12 relative).
+Both sides are two multiplies
+from the same numbers.
+So a real disagreement is a configuration error and not a
+precision question.
+Hence FAIL rather than WARN.
+
+The reference relations live in
+[`tests/support/openlb_ref.py`](https://github.com/khegazy/kinet/blob/main/tests/support/openlb_ref.py).
+The module is an independent
+re-derivation of the OpenLB 1.8.1 `UnitConverter` formulas
+([@OpenLB_1_8_1_unitConverter], [@Krueger2017, Ch. 7], [@Latt2008]).
+**The module copies no OpenLB
+code** (OpenLB is GPL-2.0).
+That module also backs the property-based
+parity sweep in `tests/units/test_openlb_parity.py`.
+The sweep pins the two
+constructor styles (`FromResolutionAndRelaxationTime`,
+`FromResolutionAndLatticeVelocity`) and the derived groups Re, Ma and Kn.
+
+The check runs for the **athermal** physics only: weakly-compressible, shallow
+water, acoustic and (isothermal) MHD.
+It matches them by their exact registry names
+(`weakly_compressible_isothermal_fluids`, `shallow_water`, `acoustic`, `mhd`).
+OpenLB's converter is isothermal-BGK with `c_s² = 1/3` and has no compressible
+counterpart.
+A comparison of a two-population compressible plan (`compressible_fluids`,
+`compressible_mhd`) against it is meaningless and not merely loose.
+The
+check returns "not run" there.
+
+Remediation when it fails: `Check the physics' viscous-time derivation against
+neurde/units/relaxation.py: nu_l and tau must come from the same viscosity and the
+same lattice reference temperature.`
+
+### Remediation loops
+
+The report prints a `-> FIX:` line for every WARN/FAIL. The loop texts below
+are **verbatim** what the validator emits (a snapshot test asserts this
+document and the code never drift apart):
+
+- **τ too small (FAIL):** `raise u_l or increase N; or switch collision operator
+(MRT/entropic)`.
+- **u_l at the stability ceiling (FAIL):** the fix depends on what sets `u_l`.
+  - A case that states a Mach number (`u_l = Ma c_s`): `lower the Mach number (u_l = Ma c_s, so neither N nor dt_p changes it)`.
+  - A derived grid: `lower discretization.optimal.u_lattice or the Mach number (u_l is a choice of the derivation, not a function of N)`.
+  - A moving obstacle that is faster than the flow: `lower the speed of the moving obstacle, or dt_p (u_obstacle_l = U_obstacle dt_p / dx_p)`.
+  - Any other plan: `reduce dt_p (u_l = U_p dt_p / dx_p; a finer grid at a fixed dt_p raises it)`.
+- **u_l above the compressibility tolerance (WARN):** the fix of the FAIL above, then `, or raise
+units.tolerances.compressibility`.
+- **bgk_stability (WARN or FAIL), a case with a Mach number and a Reynolds number:** `raise N to at least <cells> (nu_l = u_l N / Re, so tau - 1/2 grows with N), lower the Mach number, or lower the Reynolds number; the case does not set tau directly`.
+  The cell count is the grid of the case times the ratio of `(least stable τ − ½)` to `(τ − ½)`.
+- **bgk_stability, a derived grid:** `raise discretization.optimal.tau_target or the resolution, or lower discretization.optimal.u_lattice`.
+- **bgk_stability, any other plan:** `raise N, raise tau (a larger viscosity) or lower u_l`.
+- **bgk_stability, a speed that no τ holds at the margin (WARN):** `lower the Mach number (u_l = Ma c_s), or raise units.tolerances.stability_margin toward 1`.
+- **u_max at the sound speed (FAIL):** `lower the source amplitude or raise its
+frequency: a force F at angular frequency w drives a jet of F / (rho w)`.
+- **u_max above the compressibility tolerance (WARN):** `lower the source amplitude`.
+- **u_max or u_pore at the stable speed (FAIL):** `lower the flow speed (the pore speed,
+for a flow in a medium), or raise N at the same physical speed`.
+- **u_pore above the compressibility tolerance (WARN):** `lower the flow speed`.
+- **Re round-trip (FAIL):** `internal pipeline bug — file an issue; do not run`.
+- **grid budget exceeded (`optimal` path):** `L3 remediation: raise max_grid,
+switch collision operator (MRT/entropic/regularized), or reduce the
+resolved Re (explicit/implicit LES).`
+- **temperature window (FAIL):** `L4: re-anchor T_ref (log-middle placement) or widen the lattice`.
+- **temperature window (near-edge WARN):** `L4: re-anchor T_ref toward the
+window's log-middle`.
+- **grid sanity:** `set a positive spatial resolution`.
+
+The compact list has no loop that upgrades the lattice family.
+No D2Q49-class lattice exists in neurde, so L4 offers no lattice escalation beyond widening the lattice.
+
+### Remediation loops (full mechanism / cost / price)
+
+When the derivation or the startup validation rejects a setup, the fix
+instructions are these loops. The validator prints compact versions of them, listed under
+[Remediation loops](#remediation-loops) above. `tests/units/test_validation.py` asserts that this page
+holds every validator string. The loops below give the full reasoning.
+
+- **L1 — τ too small, weakly compressible.** Apply in order,
+  recomputing τ from the master relation after every change.
+  1. _Raise `u_l`_ toward the speed the compressibility and stability tolerances allow. Mechanism:
+     with `U0_p, δx_p` fixed, raising `u_l` is enlarging `δt_p`, the same
+     move in two frames.
+     Re stays matched. Cost: negative — fewer steps per
+     physical second. Price: the effective physical sound speed
+     `c_s,p = c_s,l·δx_p/δt_p` drops (the artificial-compressibility
+     reading), the O(Ma_l²) error grows, and the Mach stability margin
+     erodes. Legitimate only because this regime does not match the sound
+     speed.
+  2. _Raise `N`_ once `u_l` reaches that speed. This step is clean.
+     The scaling
+     section gives its cost (`N^(D+1)` or `N^(D+2)`).
+  3. _Switch collision operator_ (MRT/TRT/regularized/entropic/cumulant).
+     This step lowers the safe-τ floor substantially at ~constant per-node overhead.
+     It does not alter the master relation.
+     It is a solver change, not normalization.
+  4. _Change the physics target_ (explicit SGS model / implicit LES).
+     This step reduces the Re that the grid must resolve.
+     Last resort: it changes what the run simulates.
+- **L2 — τ too large (low-Re case).** Lower `u_l` (this shrinks `δt_p` and adds
+  steps) or coarsen `N`.
+  Large τ is stable but inaccurate.
+  Truncation
+  errors grow with (τ − ½).
+  With plain bounce-back, the effective wall
+  position becomes viscosity-dependent.
+  The TRT magic parameter
+  Λ = 3/16 pins the wall τ-independently (Ginzburg, Verhaeghe &
+  d'Humières 2008).
+  That is a collision-operator choice, outside this subsystem.
+- **L3 — τ too small, compressible / grid budget exceeded.** Mach matching pins `u_l`.
+  So the loop reduces to: raise `N` (re-enter the
+  constraint solve) → switch collision operator
+  (MRT/entropic/regularized) → reduce the resolved Re (explicit/implicit
+  LES). The `max_grid` budget error prints exactly this.
+- **L4 — temperature band violates or crowds the window.**
+  1. _Re-anchor_ `T_ref`: log-middle placement (margin-first) or
+     most-visited-temperature placement (accuracy-first).
+     The two criteria
+     differ because θ₀ is not the geometric center of the window.
+  2. _Widen the lattice._ The escalation of a D2Q49 family is "0123" → "0124"
+     (temperature-ratio windows 4.44 → 7.77).
+     No D2Q49-class lattice ships with neurde, so this rung maps directly to step 3.
+  3. _finite-volume solver_ when no fixed lattice
+     hosts the band. A shift never helps here — the weight windows are
+     shift-invariant.
+- **L5 — Mach window violated (folded into the `u_l` ceiling check).**
+  The remedy is one of two.
+  The first is to increase the integer
+  lattice shift by one.
+  The shift is a rigid, free translation of the velocity window.
+  It is the `lattice.shifts` config of neurde. The `u_l` row does not read it, so the remediation of that row names the Mach number and not the shift.
+  The second is the finite-volume solver, when no single global shift fits (curved/detached
+  shocks, stagnation regions, isotropic turbulence).
+  Neither step widens
+  the temperature window, so check L4 independently.
+  Most supersonic shock
+  problems need both a shift (Mach) and a wider set (temperature
+  ratio).
+  No _automatic_ shift-selection rule exists in neurde (see the deviations table
+  in the [Units reference](index.qmd#design-choices)).
+  Shifts are static config.

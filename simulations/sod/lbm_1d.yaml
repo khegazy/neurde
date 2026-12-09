@@ -1,0 +1,51 @@
+# Sod shock tube — true 1D LBM on D1Q3 (smoke / plumbing test).
+#
+# Unlike sod/subsonic and sod/transonic (pseudo-1D D2Q9 on a thin 2D strip),
+# this case uses a 1D spatial grid and the D1Q3 velocity set. Expect weaker
+# shock capturing than shifted D2Q9; useful for exercising 1D streaming / BCs.
+#
+#
+# Run: python -m neurde.apps.simulate case=sod/lbm_1d launch.device=cpu
+
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d1q3
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+  - /boundary_conditions: open_ends
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: lbm_1d
+group: sod
+features: [shocks]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 3001
+    resolution: 1
+  temporal:
+    grid: 1000
+    resolution: 1
+lattice:
+  shifts:
+    - 0.06
+  use_static_weights: false
+physics:
+  parameters:
+    prandtl: 0.71
+    dynamic_viscosity: 0.025
+    specific_heat_ratio: 3
+collision:
+  stabilizer:
+    scales:
+      - 2.0
+      - 1.905
+      - 1.851
+initial_conditions:
+  interface: 0.5
+  left: { density: 0.5, temperature: 0.2 }
+  right: { density: 2.0, temperature: 0.025 }

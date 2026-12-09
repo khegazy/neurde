@@ -1,0 +1,29 @@
+# MLP stabilizer with fneq L2 feature — for doubly_periodic turbulence.
+#
+# Forward inputs: declare on the model's ``stabilizer`` block (``models/<name>.yaml``), e.g.::
+#
+#   input_dists:
+#     - F
+#     - type: neq
+#       variations: [L2]
+#   input_observables: [vorticity]
+#
+# Dataloader: ``neq`` needs ``Feq`` in forward ``dists``; the stabilizer task loads it
+# because the model reads it. Record ``vorticity`` at simulate time::
+#
+#   physics:
+#     output_variables: [vorticity]
+#
+# Selected via: defaults: [/collision/stabilizer/learned@stabilizer: mlp_fneq]
+type: mlp
+layer_widths:
+  - -1
+  - 64
+  - 128
+  - 256
+  - 256
+  - 128
+  - 32
+  - 1
+alpha_min: 1.0
+alpha_max: 3.0

@@ -1,0 +1,840 @@
+---
+title: "Normalization"
+date: 2026-06-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+  - name: noecaneva
+---
+
+This document describes how Neurde **normalizes observables to the lattice frame**
+for the numerical core and converts them back to case units for output. It
+covers `Normalize` (`neurde/normalization/normalize.py`) and the transform it
+drives (`neurde/normalization/units_norm.py`). It describes the two kinds of normalization, the
+characteristic scales, the conversion-factor table and the strict classification rule.
+It also states **exactly what is and is not normalized at the input, during the simulation, and
+at the output**. It ends with worked examples.
+
+::: {.callout-note}
+`Normalize` is the base class of every model. It has two independent targets: the
+unit system the model computes in, and the machine-learning normalization it
+applies to its own inputs (`neurde/normalization/feature.py`). The unit **labels**
+(strings for HDF5 / plots) come from the run's `Units` — see [Units](units.qmd).
+:::
+
+The labels and factors live in one `Units` (`neurde/units/table.py`).
+The run's context holds it, with the frozen `UnitSystem` and `ConversionFactors` that it
+renders by. `build_context` creates it with only the core
+quantities. Every model adds its own when it binds, and the solver seals it. See
+[How the units fill as models bind](units.qmd#how-the-table-fills-as-models-bind).
+
+## The core contract
+
+> **Macroscopic observables and populations carry case units. Mesoscopic
+> variables are unitless. Everything stays in the **lattice frame** for the whole
+> rollout. Conversion happens only at the boundaries: on the way in, and when
+> the code records results or returns them to the user.**
+
+A population's unit is the one its moment reconstructs. The physics declares it
+(see [Units](units.qmd#population-units-are-physics-derived)).
+
+The time integration always runs in the lattice frame. Case units
+appear only at the **observable boundary**. The code normalizes observables on the way
+in and denormalizes them on the way out.
+
+| group             | examples                                                                       | units?                            |
+| ----------------- | ------------------------------------------------------------------------------ | --------------------------------- |
+| **observables**   | `density`, `velocity`, `temperature`, `pressure`, `specific_energy`, `time`, … | **yes** — normalized/denormalized |
+| **populations** | `F`, `G`, `Feq`, `Geq`, `*_collided`, …                                        | **yes** — physics-derived moment units |
+| **mesoscopic**    | `momentum_time_scale`, `stability_*` (and the working `time_scale`, `thermal_time_scale`) | no — unitless             |
+| **viscous times**    | `viscous_time_<population>`, `thermal_time`                  | **yes** — a time                  |
+
+## Two normalizations
+
+A model's normalization is two independent things, one fixed and one chosen:
+
+```yaml
+normalization: none # the machine-learning normalization of model inputs
+```
+
+- **Units** are not chosen. Every run computes in lattice units
+  (`neurde.normalization.SOLVER_UNITS`), whatever system the case uses.
+  The run divides each quantity by its own **characteristic scale**, so the step runs on
+  lattice numbers. This normalization applies to the context and to the fields, and it is the
+  subject of this document. The context measures its grid and parameters in
+  lattice units on request (`NeurdeContext.to_solver_units`). Its units convert
+  to lattice units and back, and to nothing else, so there is no second system to
+  name. If a second system is ever added, it belongs on the context, as a frame the context
+  holds. It does not belong in a string that every model receives.
+- **`feature`** is `none` or `batch`. It is the per-variable mean/std normalization of a
+  model's inputs, with running statistics that the model's checkpoint stores.
+  It applies to fields only, never to the context. It belongs to each model
+  and not to the run. Two models in one step can want different ones, and
+  each undoes only its own.
+
+Every model carries both as targets. It applies only what its input does not
+already have. A component embedded in a converted rollout therefore does nothing.
+The same component trained standalone converts the dataset itself
+([`neurde/normalization/normalize.py`](https://github.com/khegazy/kinet/blob/main/neurde/normalization/normalize.py)).
+
+```python
+SOLVER_UNITS   # "lattice": the tag a model puts on what it hands over
+model.normalization_type  # "none" | "batch"
+```
+
+## Characteristic scales (lattice mode)
+
+Four base scales fully define the conversion to the lattice frame:
+
+```
+characteristic_scales = {"mass": ..., "length": ..., "time": ..., "temperature": ...}
+```
+
+**Where each comes from:**
+
+| scale         | source                                                                | free?                        |
+| ------------- | --------------------------------------------------------------------- | ---------------------------- |
+| `length`      | spatial discretization `resolution` (Δx)                              | pinned to the grid           |
+| `time`        | temporal discretization `resolution` (Δt)                             | pinned to the grid           |
+| `mass`        | derived from the **density gauge**: `mass = density_scale * length^D` | **free** (user)              |
+| `temperature` | physics-derived from the equation of state (see below)                | **not free** for thermal LBM |
+
+- **Density (mass) is a free gauge.** The compressible equations are homogeneous
+  in density, so `rho -> c*rho` does not change the physics. The user picks
+  `density` under `units.characteristic_scales` so the lattice density averages
+  ≈ 1 (good conditioning):
+
+  ```yaml
+  units:
+    system: SI
+    characteristic_scales:
+      density: 1.25 # -> mass scale = 1.25 * length^D (D = 3: length^3); density scale factor = 1.25
+  ```
+
+  The default is `1.0` (identity).
+
+- **Temperature is not a free gauge** for the thermal LBM. The lattice
+  temperature `theta = T_phys / T_scale` appears nonlinearly in the equilibrium
+  weights, and it _is_ the lattice sound speed (`cs^2 = gamma*R_specific*theta`). The
+  `compressible_fluids` physics therefore **derives** the temperature scale from
+  the equation of state, so that the lattice gas constant is `R_lat = 1` (option "D2"):
+
+  ```
+  T_scale = length_scale^2 / (R_phys * time_scale^2)
+  ```
+
+  Here `R_phys` is the resolved physical specific gas constant (see
+  *Specific gas constant resolution* below). With the conversion-factor convention
+  `R_scale = L^2/(t^2*T_scale)`, the choice `T_scale = L^2/(R_phys*t^2)` makes
+  `R_scale = R_phys`, hence `R_lat = R_phys/R_scale = 1`. The lattice sound
+  speed `cs_lat^2 = gamma*R_lat*theta = cs_phys^2*(t/L)^2` then comes out correct by
+  construction. This derived value overrides any user-supplied `temperature`. The scale is the identity (`T_scale = 1`) for `units: lattice`
+  and `none` (`R_phys = 1`, with unit length and time scales). In a physical system it is 1 only when
+  `R_phys = length_scale^2 / time_scale^2`.
+
+#### Specific gas constant resolution
+
+Neurde does not store `R_phys` (the physical `R_specific`) directly. The **universal**
+gas constant is `8.31446261815324` J/(mol·K) in
+`neurde/physics_schemes/common/thermodynamics.py` (`R_UNIVERSAL_SI`, and `1` under
+`units: lattice`). A physical unit system takes it through its SI factors
+(`neurde/units/si.py`). Then `R_specific = R_universal / M` for molar mass `M`.
+`resolve_specific_gas_constant` resolves it, for the compressible physics and its
+grid optimizer alike, with precedence:
+
+1. An explicit `R_specific` in `parameters`.
+2. A config-supplied `molar_mass` (in the config's unit system: kg/mol for SI,
+   g/mol for CGS).
+3. A named `fluid` (`FLUID_MOLAR_MASS_SI`: air, nitrogen, oxygen, helium,
+   hydrogen, argon, carbon_dioxide, water_vapor).
+4. The default fluid **air**.
+
+Under **`units: lattice`** `R_universal = 1` and every named fluid's
+molar mass is `1`, so the default resolves to `R_specific = 1` — the LBM lattice
+convention — by construction. A case with no unit system (`units: none`) takes
+`R_specific = 1`. Under `lattice` or `none`, a gas constant other than 1 raises at
+build. The case's numbers are the solver's, so nothing converts the
+temperature that such a constant needs.
+
+A **custom** unit system has no tabulated universal constant. A custom system requires the
+`conversion_to_SI` factor table (see
+[Units — Custom unit systems](units.qmd#custom-unit-systems)). The table lets `R_specific`
+**auto-resolve** via an SI round-trip. The code computes the value in SI
+(`R_universal,SI / M_SI`) and converts it back into the custom frame with
+`R_custom = R_SI * f_time^2 * f_temperature / f_length^2` (mass cancels). The round-trip is
+necessary because the characteristic length and time are the custom-unit
+discretization `resolution` (see the table above). `R_phys` must therefore live in that
+same custom frame. Pinning `R_specific` is optional under custom, and an explicit
+value still wins. A custom EOS temperature must be **absolute** (Kelvin/Rankine),
+since the multiplicative temperature factor cannot encode a Fahrenheit/Celsius
+offset.
+
+A case with no unit system (the `None` system) has no universal constant and no
+`conversion_to_SI`, so it takes `R_specific = 1` without reading `molar_mass` or
+`fluid`. Under a named system, an unknown fluid name raises. `molar_mass` and `fluid`
+are resolution inputs only. The code never normalizes, stores or records them. The isothermal physics
+(`mhd`, `weakly_compressible_isothermal_fluids`, `shallow_water`) instead keep
+`R_specific` as a lattice-pinned cs² constant (= 1), and not a fluid-derived value.
+They do not use this resolution.
+
+### Temperature determination — cross-system caveats (read before reusing this)
+
+The `T_scale = L^2/(R_specific*t^2)` derivation is **specific to the ideal-gas
+equation of state** (`cs^2 = gamma*R_specific*T`) and the thermal D2Q9 equilibrium
+of `compressible_fluids`. Each physics class declares its own temperature scale. It does so via the
+`eos_temperature_scale(parameters, *, length, time, units)
+-> float | None` classmethod on its `PhysicsParameters` (see
+**Per-physics hook** below). `compressible_fluids` returns the equation-of-state scale,
+and a physics whose temperature is the lattice variance returns `C_u²`. Every other
+physics returns `None`. Other physics have different equations of state and must **not**
+reuse the compressible formula:
+
+- **MHD** (`neurde/physics_schemes/mhd/physics.py`) is **isothermal**. Its equilibria hardcode
+  `cs^2 = lattice.reference_temperature`. The physics _enforces_
+  `temperature * R_specific * specific_heat_ratio == reference_temperature`
+  (defaulting `temperature = reference_temperature`, `R_specific = gamma = 1`).
+  Here `R_specific` is a lattice-pinned constant, and not a fluid property. Its
+  lattice temperature is a
+  **pinned lattice constant** (its scale is `C_u²`, below), and not something derived to
+  make `R_lat = 1` with the compressible formula.
+  Applying the compressible D2 formula to MHD would (a) **conflict** with that
+  isothermal constraint and (b) **ignore the magnetic sector**. MHD also carries
+  `magnetic_field` (`m^½/(L^½ t)`) and `magnetic_resistivity` (`L^2/t`) scales.
+  The Alfvén speed couples the magnetic field to density, so one cannot normalize the thermal and magnetic
+  pressures in isolation. A correct MHD temperature scale
+  must respect the `cs^2 = reference_temperature` constraint and the magnetic /
+  resistivity normalization **jointly**.
+- **acoustic** has no `R_specific`-based equation of state and states no sound speed.
+  The populations propagate at the lattice's `c_s = sqrt(reference_temperature)`. The code holds it
+  as `fluid_sound_speed`, which in the case's units is `c_s dx / dt`. The
+  grid sets it. The optimal-grid derivation takes the physical sound speed as
+  `discretization.optimal.sound_speed` and sets `dt = dx c_s / c` from it.
+- **shallow_water** has no thermodynamic temperature. It uses gravity / height, and its
+  `temperature` is the lattice variance, with the scale `C_u²`.
+- **weakly_compressible_isothermal_fluids** is isothermal, like MHD.
+
+**Physics without an equation of state:** the lattice-variance physics pin
+`T_scale = C_u²`. No other physics derives one, so `T_scale` stays at the configured/default
+value (`1` → identity).
+
+**Per-physics hook (implemented).** `BasePhysicsParameters.eos_temperature_scale` is a classmethod
+over the authored parameters and the length and time scales. It returns the temperature
+scale that the equation of state implies, or `None` to leave it at its configured/default
+value. `build_context` asks the physics' `PhysicsParameters` for it. If the classmethod returns a value, `build_context`
+replaces the temperature gauge with it **before** it builds the `ConversionFactors`. The solver's
+`units: lattice` check asks the same classmethod. The formula lives in one place per
+physics, and never as a global rule in the factor table or in the builder. The current
+overrides are:
+
+- `compressible_fluids` → `length^2 / (R_phys * time^2)` (`R_lat = 1`).
+- A physics whose temperature is the lattice variance (`PhysicsParameters.lattice_variance`:
+  `mhd`, `weakly_compressible_isothermal_fluids`, `acoustic`, `shallow_water`) →
+  `(length / time)^2 = C_u^2`. This is the scale at which its gas constant is 1. θ₀ is a velocity².
+- Every other physics inherits `None`.
+
+The code builds the parameters of the lattice-variance physics in the case's units
+(`from_case_parameters(..., temperature_scale=)`). `temperature` is `θ₀ C_u²`,
+and `R_specific` and `specific_heat_ratio` are 1. `fluid_sound_speed` and `velocity_init`
+follow as `sqrt(θ₀) C_u` and `Ma sqrt(θ₀) C_u`. An initializer reads them in the case's units
+(`freestream_speed`, `lattice_variance`), whatever units the context is in.
+
+### Where the scales are settled
+
+`build_context` ([`neurde/context/build.py`](https://github.com/khegazy/kinet/blob/main/neurde/context/build.py))
+settles all four in its second stage, before any model exists, so there is no
+runtime setter. In a physical system (SI, CGS, custom), mass is the density gauge
+times `length^D` (`D` is the physics dimension). Length is `dx` and time is `dt`
+for a fixed step. An adaptive (finite-volume) run states its time scale as
+`units.characteristic_scales.time`, and its length scale defaults to `dx`
+(`_length_and_time_scales`). Temperature is the gauge. Under `units: lattice` (or `none`) all four are 1. The
+case's numbers are the solver's, whether that is a lattice-Boltzmann grid of unit
+spacing or a finite-volume grid in its own coordinates. Either way, a physics whose
+equation of state pins the temperature scale replaces the gauge. A run needs all four keys, and each must be **finite and strictly positive**. A dataset reload uses
+the scales of the run that wrote the file: all four, and without the pin. The
+numbers in the file are in those scales.
+
+## The scale-factor table
+
+Each entry of the `Units` (`ctx.units[name]`, a `UnitEntry`) holds a quantity's dimension,
+its label, its factor and its offset. Dimensional analysis derives the factor
+from the four base scales (`L`, `t`, `m`, `T`):
+
+::: {.callout-note}
+**The table below is a rendering, not the source of the factors.**
+The `Units` render each entry's label and factor from the quantity's one dimension.
+Whichever contributor introduces the quantity declares that dimension (`neurde/units/quantities.py` for the
+shared vocabulary, the `dimension` of a `VariableSpec`, or a physics' or a model's `unit_dimensions(D)`). A factor
+and a label therefore cannot disagree. Adding a quantity means adding one `UnitDimension`. See [Units](units.qmd#where-a-quantitys-units-come-from).
+:::
+
+D is the physics dimension (`physics.parameters.dimension`, the lattice's by
+default). Volumetric quantities scale per D-volume.
+
+| variable                                     | scale factor (dim D)             |
+| -------------------------------------------- | -------------------------------- |
+| `density`                                    | `m/L^D`                          |
+| `velocity`, `velocity_init`, `fluid_sound_speed`, `convection_velocity_ref` | `L/t`          |
+| `temperature`                                | `T`                              |
+| `pressure`, `energy_density`                 | `m·L^(2-D)/t^2`                  |
+| `specific_energy`                            | `L^2/t^2` (per mass)             |
+| `vorticity`, `dilatation` and their `abs`, `L1`, `L2` reductions | `1/t`        |
+| `kinematic_viscosity`, `magnetic_resistivity` | `L^2/t`                         |
+| `dynamic_viscosity`                          | `m·L^(2-D)/t`                    |
+| `magnetic_field`                             | `m^0.5·L^(1-D/2)/t`              |
+| `current` and its `abs`, `L1`, `L2` reductions, `divergence_b` | `m^0.5·L^(-D/2)/t`               |
+| `momentum_flux_tensor` and its `abs`, `L1`, `L2`, `trace`, `deviatoric` reductions | `m·L^(2-D)/t^2` (pressure) |
+| `q` (acoustic monopole source)               | `m/(L^D t)` (density rate)       |
+| `F_src` (acoustic dipole source)             | `m·L^(1-D)/t^2` (force density)  |
+| `B_src`, `b_src` (quadrupole stresses)       | `m·L^(2-D)/t^2` (`F_src` times a length) |
+| `gravity`                                    | `L/t^2`                          |
+| `R_specific`, `Cv`, `Cp`                     | `L^2/(t^2 T)`                    |
+| `time`, `dt`                                 | `t`                              |
+| `height`                                     | `L`                              |
+
+`normalize(value) = value / scale_factor`. `denormalize(value) = value *
+scale_factor`.
+
+**Declared dimensionless** (dimension `None`, label `"-"`, no factor, see
+Classification): the list of names is the dimensionless row of
+[Units — Rendered labels](units.qmd#rendered-labels).
+
+**Distributions are not in either list.** They carry the dimension of the moment
+they reconstruct, which the physics declares and the solver derives. They therefore get a
+label and a factor like any observable (see
+[Units — population units are physics-derived](units.qmd#population-units-are-physics-derived)).
+This means a physics-less model has no population labels at all, and looking one up raises.
+A surrogate is such a model, and it has no populations. Without a physics there
+is no moment to derive a dimension from.
+
+`tests/units/test_dimension.py` locks the dimensional correctness of this table. It compares every factor and label
+against an independent dimension table (`tests/support/dimensional_oracle.py`).
+
+## Classification: scaled, passed-through, or error
+
+`to_solver_units` / `to_case_units` / `value_in_case_units` classify every key
+by its entry in the context's table (`convert_mapping` in
+[`neurde/normalization/units_norm.py`](https://github.com/khegazy/kinet/blob/main/neurde/normalization/units_norm.py)).
+The code first reduces the key to its **basename**. A full grouped HDF5 path such as
+`observables/density` or `initial_conditions/observables/density` therefore resolves to
+`density`, mirroring `write_dataset_unit_label`. Then:
+
+1. **An entry with a factor** → convert it, with its offset.
+2. **An entry declared dimensionless** (factor `None`) → pass through unchanged.
+3. **No entry at all** → **raise**.
+
+Rule 3 is deliberate and makes normalization _fail loudly_. A variable that flows
+through normalization without a declaration would otherwise reach the record
+silently and unconverted. You cannot declare a label without a factor, because both come from
+one dimension. **Every** variable that reaches normalization — observable,
+population, or mesoscopic scalar — must therefore have an entry. Add the quantity's `UnitDimension` to `neurde/units/quantities.py`, which
+gives it both a label and a factor. Or list it among the dimensionless quantities
+there. Neurde then labels it `"-"`, and it deliberately has no factor. A quantity that
+belongs to one physics states its dimension in its `VariableSpec`, or goes in that physics'
+`unit_dimensions(D)` when it is no variable. A model's
+`feature` target does not change any of this. The two halves are independent, so
+a `batch` run converts units through the same classifier.
+
+::: {.callout-warning}
+**Note (latent bug fixed by the basename step).** The streaming HDF5 writer
+passes full grouped paths to `value_in_case_units`. Before the code stripped basenames,
+those paths matched nothing and silently passed through, so
+streaming-written datasets were never denormalized. This stayed invisible only
+because every shipped config uses unit scale `1.0` (denorm is the identity).
+:::
+
+## What is normalized, where {#what-is-normalized-where}
+
+```
+initialize()        forward() input        rollout (each step)        record / return
+-----------         ---------------        -------------------        ---------------
+observables: phys → normalize(obs)     →   lattice frame    →   denormalize(obs) → phys
+   ↓ normalize before                       (equilibrium, collide,
+   building equilibria                        stream all run here)
+dists: seeded in lattice ────────────────── lattice frame ────────── denormalize(dists) → phys
+mesoscopic: unitless ─────────────────────── unitless ──────────────── unitless (no-op)
+context (its grid and its physics parameters): case units at rest
+   → NeurdeContext.to_solver_units() by the first bracket to open (the rollout
+     entry) → solver units; the physics' derived values follow
+     (enter_solver_units)
+   → NeurdeContext.to_case_units() by that bracket's close (the rollout exit)
+```
+
+- **Initial conditions** — `initialize()` is **observable-only**. It returns the
+  case's macroscopic observables in the case's own units. It returns no populations
+  and no mesoscopic fields, and it does no conversion-factor lookup. The solver converts them at
+  the rollout entry. It seeds the populations from the converted observables
+  (`seed_populations_from_observables`, by the rule of
+  [the initial populations](#initialization-policy)). The initial lattice state
+  is therefore independent of the gauge. The shallow_water physics keeps
+  `physics.parameters.reference["height"]` **physical** and paints the height field in the
+  initializer, like every other physics' IC seam. Its equilibrium also
+  reads `gravity`. The population seed therefore builds the equilibrium inside the bracket, with the
+  context in the solver's units (the system-parameter analog of the observable
+  seam).
+- **`forward()` input** — the code normalizes observables once at
+  the start of the rollout. Distributions go through the same `to_solver_units`
+  call. This call makes a case-unit dataset round-trip. The code converts populations
+  recorded in the case's units back to the lattice frame exactly
+  once on the way in. (Every LBM initial condition is observable-only. At IC time
+  the dists bucket is therefore empty, and the code seeds the populations from the already
+  normalized observables.) `mesoscopic` is **not** normalized.
+- **System parameters** — the context holds them once, in the **case's** units at
+  rest. The group initializer therefore reads physical inputs, for example
+  `physics.parameters.reference.height` or freestream density. The rollout entry
+  moves them into the solver's units with the grid (`NeurdeContext.to_solver_units`,
+  by `converted`). The exit brings them back (`to_case_units`, by assigning their `case`), in a
+  `finally`. The physics reads them from the context and keeps no copy. What it
+  derives from them follows with `enter_solver_units` / `leave_solver_units`: the
+  convective clock, and the multipole sources' amplitude, position and width, which
+  live outside the parameters. The sources law keeps the authored sources
+  (`case_sources`). On entering the lattice frame, it derives the current ones (`current_sources`) from them, as the grid does with `grid.case` and `grid`. A
+  repeated entry therefore cannot convert twice. This mirrors the observable seam. The code scales the _input_ parameters (gravity,
+  the viscosities, density, R_specific, acoustic source amplitudes)
+  by the factor registered under their own name. It **recomputes** the _derived_ lattice
+  quantities (the shallow-water celerity and `velocity_init`, `Cv`/`Cp`, tau, the
+  Reynolds-derived viscosity, ...) from the converted inputs.
+  The recomputation runs as properties of the typed parameters, by the physics' collision relation, or by
+  its grid pass (`update_spatial_variables`). It never scales them, because
+  relations like `tau = 1/2 + nu/theta_0` are nonlinear (see
+  [the relations the bracket evaluates](#the-relations-the-bracket-evaluates)).
+  The converted parameters keep the record that they came from (`Framed.case`). The move back
+  assigns that record. It does not multiply what the move in divided, so it is exact
+  at every precision. Viscosity is
+  two quantities with two factors (see
+  [Viscosity](#viscosity-two-quantities-two-factors)). A `normalization: batch`
+  run converts units like any other, because the two halves are independent.
+- **The grid** — `context.grid` holds the model grid's
+  resolutions and lengths, and it moves with the unit half of the bracket.
+  Every model's `normalize` asks the context to `to_solver_units()`
+  (a step separate from the fields). This call scales the grid and the time axis from
+  their records in the case's units (`grid.case`, `time.case`), which never move. It returns whether this call moved them. A model
+  nested in another's bracket finds the grid already moved and gets `False`. Only the
+  bracket that moved the grid restores it, with `to_case_units()`, on close. The rollout
+  entry is the outermost bracket. The grid moves there, so the clock steps by the
+  lattice `dt`, and the grid returns in the rollout's `finally`. The restore assigns
+  `grid.case` rather than multiplying back. In floating point, `(L / C_x) * C_x` is not `L`
+  in general, and an inexact length can change a grid count.
+  Whatever needs the authored grid mid-rollout, such as the recorder's `discretization`
+  file attribute, reads `grid.case` and `time.case`. The data grid (`discretization.data`) is a
+  record that the context builder compares against and never moves. A bracket traced
+  by `torch.compile` leaves the grid alone, because a compiled step runs inside an eager
+  bracket that already moved it.
+- **During the rollout** — everything is in the lattice frame.
+  Internal functions (equilibrium, collision, streaming, stabilizer) expect and
+  return normalized quantities. This is intentional and correct.
+- **Output / recording** — at record time the recorder calls
+  `value_in_case_units(key, value)` for every key. **Observables therefore come back in
+  the case's own units**, and dists and mesoscopic pass through unchanged. The values
+  returned from `forward()` (via `merge_save_results`) follow the same rule.
+  A `save_results=False` rollout skips the record path, so its returned
+  observables remain in the normalized frame.
+- **`normalization: batch`** — the mean/std half happens _per step_, inside the
+  bracket that each model opens around its own `forward`. The model that applied it undoes it.
+  The unit half still happens once, at rollout entry.
+- **Resume** — a simulation checkpoint stores the _lattice-frame_ state (resume
+  skips input normalization). On resume, `assert_checkpoint_units_match`
+  (`neurde/checkpoints/simulation.py`) re-checks the units signature (`Units.record`: characteristic scales, the spatial dimension, the
+  normalization type and the non-zero reference offsets) against the checkpoint.
+  A mismatch raises a `ValueError`, so a rollout cannot silently continue under a different
+  gauge. A checkpoint written before the signature existed passes without a check.
+
+## The relations the bracket evaluates {#the-relations-the-bracket-evaluates}
+
+Nothing here is new physics. The code evaluates each relation in one place, in a known
+frame. This section collects the relations, so that you can check the frames and not
+reconstruct them. Citation keys in the code, such as `Krueger2017`, are entries of the
+[bibliography](../bibliography.qmd).
+
+**The conversion map.** A quantity $\phi$ converts by the product of the
+characteristic scales its dimensions imply [@Krueger2017, Ch. 7; @Latt2008]:
+
+$$
+C_\phi = m^{a}\,L^{b}\,t^{c}\,T^{d},
+\qquad
+\phi_l = \frac{\phi_p - \phi_\mathrm{ref}}{C_\phi}
+$$ {#eq-conversion}
+
+Here $(a,b,c,d)$ are the exponents of the quantity's one `UnitDimension`
+(`neurde/units/dimension.py`). Subtracting $\phi_\mathrm{ref}$ is what
+makes the map affine rather than multiplicative. A physics declares such offsets
+through `reference_offsets` (pressure, through its reference pressure). A density
+is per $D$-volume, $C_\rho = m/L^{D}$. One therefore cannot recover the mass scale from
+$C_\rho$ alone, which is why `ConversionFactors.from_characteristic_scales`
+([`neurde/units/conversion.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/conversion.py)) carries both.
+A test checks the exponent table against an independent second implementation in
+`tests/support/dimensional_oracle.py`.
+
+**The code recomputes derived quantities and never scales them.** The shallow-water celerity
+and the athermal relaxation time are
+
+$$
+c = \sqrt{g\,h},
+\qquad
+\tau = \frac{1}{2} + \frac{\nu}{\theta_0}
+$$ {#eq-derived}
+
+These relations are in [@Zhou2002; @Qian1992]. The second relation is [@Krueger2017, Eq. 4.17] with
+$\theta_0 = c_s^2$. For the shifted-equilibrium model $\theta_0$ is $P_0/h$, which is
+$\theta_0$ for `pressure_split: lattice` [@Hosseini2025, Eq. 35]. Both are nonlinear in their inputs, so
+$\tau(\nu_p/C_\nu) \neq \tau(\nu_p)/C_\tau$. The code must recompute a derived value
+from converted inputs. The context therefore converts only inputs, and the code
+evaluates everything derived after the conversion.
+
+**A cell count is a length only in the lattice frame.** The Reynolds number is
+dimensionless, so
+
+$$
+\nu = \frac{U L}{\mathrm{Re}}
+$$ {#eq-reynolds}
+
+is frame-agnostic provided $U$ and $L$ share a frame. In the lattice frame
+$\delta x_l = 1$, so a count of grid cells *is* the length. Pairing a cell count
+with a physical speed is wrong by exactly $C_x$. The Reynolds-to-viscosity
+derivation is the freestream closure (`apply_freestream_closure`,
+[`neurde/physics_schemes/base/freestream.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics_schemes/base/freestream.py)).
+It runs on the case's numbers before the bracket. `reference.length` and the
+speed share the case's frame, and under `units: lattice` the length is a count of
+cells. The physics keeps the result as `kinematic_viscosity_lattice`, which the
+grid pass reads in the solver's units. The closed viscosity and `Re = U L / nu` agree, and
+`test_the_closed_reynolds_number_and_the_lattice_viscosity_agree` pins this
+(`tests/physics_schemes/compressible_fluids/test_compressible_fluids.py`).
+
+**An initial condition needs no conversion factor.** The Mach number is
+frame-invariant, so one can write the isothermal equation of state without
+naming a conversion. For the 2D Taylor–Green perturbation [@Taylor1923] with
+amplitude $U_0 = \mathrm{Ma}\,c_s$,
+
+$$
+c_s = \frac{U_0}{\mathrm{Ma}},
+\qquad
+\rho = \rho_0 + \frac{\delta p}{c_s^{2}}
+= \rho_0\left(1 + \frac{\mathrm{Ma}^2}{4}
+\left[\cos 2kx + \cos 2ky\right]\right)
+$$ {#eq-mach-ic}
+
+so the TGV and HIT initializers carry no conversion-factor lookup at all.
+
+## Initialization policy {#initialization-policy}
+
+An observable-only initial condition fixes the macroscopic fields, and the solver chooses
+the populations. Both rollouts (the LBM's and the finite-volume DUGKS's) take the same step
+for it, `KineticSolver.prepare_initial_state`. The step seeds the populations, projects the initial
+observables where the solver derives them from the populations, and rebuilds the equilibria
+from the result. A resumed carrier is complete and passes through. `KineticSolver.after_seed`
+is the hook for what a fresh start begins cold in one family (the DUGKS's half-step force
+offset, telemetry counters and stashed face corrections).
+`seed_populations_from_observables`
+([`neurde/solver/base/kinetic_solver.py`](https://github.com/khegazy/kinet/blob/main/neurde/solver/base/kinetic_solver.py))
+builds $F = F^{eq}$ for every advected population from the converted observables and then
+adds a non-equilibrium part. There is one rule and no option:
+
+- A case whose initializer registers a `population_corrector` gets the analytic part that
+  the corrector returns (bound by `load_initialize`). The hook receives **lattice-frame**
+  observables, so it contains no unit code. A finite-volume solver cannot take a corrector and
+  refuses one (`tests/solver/finite_volume/test_run_validation.py`).
+- Every other start gets the non-equilibrium part that the step of the solver keeps
+  [@MeiLuoLallemandDHumieres2006]. The method needs no gradient and no corrector, and it
+  works for any initial field. The next section gives it. A start on the bare equilibrium
+  discards the non-equilibrium content of the true initial state. The code keeps that
+  start in three places. It is the first iterate and the fallback when the iteration cannot
+  run. It is also the placeholder of a refined patch (`settle=False`).
+
+The `analytic` hooks of the Taylor–Green and HIT cases evaluate the first-order
+Chapman–Enskog correction
+
+$$
+\Pi^{neq}_{\alpha\beta} = -2\rho\nu S_{\alpha\beta},
+\qquad
+f^{neq}_i = -\frac{w_i \rho \nu}{c_s^{4}}\,
+Q_i^{\alpha\beta} S_{\alpha\beta}
+$$ {#eq-fneq}
+
+with $S_{\alpha\beta} = \tfrac{1}{2}(\partial_\alpha u_\beta +
+\partial_\beta u_\alpha)$ and
+$Q_i^{\alpha\beta} = c_{i\alpha}c_{i\beta} - c_s^2\delta_{\alpha\beta}$
+[@Skordos1993; @Latt2006, Eq. 10; @Krueger2017, Eq. 5.86]. The
+hooks write the correction through $\nu$ (`physics.kinematic_viscosity_lattice`)
+rather than $(\tau - \tfrac{1}{2})$, on purpose. At high Reynolds
+$\tau \to \tfrac{1}{2}$, and the subtraction loses precision catastrophically.
+The derivatives in $S_{\alpha\beta}$ are per lattice cell. A field written on
+$[0, 2\pi)$, like the Taylor–Green vortex, multiplies its $\theta$-derivatives by
+$2\pi/N$. `tests/experiments/test_analytic_seed.py` checks, for every
+case with an analytic corrector, that the seed carries no mass or momentum and that its
+second moment is @eq-fneq's $\Pi^{neq}$.
+
+### The consistent initialization {#consistent-initialization}
+
+The stored population of the solver is the transformed one, $\tilde f = f - \tfrac{\Delta t}{2}\Omega$.
+Its non-equilibrium part is $(1 + \Delta t / 2\tau)$ times that of $f$. A step longer than the
+relaxation time $\tau$ therefore needs a large non-equilibrium part, and an equilibrium start has none.
+The start then loses amplitude in its first steps, and the loss stays for the whole run.
+
+The consistent initialization finds the part that the step keeps. The step $S$ takes the populations $f$ to
+$S(f)$. The iteration repeats the map
+
+$$
+f \mapsto S(f) - f^{eq}\big(m(S(f))\big) + f^{eq}(m_0)
+$$ {#eq-consistent-map}
+
+where $m(\cdot)$ are the observables of a set of populations and $m_0$ are the initial observables. The map
+keeps the non-equilibrium part of the result and puts the equilibrium of the initial observables back.
+Every iterate has the observables $m_0$ exactly. A fixed point has the non-equilibrium part that the step reproduces. The start then agrees
+with the collision, the transport and the step size of the run.
+The map takes the equilibrium at the observables of $S(f)$. It therefore includes the time derivative of
+the observables. The Chapman–Enskog seed needs a closed form for that derivative.
+
+`ConsistentSeed` (`neurde/solver/base/consistent_seed.py`) runs the map through `KineticSolver.step`
+of the solver, so the finite-volume and the lattice Boltzmann solvers use one code. An Anderson mixer
+(`neurde/utils/anderson.py`) extrapolates the iterates. The plain iteration contracts at
+$1 - b$, with $b = (\Delta t/\tau)/(1 + \Delta t/2\tau)$. It needs hundreds of steps for a viscous flow
+($b \to 0$) and stalls near the stiff limit ($b \to 2$). The runs below converge in 4 to 13 steps. Each step
+costs one step of the solver. The run ends when the residual is $10^{-5}$ of the non-equilibrium part.
+
+| Run | Equilibrium start | Consistent start |
+| --- | ----------------- | --------- |
+| Shear wave, weakly compressible, CFL 1 | 0.20 % low | 0.35 % low |
+| Shear wave, CFL 2 | 2.14 % low | 0.39 % low |
+| Shear wave, CFL 3 | 5.36 % low | 0.49 % low |
+| Taylor–Green, lattice Boltzmann, Re 100 | 0.32 % low | 0.05 % low |
+| Taylor–Green, lattice Boltzmann, Re 20000 | 0.48 % low | 0.09 % low |
+
+: Amplitude of a shear wave at $t = 60$ against the viscous decay. The ideal seed, the slow eigenvector of the
+collide-and-stream map, is 0.34 % low at every CFL: that is the lattice's own rate error. {#tbl-consistent-start}
+
+Take a viscous acoustic wave of the gas ($\mu = 10^{-2}$, CFL 0.45). After one period
+the equilibrium start is $5 \times 10^{-4}$ rad off the phase of the kinetic model. The consistent
+start is $3 \times 10^{-5}$ rad off.
+
+The seed has limits.
+
+- It changes the non-equilibrium part only. A large step also changes the observables: the slow acoustic mode of the
+  map has $j = 0.991\,c_s\rho$ at CFL 2. No population seed removes that.
+- The iteration holds the observables fixed. For an acoustic mode, this leaves a relative error of order
+  $k c_s \Delta t$ in the non-equilibrium part. The amplitude error is about 1 % at CFL 3, against 4 %
+  for the equilibrium start.
+- A forcing law and the sources of the physics are in the iteration. Each step of the iteration is the first step of a
+  run. The populations get the half step of the sources, the observables and the equilibria before the step, as the start of a
+  run gives them. On the shear wave with a linear law of rate 0.01 at CFL 2, the amplitude at $t = 12$ is 0.9958 of the
+  exact one. The unforced seed gives the ideal 0.9966. The equilibrium start gives 0.9785.
+- The stored populations of the finite-volume solver carry half a step of the source. The non-equilibrium part of the
+  seed holds that offset, so the first step does not move the populations again (`after_seed(settled=True)`). A
+  quiescent box under a constant force gains $a t$ to $10^{-5}$ at both limits of $\tau / \Delta t$. A seed that
+  moved them again was 6 % high at $\tau \ll \Delta t$ and 6 % low at $\tau \gg \Delta t$.
+- The iterate also reports the initial observables. The start of the lattice solver writes the half step of the sources again.
+  The image therefore holds the equilibrium of the initial observables less that of the observables that the prepared state reports.
+  A start without sources has no such term. A force that turns with the velocity needs more than one pass. The force of
+  the half step reads the velocity that the image reports. The steps of the iteration take one pass. The settled image takes up to
+  eight (`with_half_step`). The rotating shallow-water plane then keeps its speed to $10^{-13}$. With one pass its speed was
+  $6 \times 10^{-4}$ off the painted one for the whole run.
+- The finite-volume gas stores each cell's populations at the nodes of its own frame. The non-equilibrium part of a step is in the
+  frame of the stepped cell. Copied to the frame of the start it has moments of its own, of the order of the change of the
+  frame. The seed takes them out through the equilibrium (`FiniteVolumeSolver.matched_moments`). Take a hot and a cold gas with a
+  density ratio of eight. The energy of its seeded populations was 1.5e-5 off the initial observables'. It is now exact to
+  round-off. The step keeps it, where the first step moved it by 2e-6 before. A ratio of a thousand with a pressure ratio of
+  1e5 needs eleven passes and ends 2e-9 off. The method reads the observables with the shift of the sources that the step staged
+  at the start. A force that turns with the velocity then gives a start that reports its painted
+  speed to $10^{-14}$. A shift taken at the end of the step was $3 \times 10^{-5}$ off. The cold side of the Leblanc tube can hold more
+  non-equilibrium energy in its first iterate than its observables can take. The
+  method then refuses the iterate. The run starts from the equilibrium, with a warning.
+- The steps of the iteration are not the run's. A step observer and a probe do not see them (`KineticSolver.unobserved`). The
+  tracks of runtime control are at the clock that the rollout starts from before the iteration begins. The iteration reads a law that a
+  track drives at the value of the track. A law configured at 50 and driven to 1.0 from the start gives the run of a law
+  configured at 1.0.
+- The sources of a start can have no fixed point on an iterate. The Powell source of the magnetohydrodynamics depends on the
+  divergence of the populations that carry it. An iterate with a non-equilibrium part can make its passes alternate.
+  The seed then logs a warning and the run starts from the equilibrium. `compressible_mhd/orszag_tang_vortex` does this.
+  The seed also builds the start of the run once from its result, so a seed that the run cannot take does not leave it.
+- A refinement is off while the iteration runs. The seed fills the coarse level. The patch then takes its populations from the
+  coarse level, as at every step. The two levels store $\tilde f = f - \tfrac{\Delta t}{2}\Omega$ for steps of different lengths.
+  The non-equilibrium part therefore moves by $(2\tau + \Delta t_\text{to}) / (2\tau + \Delta t_\text{from})$ at each transfer
+  (`FiniteVolumeHierarchy.match_step`, described on [the AMR page](../finite-volume/amr.qmd)). Without it the patch started with 19 % too much
+  non-equilibrium part at CFL 0.5 and 29 % at CFL 0.9. With it the part is 1.00 times that of the uniform fine grid.
+- On a decomposed domain every rank takes the same decisions. The ranks reduce the residual, the tolerance, the weights of the
+  mixer and its depth. Two ranks of the lattice solver agree with the whole grid. Both take 16 steps.
+- A random start converges when its wavenumbers stay below $N/8$. It needs 9 to 16 steps at $Re$ of 1000 and 20000, and
+  the velocity error falls to $10^{-6}$ of the noise amplitude. Wavenumbers up to $N/4$ need 100 to 320 steps. The 60 steps
+  of the cap leave $10^{-3}$, against 0.2 to 0.3 for the equilibrium start. White noise at the grid scale and $Re = 20000$
+  needs more than 1000 steps. The cap leaves 2 to 14 %, against 40 to 90 %. The modes that converge slowly are those near
+  the grid scale, where the map is nearly singular at $\tau \to \tfrac{1}{2}$.
+- At its peak the iteration adds $19 + 2d$ states of the populations to the memory of the run, where $d$ is the depth of the
+  mixer. That is 29 states at $d = 5$. One step of the solver adds 6. A run with less free memory takes a shallower mixer,
+  down to $d = 1$ with 21 states. The measurement used the lattice solver on the CPU.
+- An iteration that does not reach its tolerance in 60 steps logs a warning. The run then starts from the last
+  iterate. Its observables are exact, and its non-equilibrium part is nearer the fixed point than the equilibrium start.
+- The iteration stops at a tolerance, so two runs of one problem that differ by round-off can stop one step apart. They
+  then agree to $10^{-5}$ of the field and not to the bit. Two density gauges of the Orszag–Tang vortex stopped at 18 and 17
+  steps and agree to $10^{-6}$. A test that needs the bit starts from the equilibrium.
+- A tail of the non-equilibrium part leaves through an open face. A bump in a box with open faces loses $3 \times 10^{-8}$ of
+  its mass in five steps with the semi-Lagrangian transport. A periodic box keeps it to round-off.
+
+## Examples
+
+### Normalize / denormalize a dict (lattice mode)
+
+```python
+# solver built with `units: SI`, `normalization: none`, and characteristic scales
+# {"mass": 1e-6, "length": 1e-2, "time": 1e-3, "temperature": 300.0}
+# (under `units: lattice` all four scales must be 1)
+phys = {
+    "density": torch.tensor(1.0),      # kg/m^3 etc.
+    "velocity": torch.tensor(10.0),
+    "temperature": torch.tensor(300.0),
+    "F": F_tensor,                     # kg/m^3: F sums to the density
+}
+
+lattice = solver.to_solver_units(phys)
+# density   -> 1.0   / (m/L^3)   = 1.0 / (1e-6 / 1e-6) = 1.0
+# velocity  -> 10.0  / (L/t)     = 10.0 / (1e-2 / 1e-3) = 1.0
+# temperature -> 300 / T         = 300 / 300 = 1.0
+# F         -> / (m/L^3), the same factor as the density it sums to
+
+back = solver.to_case_units(lattice)   # exact inverse: back == phys
+```
+
+### Denormalize a single value
+
+```python
+rho_phys = solver.value_in_case_units("density", rho_lattice)   # * (m/L^3)
+tau      = solver.value_in_case_units("time_scale", tau)        # unchanged (unitless)
+```
+
+### Strict classification raises on an unclassified key
+
+```python
+# A key never declared in the units table (rule 3):
+solver.to_solver_units({"made_up_field": x})
+# -> UnregisteredVariableError (a KeyError): 'made_up_field' is not in the
+#    units table. Declare its dimension on the contributor that introduces
+#    it -- None if it is a pure number -- so this fails here rather than
+#    recording it unconverted.
+
+# A quantity declared dimensionless has no factor to ask for:
+conversion_factor(ctx.units, "mach")
+# -> DimensionlessConversionError (a KeyError)
+```
+
+### Round-trip is exact for identity / power-of-two scales
+
+With `density=temp=1` and `resolution=1` (the default for existing cases),
+every conversion factor is `1.0`. `normalize`/`denormalize` are therefore the identity, and
+recorded values are bit-identical to an un-normalized run. Power-of-two gauge
+factors (for example `density_scale = 2`) are also exact in IEEE-754. This is how the
+density-gauge invariance test asserts bit-exact equality
+(`tests/normalization/test_unit_invariance.py::test_density_gauge_invariance_is_bit_exact`).
+
+## Viscosity: two quantities, two factors {#viscosity-two-quantities-two-factors}
+
+The bare name `viscosity` does not exist. The registry holds `kinematic_viscosity`
+(`L^2/t`) and `dynamic_viscosity` (`m·L^(2-D)/t`) (`neurde/units/quantities.py`), plus
+`magnetic_resistivity` (`L^2/t`) for MHD. A `_lattice` suffix
+(`kinematic_viscosity_lattice`) marks a value already in lattice units, and the code
+never converts it again. The registry keys conversion by name, and $\mu = \rho\nu$. A value
+filed under an ambiguous name would therefore convert with whichever factor the registry happened to
+hold. It would be wrong by exactly one density scale, with nothing raised. `viscosity`
+is therefore deliberately absent from the table, and any lookup of it fails
+loudly.
+[`docs/units/index.qmd`](../units/index.qmd) tabulates the per-physics input names.
+
+The compressible physics consumes `dynamic_viscosity` through the relaxation time
+
+$$
+\tau_F = \frac{1}{2} + \frac{\mu_l}{p_l},
+\qquad
+p_l = \rho_l R_\mathrm{lat} T_l
+$$ {#eq-tau-compressible}
+
+This is [@Saadat2019, Eq. 40]. `BasePhysics.get_collision_time_scale` is `1/2 +` the `viscous_time`, which
+[`neurde/physics_schemes/compressible_fluids/physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics_schemes/compressible_fluids/physics.py) defines as `mu_l / p_l`.
+$\mu_l$ is the authored $\mu_p$ divided by $C_\mu = C_\rho C_x^2/C_t$, and the
+denominator is the lattice pressure. The density and temperature gauges therefore enter
+$\tau$ through the lattice state, and the code needs no physics-specific division. Writing
+$\mu = \rho\nu$ shows that the density cancels,
+$\tau - \tfrac{1}{2} = \nu_l/(R_\mathrm{lat} T_l)$. This is the athermal relation of
+[@Krueger2017, Eq. 4.17] with $\theta_0 \to R_\mathrm{lat}T_l$.
+
+A case that authors a Reynolds number or a kinematic viscosity reaches the same
+relation through `dynamic_viscosity`. `apply_freestream_closure` with
+`freestream_hold: reynolds` writes `kinematic_viscosity` $= u_\infty L/\mathrm{Re}$
+and sets `dynamic_viscosity` $= \rho_{\mathrm{ref}}\,\nu$
+([`neurde/physics_schemes/base/freestream.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics_schemes/base/freestream.py)).
+The parameter resolution takes $\mu = \rho_{\mathrm{ref}}\,\nu$ when the case
+authors no dynamic viscosity (`CompressibleFluidsPhysicsParameters.from_case_parameters`).
+$\rho_{\mathrm{ref}}$ is `reference.density` in the case's units, so the relation holds
+in any unit system. It is 1 when the case states none. A case authors exactly one
+of `dynamic_viscosity`, `kinematic_viscosity` and `reynolds`. The code refuses a case that authors two.
+
+## Batch normalization {#batch-normalization}
+
+When a model's `feature` target is `batch`:
+
+- Per-variable mean/std computed from the current batch. `channel_dependent`
+  controls whether stats are per-channel or a single scalar.
+- During training, the model accumulates running mean/std (EMA, momentum 0.1) and
+  registers them as buffers, so they persist in `state_dict`. At eval, the model uses the running
+  stats if they are present.
+- This feature does **not** use characteristic scales.
+- Normalization/denormalization run **per call of each model**, inside the bracket
+  that the model opens around its own `forward` (`Normalize.normalize` /
+  `Normalize.denormalize`). They do not run once at rollout entry. Denormalizing after each
+  step is intentional, because it reverses the pre-step z-score.
+
+### Intended use
+
+The batch feature is for **ML training and inference** on macroscopic fields (learned closure,
+stabilizer, benchmarks). The default `feature` is `none`. No tracked
+case YAML uses `batch`.
+
+### Full LBM rollouts under batch (unsupported today)
+
+The unit conversion converts a population by ONE constant factor, the one its moment
+carries. Every moment identity therefore survives it exactly. **The `batch` feature does not
+share that property.** It
+z-scores every floating tensor of every partition that a model consumes, which is
+`dists` and `observables`. Z-scoring
+populations breaks moment identities (`Σ_q F_q ≠ ρ`) before collide and observables
+projection. Multi-step compressible rollouts (for example sod with Levermore on `G`)
+abort with nonfinite observables.
+[Batch normalization and full LBM rollouts](https://github.com/khegazy/kinet/blob/main/docs/notes/issues/batch_normalization_full_rollout.md) documents this.
+
+A test covers observable-only IC seeding under batch at `pred_length=1` only
+(`tests/solver/lbm/test_solver.py::test_batch_normalization_tolerates_an_observable_only_ic`).
+Multi-step batch + compressible physics is not a required invariant.
+
+The author infers that restricting the per-step bracket to **observables only** is the fix, and that
+no equilibrium needs tuning per case. The repository neither builds nor tests it.
+[The issue note](https://github.com/khegazy/kinet/blob/main/docs/notes/issues/batch_normalization_full_rollout.md) lists it as move 2, open and deferred
+until a training workflow needs batch-normalized fields through a multi-step forward.
+
+## Summary
+
+- Units are always lattice: the code divides observables by characteristic scales.
+- **The unit conversion** normalizes observables and populations, each by its own
+  constant factor, and mesoscopic scalars stay unitless throughout. **`normalization: batch`**
+  z-scores all floating tensors in the transform dict (including `dists`) — see
+  [batch + full rollout](https://github.com/khegazy/kinet/blob/main/docs/notes/issues/batch_normalization_full_rollout.md).
+- `length`/`time` come from the discretization. `density` (mass) is the free
+  user gauge. The compressible thermal LBM derives `temperature` from the equation of state (not free), and the
+  derivation is **physics-specific**. It does not transfer to
+  other equations of state (for example MHD is isothermal). See the cross-system caveats above.
+- The code normalizes inputs and ICs. The rollout runs in the lattice frame. The code
+  denormalizes outputs to case units at recording.
+- Normalization **fails loudly**. Any key with no entry in the units table
+  (dimensional, or declared dimensionless) raises. An observable added without
+  declared units therefore cannot reach the record silently and unconverted. Recording matches keys by basename, so the code denormalizes full grouped HDF5
+  paths too.
+- Derived physical observables carry conversion factors (`momentum_flux_tensor` and its
+  reductions → pressure, `mhd_b_gradients` → curl-B). The code normalizes the acoustic source fields
+  as rates (`q` → density per time, `F_src` → force density, `B_src`/`b_src` → that
+  times a length). `B_src` and `b_src` are stresses, whose derivative is the quadrupole's momentum source.
+- Viscosity is two registry quantities, `kinematic_viscosity` and
+  `dynamic_viscosity`, each converted by its own factor. Neurde bans the bare name
+  `viscosity`. The compressible relaxation time is
+  $\tau = 1/2 + \mu_l/p_l$.

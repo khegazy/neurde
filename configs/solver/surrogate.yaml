@@ -1,0 +1,3 @@
+# The surrogate solver family: a neural operator maps observables to observables. Its
+# architecture is the `surrogate` group (`surrogate=fno`).
+type: surrogate

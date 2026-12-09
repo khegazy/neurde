@@ -1,0 +1,57 @@
+# Sod shock tube — transonic regime.
+#
+# Same physics stack as subsonic but with lower viscosity and gamma=1.4 (air).
+#
+# Run: python -m neurde.apps.simulate case=sod/transonic
+
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+  - /boundary_conditions: open_ends
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: transonic
+group: sod
+features: [shocks]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 3001
+      - 5
+    resolution: 1
+  temporal:
+    grid: 1000
+    resolution: 1
+lattice:
+  shifts:
+    - 0.4
+    - 0.0
+  use_static_weights: false
+physics:
+  parameters:
+    dimension: 1
+    prandtl: 0.71
+    dynamic_viscosity: 0.0001
+    specific_heat_ratio: 1.4
+collision:
+  stabilizer:
+    tolerances:
+      - 0.001
+      - 0.01
+      - 0.1
+      - 1.0
+    scales:
+      - 2.0
+      - 1.851
+      - 1.835
+      - 1.818
+initial_conditions:
+  interface: 0.5
+  left: { density: 1.0, temperature: 0.2 }
+  right: { density: 0.125, temperature: 0.16 }

@@ -1,0 +1,10 @@
+{
+ "build_solver": {
+  "kind": "function",
+  "signature": "(run_cfg: SolverRunConfig, *, logger: NeurdeProcessLog, process_config: ProcessConfig | None = None, discretization: DiscretizationConfig | None = None, reload: Reload | None = None, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None), plots_config: PlotsConfig | None = None, compile: bool = False) -> BaseSolver"
+ },
+ "get_model": {
+  "kind": "function",
+  "signature": "(model_type: Literal['learned_closure', 'stabilizer'], run_cfg: SolverRunConfig, *, logger: NeurdeProcessLog, population: str | None = None, process_config: ProcessConfig | None = None, discretization: DiscretizationConfig | None = None, reload: Reload | None = None, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None), compile: bool = False) -> BaseEquilibrium[Any] | ModuleDict | BaseStabilizer[Any]"
+ }
+}

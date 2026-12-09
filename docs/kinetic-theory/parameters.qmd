@@ -1,0 +1,65 @@
+---
+title: "Physics parameters"
+date: 2026-09-29
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+Hydra cases declare **authored** physics under `case.physics.parameters`. At compose
+time, Neurde validates and closes those values: the freestream Mach and Re, and the optional
+registered `parameters` hooks. Neurde then converts the result once into the runtime
+**`physics_parameters`**. It is a frozen dataclass of tensors on
+`NeurdeContext` and on the live physics.
+
+| Layer | Python type suffix | Where | Lifetime |
+| --- | --- | --- | --- |
+| Authoring | `*Parameters` | `neurde/config/physics/<name>.py` and the `PhysicsConfig` union | Compose and hooks only |
+| Runtime | `*PhysicsParameters` | `NeurdeContext.physics_parameters` (the `physics_parameters` of the physics reads it) | The whole run. The values are in the case's units outside a bracket and in the solver's units inside one. |
+| Policies | `PhysicsRunPolicies` | `BasePhysics.policies` | Non-physical options that the physics reads from the case config at construction, such as `convection_velocity`. |
+
+## Compose spine (`neurde/physics_schemes/base/`)
+
+- `complete_parameters(physics_cls, ...)` (`neurde/physics_schemes/base/parameters.py`) closes the inline freestream, runs the case hook and runs the `finish_parameters` of the physics. It returns `*Parameters`.
+- `build_context` and `lattice_context` (`neurde/context/build.py`) run `complete_parameters` and then `PhysicsParameters.from_case_parameters`. `lattice_context` builds a context with no case behind it. It has no obstacle and no hook, so the reference length of a Reynolds number is the first length of the grid.
+- `*PhysicsParameters` is generic over the `*Parameters` that builds it: `BasePhysicsParameters[CaseT]`, and `IsothermalPhysicsParameters[CaseT]` for the isothermal physics. So `from_case_parameters(parameters, *, numeric, reference_temperature, temperature_scale, units)` and `eos_temperature_scale(parameters, *, length, time, units)` are typed on the class that does the conversion. `BasePhysics[PhysicsParametersT]` takes only the runtime type. `physics_cls.PhysicsParameters` is the entry to both. A contract test (`test_a_physics_parameters_are_built_from_the_block_its_case_authors`) checks that the type argument is the model that the `physics:` block validates `parameters` as.
+- Read a parameter by field, off the class of the physics. `NeurdeContext.physics_parameters_as(CompressibleFluidsPhysicsParameters, reader="…")` narrows the parameters to the class that has `Cv` or `R_specific`. A run of another physics raises a `TypeError` that names the reader, not a missing key. `reference.density` and `reference.temperature` are on every `ReferenceState`. They are `None` where the physics has none: shallow water has a height. Weakly compressible and MHD state their temperature on the parameters, and `reference_temperature` reads the temperature either way. `as_mapping()` is for name resolution only: a selector, a resume key list or a generic viz panel. A contract test (`test_physics_parameters_are_read_by_field_not_by_key`) lists the modules allowed to call it, and the list only shrinks.
+- A boundary that needs an observable in the case's units reads `ctx.physics_parameters.case`. It hands the value to `scalar_to` of the solver. Inside a step, the context is in the solver's units, and converting twice is wrong.
+- `StatedByPressure.get_density(p, T)` is the equation of state of the physics, for a pressure boundary. A physics with no equation of state (acoustic, shallow water) does not list the capability, and Neurde refuses a pressure boundary on it. Compressible MHD does not list it either, because a primitive triple cannot state its magnetic field. A physics whose gas is ideal (compressible, MHD) writes the inversion of `p = R_specific rho T` itself. The inversion is of the pressure that the physics *records*. The weakly compressible isothermal physics records the fluctuation `cs^2 (rho - rho_0)`, so it inverts that: `rho = rho_0 + p' / cs^2`. A physics that records a pressure keeps `get_density(get_pressure(x)) == x`.
+- `BaseParameters`, the shared YAML schema in `neurde/config/physics/base.py`, holds `dimension` and the policy option that every physics takes: `convection_velocity`. `PhysicsRunPolicies` reads it.
+
+## Hydra and control vocabulary (breaking rename)
+
+| Old | New |
+| --- | --- |
+| `case.physics.system_parameters` | `case.physics.parameters` |
+| `system_parameters_calculator` | `parameters_calculator` |
+| `system_parameters_calculator_<case>` | a `parameters` hook registered on the case's initializer |
+
+## Contributor layout
+
+Per physics under `neurde/physics_schemes/<name>/`:
+
+- `parameters.py` holds the dataclass `*PhysicsParameters` and `from_case_parameters`. For an equation of state that pins the temperature scale, it also holds `eos_temperature_scale`. The authored half, the Pydantic `*Parameters` and the nested `*ReferenceSpec`, is `neurde/config/physics/<name>.py`. So `config` imports no physics.
+- `physics.py` holds the physics class, and `finish_parameters` where the physics adds to the completion.
+- Compose-closed checks live on `*Parameters`, in `validate_compose_closed` and the validators, not on the physics class.
+
+The Hydra envelope of each physics lives beside its parameters, in
+`neurde/config/physics/<name>.py`. It is a subclass of `PhysicsBlockConfig` in
+`neurde/config/physics/base.py`.
+
+`PhysicsBlockConfig` carries `type`, `parameters` and what every physics takes: `output_variables` and `forcing_term`. A physics holds its own blocks on its own config, such as the `population_lattices` of the compressible physics. A case that authors such a block on another physics fails at compose.
+
+`base/` and `common/` import no concrete physics (`test_the_shared_physics_layers_do_not_import_a_concrete_physics`). What differs by physics is a classmethod on `BasePhysics` that the physics overrides, as `authored_population_lattices` is.
+
+`neurde/config/components/physics.py` is only the discriminated union and its re-exports.
+
+See also [Physics authoring](../tutorials/physics-authoring.qmd) and [Physics](physics.qmd).

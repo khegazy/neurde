@@ -1,0 +1,6 @@
+# One epoch: composes and runs end to end in seconds (tests, wiring checks).
+defaults:
+  - default
+  - _self_
+loop:
+  epochs: 1

@@ -1,0 +1,456 @@
+{
+ "BaseEddyClosure": {
+  "abstract": [],
+  "init": "(config: EddyConfig, numeric: Numeric, lattice: Lattice) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "BruggemanEffectiveViscosity": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "exponent": {
+     "default": 0.5,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "porosity_floor": {
+     "default": 0.001,
+     "exclusiveMinimum": 0.0,
+     "maximum": 1.0,
+     "type": "number"
+    },
+    "porosity_observable": {
+     "default": "porosity",
+     "type": "string"
+    },
+    "type": {
+     "const": "bruggeman",
+     "default": "bruggeman",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "ClosureContext": {
+  "abstract": [],
+  "init": "(numeric: Numeric, lattice_config: LatticeConfig, lattice: Lattice, logger: NeurdeProcessLog, context: NeurdeContext, device: device, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "DucrosSensor": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "coefficient": {
+     "minimum": 0.0,
+     "type": "number"
+    },
+    "order": {
+     "default": 1,
+     "enum": [
+      1,
+      2
+     ],
+     "type": "integer"
+    },
+    "type": {
+     "const": "ducros_sensor",
+     "default": "ducros_sensor",
+     "type": "string"
+    },
+    "vorticity_weight": {
+     "default": 100.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    }
+   },
+   "required": [
+    "coefficient"
+   ],
+   "type": "object"
+  }
+ },
+ "EDDY_CLOSURE_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "EFFECTIVE_VISCOSITY_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "EFFECTIVE_VISCOSITY_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "EddyConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "constant": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "EffectiveViscosity": {
+  "abstract": [],
+  "init": "(config: ConfigT, ctx: ClosureContext) -> None",
+  "kind": "class",
+  "methods": {
+   "learned": "property(self) -> LearnedStabilizer[Any] | None"
+  }
+ },
+ "EffectiveViscosityConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "EffectiveViscosityConfigBase": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "GRADIENT_OPERATORS": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "GradientOperator": {
+  "abstract": [],
+  "init": "(frequency: GradientFrequency, dimensions: frozenset[int] | None = None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "PressureSensor": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "coefficient": {
+     "minimum": 0.0,
+     "type": "number"
+    },
+    "type": {
+     "const": "pressure_sensor",
+     "default": "pressure_sensor",
+     "type": "string"
+    }
+   },
+   "required": [
+    "coefficient"
+   ],
+   "type": "object"
+  }
+ },
+ "SHOCK_VISCOSITY_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "SHOCK_VISCOSITY_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "ShockConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "ShockViscosityConfigBase": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "ShockViscositySensor": {
+  "abstract": [
+   "viscosity"
+  ],
+  "init": "(config: ConfigT) -> None",
+  "kind": "class",
+  "methods": {
+   "viscosity": "(self, observables: Mapping[str, Tensor], *, mass_observable: str, pressure: Tensor, spacings: Sequence[float], periodic: Sequence[bool], dt: float | Tensor, eps: float) -> Tensor"
+  }
+ },
+ "SubgridConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "EddyConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "constant": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "EffectiveViscosityConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "ShockViscosityConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "eddy": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/EddyConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "effective": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/EffectiveViscosityConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "shock": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ShockViscosityConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "TauNetEffectiveViscosity": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "default": "gelu",
+     "type": "string"
+    },
+    "alpha_init": {
+     "default": 2.0,
+     "type": "number"
+    },
+    "alpha_max": {
+     "default": 3.0,
+     "type": "number"
+    },
+    "alpha_min": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "kernel_size": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      }
+     ],
+     "default": 3
+    },
+    "layer_widths": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "log_clamp": {
+     "default": 15.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "type": {
+     "const": "tau_net",
+     "default": "tau_net",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "register_eddy_closure": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[TEddyClosure], TEddyClosure]"
+ },
+ "register_effective_viscosity": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[T], T]"
+ },
+ "register_gradient_operator": {
+  "kind": "function",
+  "signature": "(name: str, *, dimensions: Collection[int] | None = None) -> Callable[[GradientFrequency], GradientFrequency]"
+ },
+ "register_shock_viscosity": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[T], T]"
+ }
+}

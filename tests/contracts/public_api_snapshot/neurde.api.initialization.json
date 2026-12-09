@@ -1,0 +1,538 @@
+{
+ "CaseInitialConditions": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": true,
+   "properties": {},
+   "type": "object"
+  }
+ },
+ "DoubleShearLayerIC": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "density": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "epsilon": {
+     "minimum": 0.0,
+     "type": "number"
+    },
+    "height": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "lambda": {
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "pressure": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "velocity": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "lambda",
+    "epsilon"
+   ],
+   "type": "object"
+  }
+ },
+ "InitialConditions": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "density": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "height": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "pressure": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "velocity": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "InitializeContext": {
+  "abstract": [],
+  "init": "(case_id: str, group: str | None, discretization: DiscretizationConfig, physics: PhysicsConfig, boundary_conditions: BoundaryConditions, authored_initial_conditions: Mapping[str, Any], N_simulations: int, require_faces: bool) -> None",
+  "kind": "class",
+  "methods": {
+   "from_run": "classmethod(cls, run_cfg: SolverRunConfig, discretization: DiscretizationConfig | None = None) -> InitializeContext",
+   "physics_reference": "property(self) -> Mapping[str, Any]"
+  }
+ },
+ "InitializeResult": {
+  "abstract": [],
+  "init": "(fields: Fields, population_corrector: InitialPopulationCorrector | None = None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "Initializer": {
+  "abstract": [],
+  "init": "(cases: tuple[str, ...], paint: Paint[IC], initial_conditions: type[IC]) -> None",
+  "kind": "class",
+  "methods": {
+   "for_cases": "(self, *cases: str) -> Initializer[IC]",
+   "parameters": "(self, calculator: ParametersCalculator) -> ParametersCalculator",
+   "population_corrector": "(self, corrector: Corrector[IC]) -> Corrector[IC]",
+   "validate": "(self, authored: Mapping[str, object], *, case: str) -> IC"
+  }
+ },
+ "IsentropicVortexIC": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "boost": {
+     "items": {
+      "type": "number"
+     },
+     "type": "array"
+    },
+    "center": {
+     "default": [
+      0.5,
+      0.5
+     ],
+     "maxItems": 2,
+     "minItems": 2,
+     "prefixItems": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "type": "array"
+    },
+    "density": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "height": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "pressure": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "radius": {
+     "default": 1.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "strength": {
+     "default": 5.0,
+     "type": "number"
+    },
+    "temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "velocity": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "boost"
+   ],
+   "type": "object"
+  }
+ },
+ "RiemannIC": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "RiemannState": {
+     "additionalProperties": false,
+     "properties": {
+      "density": {
+       "type": "number"
+      },
+      "pressure": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "temperature": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "velocity": {
+       "default": 0.0,
+       "type": "number"
+      }
+     },
+     "required": [
+      "density"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "boost": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "density": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "height": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "interface": {
+     "exclusiveMaximum": 1.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "left": {
+     "$ref": "#/$defs/RiemannState"
+    },
+    "normal": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "pressure": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "right": {
+     "$ref": "#/$defs/RiemannState"
+    },
+    "temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "velocity": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "left",
+    "right",
+    "interface"
+   ],
+   "type": "object"
+  }
+ },
+ "RiemannState": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "density": {
+     "type": "number"
+    },
+    "pressure": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "velocity": {
+     "default": 0.0,
+     "type": "number"
+    }
+   },
+   "required": [
+    "density"
+   ],
+   "type": "object"
+  }
+ },
+ "Verifier": {
+  "abstract": [],
+  "init": "(cases: tuple[str, ...], verify: VerifyCaseFn) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "ambient_observables": {
+  "kind": "function",
+  "signature": "(solver: KineticSolver, ctx: InitializeContext, *, density: float | None = None, temperature: float | None = None, default: float | None = None, streaming_axes: Collection[int] = (), solid: Tensor | None = None) -> Callable[..., dict[str, Tensor]]"
+ },
+ "box_fractions": {
+  "kind": "function",
+  "signature": "(solver: KineticSolver, *cell_centres: Tensor) -> tuple[Tensor, ...]"
+ },
+ "cells_from_middle": {
+  "kind": "function",
+  "signature": "(solver: KineticSolver, *cell_centres: Tensor) -> tuple[Tensor, ...]"
+ },
+ "initial_state": {
+  "kind": "function",
+  "signature": "(solver: BaseSolver, run_cfg: SolverRunConfig, observables: Callable[..., Mapping[str, Tensor | float]]) -> Fields"
+ },
+ "initializer": {
+  "kind": "function",
+  "signature": "(*cases: str, initial_conditions: type[InitialConditions] | None = None) -> Callable[..., Initializer[InitialConditions]]"
+ },
+ "initializer_for": {
+  "kind": "function",
+  "signature": "(module: ModuleType, case: str) -> Initializer[InitialConditions]"
+ },
+ "initializers_of": {
+  "kind": "function",
+  "signature": "(module: ModuleType) -> dict[str, Initializer[InitialConditions]]"
+ },
+ "load_initialize": {
+  "kind": "function",
+  "signature": "(module: ModuleType) -> InitializeFn"
+ },
+ "non_equilibrium_from_strain": {
+  "kind": "function",
+  "signature": "(solver: KineticSolver, density: Tensor, strain: Tensor) -> Tensor"
+ },
+ "paint_double_shear_layer": {
+  "kind": "function",
+  "signature": "(solver: KineticSolver, ctx: InitializeContext, ic: DoubleShearLayerIC) -> Fields"
+ },
+ "paint_observables": {
+  "kind": "function",
+  "signature": "(solver: KineticSolver, ctx: InitializeContext, observables: Callable[..., Mapping[str, Tensor | float]], *, mesoscopic: Mapping[str, float] | None = None) -> Fields"
+ },
+ "paint_riemann": {
+  "kind": "function",
+  "signature": "(solver: KineticSolver, ctx: InitializeContext, ic: RiemannIC) -> Fields"
+ },
+ "paint_vortex": {
+  "kind": "function",
+  "signature": "(solver: KineticSolver, ctx: InitializeContext, ic: IsentropicVortexIC) -> Fields"
+ },
+ "reference_state": {
+  "kind": "function",
+  "signature": "(solver: KineticSolver, ctx: InitializeContext, name: str, *, stated: float | None = None, default: float | None = None) -> float"
+ },
+ "run_initialize": {
+  "kind": "function",
+  "signature": "(solver: KineticSolver, run_cfg: SolverRunConfig, discretization: DiscretizationConfig | None) -> InitializeResult"
+ },
+ "stage_boundary": {
+  "kind": "function",
+  "signature": "(fields: Fields, ctx: InitializeContext, *, solver: KineticSolver) -> Fields"
+ },
+ "verifier": {
+  "kind": "function",
+  "signature": "(*cases: str) -> Callable[[VerifyCaseFn], Verifier]"
+ }
+}

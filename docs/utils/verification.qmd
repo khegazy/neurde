@@ -1,0 +1,175 @@
+---
+title: "Case Verification"
+date: 2026-07-24
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+Verification is the paper and analytic **acceptance** of physics cases. It is separate from the pytest
+unit tests and from the data-generating `simulate`. The entry point is:
+
+```bash
+python -m neurde.apps.verify case=<group>/<case_id> …
+```
+
+The first consumer is the continuum-IBM thermal Couette case
+([method page](../lattice-boltzmann/continuum-ibm.qmd)).
+
+## Verify vs simulate vs pytest
+
+| | **pytest** | **`task=verify`** | **`task=simulate`** |
+| --- | --- | --- | --- |
+| Goal | Contracts, shapes, registries, tiny numeric invariants | Paper / analytic gates | Produce rollout datasets |
+| Runtime | Seconds | Seconds → hours | Minutes → hours |
+| CI default | Yes | No (opt-in / Slurm / local) | No |
+| Owns gates | Rarely | Case gates + citations | IO / conservation monitors |
+
+Do **not** put “compare to Table 2 / exact Riemann \(L^2\)” under `tests/`.
+Long physics campaigns do not belong in the pytest suite.
+
+```{mermaid}
+flowchart LR
+  A[case YAML + initialize.py] --> B[apps.verify]
+  B --> C[in-process protocol]
+  C --> D[verify_case hook]
+  D --> E[VerificationReport JSON]
+  F[reference.py fields/gates/score] --> D
+```
+
+## CLI
+
+```bash
+# Analytic-seeded BC hold (fast gate) — continuum IBM Couette
+python -m neurde.apps.verify case=ibm/thermal_couette \
+  task.protocol=hold_analytic task.steps=200 launch.device=cuda
+
+# Unseeded spin-up toward steady / paper Table 2 length
+python -m neurde.apps.verify case=ibm/thermal_couette \
+  task.protocol=spinup task.steps=40000 launch.device=cuda
+```
+
+The exit code is **0** if the `passed` field of the case report is true, and **1** otherwise.
+The app writes a machine-readable `verification_report.json` under the Hydra
+`paths.run_dir`, with the same layout as the other apps:
+`outputs/<group>/<case>/verify/job_…/`.
+Conduction holds can also write a `conduction_profiles.png`.
+
+### Task knobs (`configs/task/verify.yaml`)
+
+| Key | Role |
+| --- | ---- |
+| `protocol` | `spinup` (default) or `hold_analytic` |
+| `steps` | Accepted-step count. `null` uses the case `discretization.temporal.grid`. Default `null`. |
+| `seed_analytic` | Force the analytic initial-condition seed. `hold_analytic` also seeds when the case module provides `prepare_hold_analytic`. Default `false`. |
+| `gates` | Optional overrides for soft ceilings. Neurde merges them into the case `gates`. Default: empty. |
+| `quiet` | `true` suppresses the rollout, sim-stats and conservation cadence (training-style). Default `false`: progress logging follows the root `runtime_logging.every_n`, like simulate. |
+
+The in-process protocol always uses `save_results=False` and
+`record_forecast=False` so long rollouts do not retain an \(O(T)\) device
+tape. Console output is the live signal.
+
+## Group API
+
+The discovery mirrors that of `initialize.py` under [`simulations/`](https://github.com/khegazy/kinet/blob/main/simulations/README.md):
+
+```text
+simulations/<group>/
+  <case>.yaml
+  initialize.py     # @initializer("<case id>", ...)  (existing)
+  verify.py         # @verifier("<case id>", ...)  (optional per group)
+  reference.py      # fields / gates / score  (optional; fixed name)
+```
+
+A group without `verify.py` fails the app with `FileNotFoundError: simulations/<group> has no
+verify.py`, not a pytest skip. Not every group needs a verifier on day one.
+
+### `verify.py`
+
+Scoring hooks keep the stable signature:
+
+```python
+def verify_<case_id>(solver, cfg, *, dim: int, artifacts) -> dict:
+    ...
+```
+
+A module-level `verify(...)` override is optional, with the same pattern as a custom
+`initialize`. Optional protocol hooks use the **`Fields`** object (the same as
+the simulate step spine):
+
+| Hook | When |
+| ---- | ---- |
+| `prepare_hold_analytic(solver, fields)` | `task.protocol=hold_analytic` (alias entry: `seed_analytic_gap`) |
+| `format_report(report_dict, *, device)` | Richer CLI text than the generic summary |
+
+Paint the observables on `fields.observables`, then call
+`solver.compute_equilibrium_populations(fields)` (or a case helper that sets
+`F = Feq` from the painted observables) before the protocol advances time.
+
+**`artifacts`** from the protocol runner include at least `observables`,
+`spatial_grid`, `protocol`, `steps` and `seed_analytic`.
+
+Return a plain dict. The package normalizes it to `VerificationReport`:
+
+| Field | Role |
+| ----- | ---- |
+| `case` / `group` | Identity |
+| `passed` | Soft-gate aggregate (drives exit code) |
+| `metrics` / `gates` / `checks` | Numbers, ceilings, per-check booleans |
+| `citation` | Paper / DOI string |
+| `protocol`, `steps` and others | Bookkeeping |
+
+### `reference.py`
+
+Use one module name for each group (never `couette_reference.py`). When the case is a
+field-vs-field comparison, expose:
+
+```python
+def fields(cfg, grid, *, dim, device=None, dtype=None) -> dict[str, Tensor]: ...
+def gates(cfg=None) -> dict[str, float]: ...
+def score(predicted, reference, *, mask=None, ...) -> dict[str, float]: ...
+```
+
+Integral-only checks (Cd, mass) can score entirely inside `verify_<case>`.
+
+### Package vs groups
+
+| Layer | Owns |
+| ----- | ---- |
+| `neurde/reference/` | Reusable **engines** (for example, the exact Riemann sampler) |
+| `simulations/<group>/reference.py` | Case / group closed forms and paper thresholds |
+| `neurde/verification/` | Load hooks, run protocol, emit report |
+| `neurde.apps.verify` | Hydra compose spine |
+
+The [developer guide](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/developer_guide.md) has the contributor conventions: verify-first acceptance, paper deviations, caveat
+logging and repo hygiene. Neurde recovered it as a note from an earlier version of the docs. Parts of it no longer match the code.
+
+## Adding a new verify case
+
+1. Ensure `simulations/<group>/initialize.py` can build the problem.
+2. Add `simulations/<group>/reference.py` if you need analytic / paper
+   fields (`fields` / `gates` / `score`).
+3. Add `simulations/<group>/verify.py` with `verify_<case_id>` (and
+   `prepare_hold_analytic(solver, fields)` if useful).
+4. Emit paper caveats through YAML and `logger.warning` (see
+   [developer guide](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/developer_guide.md), section "Runtime caveats").
+5. Run `python -m neurde.apps.verify case=<group>/<case> …` and record
+   measured results next to the gates.
+6. Link the case from the relevant Quarto method page.
+
+## Related
+
+- [Developer guide](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/developer_guide.md)
+- [Quickstart — tasks](../tutorials/quickstart.qmd#tasks-reference)
+- [Simulations layout](https://github.com/khegazy/kinet/blob/main/simulations/README.md)
+- [Conservation monitoring](conservation.qmd) (co-required for IBM and for closed domains in many cases)
+- [Continuum IBM](../lattice-boltzmann/continuum-ibm.qmd)
+- [Fields](../kinetic-theory/fields.qmd)

@@ -1,0 +1,112 @@
+# Copyright (c) 2025-2026 The Neurde authors
+# SPDX-License-Identifier: Apache-2.0
+"""
+The check and the merge that make a run read the rollouts of several cases.
+
+:func:`with_members` refuses a case that differs from the run in more than its physics
+parameters. Then it lists the cases in the training dataset of the run as a mixture.
+
+``compose.py`` imports it in ``compose_mixture``. The structure check is its own
+concern, and ``compose.py`` is already long.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+from neurde.config.components.training import DatasetTrainConfig, MixtureMember
+from neurde.config.plain import to_plain_value
+from neurde.config.run_models import NeurdeRunConfig
+from neurde.config.task_models import rollout_dataset
+from neurde.utils.dict_utils import flatten_nested_dict
+
+
+def _without_recording(block: object) -> object:
+    """The block without the ``output_dists`` that a model records."""
+    if isinstance(block, dict):
+        return {
+            key: _without_recording(value)
+            for key, value in block.items()
+            if key != "output_dists"
+        }
+    return block
+
+
+def _structure(run_cfg: NeurdeRunConfig) -> dict[str, Any]:
+    """What the cases of a mixture share: the form of the problem, not its values."""
+    case = run_cfg.case
+    discretization = to_plain_value(case.discretization)
+    # The cells a grid has and the steps a rollout ran are not what a model is built for.
+    # The spacing and the step are.
+    resolutions = {
+        axis: discretization[axis]["resolution"] for axis in ("spatial", "temporal")
+    }
+    return (
+        {
+            name: to_plain_value(getattr(case, name))
+            for name in ("lattice", "collision", "units", "solver")
+        }
+        | {
+            # What the run recorded of its closures (``output_dists``) is not what made the data.
+            "equilibrium_closure": _without_recording(
+                to_plain_value(case.equilibrium_closure)
+            )
+        }
+        | {
+            "resolution": resolutions,
+            "physics.type": case.physics.type,
+            "dtype": run_cfg.precision.dtype,
+        }
+    )
+
+
+def with_members(
+    run_cfg: NeurdeRunConfig, members: Sequence[NeurdeRunConfig]
+) -> NeurdeRunConfig:
+    """
+    Make a run read the rollouts of its members too.
+
+    The members are the run's other cases, composed as it is. The cases can differ in
+    their physics parameters, such as a Reynolds number or an initial condition. They
+    can differ in how many cells they have. They must not differ in the physics type,
+    the lattice, the collision and the solver. They must not differ in the cell size,
+    the step, the units, the precision and the closures that produced the data. One
+    model is built for the first case and applied to every sample.
+
+    Args:
+        run_cfg: The run of the first case.
+        members: The runs of the other cases.
+
+    Returns:
+        A deep copy of ``run_cfg`` whose training dataset lists the members as its mixture.
+
+    Raises:
+        ValueError: If a member differs from ``run_cfg`` in more than its physics
+            parameters. The message lists each leaf that differs.
+    """
+    reference = _structure(run_cfg)
+    for member in members:
+        a, b = flatten_nested_dict(reference), flatten_nested_dict(_structure(member))
+        differences = [
+            f"  {path}: {run_cfg.case_path} {a.get(path)!r}, {member.case_path} {b.get(path)!r}"
+            for path in sorted(a.keys() | b.keys())
+            if a.get(path) != b.get(path)
+        ]
+        if differences:
+            raise ValueError(
+                f"{member.case_path} cannot be mixed with {run_cfg.case_path}; they differ "
+                "in more than their physics parameters:\n" + "\n".join(differences)
+            )
+    mixed = run_cfg.model_copy(deep=True)
+    dataset = rollout_dataset(mixed.task)
+    assert isinstance(dataset, DatasetTrainConfig)
+    assert all(member.case.simulation_subdir for member in members)
+    dataset.mixture = [
+        MixtureMember(
+            simulation=str(member.case.simulation_subdir),
+            physics_config=to_plain_value(member.case.physics),
+        )
+        for member in members
+    ]
+    return mixed

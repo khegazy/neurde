@@ -1,0 +1,76 @@
+# A NACA 0012 airfoil in a Mach 1.5 stream at chord Reynolds number 1e4 (2D).
+#
+# The section is the analytic 4-digit outline of `neurde.obstacles.naca`, rasterized by the
+# `Airfoil` geometry. The case states the leading edge as a distance from the corner of
+# the box, in cells: the chord is 150 cells, the leading edge is 100 cells from the inflow
+# face, and y = 300 is the middle of the 600 cells. The domain is seven chords by four.
+# Change the section with `++case.obstacles.0.naca=2412`, the pitch with
+# `++case.obstacles.0.angle_of_attack_deg=4`.
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: naca0012
+group: flow_around_objects
+features: [shocks]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 1050
+      - 600
+    resolution: 1
+  temporal:
+    grid: 1000
+    resolution: 1
+# lattice.shifts: 0.4 of the freestream speed, U = Ma sqrt(gamma T) = 0.7937 at Ma 1.5 and
+# T 0.2. The extended equilibrium is signed at this Mach, so no population is clamped.
+lattice:
+  shifts:
+    - 0.3174901573277509
+    - 0.0
+  use_static_weights: false
+physics:
+  parameters:
+    mach: 1.5
+    reynolds: 10000
+    freestream_hold: reynolds
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+boundary_conditions:
+  x:
+    high:
+      type: neuman
+    low:
+      type: inlet
+  y:
+    low:
+      type: neuman
+    high:
+      type: neuman
+obstacles:
+  - kind: Airfoil
+    enforcement: link_wall
+    naca: "0012"
+    chord: 150
+    leading_edge: [100.5, 300.0]
+    min_section_cells: 2
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: isothermal
+      wall_temperature: 0.2
+      interior: fixed_equilibrium
+      reconstruction: halfway

@@ -1,0 +1,51 @@
+# The compressible Orszag-Tang vortex of orszag_tang_vortex on the finite-volume solver: the
+# face-flux transport on D2Q16, fixed gauge, periodic. The fastest wave of the initial state
+# is 0.9 lattice speeds (the node set reaches 2.33), the least dissipative range measured, so
+# the horizon of the lattice case, t = 0.5 in units where that wave crosses 0.1 cells a
+# step, is t = 0.5 * 2.603 / 0.9 = 1.446 here (the fastest wave of the unscaled state is
+# 2.603).
+#
+# relaxation_excess is the fraction of a step the collision takes (tau = relaxation_excess
+# dt, as the lattice collision), and the stabiliser here. Its best value grows with the grid,
+# about N / 5000: the density error against the lattice case at 1024^2 is least at 0.02 on
+# 128^2 (0.0125), 0.05 on 256^2 (0.0069, against 0.0144 at 0.02 and 0.0113 at 0.1) and 0.1 on
+# 512^2 (0.0065, against 0.0143 at 0.05 and 0.0085 at 0.2), so 0.05 is this grid's; at
+# 256^2 and Mach 3 the face-flux step stops at 0.01 and below, with or without the cleaning.
+#
+# Run: python -m neurde.apps.simulate case=compressible_mhd/orszag_tang_dugks launch.device=cuda
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_mhd
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: periodic_2d
+
+id: orszag_tang_dugks
+group: compressible_mhd
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [256, 256]
+    length: [1.0, 1.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 6000
+    length: 1.446
+    unit: "-"
+
+physics:
+  parameters:
+    relaxation_excess: 0.05
+
+solver:
+  cfl: 0.25
+  transport:
+    reconstruction:
+      limiter: mc
+
+initial_conditions:
+  cfl: 0.9

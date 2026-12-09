@@ -1,0 +1,17 @@
+# Static clipping, the default: gradients are scaled down to a global norm of
+# `max_grad_norm`. `enabled` is the adaptive clipper's switch (see adaptive.yaml), so it is
+# false here and the keys after `max_grad_norm` take no part.
+enabled: false
+
+# The cap. With `enabled: true` it is applied first and the adaptive rule of adaptive.yaml
+# follows, with the keys below.
+max_grad_norm: 1.0
+eps: 1e-8
+alpha: 0.97
+z_thresh: 2.5
+warmup_steps: 100
+mode: zscore
+clip_option: adaptive_scaling
+clip_factor: 1.0
+skip_update_on_spike: false
+reset_on_curriculum: true

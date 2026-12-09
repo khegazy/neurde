@@ -1,0 +1,12 @@
+# D1Q3 lattice — 1D, 3 velocities (Hermite-3 at T_L = 1/3 → integer units).
+#
+# Selected via: defaults: [lattice: d1q3]
+# Merged into physics.lattice.
+type: D1Q3
+# A constant offset added to every velocity of the set, one per axis (0: the standard set).
+# The finite-volume solver requires zeros.
+shifts:
+  - 0.0
+# true: the equilibrium weights are those of the lattice's reference temperature at every
+# temperature; false: they follow the cell's temperature.
+use_static_weights: true

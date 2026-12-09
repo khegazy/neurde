@@ -1,0 +1,63 @@
+# The doubly periodic shear layer: two counter-rotating tanh shear layers (lambda = 80) with
+# a sinusoidal cross-stream perturbation (epsilon = 0.05), weakly compressible (Ma = 0.1),
+# entropic BGK on D2Q9, in lattice units.
+#
+# This is the one base case of the group. What varies is stated where the case is run, as
+# an override: the Reynolds number (`case.physics.parameters.reynolds`), the grid
+# (`case.discretization.spatial.grid`) and the number of steps
+# (`case.discretization.temporal.grid`), which scales with the grid at fixed Mach number
+# (acoustic scaling, ~39 N steps). `experiments/entropic_learned_closure/` runs it at Re = 50k and
+# 100k on 512^2 (20000 steps), the resolution of its reference data, and at the grids its
+# stabilizer pretraining reads.
+#
+# The stabilizer reads the non-equilibrium part of F (`neq`, norm L2), so the
+# closure computes it on the live fields. A rollout file does not record it.
+
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: entropic
+  - /forecast: doubly_periodic
+id: shear_layer
+group: doubly_periodic
+features: [turbulence]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 512
+      - 512
+    resolution: 1
+  temporal:
+    grid: 20000
+    resolution: 1
+physics:
+  parameters:
+    mach: 0.1
+    reynolds: 50000
+    reference:
+      density: 1.0
+  output_variables:
+    - vorticity
+equilibrium_closure:
+  F:
+    type: entropic
+    output_dists:
+      - type: neq
+        variations:
+          - L2
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y
+coarse_grain:
+  ignore_datasets:
+    - stability_scale
+  skip_existing: true
+  scheduler: threads
+initial_conditions:
+  lambda: 80
+  epsilon: 0.05

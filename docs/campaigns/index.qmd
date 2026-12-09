@@ -1,0 +1,77 @@
+---
+title: "Neurde Campaigns"
+date: 2026-06-28
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+# Neurde Campaigns
+
+Neurde separates **single-run cases** from **multi-run campaigns**. For install, SLURM, and the standard single-case pipeline, see **[Neurde Quickstart](../tutorials/quickstart.qmd)** first.
+
+| Layer | What it is | Config | Entry point | Typical outputs |
+| ----- | ---------- | ------ | ----------- | ----------------- |
+| **Case** | One composed physics + task run | `simulations/…` + `configs/` Hydra groups | `python -m neurde.apps.{simulate,train,eval}` | `outputs/<group>/<case_id>/<task>/job_*` |
+| **Campaign** | Many runs over the same case (or case family) | `campaigns/grid/`, `campaigns/sweep/` or `campaigns/scaling/` | See docs below | `outputs/grids/…`, `outputs/sweeps/…`, `outputs/scaling/…` |
+
+Campaign YAMLs are **not** Hydra compose roots. They reference a case (`case: flow_around_objects/cylinder`) and emit **Hydra override strings** per trial or job.
+
+## Directory layout
+
+```
+configs/                  # Hydra composable presets (task, physics, collision, …)
+simulations/              # case YAMLs + initialize.py hooks
+
+campaigns/                # multi-run specs
+  grid/                   # grid templates (a design of overrides, no search)
+  sweep/                  # hyperparameter sweep templates + backends/
+  scaling/                # isoflop width-scaling campaigns
+
+neurde/campaigns/          # orchestration library
+  common/                 # shared overrides, run results, the trial launchers
+  grid/                   # GridConfig, PipelineConfig, planning, manifest, executor, CLI
+  sweep/                  # SweepConfig, search backends, CLI
+  scaling/                # CampaignSpec, manifest planning, analysis
+
+scripts/campaigns/        # operator CLIs (scaling plan/submit/export)
+
+outputs/
+  grids/<name>/<point_id>/…   # plus manifest.json and results.csv
+  sweeps/<name>/<trial_id>/…
+  scaling/<campaign_name>/…
+```
+
+## Documentation
+
+| Topic | Doc |
+| ----- | --- |
+| Install, SLURM, simulate → train → eval | **[Neurde Quickstart](../tutorials/quickstart.qmd)** |
+| A case over a design of overrides (Reynolds ladder, collision × grid, seeds), one job per point, or stages of such grids that wait on one another (simulate, train, finetune from the last) | **[Grid Campaigns](grids.qmd)** |
+| Hyperparameter sweeps (DeepHyper, Optuna, Nevergrad, SLURM trials) | **[Hyperparameter Sweeps](sweeps.qmd)** |
+| Isoflop width scaling (seed → cooldown, manifest planning) | **[Scaling Campaigns](scaling.qmd)** |
+| Single-run Hydra cases and overrides | **[Neurde Configuration](../config/index.qmd)** |
+
+## Outputs and checkpoint wiring
+
+- **Single run:** Hydra sets `paths.run_dir` to `outputs/<group>/<case_id>/<task>/job_${STAMP}` (`STAMP` from submit scripts or `${now:…}` locally). SLURM logs: `<run_dir>/logs/<jobid>/slurm.out`.
+- **Grid point:** explicit `paths.run_dir=outputs/grids/<name>/<point_id>` (via `neurde.campaigns.grid.run`). A simulate point files its dataset under its identity key, and not here.
+- **Sweep trial:** explicit `paths.run_dir=outputs/sweeps/<name>/<trial_id>` (via `neurde.campaigns.sweep.run`).
+- **Scaling job:** manifest rows carry pre-baked `hydra_overrides` including `paths.run_dir` under `outputs/scaling/<campaign>/…`.
+- **Solver eval** names the weights it evaluates: `weights.solver=<train run or checkpoint>`.
+
+**Learned closure → solver:** `train_solver` names the closure runs it starts from (`weights.G=outputs/<case>/train_component/seed-<N>`). A campaign pins each trial's weights in its overrides. A SLURM dependency (`afterok`) therefore only orders the jobs, and it cannot pick another seed's weights. `…/checkpoints/save-optimal.pt` is a stable file name for the newest optimal. See [Weights](../config/training.qmd#component-pretrain).
+
+## Optional dependencies
+
+```bash
+uv sync --extra hyperopt   # DeepHyper, Optuna, Nevergrad sweep backends
+uv sync --extra scaling    # VPNLS isoflop surface fitting
+```

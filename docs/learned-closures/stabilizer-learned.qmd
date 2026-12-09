@@ -1,0 +1,366 @@
+---
+title: "Learned stabilizers"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+This page describes the learned stabilizers: how to train one, the features it reads, its front end and output chart and the entropy-root DEQ. A learned model needs a rollout and a training run.
+It is a separate page because its reader trains and evaluates a network.
+The [stabilizer page](stabilizer.qmd) holds the table of types and what numeric and learned models share. The numeric models are on [Numeric stabilizers](stabilizer-numeric.qmd).
+
+## Train a stabilizer
+
+The first command trains the stabilizer alone, on a recorded rollout.
+
+```bash
+python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_deq_fneq \
+  "case.discretization.spatial.grid=[256,256]" case.discretization.temporal.grid=10000 \
+  task=train_component task.target=collision
+```
+
+To train the solver with a pretrained stabilizer checkpoint, name the run directory of the first command in `weights.stabilizer`:
+
+```bash
+python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_deq_fneq \
+  "case.discretization.spatial.grid=[256,256]" case.discretization.temporal.grid=10000 \
+  task=train_solver weights.stabilizer=<run directory of the train_component run>
+```
+
+Without `weights.stabilizer`, the solver run trains the stabilizer network from its initial weights.
+
+## System-parameter input features
+
+Learned stabilizers resolve each entry in `input_observables` from the
+batch first. They then fall back to a **scalar** key in `physics.parameters`, which they broadcast
+over the spatial grid. The same helper backs learned closure
+(`neurde/solver/base/input_spec.py`).
+
+The list can hold any scalar present after physics setup, such as `reynolds`,
+`prandtl`, `kinematic_viscosity` and the MHD `magnetic_resistivity`. The code rejects nested blocks such as
+`initial_conditions`. The user and the physics decide which parameters to condition on.
+Multi-regime training is the usual reason. A constant
+channel on a fixed-Re case is allowed but unused capacity.
+
+Example (Hydra override):
+
+```bash
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq task=train_component task.target=collision \
+  '+model.stabilizer.input_observables=[density,velocity,vorticity,reynolds]'
+```
+
+Some fixed-Re rollouts never wrote `reynolds` into HDF5. On them the code broadcasts the physics value
+automatically. It does so once `get_model` or the LBM solver wires
+`parameters` into the stabilizer module.
+
+A stabilizer that `train_component` trains alone has no grid, so it cannot take a derivative. A model that
+reads `vorticity` (`stabilizer_deq*`, `stabilizer_paper_entropy_root_deq`, `stabilizer_mlp_fneq`) needs a rollout that
+recorded it. The trainer refuses a rollout without it when it opens the data, with a `ValueError` that names the field.
+List `vorticity` under `physics.output_variables` of the case and simulate again. The same models take the
+vorticity from the solver inside `train_solver`. `eval` of the collision has no grid either and refuses the same rollout the
+same way, when it opens the data.
+
+## Departure-moment features and an MLP baseline
+
+The `departure_moments` calculator gives a learned stabilizer the terms of
+the entropy balance's expansion near equilibrium. With
+$z_i=(f_i-f^{\mathrm{eq}}_i)/f^{\mathrm{eq}}_i$ and weights
+$w_i=f^{\mathrm{eq}}_i/\sum_j f^{\mathrm{eq}}_j$, the moments are
+$M_n=\sum_i w_i z_i^n$, and the root of
+$H(f+\alpha(f^{\mathrm{eq}}-f))=H(f)$ is
+
+$$
+\alpha = 2-\frac{M_3}{3M_2}+\dots
+$$
+
+[@Hosseini2023b, Eqs. 59–60]. The leading term is a ratio of the third and second invariants of the
+strain rate [@Malaspinas2008]. Its variations, one
+channel per cell each, are `rms` $=\sqrt{M_2}$, the size of the departure, and `m3`, `m4` and
+`m5` $=M_n/M_2^{n/2}$, its shape (O(1) whatever its size). Declare it on the `stabilizer` block of the model
+(`models/<name>.yaml`) as
+
+```yaml
+input_dists:
+  - type: departure_moments
+    variations: [rms, m3, m4, m5]
+input_observables: []
+```
+
+(The dataset then loads `Feq`, because the task reads what the calculators of the model require.) `collision/stabilizer/learned: mlp_departure`
+is a pointwise MLP on these four channels.
+
+The table gives measurements on `doubly_periodic/shear_layer` ($Re = 5\times10^4$, 256$^2$, fp64, 600 steps, validation
+`weighted_mse` of $\alpha$ against the teacher's). They entered the page on 2026-10-13, the date of the commit that added them. The teacher's $|\alpha-2|$ is at
+most $1.3\times10^{-3}$ here, with p99 $\sim 3\times10^{-4}$:
+
+| model                         | output window $[\alpha_{\min},\alpha_{\max}]$ | valid loss at step 600                  |
+| ----------------------------- | --------------------------------------------- | --------------------------------------- |
+| `mlp` on the shipped features | [1, 3]                                        | 0.1–4, not decreasing                   |
+| `mlp_departure`               | [1, 3]                                        | $8\times10^{1}$                         |
+| `mlp_departure`               | 2 ± 5e-2                                      | $2\times10^{-1}$                        |
+| `mlp_departure`               | 2 ± 1e-2                                      | $4\times10^{-3}$                        |
+| `mlp_departure`               | 2 ± 1e-3                                      | $6\times10^{-5}$, falling monotonically |
+| `native_deq` (bf16 AMP)          | [1, 3]                                        | $0.7$–$1.7\times10^{-4}$, noisy         |
+
+A sigmoid chart over [1, 3] cannot resolve a departure of $10^{-5}$. The output
+window, not the architecture, set those numbers, and a window narrower than the range of the data
+clips. Every learned model now owns the chart described in the next section. With
+it, `mlp_departure` on the default [1, 3] interval, with no window to tune, reaches a
+validation loss of $4.3\times10^{-5}$ at step 600 (72 s). That is below the best hand-tuned
+window. The BGK baseline of this loss is $2.2\times10^{-4}$.
+
+## Front end and output chart of a learned model
+
+Every learned model has the same front end. Every one but `deq` and `paper_entropy_root_deq`
+(whose state is $\alpha$ itself, clamped to its interval) has the same output chart. Both
+are set once on `LearnedStabilizerConfig`:
+
+- **Front end** (`front_end:`, `neurde/normalization/front_end.py`). The front end centres each feature channel
+  on its median, divides it by its median absolute deviation and compresses it by
+  $\operatorname{asinh}$. That map is the identity within a few scales and logarithmic beyond. So a
+  departure of $10^{-6}$ and a density of 1 are both order one. A tail a thousand
+  scales out reaches the network at order ten. The statistics are _robust_, because a standard
+  deviation of a sparse nonequilibrium feature is its spikes. A pre-pass fits them once before the
+  first step. The pre-pass runs over `fit_batches` train batches and keeps
+  `cells_per_batch` random cells of each (`neurde/normalization/robust.py` and
+  `neurde/training/fitting.py`). The statistics then stay frozen. They are buffers, so they travel with
+  the checkpoint, and a model that carries a fit is not fitted again. A channel with more
+  than half its cells on the median falls back to the 0.9 quantile of the deviations. A
+  constant channel keeps scale 1. Until fitted, or with `transform: none`, features pass
+  unchanged. The code forms everything in the precision of `Fields`. The model casts to the network's
+  dtype as the last step before the network.
+- **Output chart** (`neurde/solver/lbm/collisions/common/chart.py`). The output
+  $y$ of the model is a coordinate for the departure from BGK,
+  $\delta=w\tanh(s\sinh(y)/w)$, $\alpha=\alpha_{\mathrm{init}}+\delta$. Here $s$ is the median
+  absolute departure of the teacher's scale in the train split. The same pre-pass fits it,
+  and it then stays frozen. $w$ is the distance from `alpha_init` to the end of the interval on
+  the side $y$ points to. The chart is $s\,y$ near $y=0$ (BGK), exponential in $y$ while
+  $\delta$ is inside the interval (a decade per 2.3 units of $y$). It saturates at the
+  interval's ends and never leaves them. It is invertible (the warm start of a DEQ
+  solve). The code forms $\alpha_{\mathrm{init}}+\delta$ in the precision of `Fields`, so a
+  departure of $3\times10^{-7}$ does not round against the 2 that the code adds it to.
+  `alpha_min < alpha_init < alpha_max` must hold.
+
+A `deq`-style model fitted inside a rollout (`train_solver`) has no pre-pass. The rollout makes its
+features there, and the model does not read them from a batch. Pretrain it with
+`train_component`, which fits it. The fit travels with the checkpoint.
+
+## Entropy-root DEQ
+
+`entropy_root_deq` learns a spatial map for the ELBM entropic scale $\alpha$
+that enforces
+
+$$
+H\!\left(f + \alpha(f_{\mathrm{eq}}-f)\right) = H(f_{\mathrm{pre}}).
+$$
+
+Near equilibrium $\alpha\approx 2$ recovers BGK. Away from equilibrium $\alpha$
+acts as a local artificial viscosity that restores the discrete H-theorem.
+
+The models that solve the entropy balance (`deq`, `entropy_root_deq`, `paper_entropy_root_deq`,
+`native_deq`) read `Feq` of their first population from every batch (`reads_equilibrium` on the
+config). A stabilizer task therefore loads it for them, whether or not it is one of their features.
+
+### Forward path
+
+1. **Encode once.** Mesoscopic and macroscopic inputs, such as $F$, $|F-F_{\mathrm{eq}}|$,
+   density, velocity and vorticity, go through the front end above. A small convolutional
+   encoder then maps them to a context $z$. The kernel size
+   is `encoder_kernel` (default 3, odd and positive). The encoder has no GroupNorm, because channel mixing and
+   re-centering crushed the sparse non-equilibrium structure that
+   $\alpha$ needs.
+2. **DEQ fixed point.** The state is an unconstrained latent $y$ with damped
+   update
+   $y_{k+1}=(1-\lambda)y_k+\lambda f_\theta(z,\tanh(y_k),h_k)$ ($y$ is the chart coordinate).
+   Spatial convolutions in $f_\theta$ use `update_kernel` (default 3, odd and positive).
+   The final readout is $1\times 1$.
+   Damping does not change the fixed point, but longer-horizon ablations need
+   $\lambda\approx 0.1$. The public $\alpha$ is the one of the chart, on the configured
+   $[\alpha_{\min},\alpha_{\max}]$ around `alpha_init`. The code enforces discrete
+   positivity separately via `project_alpha_positive_populations`
+   on the physics hints and the emitted scale. With
+   `precision.amp_enabled` (on `train_component` or `train_solver`), the run's
+   `PrecisionPolicy` goes to the model. The network weights are float32, and only
+   the **encoder** (and, in `native_deq`, the map) uses autocast. The entropy balance
+   $H$/$H'$, the chart, Broyden and the adjoint stay in `precision.dtype`. The
+   `numeric` of the model keeps that dtype (casting the weights does not change it). LBM collide,
+   stream and Feq keep `precision.dtype`. The feedforward learnables (`mlp`, `unet`, `cnn`,
+   `swin`) take the same policy, with autocast over the NN body.
+   U-Net also accepts `use_batch_norm: false` when BatchNorm would crush
+   sparse non-equilibrium channels.
+3. **Detached physics hints** $h_k$. The code computes them under `torch.no_grad()` at each
+   iteration, so gradients flow only through $f_\theta$. The hints are:
+   - entropy residual $G=H(\alpha)-H_{\mathrm{pre}}$ (high-gain symlog),
+   - direction cue that `physics_hint` selects: clipped Newton step from
+     $(G,H')$ (default) or high-gain symlog of $H'$ itself (`derivative`),
+   - instability indicator $\log(1+1/|H'|)$.
+
+Preset: `configs/collision/stabilizer/learned/entropy_root_deq.yaml`.
+
+### The paper's model (`paper_entropy_root_deq`) {#the-papers-model-paper_entropy_root_deq}
+
+`paper_entropy_root_deq` is the model _Learning the Entropic Relaxation_ describes in its
+Appendix C [@LaraBenitez2026, App. C]. The appendix has the encoder of equation 50, the update block of Table 3 and Algorithm 1. The model has the hint gains,
+initialisation, solver and precision of its Table 4 [@LaraBenitez2026, Table 4]. It can be compared with `entropy_root_deq`
+and `native_deq`, which grew out of it. The code is in `entropic/learned/paper_entropy_root_deq.py`. The preset is
+`configs/collision/stabilizer/learned/paper_entropy_root_deq.yaml`, and the model is
+`models/stabilizer_paper_entropy_root_deq.yaml`. Where it differs from `entropy_root_deq`:
+
+|                | `paper_entropy_root_deq`                                                                      | `entropy_root_deq`                                                      |
+| -------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| DEQ state      | $\alpha$ itself, $\alpha_{k+1}=2+\tanh(g_\theta)$, clamped to $[\alpha_{\min},\alpha_{\max}]$ | latent $y$, $\alpha=\alpha_{\text{init}}+\delta(y)$ on the fitted chart |
+| Damping        | none                                                                                          | $\lambda=0.1$                                                           |
+| Normalisation  | `GroupNorm` on the input and after every convolution                                          | none                                                                    |
+| Features       | raw (`front_end.transform: none`). The group norm scales them                                 | robust centre and scale, `asinh`                                        |
+| Initialisation | every convolution $N(0,0.01^2)$                                                               | readout and layers near zero, readout initialised apart                 |
+
+Both read their hints the same way. The residual is $\mathrm{sign}(G)\log(1+10^{10}|G|)$
+(`residual_hint_gain`). The Newton step is clamped to $\pm1$ through $\tanh(10^{3}\,\cdot)$
+(`newton_hint_gain`). The instability is $\log(1+1/(|H'|+g))$ clamped to $[0,5]$. The guard $g$ is $10^{-4}$ for the paper model and the machine epsilon for `entropy_root_deq`. Both run in
+float32 with the encoder alone in bf16 under `precision.amp_enabled`. The entropy balance, hints,
+solver and $\alpha$ stay in `precision.dtype`. Both train with `weighted_mse` and `jac_reg`. The paper model uses the paper's own `weighted_mse` (below), and `entropy_root_deq` uses the normalized one.
+
+The paper's Algorithm 1 [@LaraBenitez2026, Algorithm 1] lists $[f, f_{\mathrm{eq}}, \rho, u,\dots]$ as the encoder's input. The
+model preset therefore takes $F$, $F_{\mathrm{eq}}$, density, velocity and vorticity (22 channels on D2Q9).
+Table 4's 14 channels [@LaraBenitez2026, Table 4], with $\|f_{\mathrm{neq}}\|_2$ in place of $F_{\mathrm{eq}}$, are
+the ones of `models/stabilizer_deq_fneq.yaml`. Its solver is Broyden forward and backward with the implicit
+gradient: 18 iterations, tolerance $10^{-3}$, hidden width 64, five layers, ReLU.
+
+The ICML draft in which this model first appeared trained it on the 256² Re-50k run. It used `relative_mse`
+on `stability_scale` plus `jac_reg` (0.1), learning rate $2.5\cdot10^{-4}$ with
+`ReduceLROnPlateau`, gradient clip 0.25, 1000 epochs and batch 28. A rollout curriculum on 128²
+and 64² against the box-filtered fine run followed. `docs/notes/research/subgrid_apriori_stability_target.md`
+measures what one can and cannot ask that formulation to do on that run.
+
+### Native solver (`native_deq`)
+
+`native_deq` is the same surrogate (state, $\alpha$ interval, hints). It has the
+fixed-point solve and its gradient written here
+(`neurde/solver/lbm/collisions/entropic/learned/fixed_point.py`) instead of called from
+torchdeq. The model decides the precision. `entropy_root_deq`
+stays for comparison. The two share their parts
+(`entropic/learned/entropy_root_core.py`) and their parameter names, so a checkpoint of one
+loads into the other.
+
+- **Solver.** The solver runs limited-memory "good" Broyden on the damped map, per sample. A
+  sample has converged when its _relative_ per-cell RMS residual
+  $\mathrm{rms}(g(y)-y)/\mathrm{rms}(y)$ is below `solver.tol`. The state is
+  $\sim\!10^{-5}$ near equilibrium, so an absolute (or grid-summed) tolerance
+  means nothing. The relative one does not depend on the grid. Each look at
+  convergence (`check_every`) drops the converged samples from the working
+  set. The map is the dominant cost. The solver evaluates it only for the samples that still
+  need it. torchdeq, in contrast, evaluates the whole batch until the slowest sample
+  stops.
+- **Implicit gradient.** The solve runs without a graph. The code evaluates the map
+  once more with a graph, and the backward pass applies
+  $(I-J^\top)^{-1}$ to the incoming gradient. `adjoint: broyden` solves it,
+  `neumann` sums `neumann_terms` terms, and `jacobian_free` drops it [@Fung2022]. The code unrolls nothing.
+- **First layer.** The first convolution of
+  $[z,\tanh(y),h]$ is the sum of that of $z$ and that of $[\tanh(y),h]$.
+  $z$ is constant over the solve, so the code computes its share once. The
+  iteration convolves four channels, and the backward pass through $y$ never
+  sees $z$. The map is the same function.
+- **Precision.** The entropy balance, hints, $y$, Broyden and the adjoint run
+  in `precision.dtype`, and the code forms $\alpha-\alpha_{\mathrm{init}}$ there. With
+  `precision.amp_enabled`, only the two convolution stacks run in `amp_dtype`
+  (autocast on fp32 weights, channels-last). Their output returns to
+  `precision.dtype` before the code damps or compares it.
+- **Jacobian penalty.** Every DEQ model leaves, beside its scale, a probe of its map
+  at the fixed point (`deq_info["jacobian"]`). A forward that `jac_reg` does not score never calls it. The `jac_reg` term calls it on the steps that its cadence
+  selects (`every_n_steps`, `on_validation`, on every loss term). The probe returns
+  one Hutchinson draw $\|Jv\|^2/d$, $v\sim\mathcal N(0,I)$, whose mean is
+  $\|J\|_F^2/d$ [@Hutchinson1990]. $Jv$ is the forward-mode product
+  (`torch.func.jvp`). It is exact, has no step size, works also under bf16 autocast and needs only an
+  ordinary backward pass.
+  $J$ is that of the map $f_\theta$ of the network with the physics hints held (the
+  Jacobian that the implicit gradient uses). For `entropy_root_deq` that is the undamped
+  candidate $f_\theta$, not the damped step $(1-\lambda)y+\lambda f_\theta(y)$ that the
+  solver iterates. The implicit gradient $(I-J_f)^{-1}\partial f/\partial\theta$ does
+  not depend on $\lambda$. The
+  cadence does not rescale the weight: at `every_n_steps: 100` the mean weight of the term
+  is $\text{scale}/100$. With `activation: relu` the Jacobian is piecewise constant in
+  the injection of the encoder. The gradient of the penalty therefore reaches the update network and
+  not the encoder. A smooth activation (`gelu`, `silu`, `tanh`) reaches both.
+
+The table gives measurements on `doubly_periodic/shear_layer` ($Re = 5\times10^4$, 256$^2$, batch 16, fp64 + bf16 AMP, RTX
+5090, 300 steps, `jac_reg` off). A probe that is not part of the repository measured them. They entered the page on 2026-10-13, the date of the commit that added them:
+
+|                                     | ms/step, steps 20–40 → 280–300 | peak MiB |
+| ----------------------------------- | ------------------------------ | -------- |
+| `entropy_root_deq` (torchdeq)       | 141 → 215                      | 5224     |
+| `native_deq`, `adjoint: broyden`       | 80 → 117–129                   | 2666     |
+| `native_deq`, `adjoint: neumann`       | 79 → 120–137                   | 2602     |
+| `native_deq`, `adjoint: jacobian_free` | 65–70 → 104–110                | 2602     |
+
+The validation loss at step 300 is within the step-to-step noise of the two
+models (1.3–1.9e-4). It is one seed. It says "no loss of accuracy", not "better".
+
+### Supervised loss
+
+The `train_collision` recipe applies `weighted_mse` and `jac_reg` to the DEQ models (`deq`, `entropy_root_deq`, `native_deq`, `paper_entropy_root_deq`). It combines:
+
+- `weighted_mse` on recorded `stability_scale` in residual space
+  $\delta=\alpha-2$ (large `w_non_bgk` emphasizes sparse non-BGK cells). For `deq`,
+  `entropy_root_deq` and `native_deq` the loss normalizes the error by the detached per-sample target RMS
+  and scales it by $10^{-5}$. For `paper_entropy_root_deq` it is the loss of the entropic learned closure
+  paper's Appendix F.5 [@LaraBenitez2026, App. F.5], $\overline{(1+10^5|\delta_{\mathrm{target}}|)\,(\delta_{\mathrm{pred}}-\delta_{\mathrm{target}})^2}$,
+  with `normalize_by_target_rms: false` and a scale of 1 (`weighted_mse_paper` in the recipe).
+- `jac_reg`, the Hutchinson estimate of $\|J_f\|_F^2/d$ of the DEQ map (a soft Lipschitz constraint).
+
+This stage has no `thermo_second_law`. The physical
+$F'=F+\alpha\beta(F_{\mathrm{eq}}-F)$ needs $\beta=1/(2\tau)$, and $\tau$ is
+not on the stabilizer-train batch. H-theorem belongs in a later `train_solver` stage,
+when the collision operator applies the true ELBM update.
+
+`recipe=thermo` scores the stabilizer by the entropy root instead. The mirror state
+$F-\alpha(F-F_{\mathrm{eq}})$ must have the entropy of $F$, and `second_law_equality` charges the
+gap. `penalize_stability_scale` reports the departure of $\alpha$ from 2. Both read $F_{\mathrm{eq}}$ beside
+$F$ and the predicted scale. The task loads $F_{\mathrm{eq}}$ into the batch when the loss holds one of them, whichever model
+trains. A term that finds no $F_{\mathrm{eq}}$ raises a `KeyError` that names the keys of the prediction and the batch.
+
+Rollout and vorticity curricula belong to later `train_solver` stages, not to this
+one-step stabilizer pretrain.
+
+## Early-frame skip (`min_time_index`) {#early-frame-skip-min_time_index}
+
+Stabilizer supervision uses non-temporal snapshots with `target_shift=1`. Input
+fields at recorded index $t$ supervise `stability_scale` at $t+1$. That pairing
+matches the collide→stream→equilibrium→record order. The code computes $\alpha$ from the
+pre-stream state, while $F$/$F_{\mathrm{eq}}$ on disk are post-stream.
+
+Many early recorded targets are near-BGK or IC spin-up, so a plain or relative
+MSE collapses toward the constant $\alpha=2$ solution. The stabilizer dataloader
+preset therefore sets `min_time_index: 20` (absolute input-index floor after
+`data_split`). Override per case or on the CLI:
+
+```bash
+python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_deq_fneq \
+  "case.discretization.spatial.grid=[256,256]" case.discretization.temporal.grid=10000 \
+  task=train_component task.target=collision task.train.dataset.min_time_index=50
+```
+
+`task=eval task.target=collision` (`task/eval_collision`) states the same `min_time_index`.
+
+## Thinned rollouts and bursts
+
+The pair above is the populations at one step and the label of the next. A sample
+therefore needs two recorded frames at adjacent steps. A rollout thinned with
+`io.save_every_n=N` has none, because its frames are $N$ steps apart. The dataset refuses it
+and names the fix. Record bursts instead, `io.save_every_n=N io.save_burst=2`. The code records the steps
+$kN-1$ and $kN$, and each such pair is a sample. The dataset skips the other recorded frames
+(step 1, a final step off the cadence). `min_time_index` is a slot of the
+file (step $-1$), so on a burst rollout the window starts at the first recorded slot at or
+after it.
+
+Not exercised are bursts over several ranks and solver training on a thinned rollout beyond
+`testing/minimal`. For bursts over several ranks, `init_process` sets a CUDA device, so the CPU/gloo
+launch path is unsupported. A spaced-target run of an untrained learned solver on a driven case can
+diverge. The code reports that as a `FloatingPointError` (`require_forecast_completed`) and does not hide it.

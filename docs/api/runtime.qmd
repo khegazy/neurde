@@ -1,0 +1,664 @@
+---
+title: "Running and reading a run in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A solver steps a state. A **run** is the solver and everything that puts it on a machine. It has a config
+that Hydra composes from the project. It has a process and a layout of ranks, a file that the rollout
+writes and a checkpoint. It has a task that an app runs and a campaign that repeats it. The apps (`python -m neurde.apps.*`)
+join these parts. This page names the parts for a reader who works from Python.
+
+The module `neurde.api.runtime` holds the config models of those parts and the readers and writers of
+the rollout file. It holds the curricula and the manifest of a campaign. It also holds the registries that a plugin
+extends. The solver, the case and the physics live in other modules. See [Using Neurde from
+Python](../tutorials/library.qmd) for those.
+
+```python
+from neurde.api.runtime import GroupedRolloutReader, IOConfig, compose_run_config
+```
+
+This page maps the 75 names of the module by what a reader does, runs examples, and gives the recipe of
+a curriculum plugin. `tests/contracts/test_guide_runtime.py` runs the cells and the recipe of this page.
+
+## What the module holds
+
+Eight groups of names follow. A config model forbids a key that it does not declare, except where a row
+says that it allows extras. The [API reference](../reference/index.qmd) holds the fields and the
+docstring of each name.
+
+### Compose and launch a run
+
+| Name                 | What it is for                                                                                                                                  |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `compose_run_config` | Composes the run of an app from the project and the overrides, and returns the validated `NeurdeRunConfig`. It refuses an override of `plugins`. |
+| `PathsConfig`        | The `paths:` block: `data_root` (default `./datasets`), `dataset_path`, `run_dir`, `resume_from` and `preprocessing_dir`.                       |
+| `LaunchConfig`       | The `launch:` block: `device` (default `cuda`), `seed` (default 2025), `compile` (default false), data loading, the tracker and the Slurm job.  |
+| `SlurmLaunchConfig`  | The Slurm submission parameters of a launch preset: the submit script, the nodes and the walltime `time` (default `04:00:00`).                  |
+| `TrackerConfig`      | `launch.tracker`: the W&B or MLflow settings. `enabled` is false by default, so a run logs to no tracker.                                       |
+| `DistributedConfig`  | The process layout of a run for torchrun or Slurm. `is_distributed` and `is_slurm` are false by default, and `backend` is `auto`.                    |
+
+### Watch and steer a run
+
+| Name                        | What it is for                                                                                                                                      |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RuntimeLoggingConfig`      | The `runtime_logging:` block. `every_n` (default 500) is the step interval of the periodic events, and 0 turns them off.                            |
+| `NeurdeProcessLog`           | The process logger that models, solvers and components receive. `NeurdeProcessLog.null(name)` is a silent one.                                       |
+| `ConservationMonitorConfig` | The `conservation_monitor:` block: which invariants a rollout checks and what a breach does. `enabled` is false by default, and `action` is `warn`. `mass_rel` is `1e-8` by default, and `momentum_rel` and `energy_rel` enforce nothing until set. |
+| `RuntimeControlConfig`      | The `runtime_control:` block: `tracks`, `bindings`, `alarm_regions`, `alarms` and `signals`. It drives a run during its steps.                      |
+| `TrackConfig`               | One named schedule. `type` names a registered track function and the other keys are its parameters. The model allows extras.                        |
+| `TrackReference`            | A `drive:` entry that names a track under `tracks`.                                                                                                 |
+| `BindingConfig`             | The mapping of a track, or of a constant `value`, onto a dotted solver `target`. It needs exactly one of `track` and `value`.                       |
+| `AlarmRegionConfig`         | A named spatial domain of type `box`, `point` or `mesh` that an alarm references.                                                                   |
+| `AlarmConfig`               | A named scalar monitor. It reduces a `quantity` (default `mean`) over the domain or a region, every `every_n` accepted steps.                       |
+| `WhenConfig`                | A predicate over an alarm: `alarm`, `op`, `value` and the number of consecutive samples `hold` (default 1).                                         |
+| `SignalConfig`              | A `when` and `do` rule. It fires its actions on the `edge` of the predicate (default `rising`), once per run by default.                            |
+
+[Runtime control](../utils/runtime-control.qmd) says which functions and targets exist. The model checks
+only the shape of a block.
+
+### The task of an app
+
+`TaskConfig` is the union of the task models, tagged by `name`. A plugin cannot add a task. The
+union stays closed.
+
+| Name                            | `name`                  | What it is for                                                                         |
+| ------------------------------- | ----------------------- | -------------------------------------------------------------------------------------- |
+| `TaskConfig`                    |                         | The tagged union of the ten tasks below. `name` selects the model.                |
+| `SimulateTaskConfig`            | `simulate`              | Generates the data of a case.                                                          |
+| `OptimizeGridTaskConfig`        | `optimize_grid`         | Derives the grid of a case from its physics. `write_preprocessing` is true by default. |
+| `CoarseGrainTaskConfig`         | `coarse_grain`          | Filters a rollout onto a coarser grid, with a spatial filter and a time method.        |
+| `TrainComponentTaskConfig`      | `train_component`       | Trains one learned component alone. `target` is the `closure` of one `population` or the `collision`.|
+| `TrainSolverTaskConfig`         | `train_solver`          | Trains the learned parts of the model through the solver.                              |
+| `TrainSurrogateTaskConfig`      | `train_surrogate`       | Trains a surrogate of the solver.                                                      |
+| `EvalTaskConfig`                | `eval`                  | Evaluates the `solver` or the `collision`. With no model and no weights it evaluates the numeric solver.|
+| `VisualizeTaskConfig`           | `visualize`             | Plots a rollout. `input_file` is required.                                             |
+| `VerifyTaskConfig`              | `verify`                | Checks a case against a paper or an analytic solution. It is not a pytest test.        |
+| `AnalyzePeriodicFlowTaskConfig` | `analyze_periodic_flow` | Computes post-hoc diagnostics of a grouped simulate rollout. `input_file` is required. |
+
+### Write and read a rollout
+
+A rollout file has two halves in the code. The **recorder** decides what a rollout records. A **backend**
+decides how it reaches disk. Two backends ship: `hdf5` (default) and `adios2`.
+
+| Name                         | What it is for                                                                                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IOConfig`                   | The `io:` block: `backend` (default `hdf5`), `save_every_n` (default 1), `save_results` (default true), the async writer and compression.                                                               |
+| `AsyncDrainConfig`           | `io.async_drain`: the estimate of the drain time of the writer. A Slurm job stops integrating early when the time left falls to that estimate plus one step time plus `margin_s` (default 240 seconds). |
+| `ROLLOUT_BACKEND_REGISTRY`   | The dict of the registered backends by the name that `io.backend` uses. It holds `hdf5` and `adios2`.                                                                                                   |
+| `RolloutBackendRegistration` | The frozen record of one backend: its file `suffixes` and the module and class of its grouped writer, paired writer and recording.                                                                      |
+| `register_rollout_backend`   | Registers a backend under a name. The classes are named, not given, so a run imports them when it selects the backend.                                                                                  |
+| `GroupedRolloutWriter`       | The protocol of the bulk writer of a finished grouped rollout, the output of a simulate run. Its method is `write_grouped_rollout`.                                                                     |
+| `PairedForecastWriter`       | The protocol of the bulk writer of a paired forecast, the output of an eval. It has `write_paired_forecast` and `write_forecast_diagnostics`.                                                           |
+| `RecordingBackend`           | The base class of the storage half of a recorder. A new backend subclasses it.                                                                                                                          |
+| `ResultRecorder`             | Stages the steps of a rollout for the open recording backend. With `record_forecast` on and no file, it keeps the forecast in memory.                                                                                        |
+| `GroupedRolloutReader`       | Reads one saved time of a field from an HDF5 or ADIOS2 rollout, as an array of the spatial shape. On an HDF5 file it lists the arrays (`datasets`) and reads the initial condition.                     |
+| `StoredArray`                | The `shape` and `dtype` of one array of a rollout file, and its size in bytes before compression (`nbytes`). `GroupedRolloutReader.datasets` returns one for each disk path.                           |
+
+[Input and output](../utils/io.qmd) holds the layout of the files and the difference between the two
+backends.
+
+### Checkpoint and resume
+
+| Name             | What it is for                                                                                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CheckpointSite` | The frozen value that says where a learned component writes its checkpoints (`root`), under which `tag`, and with which training config. `child(name)` gives a component its own directory. |
+
+`neurde.build_solver` and `neurde.get_model` take a site as their `site` argument. The
+default keeps no files. The solver hands a child of the site to each learned component. A resumed run names the directory to
+continue in `paths.resume_from`. [Input and output](../utils/io.qmd#simulation-checkpoints) describes the
+simulation checkpoint.
+
+### Train and curricula
+
+| Name                     | What it is for                                                                                                                         |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `TrainerTrainConfig`     | The `task.train` block as the trainer needs it. `loop`, `dataset`, `optimizer` and `scheduler` are required.                           |
+| `ComponentTrainConfig`   | The training config of one model component. It forbids extra keys and is frozen. `gradient_clipping` is `None` by default.             |
+| `TrainingLoopConfig`     | The `loop:` block. `epochs` serves learned closure and stabilizer runs and `curriculum` serves solver runs. `max_steps` and `patience` are shared. |
+| `CurriculumConfig`       | A curriculum: `type`, the horizons `pred_lengths`, the epochs `N_epochs` of each stage and an optional `patience`.                     |
+| `FlopEstimateConfig`     | The overrides of the analytical FLOP estimate of one optimizer step. `backward_multiplier` is 2.0 by default.                          |
+| `DatasetTrainConfig`     | The training data: the simulation directory, the fields that a sample reads as input and as target, the split and the batch size.      |
+| `MixtureMember`          | A case whose rollout mixes into the dataset: its `simulation` directory and its `physics_config`.                                      |
+| `OptimizerConfig`        | The optimizer: `type` (a class name of `torch.optim` or `pytorch_optimizer`, or `Muon`), `lr` and `weight_decay`. It allows extras.    |
+| `SchedulerConfig`        | The learning-rate scheduler: `type` and the fields of its family. It allows extras.                                                    |
+| `GradientClippingConfig` | The adaptive gradient clipping. `enabled` is true, `mode` is `zscore` and `warmup_steps` is 100 by default.                            |
+| `Curriculum`             | The base class of a rollout-length schedule. Its `state_dict` goes into the checkpoint.                                                |
+| `CurriculumUpdate`       | A request to rebuild the dataloaders at a new `pred_length`. `reset_best_valid_loss` is false by default.                              |
+| `CurriculumBuilder`      | The protocol of what a `type` selects: a class or a function that takes the config and a `logger` and returns a `Curriculum`.          |
+| `CURRICULUM_REGISTRY`    | The dict of the curriculum builders by `type`. Neurde ships `explicit`.                                                                 |
+| `register_curriculum`    | Returns the decorator that registers a curriculum under a `type`.                                                                      |
+
+[Training configuration](../config/training.qmd) holds the YAML side of these blocks.
+
+### Run many
+
+A grid campaign plans one run per point of a design and writes `manifest.json` beside the results. The
+launcher and the status table read it.
+
+| Name                | What it is for                                                                                                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GridManifest`      | The points of a grid with its `name`, `case`, `task` and `launch`. `GridManifest.load(path)` reads one and `write_json(path)` writes one.      |
+| `PlannedPoint`      | One run of the grid: `id`, `params`, `run_dir` and `job_ids`. `state()` reads the files of the point and `launch_params()` gives its overrides. |
+| `PointState`        | The state of a point: `complete`, `failed`, `submitted`, `pending` or `blocked`.                                                               |
+| `Predecessor`       | A point that another point waits on, with the override keys `link` and `link_dataset` that receive its run directory and its rollout.          |
+| `MANIFEST_FILENAME` | The file name of the manifest, `manifest.json`.                                                                                                |
+
+### Run on many ranks
+
+A multi-rank run splits the grid into bricks, one per rank. `ProcessConfig` says which rank a process is.
+`DomainDecomposition` says which cells it owns and who its neighbours are.
+
+| Name                         | What it is for                                                                                                                                  |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ProcessConfig`              | The rank, the device and the launch metadata of one process: `rank`, `world_size`, `is_master`, `device` and the decomposition.                 |
+| `ProcessConfigOverrides`     | The typed dict of the `ProcessConfig` fields that `make_process_config` takes as keywords.                                                      |
+| `make_process_config`        | Builds a single-process config and replaces the fields that you give. It builds the config of one rank without a launcher.                      |
+| `single_process_config`      | Builds the config of rank 0 in a world of 1. `device` defaults to `cuda:0`.                                                                     |
+| `DomainDecompositionConfig`  | The `domain_decomposition:` block: `enabled` (default false), `mesh_shape`, `axis`, `halo_width` and `print_topology`. The model allows extras. |
+| `DomainDecomposition`        | The rank-local record of a partition: the mesh, the cells and the halo widths of this rank and its neighbours.                                  |
+| `AxisNeighbors`              | The neighbour ranks along one axis. `None` means a physical boundary.                                                                           |
+| `build_domain_decomposition` | Expands the config and the process into the record of this rank.                                                                                |
+| `DistributedComplexFFT`      | A complex-to-complex parallel FFT over an MPI communicator. It needs `mpi4py-fft`, the `spectral` extra.                                        |
+| `local_fftfreq_grid`         | The integer wavenumbers on the local slab of a rank, and their magnitude.                                                                       |
+| `global_mode_index`          | The row-major flat index of a global mode. It seeds a deterministic random generator.                                                           |
+| `partner_mode_index`         | The index of the mode `-k` on an FFT-ordered axis.                                                                                              |
+| `redistribute_from_lbm_brick` | Moves the LBM bricks into a distributed array of another layout, for example the real-space layout of `DistributedComplexFFT`. It is the inverse of `redistribute_to_lbm_brick`. |
+| `redistribute_to_lbm_brick`  | Moves a distributed array from its FFT layout into the LBM brick of this rank. It needs no `mpi4py-fft`. With the decomposition off it copies.  |
+| `require_mpi4py_fft`         | Raises `ImportError` with the install command when `mpi4py-fft` is missing.                                                                     |
+
+[Domain decomposition](../utils/domain-decomp.qmd) says what the solvers support. [Run
+configuration](../config/run.qmd#distributed-and-domain-decomposition) says how the presets set it.
+
+## Use it
+
+The cells below run on a CPU in a few seconds. They use no Hydra, write only to a temporary directory and
+import public names only.
+
+### Compose a run from a project
+
+`compose_run_config` is the one name of the module that needs a project. The project is the directory in
+`$NEURDE_PROJECT`, or else the nearest directory at or above the working directory that holds
+`configs/config.yaml`. A run needs a `case=` and a `task=`.
+
+```python
+# compose: testing/minimal
+from neurde.api.runtime import compose_run_config
+
+run_cfg = compose_run_config(
+    ["case=testing/minimal", "task=simulate", "io.save_every_n=5", "launch.device=cpu"]
+)
+print(run_cfg.case.id, run_cfg.task.name, run_cfg.io.save_every_n, run_cfg.launch.device)
+```
+
+The block prints `minimal simulate 5 cpu`. It is not a cell, because it needs the Hydra presets of a
+project. This page builds everything else in Python.
+
+### Imports
+
+```{python}
+#| label: imports
+import tempfile
+from pathlib import Path
+
+import neurde
+import torch
+from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    CompressibleFluidsParameters,
+    CompressibleFluidsPhysicsConfig,
+)
+from neurde.api.runtime import (
+    CURRICULUM_REGISTRY,
+    MANIFEST_FILENAME,
+    ROLLOUT_BACKEND_REGISTRY,
+    AlarmConfig,
+    BindingConfig,
+    CheckpointSite,
+    CurriculumConfig,
+    DomainDecompositionConfig,
+    GridManifest,
+    GroupedRolloutReader,
+    IOConfig,
+    NeurdeProcessLog,
+    LaunchConfig,
+    PlannedPoint,
+    PointState,
+    Predecessor,
+    ResultRecorder,
+    RuntimeControlConfig,
+    SignalConfig,
+    TaskConfig,
+    TrackConfig,
+    TrainingLoopConfig,
+    WhenConfig,
+    build_domain_decomposition,
+    global_mode_index,
+    local_fftfreq_grid,
+    make_process_config,
+    partner_mode_index,
+    single_process_config,
+)
+from neurde.api.solvers import FiniteVolumeSolverConfig
+from pydantic import TypeAdapter, ValidationError
+```
+
+### A process and its share of the grid
+
+`make_process_config` builds the config of rank 3 in a world of 4 without a launcher. The decomposition
+splits a 64 by 32 grid into a 2 by 2 mesh of ranks with a halo of 2 cells. It wraps the faces.
+
+```{python}
+#| label: processes
+process = single_process_config(device="cpu")
+print("single process:", process.rank, process.world_size, process.is_master)
+
+worker = make_process_config(
+    device=torch.device("cpu"),
+    is_distributed=True,
+    is_master=False,
+    rank=3,
+    world_size=4,
+    seed_offset=3,
+)
+decomposition = build_domain_decomposition(
+    [64, 32],
+    worker,
+    DomainDecompositionConfig(enabled=True, mesh_shape=[2, 2], halo_width=2),
+    periodic=True,
+)
+print("coords", decomposition.mesh_coords, "local grid", decomposition.local_grid)
+print("cells", decomposition.global_start, "to", decomposition.global_end)
+print("halo", decomposition.halo_widths, decomposition.axis_neighbors[0])
+
+decomposition_refusals = {
+    "four ranks, decomposition off": lambda: build_domain_decomposition(
+        [64, 32], worker
+    ),
+    "a mesh of six ranks for four": lambda: build_domain_decomposition(
+        [64, 32],
+        worker,
+        DomainDecompositionConfig(enabled=True, mesh_shape=[3, 2]),
+    ),
+}
+for name, build in decomposition_refusals.items():
+    try:
+        build()
+    except ValueError as error:
+        print(f"{name}: {error}")
+
+components, magnitude = local_fftfreq_grid((8,), (slice(0, 4),))
+print("wavenumbers", components[0].tolist(), "partner of 3 on 16:", partner_mode_index(3, 16))
+print("flat index of mode (1, 2) on a 4 by 8 grid:", global_mode_index((1, 2), (4, 8)))
+```
+
+The rank sits in the upper right corner of the mesh. It owns cells 32 to 64 along the first axis and 16
+to 32 along the second. Its two neighbours on an axis are the same rank, because the mesh has two ranks
+along that axis and the faces wrap. `build_domain_decomposition` refuses a world of more than one rank
+with the decomposition off, because every rank would own the whole grid. It also refuses a mesh whose
+product is not the world size.
+
+### Blocks that refuse
+
+A config model checks its block when you build it. The cell builds a runtime-control block, then builds
+five bad blocks and prints the first error of each.
+
+```{python}
+#| label: refusals
+control = RuntimeControlConfig(
+    tracks={"swing": TrackConfig(type="sine", amp=0.1, omega=3.14)},
+    bindings=[BindingConfig(target="obstacles.body.pose.x", track="swing")],
+    alarms={"peak": AlarmConfig(quantity="density", reduce="max")},
+    signals=[
+        SignalConfig(
+            when=WhenConfig(alarm="peak", op=">", value=2.0, hold=3), do={"stop": True}
+        )
+    ],
+)
+swing = control.tracks["swing"]
+print(sorted(control.tracks), swing.time, swing.model_extra)
+print(control.signals[0].edge, control.signals[0].once)
+
+launch = LaunchConfig()
+print(launch.device, launch.seed, launch.compile, launch.slurm)
+
+task = TypeAdapter(TaskConfig).validate_python({"name": "simulate"})
+print(type(task).__name__, task.name)
+
+refusals = {
+    "a binding with a track and a value": lambda: BindingConfig(
+        target="obstacles.body.pose.x", track="swing", value=1.0
+    ),
+    "a launch with an unknown key": lambda: LaunchConfig(device="cpu", sead=1),
+    "a backend nobody registered": lambda: IOConfig(backend="nope"),
+    "a burst longer than its period": lambda: IOConfig(save_every_n=2, save_burst=3),
+    "a visualize task without its file": lambda: TypeAdapter(TaskConfig).validate_python(
+        {"name": "visualize"}
+    ),
+}
+for name, build in refusals.items():
+    try:
+        build()
+    except ValidationError as error:
+        print(f"{name}: {error.errors()[0]['msg']}")
+```
+
+The model of a track keeps the keys that it does not declare, because they are the parameters of the track
+function. The composed run checks them against the signature of that function. `TaskConfig` is a union, so
+a script validates a mapping with a `TypeAdapter`, as the cell does. The tag `name` picks the model.
+
+### Write a rollout and read it back
+
+The cell builds the finite-volume solver Sod tube of the [library page](../tutorials/library.qmd) and steps it for 10 accepted steps. It
+asks for a file with `save_results=True`. The run saves every fifth step, and `use_fill_value=True` makes an
+unwritten slot read as NaN. The reader then lists the slots that hold a frame.
+
+```{python}
+#| label: rollout
+case = CaseConfig(
+    id="runtime_sod",
+    group=None,
+    units="lattice",
+    discretization=DiscretizationConfig(
+        spatial=SpatialDiscretizationConfig(grid=[16], length=[1.0], unit="-"),
+        temporal=TemporalDiscretizationConfig(
+            type="adaptive", grid=200, length=0.2, unit="-"
+        ),
+    ),
+    physics=CompressibleFluidsPhysicsConfig(
+        parameters=CompressibleFluidsParameters(
+            dimension=1, specific_heat_ratio=1.4, dynamic_viscosity=1e-5
+        ),
+    ),
+    lattice=LatticeConfig(type="D2Q16", shifts=[0.0, 0.0], use_static_weights=True),
+    solver=FiniteVolumeSolverConfig(cfl=0.2),
+    boundary_conditions=BoundaryConditions(
+        x=AxisFaces(low=NeumanFace(), high=NeumanFace())
+    ),
+)
+run_cfg = SolverRunConfig(case=case, io=IOConfig(save_every_n=5, use_fill_value=True))
+solver = neurde.build_solver(
+    run_cfg,
+    logger=NeurdeProcessLog.null("example"),
+    process_config=single_process_config(device="cpu"),
+)
+
+
+def sod(x):
+    left = x < 0.5
+    return {
+        "density": torch.where(left, 1.0, 0.125),
+        "velocity": torch.zeros_like(x),
+        "pressure": torch.where(left, 1.0, 0.1),
+    }
+
+
+print("backends:", {name: held.suffixes for name, held in ROLLOUT_BACKEND_REGISTRY.items()})
+
+with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / "rollout.h5"
+    with torch.no_grad():
+        solver(
+            initial_state(solver, run_cfg, sod),
+            pred_length=10,
+            save_results=True,
+            save_dir=directory,
+            output_path=str(path),
+        )
+    with GroupedRolloutReader.open(path) as reader:
+        meta = reader.meta()
+        slots = reader.recorded_slots().tolist()
+        times = reader.read_time_values()[slots].round(4).tolist()
+        density = reader.read_slab("density", -1)
+        arrays = reader.datasets()
+        initial = reader.read_initial_condition("density")
+        print(meta.backend, "rollout of", meta.n_times, "slots on", meta.discretization.spatial.grid)
+        print("observables:", meta.fields())
+        print("recorded slots", slots, "at times", times)
+        print("density", density.shape, density.dtype, round(float(density.min()), 4), round(float(density.max()), 4))
+        print("arrays:", len(arrays), arrays["observables/density"].shape, arrays["observables/density"].nbytes)
+        print("initial density", initial.shape, round(float(initial.min()), 4), round(float(initial.max()), 4))
+
+recorder = ResultRecorder(solver.context, solver.logger)
+print("a recorder with no file open:", recorder.backend_name, solver.name)
+```
+
+The reader gives the last slot of `density` as a float64 array of the grid shape. Time index `-1`
+counts from the end, as in Python. Slots 0, 4 and 9 hold the frames of steps 1, 5 and 10. The other
+slots are blank, so a loop over `range(meta.n_times)` would read blank frames. Loop over the slots of
+`recorded_slots` instead.
+
+`datasets` lists every array of an HDF5 file by its disk path. A `StoredArray` gives the shape on disk, with the batch,
+channel and time axes, and the size in bytes. The array `observables/density` has shape `(1, 1, 10, 16)`, so it
+holds 10 slots of 16 cells. `read_initial_condition` returns the state before the first step, with a time axis of
+length 1. The painted density runs from 0.125 to 1. An ADIOS2 file stores no initial condition and lists no arrays,
+so both methods raise `NotImplementedError` for it.
+
+### A curriculum and a checkpoint site
+
+`CurriculumConfig` is the config of the schedule, and the registry holds the builder that its `type`
+names. The cell builds the shipped `explicit` curriculum and calls it as the trainer does. It calls
+`bootstrap` once, then `on_epoch_end` once for each epoch of a budget of 6. It prints the horizon after each call.
+
+```{python}
+#| label: training
+curriculum_config = CurriculumConfig(
+    type="explicit", pred_lengths=[1, 5, 10], N_epochs=[2, 2, 2]
+)
+loop = TrainingLoopConfig(curriculum=curriculum_config)
+budget = sum(loop.curriculum.N_epochs)
+
+curriculum = CURRICULUM_REGISTRY["explicit"](
+    curriculum_config, logger=NeurdeProcessLog.null("curriculum")
+)
+first = curriculum.bootstrap(epoch=0, dataset_pred_length=1)
+print("bootstrap sets the horizon", first.pred_length)
+horizons = [curriculum.pred_length]
+changes = []
+for epoch in range(1, budget + 1):
+    update = curriculum.on_epoch_end(
+        epoch=epoch, valid_loss=None, valid_loader_pred_length=1
+    )
+    horizons.append(curriculum.pred_length)
+    if update is not None:
+        changes.append((epoch, update.pred_length, update.reset_best_valid_loss))
+print("registered:", sorted(CURRICULUM_REGISTRY), "budget:", budget, "epochs")
+print("horizons:", horizons)
+print("updates (epoch, pred_length, reset):", changes)
+print("state:", curriculum.state_dict())
+
+with tempfile.TemporaryDirectory() as directory:
+    site = CheckpointSite(root=directory, tag="run")
+    closure = site.child("closure")
+    print("site:", closure.root.relative_to(directory), closure.tag)
+print("a site with no root:", CheckpointSite().child("closure").root)
+
+try:
+    CurriculumConfig(type="explicit", pred_lengths=[1], N_epochs=[1], patients=3)
+except ValidationError as error:
+    print(error.errors()[0]["msg"])
+```
+
+A stage lasts its `N_epochs`. The list of horizons holds the horizon after `bootstrap` and after each of
+the six epochs. Epochs 1 and 2 train at horizon 1, epochs 3 and 4 at horizon 5, and epochs 5 and 6 at
+horizon 10. The two updates come at the end of epochs 2 and 4 and set the horizons 5 and 10. Each one
+resets the best validation loss, because the cell reports a validation loader that stays at horizon 1. The `state_dict` of the curriculum is what the
+trainer writes into a checkpoint under `curriculum_state`. Its `last_change` counts the epochs that the
+current stage has run, which is 2 for the last stage of the cell.
+A resume gives it back to `load_state_dict`. A child site keeps the tag and the training config of its
+parent and moves the root down one directory. A site with no root has no directory, so its child has none.
+
+### The manifest of a grid
+
+The planner of a grid writes the manifest. The cell writes one by hand for two points, reads it back and
+asks each point for its state. A point with `job_ids` and no final result is `submitted`. A point that waits
+on another gets that point's run directory under the override key `link`.
+
+```{python}
+#| label: campaign
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    points = [
+        PlannedPoint(
+            id=f"p{index}",
+            params={"case.physics.parameters.dynamic_viscosity": viscosity},
+            run_dir=str(root / f"p{index}"),
+        )
+        for index, viscosity in enumerate((1e-4, 1e-3))
+    ]
+    manifest = GridManifest(
+        name="viscosity", case="sod/default", task="simulate", launch="cuda", points=points
+    )
+    written = manifest.write_json(root / "viscosity" / MANIFEST_FILENAME)
+    loaded = GridManifest.load(written)
+    print(written.name, "round trip equal:", loaded == manifest, "points:", len(loaded.points))
+    print("states:", [point.state().value for point in loaded.points])
+
+    submitted = loaded.points[1].model_copy(update={"job_ids": ["4711", "4712"]})
+    print("with jobs:", submitted.state().value, "waited on through job", submitted.job_id)
+
+    follower = PlannedPoint(
+        id="p2",
+        params={},
+        run_dir=str(root / "p2"),
+        after=[
+            Predecessor(
+                stage="simulate",
+                point="p0",
+                run_dir=str(root / "p0"),
+                link="paths.resume_from",
+            )
+        ],
+    )
+    link = follower.launch_params()["paths.resume_from"]
+    print("follower launches with:", sorted(follower.launch_params()), Path(link).name)
+print("all states:", [state.value for state in PointState])
+```
+
+`PointState.blocked` never comes from the files of a point. The pipeline sets it, when a point that
+another waits on has failed or is itself blocked.
+
+## Extend it
+
+A plugin adds a curriculum with one registration. `CurriculumConfig.type` is a free string, so the config
+needs no model. The class extends `Curriculum` and its constructor takes the config and a `logger`.
+`register_curriculum("name")` stores it under that name. A `curriculum` with that `type` then builds
+it. The decorator raises `ValueError` when the name belongs to another object. It raises `TypeError` for a
+class that does not extend `Curriculum`.
+
+The recipe below ramps the horizon by one step at every epoch, from the first entry of `pred_lengths` to
+the last. The trainer takes the epoch budget from the sum of `N_epochs`, so the recipe does not read that
+field.
+
+```python
+# plugin: ramp curriculum
+from collections.abc import Mapping
+from typing import Any
+
+from neurde.api.runtime import (
+    Curriculum,
+    CurriculumConfig,
+    CurriculumUpdate,
+    NeurdeProcessLog,
+    register_curriculum,
+)
+
+
+@register_curriculum("ramp")
+class RampCurriculum(Curriculum):
+    def __init__(self, config: CurriculumConfig, *, logger: NeurdeProcessLog) -> None:
+        self._logger = logger
+        self._last = config.pred_lengths[-1]
+        self._pred_length = config.pred_lengths[0]
+
+    @property
+    def pred_length(self) -> int:
+        return self._pred_length
+
+    def state_dict(self) -> dict[str, Any]:
+        return {"pred_length": self._pred_length}
+
+    def load_state_dict(self, state: Mapping[str, Any]) -> None:
+        self._pred_length = int(state["pred_length"])
+
+    def bootstrap(
+        self, *, epoch: int, dataset_pred_length: int
+    ) -> CurriculumUpdate | None:
+        if dataset_pred_length == self._pred_length:
+            return None
+        return CurriculumUpdate(pred_length=self._pred_length)
+
+    def on_epoch_end(
+        self, *, epoch: int, valid_loss: float | None, valid_loader_pred_length: int
+    ) -> CurriculumUpdate | None:
+        if self._pred_length >= self._last:
+            return None
+        self._pred_length += 1
+        return CurriculumUpdate(
+            pred_length=self._pred_length,
+            reset_best_valid_loss=valid_loader_pred_length != self._pred_length,
+        )
+```
+
+`bootstrap` runs once after the trainer restores a checkpoint, so it reports the horizon of a resumed run.
+It returns `None` when the dataset already has that horizon. `on_epoch_end` returns an update only when the
+horizon changes. The update makes the trainer rebuild its loaders at the new horizon. It asks the trainer
+to forget its best validation loss when the validation loader has another horizon. A project loads the
+module that holds this code before it composes a run. [Extending Neurde with plugins](../tutorials/plugins.qmd) says how
+a script, a project and an installed package do that.
+
+A rollout backend is the other open point of the module. `register_rollout_backend(name, suffixes=...,
+grouped_writer=..., paired_writer=..., recording=...)` takes the module and the class of each writer as
+strings. After it, `IOConfig(backend=name)` validates, and the first suffix names the files that a run
+creates. A plugin backend has limits:
+
+- It needs three classes: a `GroupedRolloutWriter`, a `PairedForecastWriter` and a `RecordingBackend`
+  subclass. They have to be importable by module and class name, because the registry holds strings.
+- `register_rollout_backend` raises `ValueError` for a name with a different registration. It raises it
+  for a suffix that another backend uses, and for a suffix without a leading dot or in upper case.
+- `GroupedRolloutReader` reads `hdf5` and `adios2` only. It refuses a plugin backend by name with a
+  `ValueError`: `cannot read the rollout backend 'name': Neurde reads hdf5 and adios2 files only`. With
+  `backend="auto"` it infers the backend from a `.h5`, `.hdf5`, `.vtkhdf` or `.bp` suffix and
+  refuses another suffix with a `ValueError`. The package of a plugin reads the files of its own backend.
+- Coarse graining reads and writes `hdf5` and `adios2` only. It refuses a plugin `io.backend` when it
+  validates its config.
+- `write_flat_array_file` has no writer for a plugin backend and refuses it.
+
+The page gives no backend block. A backend implements the storage of a whole rollout through the
+abstract methods of `RecordingBackend`, which a short recipe cannot show. The HDF5 and ADIOS2 classes
+of Neurde are internal names.
+
+## See also
+
+- [Using Neurde from Python](../tutorials/library.qmd): the build of a run that the rollout cell copies.
+- [Run configuration](../config/run.qmd): the launch, distributed, domain decomposition, IO and path blocks as YAML.
+- [Training configuration](../config/training.qmd): the loop, the curriculum, the optimizer and the dataset.
+- [Runtime control](../utils/runtime-control.qmd): the tracks, bindings, alarms and signals of a run.
+- [Input and output](../utils/io.qmd): the rollout layout, the recording backends and the simulation checkpoint.
+- [Domain decomposition](../utils/domain-decomp.qmd): what the solvers support and how Neurde infers a mesh.
+- [Conservation monitor](../utils/conservation.qmd) and [tracking](../utils/tracking.qmd): the monitor and the experiment trackers.
+- [Campaigns](../campaigns/index.qmd), [grids](../campaigns/grids.qmd) and [sweeps](../campaigns/sweeps.qmd): the campaigns that the manifests belong to.
+- [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.runtime`.

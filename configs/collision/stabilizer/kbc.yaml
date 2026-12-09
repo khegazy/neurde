@@ -1,0 +1,15 @@
+# The stabilizer gamma of the KBC collision, from the entropy [@Bosch2015, Eq. 39]: the
+# rate, in units of beta, at which what is left of a departure once the conserved moments
+# and the shear stress are out is relaxed. 2 is BGK. Written as
+# stability_scale. The KBC collision needs this model, or a learned one trained on a KBC
+# teacher: it takes no other analytic stabilizer (STABILIZERS_TAKEN).
+#
+# rule: entropic | regularized (gamma = 1 / beta, the paper's control)
+# bound: contraction keeps 0 <= beta gamma <= 2, the rates that do not amplify that part
+#   (not in the paper); unset leaves gamma as the entropy gives it.
+#
+# Selected via: collision/stabilizer@case.collision.stabilizer=kbc on a case that ships a
+# stabilizer, with collision@case.collision=kbc. A case that ships none (a BGK one) takes it
+# added with a leading +.
+type: kbc
+rule: entropic

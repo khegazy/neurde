@@ -1,0 +1,13 @@
+# DeepHyper search backend overlay.
+#
+# Applied on top of a task template when +backend=deephyper is used.
+# DeepHyper uses Bayesian optimization (CBO) with MPI evaluators for HPC.
+backend: deephyper
+
+optimizer:
+  deephyper:
+    evaluator: mpi
+    max_evals: 50
+    random_state: 2025
+    search_kwargs:
+      multi_point_strategy: qUCBd

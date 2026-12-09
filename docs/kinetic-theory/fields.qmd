@@ -1,0 +1,395 @@
+---
+title: "Fields contract"
+date: 2026-08-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+## Motivation
+
+Neurde simulations carry populations, observables, mesoscopic scratch, and solver
+bookkeeping through the step loop. Each solver hook takes a single
+`Fields` carrier and **mutates leaves in place**. No hook
+threads separate dicts through every layer.
+
+`VariableCatalog` supplies per-name semantics.
+For each name the catalog states:
+
+- the partition that the quantity belongs to,
+- how the quantity maps to disk,
+- the tensor layout,
+- whether the quantity converts between unit systems,
+- whether the run records the quantity.
+
+The solver seals the catalog once every model has declared its variables, so the run knows every name
+it can write before the first step. The grouped HDF5 / BP layout does not change.
+
+A class keeps what it needs for its own next call as a member of that class. It
+does not keep it as a slot on the carrier (see "Where the state bag went" below).
+
+## Core types
+
+| Type | Role |
+| ---- | ---- |
+| `VariableSpec` | Frozen schema entry: name, partition, frame policy, components, record flag |
+| `VariableCatalog` | Every variable of a run, sealed by the solver once every model has declared |
+| `Fields` | Runtime carrier: one store of tensors, scalars and scratch bags, with partition views |
+| `RecordingPayload` | Gather/rollout snapshot from `Fields.for_recording()` (observables / nested mesoscopic / spatial bags) |
+| `PhysicsBuckets` | Frozen train/eval tensors, materialized at the model boundary |
+| `SupervisedSample` | Dataset input and target, with optional ``preds`` after the forward pass for ``Metrics`` |
+
+## Three carrier lifetimes
+
+Physics data appears in three distinct shapes. Each has its own construction
+API and rules.
+
+| Lifetime | When | Construction | Catalog |
+| -------- | ---- | ------------ | ------- |
+| **Live rollout** | Simulate / solver step spine | `solver.make_fields`, `Fields.empty(catalog=…)` | The run's sealed table. An unknown name raises on assign |
+| **Ephemeral sub-carrier** | Scoped learned closure/eq/face/DUGKS probes | `Fields.ephemeral(…)` | None. Any name can be assigned. The carrier is short-lived |
+| **Frozen buckets** | Dataloader, loss, metrics | `PhysicsBuckets` | Applied only at the model boundary |
+
+```mermaid
+flowchart LR
+  subgraph train [Train / eval]
+    Buckets[PhysicsBuckets]
+    Live[Live Fields]
+    Buckets -->|"fields_from_model / to_fields"| Live
+    Live -->|"predictions_from_fields"| Buckets
+  end
+  subgraph sim [Simulate]
+    IC[solver.make_fields]
+    Step[Step spine mutate leaves]
+    IC --> Step
+  end
+  subgraph scoped [Scoped calls]
+    Ephem[Fields.ephemeral]
+    Extract[Extract leaves to live carrier]
+    Ephem --> Extract
+  end
+```
+
+### Live rollout
+
+One catalog-backed `Fields` instance threads through
+collide → stream → boundary conditions → record. Hooks **mutate leaves** and return
+the **same object**. An initial condition of a group returns a carrier that the solver made.
+Most call `paint_observables`, which reaches ``solver.make_fields`` through ``solver.initialize_from_primitives``.
+A few call ``solver.make_fields`` themselves.
+
+Two boundary exceptions build another carrier:
+
+- **Initial-condition localization**: ``fields.replace(…)`` runs once at the entry
+  of a distributed rollout (`rollout_start`).
+- **Trial snapshot**: the finite-volume time-stepping policy copies the leaves of a trial with ``clone_subset``.
+  It writes them back with ``restore_subset`` when it refuses the trial
+  (`neurde/solver/finite_volume/timestepping/backup.py`).
+
+### Ephemeral sub-carrier
+
+Some APIs require a `Fields` surface but must not share
+the live rollout catalog. They are learned closure wall calls, DUGKS face strips, finite-volume
+equilibrium probes, and equilibrium reconstruction on a reference model.
+
+Build one with `Fields.ephemeral`. Call the sub-model. Then
+**extract** the written leaves onto the live carrier, or use the return value
+directly. Never substitute an ephemeral carrier for the live object in the step
+loop.
+
+Do **not** write ``Fields.build(catalog=None, …)`` in production code.
+Use `Fields.ephemeral` instead, so that the intent is explicit
+and policy tests can grep for violations.
+
+### Frozen buckets (train / eval)
+
+Datasets yield `PhysicsBuckets` inside
+`SupervisedSample`. Collation, slicing, and device moves
+operate on buckets, never on a live `Fields`.
+
+Materialize once at the model boundary:
+
+- **Preferred:** `fields_from_model` resolves
+  ``field_catalog``, calls ``make_fields`` when present, and widens the table for
+  loader extras via `widened_for_bags`.
+- **Equivalent:** call ``sample.input.to_fields(catalog=model.field_catalog)`` when
+  the catalog is already known and the bag keys match the declared channels.
+- **Shortcut:** call ``sample.live_input(model)`` on `SupervisedSample`.
+
+After ``model(fields, …)``, attach predictions with
+``sample.with_predictions(fields)`` or `predictions_from_fields`.
+
+## Partition model
+
+Neurde groups runtime data into **partitions**. End-user code and group code access
+quantities through **partition views**. A partition view is a dict-like mapping
+backed by one store:
+
+| Partition | Typical contents | Disk group |
+| --------- | ---------------- | ---------- |
+| `dists` | LBM / finite-volume populations (`F`, `G`, `ft`, `gt`, …) | `mesoscopic/dists/<key>` |
+| `mesoscopic` | Non-population LBM scalars (`stability_scale`, `time_scale`, …) | `mesoscopic/<key>` |
+| `observables` | Macroscopic fields (`density`, `velocity`, …) | `observables/<key>` or `time/<key>` |
+| `forcing` | What a forced step put on the grid (`momentum_source`, `energy_source`, driven law parameters) | `forcing/<key>` when recorded |
+| `obstacles` | Where the obstacles are (masks, poses, markers) | `obstacles/<key>` when recorded |
+| `boundary` | What the domain boundaries produced (driven face values) | `boundary/<key>` when recorded |
+| `dev` | Short-lived physics scratch on the live carrier (no catalog entry) | never recorded |
+
+The **dev** partition bypasses the catalog assign checks, so new physics can iterate
+without declaring every scratch name. It is not a second namespace. Leaf names stay
+unique across partitions, and `dev` cannot store a name that is already in the
+catalog. The `dev` partition can stay populated through full simulate runs,
+including recording. It is **never written to rollout files**. Before merge, remove
+all ``fields.dev`` usage from ``neurde/`` and promote the scratch into
+``variables()`` or solver state. CI greps for references. For optional local strict
+checks, set ``NEURDE_STRICT_DEV_PARTITION=1`` to raise
+`DevPartitionNonemptyError` at recording and prediction
+boundaries, or call `assert_dev_partition_empty` in tests.
+The workflow and the promotion steps are in [Physics authoring](../tutorials/physics-authoring.qmd#prototyping-with-dev).
+
+The last three partitions hold **outputs**, not the classes that make them.
+`WallManager`, `ContinuumIBMManager` and `ForcingLaw` stay solver members. A
+partition holds what something *else* reads. A momentum source has two
+contributors, a forcing law and an immersed obstacle. It has two consumers, the
+Lattice Boltzmann collide and the finite-volume half-force. Before this rule, the
+obstacle manager declared the momentum source as an observable, and the
+finite-volume solver declared it as a mesoscopic scalar. Each wrote it to the
+partition that it preferred, and every reader tried both.
+
+The same test keeps things out. The **domain** mask marks the cells that lie on a
+configured face. `BaseBoundary.create_mask` computes it. `LBMSolver.refresh_spatial` reads it to rebuild
+`bulk_mask`, at setup and at the start of a rollout. The faces never move, so the mask never changes. Nothing else
+asks for it. It is therefore that boundary's own state, and it stays there. The
+`boundary` partition holds what a run *drives*: the value to which a runtime-control
+track ramped a face. The run reads that value back and records it.
+
+An obstacle's **pose** passes the test for a third reason. The fields that a moving
+or driven obstacle shaped do not show where it was. The run therefore records
+`<id>_center` and `<id>_velocity`, and a driven `<id>_radius` with them. The
+`<id>_markers` of an immersed obstacle are the Lagrangian points that discretise it,
+and the forcing is computed from them. All four take their names from the obstacle. The
+manager that holds the obstacles declares them with the ids that `obstacle_id_of`
+gives each live geometry, and it writes them under the same name.
+
+The **obstacle** masks fail that test the other way. `WallManager` computes them
+before any carrier exists, because the run must mask the grid before it paints an
+initial condition on it. It holds them until `publish` has somewhere to put them.
+From the first carrier on, the run reads them from the carrier. The solver's
+compiled `bulk_mask` follows `obstacles["fluid_mask"]`, and the masks change every
+time an obstacle moves.
+
+The per-trial collide / advect scratch of the finite-volume solver and its ephemeral face-pass staging
+live on `FiniteVolumeSolver.work`, not on the carrier. The step produces populations and
+observables, and the scratch is the scaffolding that the step used.
+
+## Where the state bag went
+
+The carrier used to hold a `NeurdeStates` bag of twelve sections. The bag held
+everything that the step loop carried and that was not a population or an
+observable. The bag is gone, on one rule:
+
+- **A value a class returns** goes in a partition, and the class declares it with a
+  unit. The value has the run's spatial shape and changes every step, and something
+  downstream reads it.
+- **A value a class keeps for its own next call** is a member of that class. It
+  needs no unit, because `forward` opens the unit bracket before the body runs. The
+  class creates, reads and writes the carry in one frame, and the carry never crosses
+  another.
+- **What one rollout did** is
+  `RolloutStatistics`: counters, the
+  stop reason, and how far the rollout got. It lives on the solver, its
+  `step` counts into it, and `solver.rollout_stats` reaches it.
+
+| Was | Is now |
+| --- | ------ |
+| `rollout.time`, `rollout.dt` and their compile mirrors | `time` / `dt` / `time_index` on `observables` (see [units](../units/time-channels.qmd), "One clock, on the carrier"). The finite-volume kernels read the trial's step from `FiniteVolumeSolver.work.dt` |
+| `rollout` counters, `stop_reason`, `recorded_*`, `interrupted_at_step` | `RolloutStatistics` on the solver (`solver.rollout_stats`) |
+| `rollout.run_info` | the finite-volume telemetry's own statistics |
+| `diagnostics` (per-cell maps) | `mesoscopic`, declared by the component that produces it, recorded per the cell-maps policy |
+| `stabilizer` carry | gone: the warm start is last step's `mesoscopic["stability_scale"]`, read detached |
+| `forcing_term` | `ForcingLaw.carry` |
+| `step_scratch`, `face_pass` | `FiniteVolumeSolver.work` (`FiniteVolumeStepWork`) |
+| `dugks`, `obstacles` | deleted. Neither had a production reader |
+| `boundary` | `BoundaryState` on the solver that reads it (`neurde/solver/finite_volume/boundaries/state.py`). Only a finite-volume solver has it, because the lattice-Boltzmann solver builds boundary objects from the case |
+| `learned_closure[label]` warm start | `BaseEquilibrium._warm_starts`, keyed by region (`neurde/utils/newton/warm_start.py`) |
+| `learned_closure[label].Cv` | deleted: `context.physics_parameters.Cv` is the only copy |
+| `runtime` | collected from the solver at save time (`neurde/runtime/control/resume.py`) |
+| `rollout._ic_rank_local` | read off the arrays: a rank-local initial condition has this rank's local shape (`initial_condition_is_rank_local`) |
+
+A simulation checkpoint's `states` payload (`states_schema_version: 1`) holds only
+what those owners collect: `components`, one section per stateful component, and
+`runtime`. `load_simulation_checkpoint` refuses a checkpoint with another `states_schema_version`.
+A rollout file has no `states/` group.
+
+Time keys `time` and `time_index` live in the observables partition at runtime
+but map to the `time/` HDF5 group (see [I/O](../utils/io.qmd)).
+
+## Hard rules
+
+### Live rollout
+
+1. **Mutate leaves** on a shared carrier. There are no `fields.dists = …`
+   partition setters. Use leaf assign, `update`, or `convert_partition`.
+2. **Unknown names raise** when a catalog is attached, except **`fields.dev`**
+   for development scratch. Production code must not reference ``fields.dev``
+   (a CI policy test enforces this). A name enters the table through the `variables()` of
+   the class that writes it, before the run starts. Train-time loader extras
+   widen a *copy* via `widened_for_bags`.
+   This is intentional and is not a typo bypass for simulate initial conditions.
+3. **Do not rebuild** the live carrier between modules that already share one
+   instance (see boundary exceptions above).
+
+### Ephemeral
+
+4. Use `Fields.ephemeral` only for **scoped** sub-model
+   calls. Extract the results. Do not thread ephemeral carriers through the step
+   spine.
+
+### Train / eval
+
+5. Datasets stay on **PhysicsBuckets** until the model boundary.
+6. Materialize with `fields_from_model` or
+   ``SupervisedSample.live_input(model)``.
+
+## Examples
+
+### Initialize (live)
+
+```python
+def init_default(solver, ctx):
+    # observables(x, y) returns {"density": ..., "velocity": ...} on the cell centres
+    return paint_observables(solver, ctx, observables)
+
+
+# A carrier that holds populations too:
+fields = solver.make_fields(
+    dists={"F": F},
+    observables={"density": rho, "velocity": u},
+)
+```
+
+### Leaf unpack (collide / stream)
+
+```python
+F = fields.dists.tensor("F")
+rho = fields.observables["density"]
+fields.dists["F"] = F_new
+fields.observables.update(observables)
+```
+
+### Unit conversion (live)
+
+A carrier states what unit system each partition is in, and a model converts the
+difference between that and its own target. Neither the carrier nor a caller
+picks the factors. They come from the run's context.
+
+```python
+applied = model.normalize(fields)  # to the model's units
+try:
+    ...
+finally:
+    model.denormalize(fields, applied)  # back to what it was
+
+# One partition, when there is no bracket to open:
+model.convert_partition(fields, "observables", ctx.units)
+```
+
+### Ephemeral learned closure call
+
+The maxent warm start belongs to the equilibrium, so a caller names the region to
+solve from. A caller can instead hand over a carry of its own, which the caller
+then owns and writes back itself. The inlet's face slice of the bulk multipliers
+works this way.
+
+```python
+sub = Fields.ephemeral(
+    observables={"density": rho_w, "velocity": u_w, "temperature": T_w},
+    like=fields,
+)
+equilibrium_provider(sub, warm_start="wall")
+Geq = sub.dists["Geq"]  # extract; live carrier unchanged until you assign
+```
+
+### Train → solver → loss
+
+```python
+sample: SupervisedSample = batch[0]  # preds is None from DataLoader
+fields = sample.live_input(model)
+model(fields, pred_length=N, record_forecast=True)  # the forecast replaces the state
+supervised = sample.with_predictions(fields)
+loss, metrics = loss_fxn(supervised, model=model)
+```
+
+## Layout contracts
+
+Live step tensors use the layout `(B, C, *spatial)`:
+
+- `B` — batch / simulation index (always explicit, even when 1)
+- `C` — channel (populations `Q`, velocity components `D`, scalar observable `1`)
+- `*spatial` — the cell-centered grid in physical order. Physical axis `a` is dim
+  `spatial_axis(a)` (`2 + a`), so for every solver the spatial shape is the case's
+  `discretization.spatial.grid`: `(nx, ny)` in 2D and `(nx, ny, nz)` in 3D.
+
+A rollout on disk uses **`RolloutAxes`** `(B, C, T, *spatial)`, with `T` after `C`.
+
+A rollout leaves the live state `(B, C, *spatial)` on the carrier, ready for the next call.
+With `record_forecast=True` it leaves the in-memory forecast in the same `(B, C, T, *spatial)` layout.
+
+A variable has a component axis (`VariableSpec.components`, one for a scalar). The
+kinds are:
+
+- **Vector observable** — a multi-component observable (`velocity`, `magnetic_field`)
+- **Vector populations** — MHD `Gmag`, a `vector` population with one component per axis
+  (`Population.components_in(D)`)
+- **Pose and markers** — an obstacle's `(D,)` position or velocity, an immersed obstacle's `(N, D)` markers
+
+## Solver contract
+
+| Layer | Contract |
+| ----- | -------- |
+| Step spine | `Fields → Fields`, mutating in place (same object) |
+| Physics / collisions / learned closure / stabilizer | `forward(fields, …)` (learned closure returns `None`) |
+| Train / eval | ``model(fields, …)`` then ``with_predictions(fields)`` for loss |
+| Numeric leaves | Unpack once: `F = fields.dists.tensor("F")` or `fields.dists["F"]` |
+| Component carry | A member of the class that keeps it, not a slot on the carrier |
+
+## How names enter the catalog
+
+Every class that writes a name declares it through a `variables()`
+classmethod that the run's seal asks once. Nothing registers on first write.
+
+| Contributor | Declares | Typical entries |
+| ----------- | -------- | --------------- |
+| The core table | the clock | `time`, `dt`, `time_index`, `time_convection` |
+| A physics | its populations and observables | `F`, `G`, `density`, `velocity`, … |
+| A solver | the scratch its step path needs | `time_scale`, `*_collided`, face predictors, `tau` |
+| A component | what it produces and what it carries | `stability_scale`, the learned closure carry |
+| The case | `output_variables` it asked for | `mach`, `vorticity`, … |
+
+A variable that converts between unit systems needs a label and a factor from the
+same contributor. A dimensionless variable carries the label `-`. Either way the table has
+an answer, and `Fields` validates every assign against that answer.
+
+A spec has `record=True` by default. `Fields.for_recording()` returns the recorded names as a typed
+`RecordingPayload`. Set `record=False` on a spec that a rollout file must not hold. A spec with
+`forecast=True` is also recorded by the forecast that a rollout keeps in memory
+(`Fields.for_recording(forecast=True)`), though a file does not hold it. The LBM declares `*_collided`
+so: a loss that scores the collision of every step of a rollout reads it.
+
+## Compile and performance
+
+- The **hot path** uses bare `Tensor` references. `Field` wrappers stay outside
+  compiled regions.
+- **In-place mutation** through `.tensor` or partition view assignment preserves
+  today’s semantics for `torch.compile`.
+- The clock's `time` is a 0-d tensor on the carrier. A finite-volume trial's
+  step is a 0-d tensor on `FiniteVolumeSolver.work`. A compiled step therefore reads a new
+  value each step without recompiling.

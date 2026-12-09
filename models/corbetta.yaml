@@ -1,0 +1,10 @@
+# The collision of F and of G as a symmetric, conserving MLP ([@Corbetta2023]; the
+# baseline of learned closure, [@LaraBenitez2025, App. F.1 of v2]). Chosen with
+# model=corbetta; drop one population with ~model.collision.G.
+collision:
+  F:
+    hidden: [50, 50, 50]
+    activation: relu
+  G:
+    hidden: [50, 50, 50]
+    activation: relu

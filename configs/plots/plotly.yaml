@@ -1,0 +1,3 @@
+# Plotly backend: figures are drawn from the same specs as matplotlib and written as
+# static images through Kaleido (see pyproject.toml); they are not interactive.
+backend: plotly

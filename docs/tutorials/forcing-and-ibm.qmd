@@ -1,0 +1,98 @@
+---
+title: "Forcing and immersed boundaries"
+date: 2026-09-14
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+  - name: Kareem Hegazy
+---
+
+This page is a short operator guide for continuum body forcing and continuum IBM on
+LBM / finite-volume solver–DUGKS. Theory and kernel tables live under kinetic theory and
+lattice Boltzmann. This page shows how to turn the knobs in a case YAML.
+
+| Page | Read it for |
+| --- | --- |
+| [Forcing terms](../kinetic-theory/forcing.qmd) | The contract: named sources, multipole sources, entropy balance, support table and MHD scope. |
+| [Forcing laws](../kinetic-theory/forcing-laws.qmd) | The continuum laws `linear`, `random_modes`, `sum` and `darcy_forchheimer`, their parameters and turbulence validation. |
+| [Mechanical forcing](../lattice-boltzmann/forcing.qmd) | How the LBM applies a force: the forced step, the Guo source, what the solver accepts, the shipped cases. |
+| [DUGKS compressible forcing](../kinetic-theory/dugks-compressible-forcing.qmd) | How the DUGKS applies the `momentum` and `energy` sources. |
+| [Immersed boundary](../kinetic-theory/immersed-boundary.qmd) | The IBM assembly that LBM and DUGKS share. |
+| [LBM continuum IBM](../lattice-boltzmann/continuum-ibm.qmd) | The LBM IBM kernels and the Couette check. |
+
+## Continuum laws
+
+A `forcing_term` plugin implements `ForcingLaw.calculate_sources` and returns
+named continuum keys (`momentum`, optionally `energy`). The **solver**
+(Guo on LBM, the Wu source on DUGKS) maps those keys to populations.
+Unsupported keys fail loudly. An `energy` source (`uniform_energy`) has no LBM
+application, because the LBM applies a momentum source. The build of the LBM solver refuses it.
+The finite-volume step takes an `energy` source only on a model with gas energy (`compressible_fluids`).
+It refuses `multipole_sources`. It takes a drag law (`darcy_forchheimer`) only with `force_centering: explicit`
+([which laws the step takes](../kinetic-theory/dugks-compressible-forcing.qmd#which-laws-the-step-takes)).
+
+Typical Hydra fragment (physics / case):
+
+```yaml
+physics:
+  forcing_term:
+    type: linear          # or random_modes, uniform_energy, …
+    # law-specific knobs…
+```
+
+## DUGKS application
+
+Put `force_centering` on the forcing term, under the physics block. The LBM has no such
+choice and refuses a stated value:
+
+```yaml
+physics:
+  forcing_term:
+    type: linear
+    rate: 0.01
+    force_centering: explicit   # or midpoint, trapezoid, trapezoid_corrector, characteristic
+```
+
+A stateful law (`random_modes`) advances its carry once per accepted step. It therefore takes
+`explicit` or `characteristic`. It refuses the other three when the solver builds.
+
+Smoke (CPU, short grid):
+
+```bash
+python -m neurde.apps.simulate case=ibm/cylinder_finite_volume \
+  case.discretization.temporal.grid=80 launch.device=cpu
+```
+
+`simulations/ibm/cylinder_finite_volume.yaml` uses continuum IBM (`t_passive`) on a
+stationary cylinder.
+
+## Continuum IBM obstacles
+
+Obstacles with `enforcement: continuum_ibm` assemble Eulerian `body_force` and
+optional `energy_ibm_source`. They do **not** use link bounce-back as the
+wall law. Mesh YAML and marker coordinates share physical order
+(`grid: [nx, ny]`, `center: [cx, cy]`). An obstacle's lengths are in the case's length
+units. A cell is `discretization.spatial.resolution` of them (see
+[Boundary conditions](../lattice-boltzmann/obstacle-walls.qmd#lengths-are-in-the-cases-length-units)).
+The minimal shape, on a unit cell, is:
+
+```yaml
+obstacles:
+  - kind: Cylinder
+    enforcement: continuum_ibm
+    center: [36, 30]
+    radius: 10
+    ibm:
+      delta: peskin_4
+      interior: fluid
+      thermal: t_passive   # or none / isothermal / hybrid_neumann / hybrid_dirichlet
+```
+
+Finite-volume DUGKS also accepts an obstacle with `enforcement: link_wall`. The solver reads it as ghost-cell
+walls on the cell faces, and not as an immersed obstacle
+([Solid obstacles on the finite-volume solver](../config/finite-volume.qmd#solid-obstacles-on-finite_volume)).
+
+LBM Couette / thermal verify cases live under `simulations/ibm/`
+(`thermal_couette`, …). The deferred campaign items are
+[DUGKS forcing follow-ups](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/dugks_compressible_forcing_followups.md)
+and [continuum IBM leftovers](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/continuum_ibm.md).

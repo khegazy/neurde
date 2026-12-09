@@ -1,0 +1,434 @@
+---
+title: "Scaling Campaigns"
+date: 2026-06-28
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+# Scaling Campaigns
+
+Scaling campaigns measure how the validation loss, or another metric, changes with **model capacity** at **fixed compute budgets**. The budgets are isoflop contours. The campaigns do not use fixed epoch counts. A single width setting trains once in a **seed** phase (warmup and flat LR) and saves **milestones at every cooldown branch point**. The campaign then fans out to many **cooldown** jobs, one for each FLOP budget. Each cooldown job resumes from the correct milestone and runs a sqrt LR tail to the budget endpoint.
+
+Campaign specs live under `campaigns/scaling/`. Planning and submission CLIs live under `scripts/campaigns/scaling/`. Library code is in `neurde/campaigns/scaling/`.
+
+## Quick start
+
+```bash
+# 1. Plan offline → manifest JSON
+python scripts/campaigns/scaling/plan_campaign.py \
+    --campaign campaigns/scaling/cylinder_learned_closure_g.yaml
+
+# 2. Submit seed jobs (one per width)
+python scripts/campaigns/scaling/submit_scaling_campaign.py \
+    --manifest outputs/scaling/cylinder_learned_closure_G/campaign_manifest.json \
+    --phase seed
+
+# 3. Submit cooldown jobs (one per width × FLOP budget)
+python scripts/campaigns/scaling/submit_scaling_campaign.py \
+    --manifest outputs/scaling/cylinder_learned_closure_G/campaign_manifest.json \
+    --phase cooldown
+
+# 4. Verify, export, fit (optional analysis extras)
+python scripts/campaigns/scaling/verify_scaling_campaign.py --manifest …
+python scripts/campaigns/scaling/export_scaling_csv.py --manifest … \
+    --wandb-entity <entity> --wandb-project neurde
+uv sync --extra scaling
+python scripts/campaigns/scaling/fit_scaling_vpnls.py \
+    --csv outputs/scaling/cylinder_learned_closure_G/isoflop_points.csv
+```
+
+Use `--dry-run` on the submit scripts to print the `sbatch` lines without launching. Use `--continue` to skip finished jobs, to resume interrupted ones and to submit missing trials:
+
+```bash
+python scripts/campaigns/scaling/submit_scaling_campaign.py \
+    --manifest … --phase cooldown --continue
+```
+
+## End-to-end workflow
+
+```{mermaid}
+flowchart TB
+  spec["campaigns/scaling/*.yaml"]
+  plan["plan_campaign.py"]
+  manifest["campaign_manifest.json"]
+  seed["submit --phase seed"]
+  cool["submit --phase cooldown"]
+  train["neurde.apps.train"]
+  verify["verify_scaling_campaign.py"]
+  export["export_scaling_csv.py"]
+  fit["fit_scaling_vpnls.py"]
+
+  spec --> plan --> manifest
+  manifest --> seed --> train
+  seed -->|"milestones at each g_from"| cool
+  manifest --> cool --> train
+  train --> verify --> export --> fit
+```
+
+| Stage        | Cardinality                     | Scheduler                                                          | Stops at                                                                        |
+| ------------ | ------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| **Seed**     | 1 job per width                 | `fixed_warmup` (flat LR after warmup)                              | `max(g_from)` for that width. It saves milestones at **every** branch `g_from`. |
+| **Cooldown** | 1 job per (width × FLOP budget) | `cooldown` with explicit `cooldown_from_step` / `cooldown_to_step` | `g_to` where cumulative train FLOPs ≈ budget                                    |
+
+Submit and complete **all seed jobs** before the cooldown jobs. Each cooldown row in the manifest references `(seed_id, resume_milestone_step=g_from)`.
+
+## Campaign spec
+
+Example: [`campaigns/scaling/cylinder_learned_closure_g.yaml`](https://github.com/khegazy/kinet/blob/main/campaigns/scaling/cylinder_learned_closure_g.yaml)
+
+```yaml
+name: cylinder_learned_closure_G
+
+case: flow_around_objects/cylinder
+task: train_component
+population: G
+
+reference:
+  width: 128
+  lr: 5.0e-4
+  lr_rule: inv_width
+
+axes:
+  width: [96, 128, 160, 192, 256]
+
+compute:
+  flop_budgets: [5.0e13, 1.0e14, 3.0e14, 1.0e15, 3.0e15, 5.0e15]
+  flop_calibration_factor: 1.0
+  min_steps: 100
+  cooldown_stage_fraction: 0.15
+  cooldown_span_min_steps: 50
+  scheduler_cooldown_fraction: 1.0
+  backward_multiplier: 2.0
+
+training:
+  global_batch_size: 32
+  spatial_shape: [500, 300]
+  pred_length: 1
+  warmup_steps: 100
+  lattice_q: 9
+  renormalization: exponential
+
+run_root: outputs/scaling/cylinder_learned_closure_G
+
+launcher:
+  machine: frontier
+  nodes: 1
+  gpus_per_node: 8
+  time: "2:00:00"
+  partition: batch
+  job_prefix: cyl-closureG
+  tracker_group: cylinder_learned_closure_G_scaling
+
+fixed_overrides:
+  - launch.tracker.enabled=true
+```
+
+| Block                          | Role                                                                                      |
+| ------------------------------ | ----------------------------------------------------------------------------------------- |
+| `case`, `task`, `population` | Hydra case pointer and train task                                                         |
+| `reference` + `axes.width`     | Width ladder and LR scaling rule. `inv_width` scales LR ∝ 1/width from the reference.     |
+| `compute.flop_budgets`         | Isoflop contours: the target cumulative train FLOPs at the cooldown endpoint              |
+| `compute.*`                    | Cooldown span, minimum steps and backward FLOP multiplier for the analytical estimates    |
+| `training.*`                   | Global batch (across all ranks), grid shape, warmup and lattice size for the FLOP planner |
+| `launcher.*`                   | Frontier or Perlmutter nodes, GPUs, walltime and W&B group                                |
+| `run_root`                     | Campaign output root                                                                      |
+| `fixed_overrides`              | Hydra overrides appended to every manifest row                                            |
+
+`neurde/campaigns/scaling/learned_closure_capacity.py` (learned closure) or `neurde/campaigns/scaling/families/stabilizer_deq.py` (DEQ) computes the MLP layer stacks and the scaled learning rates from the width.
+
+## Architecture families
+
+Campaigns declare a **family** that owns the capacity ladders, the Hydra overrides and the FLOP estimates. All families share the seed and cooldown isoflop protocol.
+
+| `family`               | Task               | Capacity axes                                                                      | Notes                                                           |
+| ---------------------- | ------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `learned_closure_mlp` (default) | `train_component`  | `axes.width` / `coeff_width` / `basis_width` / `rank` via `reference.scaling_mode` | λ/φ stacks `[in, half, w, w, w, p]` with a shared rank \(p\)    |
+| `stabilizer_deq`       | `train_component`  | `axes.hidden_width` (or `axes.width`)                                              | Update net `[in, w, w/2, 1]`. FLOPs multiply by `deq_max_iterations`. |
+
+Learned closure `reference.scaling_mode`:
+
+| Mode         | Sweeps                                     | Holds fixed           |
+| ------------ | ------------------------------------------ | --------------------- |
+| `symmetric`  | width (λ and φ). Rank defaults to \(w/2\). | —                     |
+| `coeff_only` | λ width                                    | φ width and rank      |
+| `basis_only` | φ width                                    | λ width and rank      |
+| `rank_only`  | shared output rank \(p\)                   | λ and φ hidden widths |
+
+Examples: [`cylinder_learned_closure_g_rank_only.yaml`](https://github.com/khegazy/kinet/blob/main/campaigns/scaling/cylinder_learned_closure_g_rank_only.yaml), [`dp_stabilizer_deq.yaml`](https://github.com/khegazy/kinet/blob/main/campaigns/scaling/dp_stabilizer_deq.yaml), [`cylinder_learned_closure_g_coeff_only.yaml`](https://github.com/khegazy/kinet/blob/main/campaigns/scaling/cylinder_learned_closure_g_coeff_only.yaml), [`cylinder_learned_closure_g_synthetic.yaml`](https://github.com/khegazy/kinet/blob/main/campaigns/scaling/cylinder_learned_closure_g_synthetic.yaml).
+
+Stabilizer DEQ campaigns must set `training.stabilizer_feature_channels`, the feature count before the +3 α/residual/Newton hints. They also need a model whose stabilizer is the plain `deq` type (`model=stabilizer_deq_mlp`). `entropy_root_deq` has no `layer_widths` to scale.
+
+## Compute model
+
+### FLOPs per optimizer step
+
+The planner uses analytical helpers (`neurde/simulation/flop_formulas/`, `neurde.training.flops.TrainingFlopEstimator`). They take the same inputs that training sees:
+
+- case, task and population
+- width (architecture overrides)
+- **global batch size** (÷ GPUs per node)
+- spatial grid and `pred_length`
+- gradient accumulation
+
+Denote:
+
+- `F_step` — projected FLOPs per **optimizer** step at a given width
+- `B` — target FLOP budget for one cooldown point
+- `g_to` — global step where that cooldown job ends (`cooldown_to_step`)
+- `g_from` — branch step (`cooldown_from_step`) where the sqrt LR tail starts
+
+Budget → endpoint step:
+
+```text
+g_to = floor(B / F_step)     # capped by compute.max_steps, when set
+```
+
+The projected total FLOPs at the cooldown end are `B_proj ≈ g_to × F_step`.
+
+### Seed vs cooldown split
+
+**Seed** covers global steps `[0, g_from)` for the **largest** branch that the width needs. It runs the warmup and the unit LR scale only. It does **not** run to the `g_to` of each budget.
+
+**Cooldown** resumes at `g_from`, applies the `cooldown` scheduler on `[g_from, g_to)`, and stops at the isoflop endpoint. Cooldown jobs set:
+
+- `task.train.from_checkpoint=<seed milestone at g_from>` — weights load from the seed tree
+- `task.train.resume_scheduler=false` — builds a fresh cooldown LR schedule. Loading the `fixed_warmup` state of the seed causes a post-resume loss spike.
+- `task.train.resume_tracker=false` — starts a fresh W&B run for the cooldown branch. The cooldown does not carry over the tracker state of the seed.
+- `paths.run_dir` under `…/cooldown/b<B>/` — separate from the seed run directory
+
+> Do **not** use `paths.resume_from` for cooldown branch jobs if you want cooldown artifacts in their own run directory.
+
+For each (width, budget) the planner computes:
+
+1. `g_to = floor(B / F_step)`
+2. `span = max(cooldown_span_min_steps, round(g_to × cooldown_stage_fraction))`
+3. `g_from = max(warmup_steps, g_to - span)`
+
+When `compute.max_steps` is set, it caps `g_to` before the planner takes the span. The cooldown never ends after it.
+
+The cooldown scheduler gets `compute.scheduler_cooldown_fraction` (in `(0, 1]`) as `scheduler.cooldown_fraction`. It is the share of the span that the `1 - sqrt(t/T)` tail covers. The rest holds the learning rate.
+
+The planner records a budget that cannot fit as skipped in the manifest, with a reason code. The codes are `below_single_step` (`B < F_step`), `below_warmup` (`g_to ≤ warmup_steps`), `below_min_steps` (`g_to < compute.min_steps`) and `insufficient_span` (the `max_steps` cap leaves no step after the warmup).
+
+### Seed milestones
+
+For each seed run (one per width):
+
+```text
+branch_steps = sorted(unique(g_from for all cooldown points at this width))
+seed_max_steps = max(branch_steps)
+```
+
+The seed job saves `_save-milestone_step-{g}.pt` at **every** `g` in `branch_steps`. Cooldown jobs pick the milestone that matches their `resume_milestone_step`.
+
+## Planning
+
+```bash
+# Default campaign: campaigns/scaling/cylinder_learned_closure_g.yaml
+python scripts/campaigns/scaling/plan_campaign.py
+
+python scripts/campaigns/scaling/plan_campaign.py \
+    --campaign campaigns/scaling/cylinder_learned_closure_g.yaml
+```
+
+`plan_campaign.py`:
+
+1. Builds the width ladder (architecture and LR for each point).
+2. Estimates `F_step` per width via `flop_planner.py`.
+3. Computes `(g_from, g_to)` pairs via `step_planner.py`.
+4. Writes `outputs/scaling/<name>/campaign_manifest.json` with:
+   - `seed_runs[]` — one entry per width
+   - `cooldown_points[]` — one entry per feasible (width, budget)
+   - Pre-baked `hydra_overrides` for each job
+
+The cylinder reference campaign has five widths and six FLOP budgets. It yields five seed rows and 29 cooldown rows. The planner skips one infeasible budget, 5e13 at w256. The `max_steps` of each seed is the **largest `g_from`** across the budgets at that width, not the largest `g_to`.
+
+Manifest rows include `flop_budget`, `flops_per_step`, `flops_projected_total` and `paths_run_dir`. The submit script names the tracker runs `w128_seed`, `w128_b1e14`, ….
+
+## Submission
+
+```bash
+# Seed wave
+python scripts/campaigns/scaling/submit_scaling_campaign.py \
+    --manifest outputs/scaling/cylinder_learned_closure_G/campaign_manifest.json \
+    --phase seed
+
+# Cooldown wave (after seed milestones exist)
+python scripts/campaigns/scaling/submit_scaling_campaign.py \
+    --manifest outputs/scaling/cylinder_learned_closure_G/campaign_manifest.json \
+    --phase cooldown
+```
+
+Jobs invoke `slurm_scripts/submit_frontier.sh` or `submit_perlmutter.sh` according to `launcher.machine`. The seed overrides include:
+
+- `scheduler=fixed_warmup` + `scheduler.warmup_steps=<warmup_steps>`
+- `task.train.loop.max_steps=<seed_max>`
+- `task.train.loop.save_milestone_steps=[…]` — all branch points
+- Width / LR / architecture overrides from `hydra_overrides_for_point`
+
+Training logs `flops/cumulative_train_step` via the runtime FLOP accumulator. Compare the planned FLOPs with the actual FLOPs in the verification. Perfect equality is not expected. The causes include curriculum drift, compile effects and logging cadence.
+
+## On-disk layout
+
+```text
+outputs/scaling/cylinder_learned_closure_G/
+├── campaign_manifest.json
+├── campaign_report.json          # after verify
+├── isoflop_points.csv            # after export
+├── w96/
+│   ├── seed/
+│   │   └── …/checkpoints/train/
+│   │       ├── _save-milestone_step-417.pt
+│   │       └── …
+│   └── cooldown/
+│       ├── b5e13/
+│       ├── b1e14/
+│       └── …
+├── w128/ …
+└── plots/                        # after plot_scaling_curves.py
+```
+
+## Verification and analysis
+
+### Verify completed runs
+
+```bash
+python scripts/campaigns/scaling/verify_scaling_campaign.py \
+    --manifest outputs/scaling/cylinder_learned_closure_G/campaign_manifest.json \
+    --wandb-entity <entity> --wandb-project neurde
+```
+
+| Check     | Source                                      | Validates                                                                                                |
+| --------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Seeds     | Local filesystem                            | Checkpoints exist, milestones are present and the seed reached `max_steps`                               |
+| Cooldowns | W&B API (or local logs with `--skip-wandb`) | Loss at the endpoint, `flops/cumulative_train_step`, and a FLOP relative error within ±5% (default band) |
+
+Use `--skip-wandb` on the cluster for checkpoint-only seed checks. Cooldown metric validation needs W&B credentials unless you rely on local logs.
+
+The script writes `campaign_report.json` with the status of each row and the aggregate FLOP error statistics.
+
+### Export isoflop table
+
+```bash
+python scripts/campaigns/scaling/export_scaling_csv.py \
+    --manifest outputs/scaling/cylinder_learned_closure_G/campaign_manifest.json \
+    --wandb-entity <entity> --wandb-project neurde
+```
+
+The script produces `isoflop_points.csv`, with one row for each cooldown. Each row holds the width, the parameter count, the planned and actual FLOPs, `valid/loss`, the W&B URLs and the status.
+
+Optional inline VPNLS fit during export:
+
+```bash
+python scripts/campaigns/scaling/export_scaling_csv.py \
+    --manifest … --wandb-entity <entity> --wandb-project neurde \
+    --fit-vpnls
+```
+
+### Fit scaling laws
+
+```bash
+uv sync --extra scaling
+
+# VPNLS surface fit L(N,D) = E + A/N^α + B/D^β
+python scripts/campaigns/scaling/fit_scaling_vpnls.py \
+    --csv outputs/scaling/cylinder_learned_closure_G/isoflop_points.csv
+
+# Approach 2: parabolic fit per budget (QC flags in approach2_fit.json)
+python scripts/campaigns/scaling/fit_scaling_approach2.py \
+    --csv outputs/scaling/cylinder_learned_closure_G/isoflop_points.csv
+```
+
+`fit_scaling_approach2.py` writes a parabola for each budget, `L = a·log₁₀(N)² + b·log₁₀(N) + c`, the vertex `(N*, L*)` and the QC flags (`monotone_in_loss_vs_params`, `optimum_below_grid`, …). It exits with code 1 when any budget fails QC. That is common when the loss decreases monotonically with width, because the grid then has no interior optimum. `--x-axis log10_width` fits the parabola in `log₁₀` of the width instead of the parameter count, and the JSON records the axis.
+
+```bash
+# Combined summary
+python scripts/campaigns/scaling/summarize_scaling_analysis.py \
+    --manifest outputs/scaling/cylinder_learned_closure_G/campaign_manifest.json
+```
+
+For publication-quality exponents, prefer VPNLS over naive parabolic IsoFLOP fits when the loss is monotonic in the width within a budget grid. One paper [@Czech2026] discusses the Approach 2 bias. The QC filters live in `neurde/campaigns/scaling/analysis/qc.py`.
+
+### Plot
+
+```bash
+python scripts/campaigns/scaling/plot_scaling_curves.py \
+    --manifest outputs/scaling/cylinder_learned_closure_G/campaign_manifest.json \
+    --backend matplotlib
+
+# Interactive HTML companions
+python scripts/campaigns/scaling/plot_scaling_curves.py \
+    --manifest … --backend plotly --interactive
+```
+
+Default isoflop plots use **parameter count** on the x-axis (log–log). They annotate the width on the ticks, as `56k` + `w96`. Use `--no-annotate-width` to hide the width. Width is the campaign job label and the LR knob. **N** grows superlinearly in width. On the cylinder campaign, N is about 56k parameters at w96 and about 396k at w256. Use `--isoflop-x-axis width` only for operational views. It distorts the scaling geometry relative to the VPNLS and Approach 2 fits.
+
+Figures under `<run_root>/plots/`:
+
+| Figure                       | Description                                                                                                                                                                |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `isoflop_loss_vs_params.png` | One curve per FLOP budget (log–log vs N), dual legends, and VPNLS and Approach 2 overlays. When Approach 2 QC fails, the plot shows a gray parabola and no optimum marker. |
+| `loss_vs_flops.png`          | One curve per width, with loss against cumulative train FLOPs                                                                                                              |
+| `flop_rel_error_qc.png`      | Bar chart of `F_actual/F_budget − 1` with ±band lines                                                                                                                      |
+
+**Live monitoring:** the W&B charts in the campaign tracker group (`launcher.tracker_group`) show loss and FLOPs against step during the seed and cooldown runs.
+
+## Mental model
+
+| Term                                    | Meaning                                                                               |
+| --------------------------------------- | ------------------------------------------------------------------------------------- |
+| **Isoflop budget**                      | Target cumulative train FLOPs at the cooldown endpoint                                |
+| **`g_from`**                            | Global step where the cooldown tail starts (= seed milestone step)                    |
+| **`g_to`**                              | Global step where the job stops, with FLOPs ≈ budget                                  |
+| **Seed**                                | Shared backbone training up to the hardest branch. It saves all branch checkpoints    |
+| **Cooldown**                            | One sqrt-LR tail per budget from the matching milestone                               |
+| **Family**                              | Architecture plugin (`learned_closure_mlp`, `stabilizer_deq`, …) for capacity and FLOPs        |
+| **Width `w96`…`w256` / `hw64` / `p32`** | Campaign label and LR knob. It is not always the scaling-law capacity axis.           |
+| **Parameter count N**                   | Actual model parameter count from the planner. The fits and the isoflop plots use it. |
+
+## Authoring guidelines
+
+1. **Freeze the curriculum** when possible, so that `F_step` stays stable across the campaign. Re-plan if the `pred_length` stages change mid-run.
+2. Set **spatial resolution and batch** in the campaign spec, not in one-off CLI overrides, so that the planner and the training match.
+3. Prefer **step-based** `max_steps` and milestone saves over large fixed epoch counts.
+4. Version-control the campaign YAML and committed manifest for paper reproducibility.
+5. Run **plan → dry-run submit → debug QoS pilot → full ladder** before large GPU-hour campaigns.
+
+## Related code
+
+| Component                   | Location                                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------------- |
+| Campaign schema             | `neurde/campaigns/scaling/campaign_schema.py`                                                   |
+| Architecture families       | `neurde/campaigns/scaling/families/`                                                            |
+| Learned closure capacity / LR ladder | `neurde/campaigns/scaling/learned_closure_capacity.py`                                                   |
+| FLOP + step planning        | `neurde/campaigns/scaling/flop_planner.py`, `step_planner.py`                                   |
+| Manifest I/O                | `neurde/campaigns/scaling/manifest.py` (`CampaignManifest.load`, `CampaignManifest.write_json`) |
+| Resume / continue           | `neurde/campaigns/scaling/campaign_continue.py`                                                 |
+| Analysis / QC / plots       | `neurde/campaigns/scaling/analysis/`                                                            |
+| Operator CLIs               | `scripts/campaigns/scaling/`                                                                   |
+| Analytical FLOPs            | `neurde/simulation/flop_formulas/`, `neurde/training/flops.py`                                   |
+| Cooldown scheduler          | `configs/scheduler/cooldown.yaml`, `neurde/training/scheduler_factory.py`                       |
+| Milestone checkpoints       | `neurde/checkpoints/store.py`, `TrainerCheckpoints.milestone_due`                               |
+
+## Optional dependencies
+
+```bash
+uv sync --extra scaling    # VPNLS isoflop surface fitting
+```
+
+Tracker export during verify and export uses the W&B credentials when you set `--wandb-entity` and `--wandb-project`.
+
+## Related docs
+
+- [Neurde Quickstart](../tutorials/quickstart.qmd) — install, SLURM, standard pipeline
+- [Neurde Configuration](../config/index.qmd) — Hydra cases, tasks, schedulers, checkpoint resume
+- [Hyperparameter sweeps](sweeps.qmd) — HPO campaigns (distinct from isoflop scaling)
+- [Campaigns overview](index.qmd) — cases vs multi-run campaigns

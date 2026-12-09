@@ -1,0 +1,3 @@
+# The videos are assets of a release, not files of the repository
+# (`scripts/gallery_videos.py`, `videos.yaml`): do not commit them.
+media/*.mp4

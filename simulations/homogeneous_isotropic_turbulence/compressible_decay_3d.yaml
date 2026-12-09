@@ -1,0 +1,67 @@
+# Decaying compressible turbulence on the LBM — 3D, gamma=1.4, Pr=0.71.
+#
+# A solenoidal velocity with the spectrum E(k) = A k^4 exp(-2 k^2/k0^2) on a gas of
+# uniform density, pressure and temperature (Samtaney et al. 2001, IC4). `mach` is the
+# turbulent Mach number sqrt(<u_i u_i>)/c of the paper. Shocklets form as the field
+# decays. There is no forcing: the thermal-compressible LBM has none.
+#
+# G takes the product-form closure, not the energy-and-flux one (`levermore`): that one has
+# a band of waves of a few cells that grows at low viscosity, and the entropic stabilizer holds
+# it at a finite amplitude that fills the dilatation
+# (docs/notes/research/compressible_hit_stability_window.md). The product form has a
+# narrower window: it keeps the run to a turbulent Mach number of about 0.4 at T0 = 0.2.
+#
+# Run: python -m neurde.apps.simulate case=homogeneous_isotropic_turbulence/compressible_decay_3d
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d3q27
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+equilibrium_closure:
+  G: extended
+  F: extended
+id: compressible_decay_3d
+group: homogeneous_isotropic_turbulence
+features: [turbulence, shocks]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 64
+      - 64
+      - 64
+    resolution: 1
+  temporal:
+    grid: 2000
+    resolution: 1
+lattice:
+  shifts:
+    - 0.0
+    - 0.0
+    - 0.0
+  use_static_weights: false
+physics:
+  parameters:
+    mach: 0.3
+    reynolds: 2000
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+    - dilatation
+    - vorticity
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y
+      - z
+initial_conditions:
+  k0: 4
+  random_seed: 42

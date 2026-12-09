@@ -1,0 +1,10 @@
+# OneCycleLR preset — peak LR is ``optimizer.lr`` only.
+type: OneCycleLR
+
+# The share of the run spent rising to the peak, optimizer.lr. The run's length is set by
+# the trainer (epochs x steps per epoch).
+pct_start: 0.3
+# It starts at optimizer.lr / div_factor.
+div_factor: 10
+# It ends at the start rate / final_div_factor.
+final_div_factor: 100

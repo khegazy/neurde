@@ -1,0 +1,37 @@
+#!/bin/bash
+
+_FRONTIER_ENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+source "${_FRONTIER_ENV_DIR}/set_vars.sh"
+source "${_FRONTIER_ENV_DIR}/load_modules.sh"
+
+export UV_PYTHON_PREFERENCE=managed
+uv python install 3.15.2
+uv sync --python 3.15.2 --extra dev --extra docs --extra amd --extra tracking
+source .venv/bin/activate
+
+module unload  \
+       rocm/${ROCM_VERSION} \
+       craype-accel-amd-gfx90a
+
+# Avoid linking Darshan into mpi4py/h5py (pulls cray-mpich 8.1.31 via pe/lib64).
+export DARSHAN_DISABLE=1
+
+echo "Installing mpi4py"
+export MPICC="cc -shared"
+export LD_LIBRARY_PATH=$CRAY_LD_LIBRARY_PATH:$LD_LIBRARY_PATH
+# be careful about the version and compatibility with cray-mpich
+uv pip install --no-cache-dir --no-binary=mpi4py "mpi4py<4.2"
+
+echo "Installing H5PY"
+export HDF5_MPI="ON"
+export HDF5_DIR=${HDF5_ROOT}
+export CC=cc
+uv pip install --no-cache-dir --no-binary=h5py h5py
+
+module load  \
+       rocm/${ROCM_VERSION} \
+       craype-accel-amd-gfx90a
+
+echo "Building AWS-OFI-RCCL Plugin"
+source "${_FRONTIER_ENV_DIR}/build_aws_rccl.sh"

@@ -1,0 +1,58 @@
+# A runtime-control track driving the linear forcing law's own rate.
+#
+# `forcing.params.rate` reaches the configured law rather than the run's
+# parameters: the law holds the knob, and nothing else in the run has one. The
+# applied value is written to `fields.forcing["rate"]` each accepted step, so
+# the drive is on disk beside the fields it shaped.
+#
+# Run: python -m neurde.apps.simulate case=testing/control_forcing_ramp
+
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: short
+
+equilibrium_closure:
+  F: polynomial
+id: control_forcing_ramp
+group: testing
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [48, 48]
+    resolution: 1
+  temporal:
+    grid: 40
+    resolution: 1
+
+physics:
+  parameters:
+    mach: 0.1
+    reynolds: 1000
+    reference:
+      density: 1.0
+  forcing_term:
+    type: linear
+    rate: 0.001
+
+runtime_control:
+  tracks:
+    rate_ramp:
+      type: sine
+      time: accepted_step
+      amp: 0.0005
+      omega: 0.314159
+      center: 0.001
+  bindings:
+    - target: forcing.params.rate
+      track: rate_ramp
+
+boundary_conditions:
+  Periodic:
+    axes: [x, y]
+
+initial_conditions:
+  k: 1

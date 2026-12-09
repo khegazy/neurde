@@ -1,0 +1,35 @@
+# 3D finite-volume uniform periodic box — compose / manifest smoke.
+#
+# Run: python -m neurde.apps.simulate case=testing/finite_volume_3d_uniform
+
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d3q64
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: periodic_3d
+
+id: finite_volume_3d_uniform
+group: testing
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [6, 6, 6]
+    length: [1.0, 1.0, 1.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 200
+    length: 0.05
+    unit: "-"
+
+physics:
+  parameters:
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 1.0e-05
+
+solver:
+  cfl: 0.15

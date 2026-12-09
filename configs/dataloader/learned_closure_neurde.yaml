@@ -1,0 +1,22 @@
+# Learned closure pretraining dataloader — non-temporal snapshots for equilibrium learning.
+#
+# Cases override `simulation` and `file_name`, or set `data_type:
+# synthetic_equilibrium` and select a sampling profile.
+# HDF5 field keys come from the physics; the case's ``dataloader`` block overlays them.
+#
+# Loaded by the ``task/train_closure`` recipes (``/dataloader@dataset: learned_closure_neurde``); a recipe that wants
+# another loader selects another preset there.
+is_temporal: false
+target_observables: []
+target_mesoscopic: []
+data_split:
+  - 0.5
+  - 0.2
+  - 0.3
+batch_size: 8
+shuffle: true
+model_discretization:
+  spatial:
+    type: data
+  temporal:
+    type: data

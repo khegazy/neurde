@@ -1,0 +1,18 @@
+# Synthetic pretraining sampling — compressible fluids, macroscopic mode.
+#
+# Samples density, velocity, temperature ranges for learned closure pretraining.
+# Used with the `levermore` closure as the reference equilibrium.
+#
+# Selected via: defaults: [sampling: compressible_macroscopic]
+generation_mode: macroscopic
+density:
+  distribution: uniform
+  low: 0.4
+  high: 2.2
+velocity:
+  distribution: uniform
+  max: 0.4
+temperature:
+  distribution: uniform
+  low: 0.15
+  high: 0.45

@@ -1,0 +1,14 @@
+# An entropy-root DEQ stabilizer on F, its non-equilibrium part and the
+# vorticity. Chosen with model=stabilizer_deq_fneq.
+defaults:
+  - /collision/stabilizer/learned@stabilizer: entropy_root_deq
+stabilizer:
+  input_dists:
+    - F
+    - type: neq
+      variations:
+        - L2
+  input_observables:
+    - density
+    - velocity
+    - vorticity

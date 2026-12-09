@@ -1,0 +1,10 @@
+# Sedov blast snapshot: pressure and temperature span many decades behind the shock, so
+# they are drawn on log axes. Use it as `rollout_plots=sedov`.
+defaults:
+  - snapshot
+  - _self_
+rollout:
+  static:
+    y_scales:
+      pressure: log
+      temperature: log

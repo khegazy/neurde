@@ -1,0 +1,367 @@
+---
+title: "Velocity sets: the nodes, the weights and the temperature window"
+date: 2026-11-27
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A kinetic solver stores the velocity distribution of a gas at a few velocities, the nodes. Each node carries a weight.
+The weights make a sum over the nodes equal an integral over a Maxwellian, so a sum gives the density, the momentum and the energy.
+This page draws the nodes and the weights of three velocity sets.
+It finds the temperatures at which the weights of a set stay positive and shows what a hot, moving cell does to a set whose nodes stay on the lattice.
+The Neurde features are the `Lattice` class with its `temperature_window` method and the gauge `FixedGauge`.
+You run nothing. The site runs the cells when it builds, and a test runs them too.
+
+## What you will see
+
+- The first figure (@fig-nodes) draws the nodes of D2Q9, D2Q16 and D2Q49 with a size that follows the weight. A menu selects the set.
+- The second figure (@fig-weights) draws the nodes of D2Q9 and D2Q49 at one flow temperature. A slider moves the temperature, and a node turns red when its weight turns negative.
+- The third figure (@fig-window) plots the smallest weight of each set against the temperature and marks the window of positive weights.
+- A printed check shows that the nodes of a fixed gauge keep the Maxwellian of the lattice for a hot moving cell.
+
+Every figure is interactive. Hover for values and drag to zoom.
+
+## Step 1: set up the look and build three velocity sets
+
+The first cell loads the packages and sets the look of every figure on the page once.
+Plotly draws the figures. The site theme is dark, so the template is `plotly_dark` on a transparent background.
+
+```{python}
+#| label: setup
+import numpy as np
+import plotly.graph_objects as go
+import plotly.io as pio
+import torch
+from plotly.subplots import make_subplots
+
+from neurde.api.core import (
+    FixedGauge,
+    Lattice,
+    Numeric,
+    velocity_set,
+)
+
+# One look for every figure of the page: the dark template of the site theme on a
+# transparent background, so that a figure sits on the page.
+pio.templates["neurde"] = go.layout.Template(
+    layout={
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "margin": {"l": 55, "r": 20, "t": 95, "b": 45},
+        "title": {"x": 0.0, "xanchor": "left", "y": 0.97, "yanchor": "top"},
+    }
+)
+pio.templates.default = "plotly_dark+neurde"
+```
+
+A velocity set in Neurde is its name. The name `D2Q9` says two dimensions and nine nodes.
+The nodes of a set are the product of the nodes of a one-dimensional rule, so the count is $n^D$ for $n$ nodes per axis.
+`velocity_set` builds the set and `Lattice` puts it on the precision of a run.
+The cell below builds D2Q9 and D2Q49, whose nodes are the integers, and D2Q16, whose nodes are the roots of a Hermite polynomial.
+Each set has a reference temperature $T_L$ and a weight for each node at that temperature.
+The weights of a set are those of a Maxwellian at $T_L$ on its nodes.
+
+```{python}
+#| label: sets
+numeric = Numeric(dtype=torch.float64, device=torch.device("cpu"))
+SETS = ("D2Q9", "D2Q16", "D2Q49")
+
+
+def at_rest(name):
+    lattice = Lattice(velocity_set(name), numeric, use_static_weights=True)
+    weights = lattice.weights(numeric.full((1, 1), lattice.reference_temperature))
+    return {
+        "lattice": lattice,
+        "nodes": lattice.velocities.numpy().copy(),
+        "weights": weights[0].numpy().copy(),
+        "T_L": lattice.reference_temperature,
+    }
+
+
+rest = {name: at_rest(name) for name in SETS}
+print(f"{'set':6s} {'nodes':>5s} {'T_L':>7s} {'sum of weights':>15s} {'second moment error':>20s} {'smallest weight':>16s} {'largest weight':>15s} {'largest node':>13s}")
+for name, entry in rest.items():
+    nodes, weights = entry["nodes"], entry["weights"]
+    second = np.einsum("q,qa,qb->ab", weights, nodes, nodes)
+    error = np.abs(second - entry["T_L"] * np.eye(2)).max()
+    print(f"{name:6s} {len(weights):5d} {entry['T_L']:7.4f} {weights.sum():15.12f} {error:20.1e} {weights.min():16.2e} {weights.max():15.4f} {np.abs(nodes).max():13.4f}")
+print("D2Q16 nodes on one axis:", np.unique(np.round(rest["D2Q16"]["nodes"], 4)))
+```
+
+The weights of each set sum to 1. The second moment of the nodes, $\sum_q w_q c_{qa} c_{qb}$, equals $T_L$ times the identity.
+The table shows a sum of 1 to twelve digits and a second-moment error below $2 \times 10^{-16}$.
+D2Q9 has $T_L = 1/3$, D2Q49 has $T_L = 0.6980$, and D2Q16 has $T_L = 1$.
+The Gauss--Hermite nodes of D2Q16 are irrational, at $\pm 0.7420$ and $\pm 2.3344$ on each axis.
+
+```{python}
+#| label: fig-nodes
+#| fig-cap: "The nodes of D2Q9, D2Q16 and D2Q49. The area of a marker follows the weight."
+#| fig-alt: "A scatter plot of the discrete velocities of a velocity set in the plane of the two velocity components. A menu selects D2Q9, D2Q16 or D2Q49. The marker area follows the weight, and the rest node of D2Q9 has the largest marker."
+def marker_size(weights, scale=45.0, floor=3.0):
+    return np.round(np.maximum(scale * np.sqrt(np.abs(weights)), floor), 2)
+
+
+fig_nodes = go.Figure()
+for index, (name, entry) in enumerate(rest.items()):
+    nodes, weights = entry["nodes"], entry["weights"]
+    fig_nodes.add_scatter(
+        x=np.round(nodes[:, 0], 5),
+        y=np.round(nodes[:, 1], 5),
+        mode="markers",
+        name=f"{name}, T_L = {entry['T_L']:.4f}",
+        marker={"size": marker_size(weights), "line": {"width": 1, "color": "white"}},
+        text=[f"{w:.6f}" for w in weights],
+        hovertemplate="c = (%{x:.4f}, %{y:.4f})<br>weight %{text}<extra></extra>",
+        visible=index == 0,
+    )
+menu = [
+    {
+        "label": name,
+        "method": "update",
+        "args": [{"visible": [i == index for i in range(len(SETS))]}],
+    }
+    for index, name in enumerate(SETS)
+]
+fig_nodes.update_layout(
+    title="The nodes of a velocity set, sized by weight",
+    xaxis={"title": "c_x", "range": [-3.6, 3.6], "scaleanchor": "y", "scaleratio": 1},
+    yaxis={"title": "c_y", "range": [-3.6, 3.6]},
+    updatemenus=[{"buttons": menu, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+    showlegend=True,
+    legend={"y": -0.2, "orientation": "h"},
+    height=520,
+)
+fig_nodes
+```
+
+Pick a set in the menu. The rest node of D2Q9 has the weight 0.4444, and its corners have the weight 0.0278.
+D2Q16 has no rest node. Its sixteen nodes lie on a $4 \times 4$ grid with unequal spacing, and its largest weight is 0.2062.
+D2Q49 reaches out to $\pm 3$, and its smallest weight is $6.6 \times 10^{-7}$.
+
+## Step 2: the weights follow the temperature
+
+A cell of a lattice Boltzmann run has its own temperature $T$, which differs from $T_L$.
+A set whose nodes are the integers can follow it.
+Its weights become polynomials in $T$. They are the Levermore weights, and they keep the sum at 1 and the second moment at $T$.
+`Lattice.weights(temperature)` returns them. A Gauss--Hermite set such as D2Q16 has no such weights, and `temperature_window` returns `None` for it.
+In one dimension the three nodes $0, \pm 1$ of D2Q9 carry the weights $1 - T$ and $T/2$. A node of D2Q9 carries their product over the two axes.
+
+```{python}
+#| label: windows
+dynamic = {
+    name: Lattice(velocity_set(name), numeric) for name in ("D2Q9", "D2Q49")
+}
+
+
+def weights_at(name, temperatures):
+    temperature = numeric.tensor(np.asarray(temperatures, dtype=float)).reshape(-1, 1)
+    return dynamic[name].weights(temperature)[:, :, 0, 0].numpy()
+
+
+def d2q9_closed_form(temperature):
+    one_axis = {0.0: 1.0 - temperature, 1.0: temperature / 2, -1.0: temperature / 2}
+    nodes = dynamic["D2Q9"].velocities.numpy()
+    return np.array([one_axis[x] * one_axis[y] for x, y in nodes])
+
+
+grid = np.array([0.2, 0.5, 0.9])
+formula_error = max(
+    np.abs(weights_at("D2Q9", [t])[0] - d2q9_closed_form(t)).max() for t in grid
+)
+print(f"D2Q9 weights against the product (1 - T or T/2): largest difference {formula_error:.1e}")
+for name in dynamic:
+    nodes = dynamic[name].velocities.numpy()
+    for temperature in (0.4, 0.9):
+        weights = weights_at(name, [temperature])[0]
+        second = np.einsum("q,qa,qb->ab", weights, nodes, nodes)
+        print(f"{name} at T = {temperature}: sum {weights.sum():.12f}, second moment / T = {second[0, 0] / temperature:.12f} and {second[0, 1]:.1e} off the axis")
+TEMPERATURES = np.round(np.arange(0.1, 1.95, 0.1), 2)
+negative = {
+    name: {t: int((weights_at(name, [t]) < 0).sum()) for t in TEMPERATURES} for name in dynamic
+}
+axis_nodes = dynamic["D2Q9"].velocities.numpy()[weights_at("D2Q9", [1.1])[0] < 0]
+print("D2Q9 nodes with a negative weight at T = 1.1:", axis_nodes.tolist())
+for name in dynamic:
+    print(f"{name} negative weights at T = 0.1, 0.3, 0.7, 1.1, 1.7, 1.9:", [negative[name][t] for t in (0.1, 0.3, 0.7, 1.1, 1.7, 1.9)])
+windows = {name: dynamic[name].temperature_window() for name in dynamic}
+for name, window in windows.items():
+    print(f"{name} positive for T from {window[0]:.4f} to {window[1]:.4f}")
+print("D2Q16 window:", Lattice(velocity_set("D2Q16"), numeric).temperature_window())
+```
+
+At every temperature of the cell the weights of both sets sum to 1, and the second moment equals $T$ times the identity.
+The weights of D2Q9 match the product of the one-dimensional weights.
+The method `temperature_window` scans the temperatures and returns the interval where all weights stay positive.
+The scan step is about 0.001, so the window of D2Q9 runs from 0.0010 to 0.9998, which is the interval from 0 to 1.
+The window of D2Q49 runs from 0.3681 to 1.6324.
+
+The next figure shows the nodes of both sets at a temperature that the slider picks.
+Each frame holds the weights that the cell above computes for that temperature. The browser computes nothing.
+
+```{python}
+#| label: fig-weights
+#| fig-cap: "The nodes of D2Q9 and D2Q49 at a flow temperature. A red marker has a negative weight."
+#| fig-alt: "Two scatter plots of the nodes of D2Q9 on the left and D2Q49 on the right, with a temperature slider. The marker area follows the size of the weight. Markers are blue where the weight is positive and red where it is negative."
+BLUE, RED = "#4c9be8", "#ff5a5f"
+
+
+def appearance(name, temperature):
+    weights = weights_at(name, [temperature])[0]
+    return {
+        "marker": {
+            "size": marker_size(weights, scale=40.0),
+            "color": [BLUE if w > 0 else RED for w in weights],
+            "line": {"width": 1, "color": "white"},
+        },
+        "text": [f"{w:.5f}" for w in weights],
+    }
+
+
+fig_weights = make_subplots(rows=1, cols=2, subplot_titles=list(dynamic), horizontal_spacing=0.08)
+start = 6
+for column, name in enumerate(dynamic, start=1):
+    nodes = dynamic[name].velocities.numpy()
+    fig_weights.add_scatter(
+        x=nodes[:, 0], y=nodes[:, 1], mode="markers", showlegend=False,
+        hovertemplate="c = (%{x}, %{y})<br>weight %{text}<extra></extra>",
+        **appearance(name, TEMPERATURES[start]), row=1, col=column,
+    )  # fmt: skip
+fig_weights.frames = [
+    go.Frame(
+        name=f"{temperature:.1f}",
+        traces=[0, 1],
+        data=[go.Scatter(**appearance(name, temperature)) for name in dynamic],
+    )
+    for temperature in TEMPERATURES
+]
+fig_weights.update_layout(
+    height=480,
+    sliders=[
+        {
+            "active": start,
+            "currentvalue": {"prefix": "T = "},
+            "pad": {"t": 40},
+            "steps": [
+                {
+                    "label": frame.name,
+                    "method": "animate",
+                    "args": [[frame.name], {"mode": "immediate", "frame": {"duration": 0, "redraw": True}}],
+                }
+                for frame in fig_weights.frames
+            ],
+        }
+    ],
+)
+fig_weights.update_xaxes(range=[-3.6, 3.6], title_text="c_x")
+fig_weights.update_yaxes(range=[-3.6, 3.6], title_text="c_y", col=1)
+fig_weights.update_xaxes(scaleanchor="y", scaleratio=1, col=1)
+fig_weights.update_xaxes(scaleanchor="y2", scaleratio=1, col=2)
+fig_weights
+```
+
+Drag the slider. At $T = 0.7$ every node of both sets is blue.
+At $T = 1.1$ the four axis nodes of D2Q9 show in red, because their weight $(1 - T)\,T/2$ turns negative.
+D2Q49 has 20 red nodes at $T = 0.3$ and at $T = 1.7$. It has none between 0.4 and 1.6.
+
+```{python}
+#| label: fig-window
+#| fig-cap: "The smallest weight of D2Q9 and D2Q49 against the flow temperature, with the window of positive weights."
+#| fig-alt: "Two curves of the smallest weight of a velocity set against the flow temperature from 0 to 2. The curve of D2Q9 is positive between 0 and 1 and the curve of D2Q49 is positive between 0.37 and 1.63. Vertical lines mark each window and the reference temperatures."
+scan = np.round(np.linspace(0.0, 2.0, 401), 4)
+smallest = {name: weights_at(name, scan).min(axis=1) for name in dynamic}
+fig_window = go.Figure()
+for name in dynamic:
+    fig_window.add_scatter(x=scan, y=np.round(smallest[name], 6), mode="lines", name=f"{name}: smallest weight")
+fig_window.add_hline(y=0.0, line={"color": "gray", "dash": "dot"})
+for name, color in zip(dynamic, ("#ef553b", "#00cc96"), strict=True):
+    low, high = windows[name]
+    fig_window.add_vrect(x0=low, x1=high, fillcolor=color, opacity=0.12, line_width=0, layer="below")
+    fig_window.add_vline(x=rest[name]["T_L"], line={"color": color, "dash": "dash"}, annotation_text=f"T_L of {name}")
+fig_window.update_layout(
+    title="Where the weights stay positive",
+    xaxis_title="flow temperature T",
+    yaxis={"title": "smallest weight", "range": [-0.01, 0.1]},
+    height=420,
+    legend={"y": -0.25, "orientation": "h"},
+)
+fig_window
+```
+
+The shaded bands are the windows that `temperature_window` returns. The dashed lines mark the reference temperature of each set.
+The curve of D2Q9 reaches zero at $T = 0$ and at $T = 1$. The curve of D2Q49 is positive inside its band and negative outside.
+The vertical axis cuts the curve of D2Q9 above $T = 1.1$.
+A cell whose temperature leaves the band has a negative weight.
+
+## Step 3: the nodes stay on the lattice
+
+A Gauss--Hermite set such as D2Q16 has no weights that follow the temperature.
+Its nodes and weights belong to one Maxwellian, the one at rest with temperature $T_L$.
+A finite-volume cell can be hot and fast, so the Maxwellian of the cell lies far from that of the set.
+The finite-volume solver keeps the nodes of every cell on the lattice. `FixedGauge(T_L)` is that choice.
+It ignores the velocity and the temperature of the cell.
+
+The cell below builds the gauge for D2Q16 and one hot, moving cell. It reads the mean velocity and the temperature of the weights on the nodes.
+
+```{python}
+#| label: gauges
+lattice = rest["D2Q16"]["lattice"]
+T_L = lattice.reference_temperature
+weights = rest["D2Q16"]["weights"]
+gauge = FixedGauge(T_L)
+
+velocity = numeric.tensor(np.asarray([[1.2, 0.9]], dtype=float)).reshape(-1, 2, 1, 1)
+temperature = numeric.tensor(np.asarray([2.0], dtype=float)).reshape(-1, 1, 1, 1)
+nodes = gauge.nodes(lattice, velocity, temperature)[:, :, :, 0, 0].numpy()
+mean = np.einsum("q,bqa->ba", weights, nodes)
+spread = np.einsum("q,bqa->b", weights, (nodes - mean[:, None, :]) ** 2) / 2
+print(type(gauge).__name__)
+print(f"mean velocity {np.round(mean[0], 4)}, temperature {spread[0]:.4f}")
+print("first node of the cell:", np.round(nodes[0, 0], 4), "and of the lattice:", np.round(lattice.velocities[0].numpy(), 4))
+```
+
+For a cell with velocity $(1.2, 0.9)$ and temperature 2, the weights on the fixed nodes have a mean velocity of 0 and a temperature of 1.
+They stay the Maxwellian at rest, whatever the cell holds.
+
+## What to look for
+
+- **The sets.** D2Q9, D2Q16 and D2Q49 have 9, 16 and 49 nodes. Their weights sum to 1, and the second moment of the nodes equals $T_L$ times the identity, to $2 \times 10^{-16}$.
+- **The window.** D2Q9 has positive weights for $T$ between 0 and 1, and D2Q49 for $T$ between 0.3681 and 1.6324. Both windows contain $T_L$. D2Q16 has no window.
+- **The gauge.** The weights on the fixed nodes have a mean velocity of 0 and a temperature of $T_L$ for every cell.
+
+## Try it
+
+The cell below prints the window of four sets with integer nodes.
+The sets D2Q25 and D2Q81 need a reference temperature, because no real root fixes it, so the cell states 1.
+To try other sets, change the names in the tuple.
+Then run the page again.
+
+```{python}
+#| label: try-it
+trend = {}
+for name in ("D2Q9", "D2Q25", "D2Q49", "D2Q81"):
+    reference = 1.0 if name in ("D2Q25", "D2Q81") else None
+    trend[name] = Lattice(velocity_set(name, reference), numeric).temperature_window()
+    print(f"{name:6s} positive for T from {trend[name][0]:.4f} to {trend[name][1]:.4f}")
+```
+
+The sets have 3, 5, 7 and 9 nodes per axis. Both edges of the window rise with the node count.
+The lower edge is 0.0010 for D2Q9, 0.3339 for D2Q25, 0.3681 for D2Q49 and 0.6981 for D2Q81.
+The upper edge is 0.9998, 1.3327, 1.6324 and 1.9107.
+
+## Where this lives in Neurde
+
+- [Building blocks in Python](../api/core.qmd) lists `velocity_set`, `Lattice`, `Gauge` and `FixedGauge`.
+- [Lattice](../kinetic-theory/lattice.qmd) explains how a velocity set follows from its name, and the exact quadrature weights.
+- [The finite-volume solver](../finite-volume/solver.qmd) explains the method that holds the populations on the nodes of the lattice.

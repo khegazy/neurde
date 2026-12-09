@@ -1,0 +1,50 @@
+# The finite-volume DUGKS on the weakly compressible isothermal physics: one population on
+# the lattice's own nodes ([@Guo2013]), stepped in the fixed
+# gauge, with every stabilizer off.
+#
+# A 32x32 periodic box on D2Q9 (hermite order 3, enough for the second-order equilibrium)
+# seeded with the single-mode Taylor-Green shear of `minimal_weakly`: its amplitude decays
+# at the viscous rate, which the step's test reads.
+#
+# Run: python -m neurde.apps.simulate case=testing/finite_volume_weakly_compressible_2d
+
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: weakly_compressible_isothermal_fluids
+  - /lattice: d2q9
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: periodic_2d
+
+id: finite_volume_weakly_compressible_2d
+group: testing
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [32, 32]
+    length: [32.0, 32.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 50
+    length: 7.5
+    unit: "-"
+
+physics:
+  parameters:
+    mach: 0.1
+    reynolds: 10
+    reference:
+      density: 1.0
+
+initial_conditions:
+  k: 1
+
+solver:
+  cfl: 0.15
+  transport:
+    reconstruction:
+      muscl: true
+  stabilizer_telemetry: false

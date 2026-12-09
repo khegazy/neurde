@@ -1,0 +1,546 @@
+---
+title: "Compressible MHD"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page describes the `compressible_mhd` physics: ideal compressible magnetohydrodynamics on the lattice, on the
+finite-volume solver and on its semi-Lagrangian transport. Read it to run, tune or extend a compressible plasma case.
+It is a separate page because it is a different physics from the isothermal `mhd` physics of [Magnetohydrodynamics](mhd.qmd),
+with its own populations, solvers and measurements. It was split from [Physics](physics.qmd), which covers populations,
+observables and parameters for every physics.
+
+## Compressible MHD
+
+The `compressible_mhd` physics is the vectorial lattice Boltzmann method [@Bukreev2026] for ideal compressible magnetohydrodynamics, a
+conservation law $\partial_t Q + \nabla\cdot\Phi(Q) = 0$ for $Q = (\rho, \rho\mathbf{u}, E,
+\mathbf{B})$ with
+
+$$
+\Phi_\rho = \rho\mathbf{u},\quad
+\Phi_{\rho u_b} = \rho u_a u_b + (p + \tfrac12 |B|^2)\delta_{ab} - B_a B_b,\quad
+\Phi_E = (E + p + \tfrac12|B|^2)\,\mathbf{u} - \mathbf{B}(\mathbf{u}\cdot\mathbf{B}),\quad
+\Phi_{B_b} = u_a B_b - B_a u_b,
+$$
+
+The energy is $E = p/(\gamma - 1) + \rho|\mathbf{u}|^2/2 + |B|^2/2$ ($\mu_0$ is absorbed into $B$).
+**Each conserved variable has populations of its own** on the same lattice. They relax with one
+$\tau = 1/2 + $ `relaxation_excess` toward the **linear flux equilibrium**
+
+$$
+f^{eq}_i = w_i\Bigl(Q + \frac{\mathbf{c}_i\cdot\Phi(Q)}{c_s^2}\Bigr),
+$$
+
+so that the zeroth moment of a population is its variable and the first its physical flux.
+This is a discrete-velocity relaxation physics [@Jin1995; @AregbaDriollet2000]. On a
+lattice shifted by $\mathbf{s}$ the integer links carry $\Phi - \mathbf{s}Q$, so the lab-frame
+first moment is the flux. Nothing above the first moment is fixed. The second is $c_s^2 Q$,
+which is the numerical diffusion, between Lax–Friedrichs (large $\tau$) and Lax–Wendroff
+(small).
+
+| population | sums to                  | shape                 | closure (`equilibrium_closure`)                                 |
+| ---------- | ------------------------ | --------------------- | --------------------------------------------------------------- |
+| `F`        | $\rho$                   | `(B, Q, *spatial)`    | `flux_mass`                                                     |
+| `Gmom`     | $\rho u_b$ per component | `(B, D, Q, *spatial)` | `flux_momentum`                                                 |
+| `G`        | $E$                      | `(B, Q, *spatial)`    | `flux_energy`                                                   |
+| `Gmag`     | $B_b$ per component      | `(B, D, Q, *spatial)` | `mhd_g` (the same induction flux [@Dellar2002, Eq. 41]) |
+
+The equilibria are in `neurde/equilibrium_closures/numeric/linear_flux.py`.
+**The divergence of $\mathbf{B}$ on the lattice.** The lattice keeps the divergence of its own
+stencil exactly. The populations are linear in the field, and the induction flux is antisymmetric.
+So the first moment of the magnetic populations at the neighbours,
+$\Delta\mathbf{B} = \tfrac{1}{c_s^2}\sum_i w_i\,\mathbf{c}_i\cdot\mathbf{B}(\mathbf{x}+\mathbf{c}_i)$,
+is an invariant of the collide–stream step. The code is `LatticeStencil.divergence`.
+On D2Q9 it is a nine-point stencil with the symbol
+$i\sin k_x(2+\cos k_y)/3$, not the central difference $i\sin k_x$. A field with $\Delta\mathbf{B} = 0$ stays free of it.
+The cleaning scalar
+of the finite-volume step, added to this lattice as a population, stayed at $10^{-18}$ on the
+Orszag–Tang vortex. The initial field is therefore built with that divergence
+(`CompressibleMhd.solenoidal_field`: $\mathbf{B} = (d_y A, -d_x A)$ of a potential $A$, with $d$
+the symbol of the physics itself). The random-turbulence case does so. The central curl, in contrast, leaves
+2 % of the field as divergence in the lattice's stencil, which nothing cleans. The
+**Powell source** [@Powell1999],
+$S = -(\Delta\mathbf{B})\,(0, \mathbf{B}, \mathbf{u}\cdot\mathbf{B}, \mathbf{u})$ for
+$(\rho, \rho\mathbf{u}, E, \mathbf{B})$, uses that divergence. The central difference of the
+paper's source does not vanish on such a field, so it injected a divergence and drifted the energy.
+The Powell source vanishes while the field has none. Its divergence is that of the populations' own field.
+The physics states it as a `MomentSource` (`moment_source`, the sources of the zeroth moments of
+`momentum_density`, `energy_density` and `magnetic_field` in `zeroth`). The LBM puts each of them on the
+population that carries it, by the weights of the nodes ($w_i S$, `spread_zeroth`). It does so with the half step of
+every other source. The collision delivers $(1-1/2\tau)$ of it. It delivers it at the time that the collision relaxed
+that population by (`BasePhysics.source_time_scale`: the field relaxes by the time scale of its resistivity). A
+start holds $-S_i/2$ back, the divergence being that of the field that the start then holds. This is a fixed point,
+found by iteration in `write_sources`. A source that does not read its populations settles in one
+pass. So a start reports exactly the state that it was asked for. The state that a step reports is the moments of the populations advanced by half
+the source at that state. This couples the momentum and the field through $d=\Delta\mathbf B$ of
+the held field: $\mathbf p^*=(\mathbf p-\tfrac d2\mathbf B)/(1-d^2/4\rho)$,
+$\mathbf B^*=\mathbf B-\tfrac d2\mathbf p^*/\rho$ and $E^*=E-\tfrac d2\,\mathbf p^*\!\cdot\!\mathbf B^*/\rho$
+(`CompressibleMhd.half_step_moments`, in closed form). It is not conservative where the divergence is
+not zero. The physics of the paper adds the source whole after the collision. The half step moves the
+reported state by half a step of the source, which is small. The measurement runs 100 steps ($\tau-\tfrac12=0.01$,
+48$^2$, `random_turbulence`) on the shipped
+solenoidal initial condition. The largest Powell rate of a step is $6\times10^{-5}$ of the rms
+momentum, $2\times10^{-5}$ of the energy and $1.5\times10^{-4}$ of the field. It starts at $10^{-17}$ and grows with the divergence that the
+non-equilibrium part of the populations leaves, with $\nabla\!\cdot\!\mathbf B$ reaching $5\times10^{-3}$ of $|\mathbf B|$.
+On a field built with the central curl, the rates are $10^{-3}$, $3\times10^{-4}$ and $2\times10^{-3}$.
+
+_Provenance._ Date: 2026-11-09, the commit that introduced the rates. Setup: `random_turbulence` at 48² for 100 steps. Measured by a probe that is not part of the repository: the Powell rates.
+
+```yaml
+defaults:
+  - /physics: compressible_mhd
+equilibrium_closure:
+  F: flux_mass
+  Gmom: flux_momentum
+  G: flux_energy
+  Gmag: mhd_g
+physics:
+  parameters:
+    specific_heat_ratio: 1.6666666666666667
+    relaxation_excess: 0.0034 # tau - 1/2, the paper's value
+    # magnetic_relaxation_excess: 0.0034  # tau - 1/2 of the field (and psi); unset, relaxation_excess
+    internal_energy_share: 0.001 # Finite volume: a cell is realizable while the internal energy keeps this share of E
+    cleaning_speed: 0.75 # Finite volume: speed of the divergence-cleaning waves, in sqrt(theta); 0 is off
+    cleaning_damping: 1.0 # Finite volume: psi decays over C_r times a wave's crossing of the domain
+```
+
+**Recorded observables.** The run records `density`, `velocity`, `magnetic_field`, `pressure` and the temperature $p/\rho$ (the finite-volume trial reads it). The populations
+are linear in the state and its flux, so they hold almost nothing that the six state channels
+($\rho$, $\rho\mathbf{u}$, $E$, $\mathbf{B}$) do not hold. The energy is derived from the pressure.
+
+**Limits, stated by the paper and reproduced here.**
+
+- There is no viscosity and no shock capturing. `relaxation_excess` is the one stabilizing
+  diffusion. It cannot be lowered faster than the grid is refined, or the run diverges. The
+  Orszag–Tang vortex at $\tau - \tfrac12 = 0.0034$ rings behind the shocks at $128^2$ and
+  $256^2$. The relative $L_1$ change in $\rho$ is 3.0 % from 128 to 256 and 1.8 % from 256 to
+  512 cells. It is clean at $512^2$. The value $0.01$ smooths the ringing and costs sharpness
+  ($\rho_{\min}$ 0.082 to 0.090 at $512^2$).
+- The lattice speed must bound the wave speeds (the sub-characteristic condition of a
+  relaxation physics). So a case is authored at a lattice Mach number of 0.1 or less. The
+  case's `initial_conditions.cfl` scales a state written in physical amplitudes
+  (velocity and field by it, pressure by its square, density not). Its fastest wave
+  then crosses that many cells a step.
+- The physics runs in a periodic box only. The walls and domain faces of the other physics are not built for
+  populations that carry fluxes (`require_domain` refuses them). There is no grid
+  derivation (`optimize_grid`), because the physics has no similarity number to match.
+- The physics is two- and three-dimensional, with $D$ components of $\mathbf{u}$ and $\mathbf{B}$. A two-dimensional case
+  states `physics.parameters.dimension: 3` to add the out-of-plane components $u_z$ and $B_z$ ("Out-of-plane components").
+  The finite-volume step and the learned parts do not carry them.
+
+**Out-of-plane components** ($u_z$ and $B_z$, "2.5-D"). A two-dimensional case can carry them. Both vary along the two axes of the grid and not along $z$. The case states `physics.parameters.dimension: 3` on a two-dimensional grid. The lattice stays D2Q9 and every vector has three components.
+
+**Shock tubes** (`compressible_mhd/ryu_jones_2a`, `compressible_mhd/torrilhon_tube`). The solver has no open ends yet, so a tube is a periodic box with a band of the left state in the right state. The band has two interfaces, and each is a Riemann problem of ideal MHD. The states are scaled so that their fastest wave crosses `cfl` cells a step. The exact solution of [@Torrilhon2002] is the reference of the group (`api/reference.qmd`, "The Riemann problem of ideal MHD"). It holds until two waves of different interfaces meet. The lattice follows it with an error that falls as the box grows (`docs/notes/research/mhd_shock_tube_convergence.md`).
+
+- **Fluxes.** A component moves along the two axes only. The flux of $B_z$ is $u_a B_z - B_a u_z$ for $a = x, y$. The momentum flux has no pressure term in its $z$ row. The energy takes $\mathbf{u} \cdot \mathbf{B}$ over all three components.
+- **Populations.** Each vector has $3 \times 9$ populations. The four sets hold 72 populations a cell. The in-plane case has 54, and a D3Q27 slab one cell thick has 216.
+- **What the step equals.** It is the step of a D3Q27 box one cell thick in $z$, to rounding (`tests/physics_schemes/compressible_mhd/`). With $u_z = B_z = 0$ it is the in-plane step.
+- **What it adds.** The circularly polarised Alfvén wave is an exact solution of ideal MHD at any amplitude. It needs $B_y$ and $B_z$ at once. The scheme keeps $|B|$ uniform to rounding and moves the wave at $B_0 / \sqrt{\rho}$.
+- **Limits.** The box is periodic, as before. A finite-volume run, a learned closure, a learned stabilizer and a surrogate refuse the case.
+
+**Validation** (`tests/physics_schemes/compressible_mhd/`) checks these:
+
+- Each population carries its variable and the flux of ideal MHD, written out component by component, on an unshifted and a shifted
+  lattice.
+- A step equals an independent plain-torch implementation of the physics
+  to $10^{-13}$ over 12 steps (`tests/support/vlbm_oracle.py`). The implementation reads the half step by fixed-point iteration where the physics uses its closed form. The field has a divergence, so that the Powell source acts.
+- An Alfvén wave moves at
+  $B_0/\sqrt{\rho}$ and a sound wave at $\sqrt{\gamma p/\rho}$, to 1 %.
+- A flow uniform in $z$
+  on D3Q27 is the D2Q9 run.
+
+The case `compressible_mhd/orszag_tang_vortex` is the compressible
+vortex of the paper ($\gamma = 5/3$, $\rho = 25/36\pi$, $p = 5/12\pi$, $B_0 = 1/\sqrt{4\pi}$).
+The case uses the regularized collision. Plain BGK leaves stripes of ringing behind every
+shock at $256^2$. Take $256^2$ to $t = 0.5$ (3332 steps, 3 s on an RTX 5090 in fp64). The BGK density runs
+over [0.0862, 0.4775]. The regularized density runs over [0.0852, 0.4769]. At $512^2$ it runs over 0.082 to 0.486, and the colour bar of the
+paper shows 0.06 to 0.5. Open items are in `docs/notes/plans/compressible_mhd_followups.md`.
+
+_Provenance._ Date: 2026-10-23, the commit that introduced the numbers. Setup: the Orszag–Tang vortex on an RTX 5090 in fp64. Measured by a probe that is not part of the repository: the convergence and the density ranges.
+
+### Compressible MHD on the finite-volume solver
+
+The same physics runs on the finite-volume solver (`solver: finite_volume`, case
+`compressible_mhd/orszag_tang_dugks`, fixture `testing/minimal_compressible_mhd_finite_volume`). It uses the
+D2Q16 nodes, the face-flux transport, the BGK trapezoid and the
+`finite_volume` population model that the physics declares. The differences from the lattice run are:
+
+- **The same four populations and one more.** They are `ft` (density), `mt` (momentum), `gt`
+  (energy), `ht` (field) and `pt` (the cleaning scalar $\psi$, below). Each has a `flux_*` closure (`LinearFluxClosure`).
+  `flux_field_glm` is the induction flux that `mhd_g` carries on the lattice, with $\psi$ on its diagonal. The vector populations keep their components in
+  one tensor `(B, D, Q, *grid)`, as on the lattice. The face pass counts the face-normal
+  axis from the end of the tensor (`face_normal_dims`), so what leads the spatial
+  axes does not matter. It meets a quantity of the nodes by broadcasting (a finite-volume step is one
+  batch member). The dimensions are two or three, with D2Q16 and D3Q64.
+- **The energy population is not a gas's.** `PopulationModel.gas_energy=False` switches off
+  the nontranslational split: a temperature recovered from it, its heat flux and its capacity
+  $C_v - D/2$. The closure of the physics itself gives `density`, `velocity`, `magnetic_field`,
+  `pressure` and `temperature` $= p/\rho$. `Kinetics.observables_from_populations` returns the
+  whole closure, and `conserved_from_pops` writes all of it.
+- **The pressure is what the total energy leaves.** $(\gamma-1)(E - \rho|\mathbf{u}|^2/2 -
+  |\mathbf{B}|^2/2)$ is a small difference of large energies where the flow is fast, the plasma
+  cold or strongly magnetized. It can come out negative. In that case the trial is refused with
+  `temperature_at_floor`, and the internal energy is floored. An earlier version carried the
+  internal energy as a fifth population `et` (flux $e\mathbf{u}$, source $-p\,\nabla\cdot\mathbf{u}$).
+  It took the pressure from it where the total energy cancelled. There it reset the total energy to
+  $e + \rho|\mathbf{u}|^2/2 + |\mathbf{B}|^2/2$ (a dual-energy reset). The reset only
+  ever added energy. The realizability limiter below keeps the cells
+  out of the set where the reset acted (`internal_energy_share`, default $10^{-3}$). The reset did not fire on
+  any bench with the limiter. The Orszag–Tang vortex of 64 cells, stepped 150 times on both
+  transports, is the same with and without the reset to $4\cdot10^{-15}$. The reset was removed with
+  `Kinetics.synchronize` and `BasePhysics.moment_targets`.
+- **One parameter, both solvers.** `relaxation_excess` is a fraction of the step. The
+  lattice collides at $\tau = 1/2 + \varepsilon$, and the finite-volume trapezoid at
+  $\tau = \varepsilon\,\Delta t$. The relaxation weight of the trapezoid, $2\Delta t/(2\tau + \Delta t)$, is the
+  same $1/(1/2 + \varepsilon)$. `viscous_time` reads the `dt` of the step, which
+  `FiniteVolumeCollision.viscous_time` hands to it, because a face carries no clock.
+- **Divergence cleaning.** The face-flux transport and the limited read do not keep a
+  divergence of $\mathbf{B}$ the way the lattice does. The fifth population `pt` carries
+  the scalar $\psi$ of the generalized Lagrange multiplier formulation (GLM [@Dedner2002]): $\partial_t\mathbf{B} + \nabla\cdot(\mathbf{u}\mathbf{B} - \mathbf{B}\mathbf{u} +
+  \psi\mathbf{I}) = 0$ and $\partial_t\psi + c_h^2\nabla\cdot\mathbf{B} = -(c_h/C_rL)\,\psi$.
+  Divergence errors travel as waves of speed $c_h$ (`cleaning_speed`, a share of
+  $\sqrt\theta$, so 0.75 on D2Q16). The flux of `pt` is $c_h^2\mathbf{B}$. The errors decay at
+  $c_h/(C_rL)$, where $C_r$ is `cleaning_damping` and $L$ is the longest side of the domain. This is the damping
+  time over the crossing time, which has no dimension, unlike $c_p^2/c_h$ of the original formulation [@Dedner2002]. The damping [@Tomida2026] asks for $C_r$ and $L$ constant in time and
+  space, which they are. The energy population holds $E + \psi^2/2c_h^2$ with the flux
+  $\psi\mathbf{B}$ added ([@Tomida2026, Appendix B]). So the fluxes conserve the total energy, with the energy of $\psi$ included,
+  and the decay is the only source. The energy that $\psi$ carries is
+  taken out of the gas's (`get_observables`). The momentum and
+  the other equations are in conservation form. There is **no Powell source** on this
+  solver. The decay is a source of two zeroth moments (`physical_source`, `zeroth`: `psi`
+  and `energy_density`). The solver stages it at the start of the step like the other sources. It reads it at the
+  recovery, at the state that it reaches. The recovery is `advance_moments`: $\psi^*=\psi/(1+\tfrac{\delta t}{2}k)$, the
+  trapezoid rule of the decay $-k\psi$, and the energy that goes with it. So the cleaning
+  scalar follows $\psi\mapsto\psi(1-\tfrac{k\delta t}2)/(1+\tfrac{k\delta t}2)$ in a uniform box. The second moment of the node set bounds $c_h$. The face-flux
+  step runs at 0.9 and stops at 0.95 (D2Q16). `cleaning_speed = 0` is no treatment of the
+  divergence at all. The unlimited cubic-Lagrange read (`compressible_mhd/orszag_tang_sl`)
+  does not need the treatment, because it keeps its own divergence, like the lattice. The K3-limited and
+  face-flux steps do need it.
+- **The state can be fast.** The lattice physics authors its fastest wave at a tenth of the
+  lattice speed. Here the fastest wave is authored at 0.9 of the unit speed of the node set
+  (`initial_conditions.cfl`, and the D2Q16 nodes reach 2.33). This is the least dissipative range
+  measured.
+- **Refused:** a face, a wall or an obstacle. The ghost cells are built from the density,
+  velocity and temperature of a gas.
+
+The table gives the Orszag–Tang vortex to $t_{end} = 0.5 \cdot 2.603 / 0.9 = 1.446$, with the MC limiter, CFL 0.25 and fp64. Each number is the relative
+$L_1$ of $\rho$ against the lattice physics at $512^2$, $\varepsilon = 0.0034$. This reference is itself an LBM
+solution, so part of each number is its own error:
+
+| run                                                      | $128^2$ | $256^2$                  |
+| -------------------------------------------------------- | ------- | ------------------------ |
+| lattice, BGK, $\varepsilon = 0.0034$                     | 0.035   | 0.018                    |
+| lattice, regularized collision, $\varepsilon = 0.001$    | 0.0235  | 0.0127                   |
+| Finite volume, $\varepsilon = 0.0034$                             | 0.0190  | 0.0160                   |
+| Finite volume, $\varepsilon = 0.005$                              | –       | 0.0141                   |
+| Finite volume, $\varepsilon = 0.01$                               | –       | 0.0118                   |
+| Finite volume, $\varepsilon = 0.02$                               | 0.0174  | 0.0103 (van Leer 0.0105) |
+| Finite volume, first-order reconstruction, $\varepsilon = 0.0034$ | –       | 0.046                    |
+
+$\varepsilon$ is the stabilizer here. Before the limiter, the run stopped (a negative
+pressure, `cfl_min`) at $t = 1.15$ to $1.4$ for $\varepsilon \le 0.005$ at $256^2$, whatever the
+limiter (MC, van Leer) or the CFL (0.25, 0.1). With the limiter every $\varepsilon$ completes, and
+the error is least at 0.02. The smaller values undershoot: $\rho_{\min}$ 0.0575 at
+0.0034 against 0.0817 for the reference. The density range at $\varepsilon = 0.02$ is
+[0.0853, 0.4897] (the lattice's 512² reference: [0.0817, 0.4864]). The mass of the box holds
+to $5\cdot10^{-16}$ (1729 steps and 44 s at $128^2$ on an RTX 5090). A Gauss–Hermite node set
+of three nodes per axis (the 9-node set) was more accurate than four (D2Q16) on a
+hand-written spike. The reason is that the dissipation scales with the largest node speed. The
+solver was run on D2Q16 only.
+
+_Provenance._ Date: 2026-10-23 to 2026-10-27, the commits that introduced the numbers. Setup: the Orszag–Tang vortex on an RTX 5090 in fp64. Measured by a probe that is not part of the repository: the table and the paragraph above.
+
+**Which $\varepsilon$ a case states.** The table above is $\varepsilon$ against the $512^2$
+lattice, before the cleaning. With the cleaning, against the $1024^2$ lattice
+($\varepsilon = 0.02$), the best $\varepsilon$ of the vortex at Mach 1 grows with the grid:
+
+| grid    | face-flux $L_1$ at $\varepsilon$ = 0.01, 0.02, 0.05, 0.1, 0.2 | best       |
+| ------- | ------------------------------------------------------------- | ---------- |
+| $128^2$ | 0.0150, 0.0125, 0.0196, 0.0355, –                             | 0.02       |
+| $256^2$ | 0.0181, 0.0144, **0.0069**, 0.0113, 0.0298                    | 0.05       |
+| $512^2$ | –, –, 0.0143, **0.0065**, 0.0085                              | 0.1 to 0.2 |
+
+The best value is about $N/5000$, a fixed numerical diffusion $\varepsilon\,\Delta x$. This rests on three grids and is not derived.
+The semi-Lagrangian step has its best at 0.05 on $256^2$, for the limited K3 read and the cubic
+Lagrange read alike. The values are 0.0109 and 0.0091, against 0.0156 and 0.0145 at 0.02. The best of the K3 read is
+above 0.05 on $512^2$. The Lagrange read was not run there. The face-flux
+step at Mach 3 and $256^2$ stops at $\varepsilon \le 0.01$ with or without the cleaning, and
+at 0.05 gives 0.0137 against 0.0294. The cases `orszag_tang_dugks` and `orszag_tang_sl`
+(256²) state 0.05. The fixtures (32²) and the other grids keep their own value. A case at
+another grid takes $\varepsilon \approx N/5000$. A split between the gas and the field does
+not help the face-flux step. At $256^2$ the best field value is 0.05 whatever the gas's, and the
+best uniform one is the best pair (`docs/notes/plans/compressible_mhd_followups.md`).
+
+_Provenance._ Date: 2026-10-24, the commit that introduced the numbers. Setup: the Orszag–Tang vortex on three grids. Measured by a probe that is not part of the repository: the table and the values above.
+
+**Validation** (`tests/physics_schemes/compressible_mhd/`) checks these:
+
+- Each finite-volume population carries its
+  variable and the flux of ideal MHD on the D2Q16 nodes.
+- A flow uniform in $z$ on D3Q64 is the
+  D2Q16 run.
+- The observables come back from the
+  populations alone, with the energy of $\psi$ taken out of the gas.
+- $\psi$ and its flux
+  $c_h^2\mathbf{B}$, $\psi$ on the diagonal of the flux of the field and $\psi\mathbf{B}$ in the
+  flux of the energy are in the populations.
+- The face fluxes conserve every variable of a box in a step,
+  whatever the divergence of its field, and the density in twelve steps.
+- The decay of $\psi$ is
+  $c_h/(C_rL)$ and takes its energy with it, to $10^{-12}$ over four steps, on both
+  transports.
+- A divergence of the field oscillates at $c_h$, to 0.3 % of its amplitude for the face-flux transport and
+  0.01 % for the semi-Lagrangian one. The test bounds both at 0.5 %.
+- The collision takes $\varepsilon\,\Delta t$ of the own step of the trial.
+- An Alfvén
+  and a sound wave travel at their speeds to 0.5 %.
+
+**Divergence cleaning, measured.** The setup is Orszag–Tang, $256^2$, $\varepsilon = 0.02$, with the MC face-flux read and the
+K3 symmetric semi-Lagrangian read. None is `cleaning_speed = 0`, and the preset is 0.75. $L_1(\rho)$ is
+against the $1024^2$ lattice, whose own error is 2–5 %:
+
+| step, $m$          | $\nabla\cdot\mathbf{B}$ rms, none → cleaning | worst cell      | $L_1(\rho)$     |
+| ------------------ | -------------------------------------------- | --------------- | --------------- |
+| face-flux, 1       | 6.4e-3 → 3.6e-3                              | 8.6e-2 → 4.5e-2 | 0.0155 → 0.0144 |
+| face-flux, 3       | 1.2e-2 → 5.5e-3                              | 9.1e-2 → 3.8e-2 | 0.0377 → 0.0294 |
+| semi-Lagrangian, 1 | 5.3e-3 → 2.2e-3                              | 4.2e-2 → 2.4e-2 | 0.0170 → 0.0156 |
+| semi-Lagrangian, 3 | 1.1e-2 → 3.1e-3                              | 7.2e-2 → 2.0e-2 | 0.0348 → 0.0288 |
+
+The table gives central differences, per cell, against $|B|$. The divergence is halved to a third, not
+removed. It did not depend on $C_r$ (0.05 to 1) or on $c_h$ relative to the fastest wave. The
+face fluxes conserve the total energy, $\psi$'s included. What drifts is the decay of
+$\psi$ ($-6\cdot10^{-7}$ at $m = 1$) and, at $m = 3$, the addition of the dual energy
+that the prototype had (since removed, $+6\cdot10^{-4}$). A random plasma at sonic and Alfvén Mach 1.5 and 2 on the K3 step has its
+mean $\nabla\cdot\mathbf{B}$ lowered 2.8 and 2.7 times. `docs/notes/plans/compressible_mhd_followups.md` has the prototype runs, the lattice with a
+$\psi$ population (not needed there) and the open items.
+
+_Provenance._ Date: 2026-10-24, the commit that introduced the numbers. Setup: the Orszag–Tang vortex at 256². Measured by a probe that is not part of the repository: the table and the paragraph above.
+
+**Reynolds numbers.** A case states its dissipation once, numerical or physical. The numerical form is
+`relaxation_excess` (and `magnetic_relaxation_excess` for the field), the fraction of a step that the
+collision takes. It sets a diffusion that follows the grid (below). The physical form is `reynolds` (or
+`kinematic_viscosity`) with one of `prandtl_m`, `magnetic_reynolds` and `magnetic_resistivity`
+($\mathrm{Pm} = \nu/\eta$, $\mathrm{Rm} = \mathrm{Pm}\,\mathrm{Re}$), as the isothermal `mhd` physics has it:
+
+```yaml
+physics:
+  parameters:
+    specific_heat_ratio: 1.6666666666666667
+    reynolds: 2000.0
+    prandtl_m: 1.0 # or magnetic_reynolds: 2000.0
+```
+
+A population carries a variable and its flux, so its second moment is $c_s^2$ times the variable.
+Relaxing at $\tau$ diffuses the variable, $D = \tau\,c_s^2$ ($c_s^2 = \theta$, the variance of the
+nodes: 1 on D2Q16, 1/3 on D2Q9). A physical viscosity sets the time that the momentum populations relax
+by to $\nu/\theta$, and a resistivity sets that of the field's to $\eta/\theta$. This holds whatever the step and
+the grid (`CompressibleMhdPhysicsParameters.viscous_time` and `magnetic_time`). The
+numerical dissipation is the same time as `relaxation_excess` $\Delta t$, which is why its value
+in physical units follows from the step. A shear wave of 32 cells decays at $\nu k^2$, and a
+standing pattern of the field decays at $\eta k^2$. Both match these rates to 0.3 % on the lattice and to 0.5 to 2.6 % on the
+face-flux and semi-Lagrangian transports. `tests/physics_schemes/compressible_mhd/test_dissipation.py` bounds the error at 1 % on the lattice and 4 % on the transports.
+The rest is the transport's own diffusion. A mode that moves at $\lambda$ diffuses by $(1 -
+\lambda^2/\theta)$ of that: the field part of an Alfvén wave at $v_A = 0.3$ by 0.905 of $\eta k^2$.
+This is 1 - 0.09, measured on the semi-Lagrangian step. So $\nu$ and $\eta$ are the values for the flow
+and the field at rest, and a fast wave is damped least.
+
+The Reynolds number is $\mathrm{Re} = U L/\nu$, with $L$ the longest side of the domain (`reference.length` states another) and $U$
+the rms speed of the initial state. The initializer of each group states it (its `parameters`
+hook). The Orszag–Tang vortex takes it from the scaled state. The random plasma takes the mean over its
+`N_simulations` realizations of their rms speeds. Each realization is scaled by its own fastest wave.
+The hook builds the realizations with the central curl, and the field of the lattice differs by the stencil, a part
+in a thousand. A case whose initializer states none states `reference.velocity`. The numbers are in
+the units of the case, which for these cases are lattice units. That is cells a step on the lattice, and node speeds on the
+finite-volume solver. The $U$ of the lattice vortex is 0.038, and that of the random plasma at `cfl: 0.1` is 0.02.
+
+A Reynolds number high for the grid is a viscosity that the step cannot carry, as a small
+`relaxation_excess` is. The check `rollout_checks` reports `tau - 1/2` of the gas and of the field
+as a fraction of the step. It compares this with the least that was stepped (0.001 on the lattice, 0.01 on the
+finite-volume solver). It warns below that value. The face-flux step stops at 0.01 and below at Mach 3
+on $256^2$. On $256^2$ that bounds the vortex near $\mathrm{Re} \approx 3\cdot10^4$ on the lattice and
+$4\cdot10^4$ on the semi-Lagrangian step (`solver.cfl` 0.5). The bound is $8\cdot10^4$ on the face-flux step (0.25),
+whose step is shorter.
+
+_Provenance._ Date: 2026-10-24, the commit that introduced the numbers. Setup: a shear wave and a standing field pattern. Measured by a probe that is not part of the repository: the rates and the Reynolds bounds. `tests/physics_schemes/compressible_mhd/test_dissipation.py` checks the rates.
+
+**Relaxation times: one per population.** Each population carries a variable and its flux.
+The excess of its time scale over the half step, $\tau - \tfrac12$ (a fraction of the step,
+$\tau/\Delta t$, on the finite-volume solver), is the diffusion of that variable,
+$(\tau - \tfrac12)c_s^2$. `relaxation_excess` is the gas's (`F`, `Gmom`, `G`, and `ft`, `mt`,
+`gt`). `magnetic_relaxation_excess` is the field's (`Gmag`, and `ht`) and the cleaning
+scalar's (`pt`). Unset, it is `relaxation_excess`, and nothing moves. Both solvers read it
+from the one statement `BasePhysics.viscous_times`. This statement gives the time of each population by label,
+the one viscous `viscous_time` unless the physics says otherwise. The lattice reads it at one unit of
+step in `LBMCompressibleMhd.collide`, which passes it to `step.relax` and flags `Gmag` with `own_time=True`. The finite-volume solver reads it at its `dt` through
+`FiniteVolumeCollision.population_taus`. The populations in `FiniteVolumeCompressibleMhd.own_time` (`ht` and `pt`) take it. The others share the viscous time of the mass population. That method reads it at three sites
+that relax a population. They are the collide, the bar-plus of the face-flux transport and the
+recovery of its face populations. The heat flux of a gas keeps its own time through the
+Prandtl number, a share of a population (`FiniteVolumePhysics.heat_flux`, which only the compressible gas implements). On the semi-Lagrangian transport only
+the collide relaxes.
+
+**The realizability limiter.** The face-flux step of this physics keeps its state in the set that the physics allows. It uses a flux limiter on the conserved variables
+(`neurde/solver/finite_volume/transport/realizability.py`, and the side of the physics in `neurde/physics_schemes/compressible_mhd/realizability.py`). A physics states the limiter through
+`BasePhysics.realizability()`, which gives its flux, its wave speed and its admissible set. A physics that gives none steps as before.
+
+Each face gets **one** blending factor $\theta$,
+common to every population. It blends the flux of the face pass with the Rusanov flux of the cell states, $\tfrac12(F_L + F_R) - \tfrac12 a(U_R - U_L)$ with $a = |u_n| + \max(c_f, c_h)$ the larger of the two cells'. The limiter puts the blended flux on the populations
+by the weights of their nodes. Each declared moment is solved for its one free term (`RealizabilityLimiter.spread`). The collision of the next step returns the populations to the equilibrium of their moments. $\theta$ is the largest value for which both cells of the face end
+realizable. The method follows [@Zhang2011; @Hu2013]. The first-order flux keeps a state in the set [@Guermond2016]. A cell is realizable when it meets four conditions:
+
+- A density above the floor.
+- $E - \rho|\mathbf{u}|^2/2 - |\mathbf{B}|^2/2 - \psi^2/2c_h^2 \ge 0$.
+- An internal energy that the total energy leaves of more than `internal_energy_share` of itself. Below that share the pressure is a small difference of large energies.
+- An entropy $e\rho^{-\gamma}$ of the internal energy per volume. It is not under the least of the cell's own and its neighbours' before
+  the step, less 5 % (`entropy_relaxation`). The entropy is constant along an isentrope. This is the minimum principle of the entropy [@Khobalatte1994]. The first version of the limiter had $e\rho^{1-\gamma}$, the density times the specific entropy. The rarefactions of any flow lowered it. No MHD bench moved beyond noise when it was corrected.
+
+The limiter is a flux, so it conserves exactly what the face pass does. Where the step stays in the set (the whole
+of a smooth flow), the fluxes returned are the face pass's own objects. The cell at the foot of a strong shock is cold and fast. Its internal energy is the small difference of the total energy and a large kinetic one. The central part of the
+energy flux drains it. The limiter replaces the flux there with the first-order one. The errors are measured against a reference of $1024^2$ cells. The cases are the sine-wave shock (256 by 16 cells, $\varepsilon$ 0.02) and the Orszag–Tang vortex (256 by 256),
+with no repair. The table gives $L_1(\rho, p, u)$:
+
+| case                                           | the step without the limiter        | with it                                                 |
+| ---------------------------------------------- | ----------------------------------- | ------------------------------------------------------- |
+| shock, Mach 8, $\varepsilon$ 0.02              | stops at $t$ = 0.34 (`cfl_stalled`) | 0.099 / 0.0047 / 0.0072, no reset, energy to $10^{-16}$ |
+| shock, Mach 12, $\varepsilon$ 0.02 and 0.01    | stops                               | 0.170 / 0.0067 / 0.0039 and 0.149 / 0.0093 / 0.0032     |
+| shock, Mach 1, $\varepsilon$ 0.02              | 0.00196 / 0.00353 / 0.00362         | identical to the digit                                  |
+| vortex, Mach 1, $\varepsilon$ 0.05, 0.02, 0.01 | 0.0069, 0.0144, 0.0181              | identical to the digit                                  |
+| vortex, Mach 3, $\varepsilon$ 0.05             | 0.0137                              | identical to the digit                                  |
+| vortex, Mach 3, $\varepsilon$ 0.02 and 0.01    | stops at $t$ = 0.36                 | 0.0289 and 0.0386, no reset                             |
+
+The minimum pressure of the shock runs is 0.84 to 1.02 of the reference's. The 5 % of entropy is not derived. A share of zero makes the limiter act in the smooth flow before the shock. It costs the vortex at Mach 1 a factor of four
+(0.0272). Shares of 0.01 to 0.05 give the same results. Without the entropy bound, the Mach 12 shock kept 75 to 107 resets of the dual energy that the physics had then. Asking only that the total energy leave a non-negative internal energy (instead of `internal_energy_share` of itself) left the cells that the reset acted on. This gave 8 to 11 reset steps on the Mach 8 shock of the semi-Lagrangian flux read and 118 at Mach 12.
+
+The Rusanov flux is built from the observables of the cells, not from the populations of the cell. After the collision the populations are off
+their equilibria, and the Rusanov flux of a non-equilibrium flux does not keep the state in the set. The step needs $a\,\Delta t/\Delta x \le 1/2$ along each axis for the first-order step to be in the set. The node speed
+bounds this ($\mathrm{CFL} \le 0.5$). A step of several cells has no such bound. Take a node that sweeps more than one cell, and a cell that one Rusanov step leaves out of the set. The first-order flux (`RealizabilityLimiter.first_order`) averages the fluxes of Rusanov steps that each keep the bound. Each step takes the largest length that keeps it for the states it starts from. Every cell it updates stays in the set. The least entropy of a cell is that of the cells that the steps reach. A sweep of one cell at most keeps the single Rusanov step. A cell that is out of the set at $\theta = 0$ is left to the time-stepping policy. What lies beyond an end cell is what the step itself reads there (`DomainEdges.beyond`). It is the cell of the other end of a periodic axis, or the ghost cell that the condition of the face puts there. So the Rusanov flux through an inlet is the one against the state that it holds. The entropy of the ghost enters the bound of the end cell. A solid cell is never asked to be realizable. The flux through a wall face is the Rusanov flux against the mirror image of the gas cell. It lets no mass and no energy through (`docs/notes/plans/realizability_edges.md`). The cost is one admissibility test of the step per axis (a host synchronization) where
+the limiter is silent. This is 10 % of the wall time of the vortex at Mach 1, 60 to 67 s for 1729 steps, where it never acts. Where the limiter acts, the cost is a 24-step bisection per cell.
+
+_Provenance._ Date: 2026-10-26, the commits that introduced the numbers. Setup: a GPU in fp64. Measured by a probe that is not part of the repository: the table, the minimum pressure and the cost.
+
+**The limiter on the gas.** `compressible_fluids` on finite-volume states its own side (`neurde/physics_schemes/compressible_fluids/realizability.py`). It states the Euler flux of $(\rho, \rho\mathbf{u}, E)$ and the speed $|u_n| + c$. It states a density above the floor and an internal energy $E - \rho|\mathbf{u}|^2/2$ above $C_v\rho$ times the temperature floor. It states the entropy $e\rho^{-\gamma}$ with the same 5 %. Its energy is the second moment of `ft` and the zeroth moment of `gt`. So the limiter takes every conserved quantity from the moments that the model declares. It evaluates them on the nodes of the lattice. It puts the Rusanov flux on the populations by solving each moment for its one free term.
+
+**Populations of the finite-volume solver.** The solver holds them on the lattice nodes.
+The gas and the layer of water are at a temperature near the lattice's
+([the gas on the lattice nodes](../finite-volume/solver.qmd#gas-on-the-lattice-nodes)).
+
+The physics takes a physical viscosity or resistivity over the variance of the nodes that the populations are
+held on. This is $\tau = \nu/c^2$, with $c^2 = \theta$. So the relaxation time of the finite-volume solver is a field there.
+`FiniteVolumeCollision.time_arguments` hands the physics the `node_variance` of the cells, or of the
+faces, that it collides. The diffusion of a variable is $\tau(c^2 - A^2)$ with $A$ the Jacobian
+of its flux. So a shear wave decays at $\nu k^2(1 - u^2/\theta)$. The measured values are
+0.87 and 0.85 of $\nu k^2$ at $u = 0.4\sqrt\theta$, against $1 - u^2/\theta = 0.84$ plus the
+transport's own 1 to 3 %. An authored Reynolds number is not Galilean invariant
+for a physics that relaxes over the variance of the nodes. A gas relaxes over its own pressure,
+$\tau = \mu/p$, and decays at $\nu k^2$.
+
+The best split is not the gas's value, and it is not the same on both solvers. The table gives Orszag–Tang at
+$256^2$ against the $1024^2$ lattice ($L_1(\rho)$, with the preset unchanged):
+
+| gas $\varepsilon$ / field $\varepsilon_B$ | lattice $m = 1$ | lattice $m = 3$ | semi-Lagrangian K3 $m = 1$ | $m = 3$ |
+| ----------------------------------------- | --------------- | --------------- | -------------------------- | ------- |
+| 0.02 / 0.02                               | 0.0421          | 0.0834          | 0.0156                     | 0.0288  |
+| 0.02 / 0.0034                             | 0.0297          | 0.0651          | –                          | –       |
+| 0.02 / 0.005                              | –               | –               | 0.0170                     | 0.0297  |
+| 0.02 / 0.05                               | –               | –               | 0.0137                     | 0.0302  |
+| 0.0034 / 0.0034                           | 0.0176          | stops           | –                          | –       |
+
+On the lattice a smaller $\varepsilon_B$ helps, and a larger one costs accuracy (the diffusion of the
+field is resistivity: 0.109 at 0.1). On the semi-Lagrangian step a larger one helps at
+Mach 1 and changes Mach 3 by under 3 %. Uniformly, $L_1$ is U-shaped in $\varepsilon$ with a
+minimum near 0.05 on the finite-volume steps at $m = 1$ and 3. The face-flux step stops at
+$\varepsilon \le 0.01$ at Mach 3 with or without cleaning
+(`docs/notes/plans/compressible_mhd_followups.md`). The tests check these:
+
+- The lattice step equals the oracle with the field at its own excess.
+- The collided and bar-plus populations are written out per population.
+- A wave of the field, with the field at 0.3 and the gas at 0.02, is the same wave
+  as with everything at 0.3. This holds on both transports, to $10^{-6}$ of what the two differ by.
+- A sound wave does not feel it.
+
+_Provenance._ Date: 2026-10-26 for the shear-wave rates and 2026-10-24 for the table. Setup: the Orszag–Tang vortex at 256². Measured by a probe that is not part of the repository.
+
+### Compressible MHD on the semi-Lagrangian transport
+
+`compressible_mhd/orszag_tang_sl` (fixture `testing/minimal_compressible_mhd_sl`) is the same physics on the finite-volume
+solver with `solver=finite_volume_semi_lagrangian`. This is the **flux-form read**
+(`neurde/solver/finite_volume/transport/flux_read.py`). The books are kept by construction, and it is the transport that goes
+with the realizability limiter. The nodes that move toward the face between two cells carry across it the integral of the K3
+reconstruction. The integral runs over the interval that they sweep in the step. The cell that the nodes leave loses what the cell that they enter gains.
+The axes go one after the other
+[@Lin1996; @Qiu2010]. Every conserved quantity of a periodic box, or of a box closed by walls, is kept to roundoff
+with no repair. An open face lets them cross. The flux of the face goes through the realizability limiter. `limiter: k3_tvd` multiplies the corrections of the reconstruction by the limiter
+function of the paper, of the slopes of the zeroth moment. It follows the density alone. A shear wave of uniform density decays at 1.8 times
+the viscous rate with it, and at 1.01 times without it. So it is not the default. The profile that the flux integrates is a
+`reconstruction:`. The options are:
+
+- `mp5` (the default).
+- `mp<K>` or `teno<K>` for any `K >= 5` (`teno6thinc` and the like, with a tanh step at a discontinuity).
+- `parabolic3` (the K3 parabola, which `k3_tvd` needs).
+- A limited slope.
+
+The face-flux step shares them
+([Reconstruction](../finite-volume/reconstruction.qmd#reconstruction)).
+
+- **The flux carries the populations themselves.** A cell holds its populations on the lattice nodes. So the flux
+  carries them (`node_entries` of `flux_read.py`, one field per node and, for a vector population,
+  per component). The density, velocity, field and pressure of the cell are the moments of what arrived. A ghost cell past a face or a wall is
+  built from the raw moments of the cell at it. It is rebuilt into
+  populations (`FixedDomainEdges.ghost_layers`, `GhostWalls.ghost_moments`). So the weakly compressible
+  fluid takes faces and walls on the semi-Lagrangian transport.
+- **Past a face of the domain** the read takes the ghost cells of the condition of the face (`DomainEdges`). These are the raw moments of
+  the cells there. **Past a wall** it takes the ghost of the wall
+  (`GhostWalls.ghost_moments`). The ghost of an adiabatic wall at rest is the exact mirror image of its cell. Every raw moment
+  of order $n$ in the velocity is $(-1)^n$ times the cell's. The mass flux through any wall face is removed. So a staircase obstacle
+  keeps the mass of its box to roundoff, where a read at the departure points lost $10^{-4}$ of it. The cells of a solid body are
+  not updated. `compressible_mhd` has no domain-face condition on the finite-volume solver yet.
+- **Refused:** a time-centred source corrector and a free-slip wall. The transport stages its sources at the start of the step (`force_centering: explicit`). The other centerings are the face-flux scheme's.
+- **A step of more than one cell** is possible. A node that sweeps $s$ cells carries the $\lfloor s \rfloor$ cells that it crosses whole, and the part of the next one that it reaches. The read adds one donor cell for each whole cell, so its reach grows by the cells that a node crosses. At a whole $s$ the step is an exact shift, and on D2Q9 it is the streaming of the lattice Boltzmann method. A shear wave of the weakly compressible fluid decays at the viscous rate to 0.4 %. This holds at every CFL number from 0.5 to 3. A wave seeded in equilibrium loses 2.1 % of its amplitude at CFL 2 and 3.6 % at CFL 2.5. It keeps that loss as time goes on. The loss is the start-up of the collision at a step longer than the relaxation time. The collide-and-stream map of one Fourier mode gives it to $10^{-4}$. The transport adds $10^{-5}$ to it, and the order of the axes adds $10^{-14}$. [The consistent initialization](../utils/normalization.qmd#consistent-initialization) removes the loss. The amplitude then falls 0.4 % short of the viscous decay, as at CFL 0.5. A wall, a refined patch, the K3 limiter and a tanh step refuse `solver.cfl` above 1.
+
+  The gas takes the same step with its realizability limiter. Take a Sod tube at the temperature of the lattice, on 100 cells to $t$ = 0.15. Its density error against the exact solution is 7.6e-3, 2.9e-2, 8.1e-2 and 1.5e-1 at `solver.cfl` 0.5, 1, 2 and 3. The error grows with the step because the first-order flux smears the shock where the limiter acts. The lowest density at 3 is 0.0009, where the tube has 0.125.
+- **The gas** takes its state from the declared moments. Its energy is the second moment of `ft` and the zeroth of `gt`, a nonlinear model.
+
+On the sine-wave shock with $\varepsilon$ 0.02 (Mach 12: 0.05) and the limiter, the error is 0.0040 at Mach 1, and Mach 8 and 12 complete.
+For Orszag–Tang at $256^2$ against the $1024^2$ lattice, $L_1(\rho)$ at
+$\varepsilon$ 0.05 and 0.02 is as follows:
+
+- Mach 1: 0.0101 and 0.0147.
+- Mach 3: 0.0270 and 0.0264.
+
+_Provenance._ Date: 2026-10-26 for the tables and 2026-10-27 for the runs. Setup: a GPU in fp64. Measured by a probe that is not part of the repository: the errors of this section.
+
+The sources (the decay of $\psi$, the work of the pressure) enter after the flux. They enter from the observables of the start of the step, as in the
+face-flux step. The transport leaves the observables alone, and `finalize` recovers the new ones from the populations with the source
+in them. A step changes the total of each population by exactly the source that it was handed.
+
+**Validation** (`tests/physics_schemes/compressible_mhd/`, `tests/solver/finite_volume/transport/test_flux_read.py`) checks these:
+
+- The flux through a face is the
+  integral of the cubic through the averages (a quadratic is in its span).
+- A periodic box keeps the total of every population to roundoff.
+- A uniform stream with a field does not move.
+- A vector population is limited per component.
+- An Alfvén and a sound wave
+  travel at their speeds to 0.5 %.
+- The cleaning source enters by its rate exactly as on the face-flux step.
+
+### Supersonic flow on the finite-volume solver
+
+The setup is the Orszag–Tang vortex with the velocity multiplied by $m$. The peak sonic Mach is $1.4\,m$. The horizon is $0.5/m$, so the flow runs the same
+fraction of an eddy turnover. The grid is $128^2$ and $\varepsilon = 0.02$. The error is the relative $L_1$ of $\rho$ against the lattice physics at $1024^2$, whose own
+error against $512^2$ is 2–5 %. The multiplier was a prototype option and is not in the case. On the face-flux step the errors are 0.0147 at
+$m = 1.5$, 0.0193 at 2 and 0.0309 at 3. The run stopped at 40 % of the horizon at $m = 2$ before the dual energy. The errors are 0.0259 ($m = 2$) and
+0.0331 ($m = 3$) at $256^2$, at the reference's own error. For the flux read with the limiter at $m = 3$, see the Orszag–Tang list in
+[the semi-Lagrangian section](#compressible-mhd-on-the-semi-lagrangian-transport). The read at the departure points of the time was 2–4 times less accurate (0.0805 and 0.188 at $128^2$). It
+undershot at shocks, where the pressure went negative in 1–2 % of the cells.
+
+_Provenance._ Date: 2026-10-27, the commit that introduced the numbers. Setup: the Orszag–Tang vortex with the multiplier of the prototype. Measured by a probe that is not part of the repository: the errors.

@@ -1,0 +1,33 @@
+# Fine-tune a solver on a turbulent flow by its energy spectrum, as on the 64x64
+# box-filtered rollout of a 256x256 run: the velocity's kinetic energy and its energy in
+# the low (k <= 12), middle (12..20) and excess high (k >= 14) shells are the objective,
+# beside a Huber term on the fields and the second law. The shell-binned spectral error of
+# the default recipe is only reported.
+defaults:
+  - default
+  - _self_
+loss:
+  huber_loss:
+    scale: 5.0
+  relative_spectral_error:
+    monitor_only: true
+  relative_kinetic_energy:
+    scale: 7.5
+    observables: [velocity]
+    when: [feature:turbulence]
+  shell_energy_low_k:
+    scale: 10.0
+    observables: [velocity]
+    params: { max_shell: 12 }
+    when: [feature:turbulence]
+  shell_energy_mid_k:
+    scale: 2.0
+    observables: [velocity]
+    params: { min_shell: 12, max_shell: 20 }
+    when: [feature:turbulence]
+  shell_energy_high_k_excess:
+    scale: 5.0
+    observables: [velocity, vorticity]
+    variable_scales: [1.0, 2.0]
+    params: { min_shell: 14 }
+    when: [feature:turbulence]

@@ -1,0 +1,11 @@
+# Magnetohydrodynamics (MHD) physics — F + Gmag populations.
+#
+# Selected via: defaults: [physics: mhd]
+# Cases must set mach and exactly one of {reynolds, kinematic_viscosity} and
+# exactly one of {prandtl_m, magnetic_resistivity}.
+type: mhd
+parameters:
+  R_specific: 1.0 # lattice-pinned cs^2 constant, not fluid-derived
+  specific_heat_ratio: 1.0
+  reference:
+    density: 1.0

@@ -1,0 +1,107 @@
+# A modified Marmousi in the style of [@Xia2022, Figs. 12-14]: 750 x 500 m of
+# the Marmousi2 model [@Martin2006] in SI units, a 40 Hz Ricker wavelet and tau = 0.8, the
+# sound speed clipped to the paper's 1000-3500 m/s. The paper's own model is not published; this is the
+# Marmousi2 window of the most structure below the water layer (x = 10050 m, z = 1080 m of the model, sound
+# speeds 1584-3550 m/s before the clip), and the case checks the physics' medium from files, not the paper's
+# numbers.
+#
+# The data is read as published, at its own 1.25 m spacing, from the cache that the first run fills
+# (`python -m neurde.apps.fetch` does it ahead of time, on a node with a network). The grid is
+# 600 x 400 cells of 1.25 m, the data's own, so no cell averages; a coarser `resolution` (5 m, 10 Hz) would
+# average the 4 x 4 data cells under each cell as their effective medium. The first axis is x and the second
+# the depth z, as the model's traces and samples are.
+#
+# The lattice's own sound speed is dx / (sqrt(3) dt) = 1600 m/s, so the model's n = c / c_s runs from 1 to 2.2:
+# every link is fractional and interpolated by the cubic kernel, which the physics asks for
+# (`solver.interpolation.degree: 3`). The medium is a smooth field: it has no interface, so a jump of the model
+# is a steep ramp over a cell or two. Every cell relaxes with tau = 0.8, so its viscosity follows from its own
+# sound speed.
+#
+# The paper does not state its boundaries or snapshot time. A 60-cell absorbing layer on every side stands in
+# for an unbounded medium; the source is at (375, 150) m of the window.
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: polynomial
+id: xia-marmousi
+group: acoustic
+units:
+  system: SI
+  characteristic_scales: { density: 1000.0, temperature: 1.0 }
+N_simulations: 1
+solver:
+  interpolation:
+    degree: 3
+assets:
+  marmousi2_vp:
+    url: http://www.agl.uh.edu/downloads/vp_marmousi-ii.segy.gz
+    sha256: 2c7a0c4170c95a15620c2146573711c61a4cef8dc27338ef6c211a81ffa68920
+    compression: gzip
+    citation: >-
+      Martin, Wiley and Marfurt (2006), Marmousi2: an elastic upgrade for Marmousi, The Leading Edge
+      25(2) 156-166; model files of the Allied Geophysical Laboratories, University of Houston
+      (https://www.agl.uh.edu/downloads/downloads.htm), offered for research use.
+  marmousi2_density:
+    url: http://www.agl.uh.edu/downloads/density_marmousi-ii.segy.gz
+    sha256: 9832e20ce1f79470fa8c100e79d66566cf8c1c162baa4289f37e7ee0b96f1e67
+    compression: gzip
+    citation: >-
+      Martin, Wiley and Marfurt (2006), Marmousi2: an elastic upgrade for Marmousi, The Leading Edge
+      25(2) 156-166; model files of the Allied Geophysical Laboratories, University of Houston
+      (https://www.agl.uh.edu/downloads/downloads.htm), offered for research use.
+discretization:
+  spatial:
+    grid:
+      - 600
+      - 400
+    resolution: 1.25
+  temporal:
+    grid: 800
+    resolution: 0.00045105
+physics:
+  parameters:
+    reference:
+      density: 2000.0
+    medium:
+      sound_speed: { asset: marmousi2_vp, scale: 1000.0 }
+      density: { asset: marmousi2_density, scale: 1000.0 }
+      source_spacing: 1.25
+      origin: [10050.0, 1080.0]
+      clip_sound_speed: [1000.0, 3500.0]
+      time_scale: 0.8
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: monopole
+        control_id: source
+        position: { cell: [300, 120] }
+        amplitude: 2000.0
+        width: 2.0
+        drive:
+          gain: { type: ricker, frequency: 40.0 }
+boundary_conditions:
+  x:
+    low:
+      type: neuman
+      absorbing:
+        width: 60
+        sigma_max: 0.3
+    high:
+      type: neuman
+      absorbing:
+        width: 60
+        sigma_max: 0.3
+  y:
+    low:
+      type: neuman
+      absorbing:
+        width: 60
+        sigma_max: 0.3
+    high:
+      type: neuman
+      absorbing:
+        width: 60
+        sigma_max: 0.3

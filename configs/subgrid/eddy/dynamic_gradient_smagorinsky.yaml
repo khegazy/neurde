@@ -1,0 +1,8 @@
+# The local dynamic gradient Smagorinsky model [@Rozema2022]: an eddy
+# viscosity 2 C dx^2 |grad u| whose constant C is found cell by cell from the Germano identity
+# between the grid and a test filter, with no averaging and no constant to state. The only
+# parameter is the test-filter ratio (2), fixed in the code. Differences the velocity:
+# periodic, undecomposed domains without obstacles only.
+#
+# Selected via: +subgrid/eddy@case.subgrid.eddy=dynamic_gradient_smagorinsky
+type: dynamic_gradient_smagorinsky

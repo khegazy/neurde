@@ -1,0 +1,895 @@
+---
+title: "Physics in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A **physics** is the model of one system: a compressible gas, shallow water, acoustics, magnetohydrodynamics. It declares
+the populations that a solver advects and the moments that they carry. It closes the moments into observables such as
+velocity and pressure. It also states the viscous time that a collision relaxes by. A case names the physics in the `type` of
+its `physics:` block. The block holds the authored `parameters` and the keys around them, such as the `forcing_term`.
+
+The module `neurde.api.physics` holds the physics classes and the config models of their blocks. It also holds the base
+classes of a new physics, the two registries that a plugin fills and the helpers that a case's `initialize.py` calls. A script
+validates a block, a plugin adds a physics, and a case hook reads the parameters.
+
+```python
+from neurde.api.physics import CompressibleFluids, CompressibleFluidsParameters, register_physics
+```
+
+This page maps the module, runs examples and shows the recipe of a plugin physics. The method of each physics is in the pages of
+[See also](#see-also). `tests/contracts/test_guide_physics.py` runs this page and the recipes in it.
+
+## What the module holds
+
+A physics has three layers. The **authored** layer is a pydantic model that a case writes: the block, its `parameters` and
+its `reference` state. The **runtime** layer is a frozen dataclass of tensors that the run builds from the authored one. The
+**class** layer is the `BasePhysics` subclass that the solver builds and calls. The class layer has two parts. The shared class holds the
+equations of state, the parameters and the units. A class for each solver family extends it with the populations of that family and the
+hooks of its step.
+
+### The physics
+
+Each physics has a class and a block. One tag joins them. The tag selects the block model in `PHYSICS_CONFIGS`, and it selects the
+class in the registry that `register_physics` fills. The family classes of a tag register with `register_physics_family`, and
+`get_physics_family(tag, solver_family)` returns one. The cell in [Use it](#use-it) prints the pressure convention, the solver families and the
+recorded observables of each class.
+
+| Tag                                     | Class                                | Block                             | What it models                                                                                                |
+| --------------------------------------- | ------------------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `compressible_fluids`                   | `CompressibleFluids`                 | `CompressibleFluidsPhysicsConfig` | An ideal gas with a mass population `F` and an energy population `G`. The LBM and finite-volume step it.               |
+| `weakly_compressible_isothermal_fluids` | `WeaklyCompressibleIsothermalFluids` | `WeaklyCompressiblePhysicsConfig` | An isothermal fluid with one density population `F`. It records a pressure fluctuation.                       |
+| `acoustic`                              | `Acoustic`                           | `AcousticPhysicsConfig`           | Linearized acoustics with source terms and a medium of layers or a field. Only the LBM steps it.              |
+| `shallow_water`                         | `ShallowWater`                       | `ShallowWaterPhysicsConfig`       | Depth-averaged shallow water. It records a height and no pressure.                                            |
+| `compressible_mhd`                      | `CompressibleMhd`                    | `CompressibleMhdPhysicsConfig`    | Compressible ideal magnetohydrodynamics, with populations for density, momentum, energy and field.            |
+| `mhd`                                   | `MHD`                                | `MhdPhysicsConfig`                | Isothermal magnetohydrodynamics with a fluid population `F` and a magnetic one `Gmag`. Only the LBM steps it. |
+
+The family classes are below. `LBM*` classes extend `LBMPhysics`, and `FiniteVolume*` classes extend `FiniteVolumePhysics`.
+
+| Tag                                     | Lattice class                           | Finite-volume class                  |
+| --------------------------------------- | --------------------------------------- | ------------------------------------ |
+| `compressible_fluids`                   | `LBMCompressibleFluids`                 | `FiniteVolumeCompressibleFluids`             |
+| `weakly_compressible_isothermal_fluids` | `LBMWeaklyCompressibleIsothermalFluids` | `FiniteVolumeWeaklyCompressibleIsothermalFluids` |
+| `acoustic`                              | `LBMAcoustic`                           | None                                 |
+| `shallow_water`                         | `LBMShallowWater`                       | `FiniteVolumeShallowWater`                   |
+| `compressible_mhd`                      | `LBMCompressibleMhd`                    | `FiniteVolumeCompressibleMhd`                |
+| `mhd`                                   | `LBMMHD`                                | None                                 |
+
+### The authored models of each physics
+
+Every block extends `PhysicsBlockConfig`. Its `parameters` field takes the `*Parameters` model of the physics, and each
+`*Parameters` model extends `BaseParameters`. A `*ReferenceSpec` model holds the `reference` state that a Reynolds or Mach
+number refers to.
+
+| Name                              | What it is for                                                                                                                                   |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CompressibleFluidsPhysicsConfig` | The block of `compressible_fluids`. It adds `population_lattices`, the lattice that the population `f` or `g` streams on.                        |
+| `CompressibleFluidsParameters`    | The `specific_heat_ratio`, `prandtl` (0.71), one of `dynamic_viscosity`, `kinematic_viscosity` and `reynolds`, and the gas constant.             |
+| `CompressibleReferenceSpec`       | The freestream `density` (1.0), `temperature`, `length` and `velocity` that the dimensionless numbers refer to.                                  |
+| `WeaklyCompressiblePhysicsConfig` | The block of `weakly_compressible_isothermal_fluids`.                                                                                            |
+| `WeaklyCompressibleParameters`    | The required `reynolds` and `mach`, and the ambient pressure `p_ref` that the recorded pressure refers to.                                       |
+| `WeaklyCompressibleReferenceSpec` | The reference `density` (1.0) and the `length` that the Reynolds number is measured on. Unset, it is the first length of the domain.              |
+| `AcousticPhysicsConfig`           | The block of `acoustic`.                                                                                                                         |
+| `AcousticParameters`              | The `kinematic_viscosity`, the `reference` state, the ambient pressure `p_ref` and an optional `medium`.                                         |
+| `AcousticReferenceSpec`           | The ambient `density` and an optional characteristic `length`. The sound speed is the lattice's, so the block states none.                       |
+| `AcousticMedium`                  | Parallel layers along an `axis`, with the `interfaces` between them and an optional tilt `dip` in degrees.                                       |
+| `AcousticLayer`                   | One layer. It states a `fluid_sound_speed`, takes the ambient density and viscosity where it states none, and can ramp to an end value.          |
+| `AcousticFieldMedium`             | A medium read from files, cell by cell. It states the `source_spacing` of the data and the BGK `time_scale`.                                     |
+| `AcousticFieldSource`             | One array of a field medium: the name of an entry of `case.assets` and the `scale` from the file's numbers to the case's units.                  |
+| `ShallowWaterPhysicsConfig`       | The block of `shallow_water`.                                                                                                                    |
+| `ShallowWaterParameters`          | The `gravity`, the `reference` depth, a viscosity or a `reynolds`, an optional `coriolis` frequency and the `pressure_split` of the equilibrium. |
+| `ShallowWaterReferenceSpec`       | The reference fluid depth `height` and the `length` that the Reynolds number is measured on.                                                     |
+| `CompressibleMhdPhysicsConfig`    | The block of `compressible_mhd`.                                                                                                                 |
+| `CompressibleMhdParameters`       | The specific heat ratio, one gas dissipation, one field dissipation, and the limiter and cleaning knobs of the finite-volume solver.             |
+| `CompressibleMhdReferenceSpec`    | The length `L` and the speed `U` that the Reynolds numbers use.                                                                                  |
+| `MhdPhysicsConfig`                | The block of `mhd`.                                                                                                                              |
+| `MhdParameters`                   | The required `mach`, one of `reynolds` and `kinematic_viscosity`, and one of `prandtl_m` and `magnetic_resistivity`.                             |
+| `MhdReferenceSpec`                | The reference `density` (1.0) and the `length` that the Reynolds number is measured on.                                                          |
+
+### The runtime parameters of each physics
+
+The run lifts each `*Parameters` model into a frozen dataclass of tensors in the units of the case. The class attribute `PhysicsParameters` of a
+physics names it, and its `reference` field holds the `*ReferenceState` of the same physics. `from_case_parameters` builds both, as
+[Runtime parameters and a porous medium](#runtime-parameters-and-a-porous-medium) shows.
+
+| Name                                        | What it is for                                                                                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CompressibleFluidsPhysicsParameters`       | The runtime parameters of the gas. Runtime control can patch a field and close the freestream transport again.                              |
+| `CompressibleReferenceState`                | The reference `density`, `temperature`, `length` and `velocity` of the gas.                                                                 |
+| `WeaklyCompressibleFluidsPhysicsParameters` | The runtime parameters of the isothermal fluid. The `reynolds`, the `mach` and the lattice sound speed set the transport.                   |
+| `WeaklyCompressibleReferenceState`          | The reference `density` of the isothermal fluid.                                                                                            |
+| `AcousticPhysicsParameters`                 | The runtime parameters of acoustics. They hold the layers of a medium or the recipe of a field medium, for the collision and the sources.   |
+| `AcousticReferenceState`                    | The linearization `density` of an acoustic run.                                                                                             |
+| `ShallowWaterPhysicsParameters`             | The runtime parameters of shallow water. The dynamics read `gravity` and the depth. The temperature fields are placeholders of shared code. |
+| `ShallowWaterReferenceState`                | The reference fluid depth `height`. The celerity is `sqrt(g h)`.                                                                            |
+| `MhdPhysicsParameters`                      | The runtime parameters of isothermal MHD. Viscosity and resistivity are each a mode and a value that follow the exclusive rules of compose. |
+| `MhdReferenceState`                         | The reference `density` of isothermal MHD, when the case states it.                                                                         |
+| `CompressibleMhdPhysicsParameters`          | The runtime parameters of compressible MHD. Its `viscous_time` and `magnetic_time` give the time that each population relaxes by.           |
+| `CompressibleMhdReferenceState`             | The reference state of compressible MHD. It adds the speed `velocity` to the length.                                                        |
+
+### Shared models, runtime parameters and contracts
+
+| Name                          | What it is for                                                                                                                                        |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PhysicsBlockConfig`          | The base of every block. It has `type`, `parameters`, `output_variables` and `forcing_term`, forbids extra keys and is frozen.                        |
+| `BaseParameters`              | The base of every `parameters` model. It has `dimension`, `convection_velocity` and `validate_compose_closed`.               |
+| `PhysicsRunPolicies`          | The authored `convection_velocity`, which the physics copies once when it is built.                                       |
+| `BasePhysicsParameters`       | The base of the runtime parameters. It converts tensors to lattice units with `converted`, keeps the record they came from as `case`, and looks a parameter up by name. |
+| `ReferenceState`              | The runtime reference state with `density`, `temperature` and `length` as tensors. A leaf that the case does not state is `None`.                     |
+| `ViscousPhysicsParameters`    | The base of the runtime parameters that settle a lattice kinematic viscosity. `resolve_kinematic_viscosity(length)` returns it on the grid.           |
+| `IsothermalPhysicsParameters` | A viscous base with a lattice temperature pinned to the variance `theta_0`. It derives `fluid_sound_speed` and `velocity_init` from `mach`.           |
+| `BasePhysics`                 | The base class of a physics. A subclass implements `get_observables` and `viscous_time`.                                                     |
+| `ViscousPhysics`              | A `BasePhysics` whose populations relax by the time `nu / theta`. It implements `viscous_time`, so a subclass implements `get_observables`.  |
+| `HeatFlux`                    | The part of each population that carries a heat flux, and its viscous time `tau_2 = tau_1 / Pr`. `FiniteVolumePhysics.heat_flux` returns it. Only the compressible gas has one.                                  |
+| `IsothermalPhysics`           | A `ViscousPhysics` with a pinned lattice temperature. The weakly compressible and MHD physics extend it.                                              |
+| `LBMPhysics`                  | The base of the classes that the lattice solver steps. It declares the populations of the lattice and the hooks of the lattice step.                  |
+| `FiniteVolumePhysics`                 | The base of the classes that the finite-volume solver steps. It declares the populations of the step, the case checks, the heat flux of the collision, the populations with a time of their own (`own_time`) and the frame temperature.      |
+| `PorousPhysics`               | The base of the porous variant of a physics. A variant extends it with the map between the superficial variables that a case states and the pore variables that both solvers carry (`pore_variables`, `superficial_variables`).              |
+| `LBMPorousPhysics`            | What the lattice step needs of a physics in a medium: the density of the fluid at rest and the force of the walls of the pores (`wall_force`), with the stencil that differences the porosity.                                               |
+| `SolverFamily`              | The `Literal` of `"lbm"` and `"finite_volume"`. It names the solver family, and it keys `PHYSICS_FAMILIES` and `get_physics_family`.                           |
+| `PressureConvention`          | The enum of what a physics records as `pressure`: `ABSOLUTE`, `FLUCTUATION` or `NONE`. Every registered physics states one.                           |
+| `StatedByPressure`            | The capability of a physics whose state a mass, a velocity and a pressure can state. It has `get_temperature_from_pressure` and `get_density`.  |
+| `Realizability`               | The contract that the finite-volume limiter reads: the flux, a wave speed, the admissible set and an entropy of the conserved state.                  |
+| `MomentSource`                | What the sources of a physics add to the mass, the momentum and the energy in one step, as rates. Two sources add with `+`, and `MomentSource()` is the empty source.                           |
+
+### Registries and grid optimizers
+
+| Name                      | What it is for                                                                                                                                                                                 |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PHYSICS_CONFIGS`         | The registry of the block models by `type`. `PHYSICS_CONFIGS.register` adds a model. `.validate` builds the model that a block's tag selects. `.models` maps tag to model.                     |
+| `PHYSICS_FAMILIES`        | The dict of the family classes by tag and solver family. `register_physics_family` fills it.                                                                                                           |
+| `register_physics_family` | The decorator that registers the class of a physics for one solver family. It refuses a class that extends no registered physics and a class that declares no `populations`.                |
+| `get_physics_family`      | Returns the class of a tag for one solver family, after it loads the plugins. A tag with no populations of that family raises `ValueError` that lists the families it has.                                 |
+| `POROUS_PHYSICS`          | The dict of the porous variants by physics tag. `register_porous_physics` fills it.                                                                                                          |
+| `register_porous_physics` | The decorator that registers the porous variant of a physics under its tag. `PorousPhysics` is the base. A case with a `porous_medium` on a physics with no variant is refused.              |
+| `PHYSICS_REGISTRY`        | The dict of the physics classes by tag. `register_physics` fills it, and the built-in physics are in it once the module imports. A plugin test removes its tag with `pop`.                     |
+| `register_physics`        | The decorator that registers a `BasePhysics` subclass under a tag. It refuses a class that is not one, a tag in use, a class without a `pressure_convention` and a class that records nothing. |
+| `get_physics_class`       | Returns the class of a tag, not an instance, after it loads the plugins. An unknown tag raises `KeyError` that lists the registered tags and says how a plugin registers one.                  |
+| `BaseGridOptimizer`       | The base class of the optimal-grid derivation of one physics. A subclass implements `missing_inputs` and `optimize`. The `optimize_grid` app calls it.                                         |
+| `GRID_OPTIMIZER_REGISTRY` | The dict of the grid optimizer classes by the tag of their physics. It is empty until the first `get_grid_optimizer` call loads the optimizers.                                                |
+| `register_grid_optimizer` | The decorator that registers a `BaseGridOptimizer` subclass under the tag of its physics. A second class under the same tag raises `ValueError`.                                               |
+| `get_grid_optimizer`      | Builds the optimizer of a tag after it loads the plugins. A physics with none, such as `compressible_mhd`, raises `KeyError` that lists the ones that have one.                                |
+| `resolve_N`               | The cell count of a derivation: the ceiling of the largest lower bound that `discretization.optimal` activates. It returns the count, the binding name and the audit lines.                    |
+| `build_optimal_plan`      | Assembles the `ScaleReport` of an optimal derivation from the grid, `dx`, `dt`, the reference scales, the lattice numbers and the similarity numbers.                                          |
+
+### Helpers for a case's parameters
+
+A case that states a Mach and a Reynolds number leaves the speed and the viscosity to a closure. The closure needs a reference length,
+which a cylinder or the domain gives. The helpers below take part in that completion, and a `parameters` hook of a case
+reads their results.
+
+| Name                             | What it is for                                                                                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apply_freestream_closure`       | Closes the freestream of authored parameters. A Mach number gives `reference.velocity`, and a length with the held driver gives the viscosity.         |
+| `with_reference_length`          | Returns a copy of the parameters with `reference.length` set. The closure reads that length.                                                           |
+| `obstacle_characteristic_radius` | The radius of an obstacle in the case's length units: the radius of a `Cylinder`, else half the larger extent of the mask.                             |
+| `ParametersHookContext`          | What a registered `parameters` hook of a case receives: the authored parameters, the obstacles, the grid, the initial conditions and the run's device. |
+| `FreestreamContext`              | The ambient density, temperature, speed and Mach number that expand an `inlet` face into a `fixed_state` face.                                         |
+| `freestream_speed`               | The freestream speed of a built physics, in the case's units. It reads `velocity` or `velocity_init` of the parameters.                                |
+| `constant_temperature`           | The constant temperature of a physics that pins one, shaped like a tensor you pass. It refuses a physics that pins none.                               |
+| `lattice_variance`               | The lattice variance `theta_0` of a physics that pins one, in the case's units. A state painter reads it as the temperature.                           |
+
+### The porous medium
+
+| Name                  | What it is for                                                                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `PorousMediumConfig`  | The `porous_medium` block of a case. It states the fluid fraction `eps` of each cell as a uniform `value` or a `path` to a rollout file. |
+| `PorousMedium`        | The porosity tensor of this rank's grid. `SpatialGrid.porous_medium` holds it, and `publish` adds it to a dict of observables.                  |
+| `build_porous_medium` | Builds the `PorousMedium` of a case from its config, for a layout and a `Numeric`. A file gives the field at its first recorded time.    |
+
+The reference holds the fields and the docstring of each name: see the [API reference](../reference/index.qmd).
+
+## Use it
+
+The cells below build only from public names. They use no Hydra, no `simulations/` directory and no file. The first cell reads
+what each class states about itself, and it builds no run.
+
+```{python}
+#| label: catalog
+from typing import get_args
+
+from neurde.api.physics import (
+    MHD,
+    PHYSICS_CONFIGS,
+    Acoustic,
+    BasePhysics,
+    CompressibleFluids,
+    CompressibleMhd,
+    SolverFamily,
+    ShallowWater,
+    ViscousPhysics,
+    WeaklyCompressibleIsothermalFluids,
+    get_physics_family,
+)
+
+classes = {
+    "acoustic": Acoustic,
+    "compressible_fluids": CompressibleFluids,
+    "compressible_mhd": CompressibleMhd,
+    "mhd": MHD,
+    "shallow_water": ShallowWater,
+    "weakly_compressible_isothermal_fluids": WeaklyCompressibleIsothermalFluids,
+}
+print("block tags:", sorted(PHYSICS_CONFIGS.models))
+print("solver families:", get_args(SolverFamily))
+
+
+def family_has(tag, solver_family):
+    try:
+        get_physics_family(tag, solver_family)
+    except ValueError:
+        return False
+    return True
+
+
+for tag, cls in classes.items():
+    block = PHYSICS_CONFIGS.models[tag]
+    families = [f for f in get_args(SolverFamily) if family_has(tag, f)]
+    populations = get_physics_family(tag, "lbm").populations.labels
+    print(f"{tag}: {block.__name__}, solvers {families}")
+    print(f"  {cls.pressure_convention.value} pressure, LBM populations {populations}")
+    print(f"  runtime parameters {cls.PhysicsParameters.__name__}")
+    print(f"  recorded in 2D: {cls.core_observables(2)}")
+print("a new physics implements", sorted(BasePhysics.__abstractmethods__))
+print("a viscous physics implements", sorted(ViscousPhysics.__abstractmethods__))
+```
+
+The block registry holds six tags, and the module holds six classes. Acoustic and MHD are the physics with no `finite_volume` populations.
+Shallow water and MHD record no pressure, so their convention is `none`. A physics that extends `ViscousPhysics` inherits `viscous_time`
+and implements only `get_observables`.
+
+### Authored parameters
+
+A `*Parameters` model owns its defaults and refuses a contradictory block when it is built. The next cell builds two
+models and shows seven refusals. Each message is the first error that pydantic reports.
+
+```{python}
+#| label: parameters
+from pydantic import ValidationError
+
+from neurde.api.physics import (
+    AcousticLayer,
+    AcousticMedium,
+    AcousticParameters,
+    AcousticReferenceSpec,
+    CompressibleFluidsParameters,
+    CompressibleMhdParameters,
+    MhdParameters,
+    ShallowWaterParameters,
+    ShallowWaterReferenceSpec,
+    WeaklyCompressibleParameters,
+)
+
+gas_block = CompressibleFluidsParameters(specific_heat_ratio=1.4, dynamic_viscosity=1e-3)
+print(gas_block.prandtl, gas_block.reference.density, gas_block.reference.temperature)
+water_block = ShallowWaterParameters(
+    gravity=9.81, reference=ShallowWaterReferenceSpec(height=1.0)
+)
+print(water_block.kinematic_viscosity, water_block.pressure_split, water_block.coriolis)
+
+refusals = {
+    "negative Reynolds": lambda: WeaklyCompressibleParameters(mach=0.1, reynolds=-5.0),
+    "fluid without a gas temperature": lambda: WeaklyCompressibleParameters(
+        mach=0.1, reynolds=10.0, fluid="air"
+    ),
+    "no resistivity": lambda: MhdParameters(mach=0.1, reynolds=100.0),
+    "no viscosity": lambda: AcousticParameters(
+        reference=AcousticReferenceSpec(density=1.0)
+    ),
+    "layers without an interface": lambda: AcousticMedium(
+        axis=0,
+        layers=[
+            AcousticLayer(fluid_sound_speed=0.5),
+            AcousticLayer(fluid_sound_speed=0.6),
+        ],
+    ),
+    "two dissipations": lambda: CompressibleMhdParameters(
+        specific_heat_ratio=5 / 3, relaxation_excess=0.0034, reynolds=100.0
+    ),
+    "two shallow-water viscosities": lambda: ShallowWaterParameters(
+        gravity=1.0,
+        reference=ShallowWaterReferenceSpec(height=1.0),
+        reynolds=10.0,
+        kinematic_viscosity=0.1,
+    ),
+}
+for name, build in refusals.items():
+    try:
+        build()
+    except ValidationError as error:
+        print(f"{name}: {error.errors()[0]['msg']}")
+```
+
+A compressible gas gets `prandtl` 0.71 and a reference density of 1.0. Shallow water with no viscosity and no Reynolds number gets
+`kinematic_viscosity` 0.01. Each physics states which transport inputs it accepts together. The gas takes at most one of three viscosity inputs. MHD takes
+one viscosity and one resistivity. Shallow water takes one of two viscosity inputs. The reference pages of the models list the fields.
+
+### The freestream closure
+
+A case can author a Mach number and a Reynolds number and leave the speed and the viscosity to a closure. The closure
+needs a reference length for the Reynolds number. `obstacle_characteristic_radius` turns the radius of a cylinder, which
+is in cells, into a length in the case's units. `with_reference_length` puts that length into the block. The authored block
+does not change, because both helpers return copies.
+
+```{python}
+#| label: closure
+import torch
+
+from neurde.api.boundaries import WallConditionConfig
+from neurde.api.core import Numeric
+from neurde.api.obstacles import Cylinder
+from neurde.api.physics import (
+    CompressibleReferenceSpec,
+    apply_freestream_closure,
+    obstacle_characteristic_radius,
+    with_reference_length,
+)
+
+numeric = Numeric(dtype=torch.float64, device=torch.device("cpu"))
+CELL = 0.05  # the length of one cell, in the case's length units
+cylinder = Cylinder(
+    center=[20.0, 16.0],
+    radius=4.0,
+    spatial_grid=[48, 32],
+    numeric=numeric,
+    boundary_spec=WallConditionConfig(type="solid_wall"),
+)
+radius = obstacle_characteristic_radius(cylinder, CELL)
+
+authored = CompressibleFluidsParameters(
+    specific_heat_ratio=1.4,
+    mach=0.3,
+    reynolds=200.0,
+    reference=CompressibleReferenceSpec(temperature=1.0),
+)
+closed = apply_freestream_closure(with_reference_length(authored, 2 * radius))
+print(f"radius {radius:.2f}, length {closed.reference.length:.2f}")
+print(f"speed {closed.reference.velocity:.5f}")
+print(f"viscosity {closed.kinematic_viscosity:.6f}, Reynolds {closed.reynolds}")
+print("the authored block keeps its length:", authored.reference.length)
+```
+
+The speed is `Ma sqrt(gamma R T)`, which is 0.3 times the square root of 1.4 for unit temperature and unit gas constant. The
+viscosity is `U L / Re` for the diameter `L`, which is 0.40. The `freestream_hold` of the block selects whether the
+Reynolds number or the viscosity stays fixed. The default is `reynolds`.
+
+### Runtime parameters and a porous medium
+
+The run turns the closed block into a runtime dataclass of tensors. `from_case_parameters` does it, and it needs a `Numeric`
+for the precision and the device. A porous medium is another fact that the run builds before the first step, and the grid holds it (`SpatialGrid.porous_medium`).
+`build_porous_medium` needs a layout of the grid, here an undecomposed one.
+
+```{python}
+#| label: runtime
+from neurde.api.physics import (
+    BasePhysicsParameters,
+    IsothermalPhysicsParameters,
+    PorousMediumConfig,
+    ViscousPhysicsParameters,
+    WeaklyCompressibleIsothermalFluids,
+    build_porous_medium,
+)
+from neurde.api.runtime import DomainDecomposition
+
+fluid_block = WeaklyCompressibleParameters(mach=0.1, reynolds=100.0, dimension=2)
+runtime = WeaklyCompressibleIsothermalFluids.PhysicsParameters.from_case_parameters(
+    fluid_block, numeric=numeric, reference_temperature=1 / 3
+)
+print(type(runtime).__name__, isinstance(runtime, BasePhysicsParameters))
+bases = (ViscousPhysicsParameters, IsothermalPhysicsParameters)
+print("viscous, isothermal:", [isinstance(runtime, base) for base in bases])
+print("reference state:", type(runtime.reference).__name__, runtime.reference.scales())
+print(f"sound speed {float(runtime.fluid_sound_speed):.4f}, speed {float(runtime.velocity_init):.4f}")
+
+medium = build_porous_medium(
+    PorousMediumConfig(value=0.8),
+    layout=DomainDecomposition.disabled(global_grid=(4, 3)),
+    numeric=numeric,
+)
+published = medium.publish({"density": torch.ones(2, 1, 4, 3)})
+print(tuple(medium.porosity.shape), tuple(published["porosity"].shape))
+for name, build in {
+    "porosity above 1": lambda: PorousMediumConfig(value=1.5),
+    "a value and a path": lambda: PorousMediumConfig(value=0.8, path="porosity.h5"),
+}.items():
+    try:
+        build()
+    except ValidationError as error:
+        print(f"{name}: {error.errors()[0]['msg']}")
+```
+
+The runtime class is `WeaklyCompressibleFluidsPhysicsParameters`. It extends `IsothermalPhysicsParameters`, which extends `ViscousPhysicsParameters`. The
+sound speed is `sqrt(gamma R_specific theta)`. For the isothermal physics `gamma` and `R_specific` equal 1, so it is
+the square root of the lattice variance 1/3. The speed `velocity_init` is `mach` times that. The porosity tensor has one
+batch entry. `publish` copies it for each member of the batch of the observables.
+
+### A built physics
+
+The next cell builds a run of two physics, as the [library tutorial](../tutorials/library.qmd) builds one. The first is a
+one-dimensional gas on 16 cells. The second is a weakly compressible fluid on a periodic box of 16 by 16 cells.
+
+```{python}
+#| label: run
+import neurde
+from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    CompressibleFluidsPhysicsConfig,
+    IsothermalPhysics,
+    Realizability,
+    StatedByPressure,
+    ViscousPhysics,
+    WeaklyCompressiblePhysicsConfig,
+    constant_temperature,
+    freestream_speed,
+    lattice_variance,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import FiniteVolumeSolverConfig
+
+
+def build(physics, lattice, grid, length, boundary_conditions):
+    case = CaseConfig(
+        id="physics_guide",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=grid, length=length, unit="-"),
+            temporal=TemporalDiscretizationConfig(
+                type="adaptive", grid=20, length=2.0, unit="-"
+            ),
+        ),
+        physics=physics,
+        lattice=LatticeConfig(type=lattice, shifts=[0.0, 0.0], use_static_weights=True),
+        solver=FiniteVolumeSolverConfig(cfl=0.15),
+        boundary_conditions=boundary_conditions,
+    )
+    run_cfg = SolverRunConfig(case=case)
+    solver = neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("example"),
+        process_config=single_process_config(device="cpu"),
+    )
+    return run_cfg, solver
+
+
+gas_run, gas_solver = build(
+    CompressibleFluidsPhysicsConfig(
+        parameters=CompressibleFluidsParameters(
+            dimension=1, specific_heat_ratio=1.4, dynamic_viscosity=1e-5
+        )
+    ),
+    "D2Q16",
+    [16],
+    [1.0],
+    BoundaryConditions(x=AxisFaces(low=NeumanFace(), high=NeumanFace())),
+)
+fluid_run, fluid_solver = build(
+    WeaklyCompressiblePhysicsConfig(
+        parameters=WeaklyCompressibleParameters(mach=0.1, reynolds=10.0)
+    ),
+    "D2Q9",
+    [16, 16],
+    [16.0, 16.0],
+    BoundaryConditions(Periodic={"axes": ["x", "y"]}),
+)
+gas = gas_solver.physics
+fluid = fluid_solver.physics
+print(type(gas).__name__, type(fluid).__name__)
+print("stated by pressure:", isinstance(gas, StatedByPressure), isinstance(fluid, StatedByPressure))
+print("fluid is viscous, isothermal:", [isinstance(fluid, kind) for kind in (ViscousPhysics, IsothermalPhysics)])
+print("gas is viscous, isothermal:", [isinstance(gas, kind) for kind in (ViscousPhysics, IsothermalPhysics)])
+print("gas realizability:", type(gas.realizability()).__name__, "fluid:", fluid.realizability())
+```
+
+The solver holds the physics as `solver.physics`. Both classes list `StatedByPressure`. The fluid is an `IsothermalPhysics`, and so a
+`ViscousPhysics`. The gas is neither. Only the gas has a
+`Realizability`, which is the contract of the finite-volume limiter. The weakly compressible fluid has none.
+
+### The pressure convention
+
+A gas records the absolute pressure `R rho T`. A weakly compressible fluid records the fluctuation `c_s^2 (rho - rho_0)`.
+`get_density` inverts the relation that the physics records. The page of the [pressure convention](../units/pressure-convention.qmd)
+says where each convention applies.
+
+```{python}
+#| label: pressure
+mass = torch.tensor([1.0, 1.03], dtype=torch.float64).reshape(1, 1, 2)
+heat = torch.tensor([1.0, 1.5], dtype=torch.float64).reshape(1, 1, 2)
+
+gas_pressure = gas.get_pressure({"density": mass, "temperature": heat})
+print(gas.pressure_convention.value, [round(p, 6) for p in gas_pressure.flatten().tolist()])
+density = gas.get_density(gas_pressure, heat)
+print("density from pressure:", [round(rho, 6) for rho in density.flatten().tolist()])
+
+theta = lattice_variance(fluid)
+fluid_pressure = fluid.get_pressure({"density": mass})
+print(fluid.pressure_convention.value, [round(p, 6) for p in fluid_pressure.flatten().tolist()])
+density = fluid.get_density(fluid_pressure, torch.tensor(theta, dtype=torch.float64))
+print("density from pressure:", [round(rho, 6) for rho in density.flatten().tolist()])
+
+print(f"theta_0 {theta:.4f}, freestream speed {freestream_speed(fluid):.5f}")
+print("constant temperature:", tuple(constant_temperature(fluid, mass).shape))
+for name, read in {
+    "lattice variance of a gas": lambda: lattice_variance(gas),
+    "constant temperature of a gas": lambda: constant_temperature(gas, mass),
+}.items():
+    try:
+        read()
+    except TypeError as error:
+        print(f"{name}: {error}")
+```
+
+The gas pressure of the first cell is `1.0 * 1.0` and that of the second is `1.03 * 1.5`, which is 1.545. The fluid
+pressure is zero at the reference density 1 and `(1.03 - 1) / 3` at the second cell. Both inversions return the densities that
+went in. The two readers `lattice_variance` and `constant_temperature` serve a physics that pins one temperature. They refuse a
+gas, whose temperature is a field.
+
+### Realizability and a step
+
+The contract of a gas gives the wave speed, the flux and the set of admissible states. The state below has two cells with unit
+density and no momentum. The first has the energy density 2.5 and so unit pressure. The second has a negative energy.
+
+```{python}
+#| label: realizable
+realizability = gas.realizability()
+state = {
+    "density": torch.tensor([1.0, 1.0], dtype=torch.float64).reshape(1, 1, 2),
+    "momentum_density": torch.zeros(1, 1, 2, dtype=torch.float64),
+    "energy_density": torch.tensor([2.5, -1.0], dtype=torch.float64).reshape(1, 1, 2),
+}
+print(isinstance(realizability, Realizability), realizability.reflects)
+print("admissible:", realizability.admissible(state).flatten().tolist())
+speed = float(realizability.speed(state, 0)[0, 0, 0])
+print(f"wave speed {speed:.5f}, sqrt(1.4) = {1.4 ** 0.5:.5f}")
+pressure_flux = realizability.flux(state, 0)["momentum_density"].flatten().tolist()
+print("momentum flux:", [round(flux, 6) for flux in pressure_flux])
+```
+
+A gas at rest has the wave speed `sqrt(gamma p / rho)`, which is the sound speed. Its momentum flux is its pressure, 1.0 in the first
+cell and -0.4 in the second. The second cell is not admissible.
+
+The fluid steps from a shear state. A state painter reads the temperature of an isothermal physics with `lattice_variance`. The
+viscous decay lowers the kinetic energy, and the mass stays.
+
+```{python}
+#| label: step
+def shear(x, y):
+    u = 0.05 * torch.sin(2 * torch.pi * y / 16.0)[None, :] + 0.0 * x[:, None]
+    return {
+        "density": torch.ones_like(u),
+        "temperature": torch.full_like(u, theta),
+        "velocity": torch.stack([u, torch.zeros_like(u)], dim=-1),
+    }
+
+
+def energy(fields):
+    return float(0.5 * (fields.observables["velocity"] ** 2).sum())
+
+
+with torch.no_grad():
+    start = initial_state(fluid_solver, fluid_run, shear)
+    start_energy, start_mass = energy(start), float(start.observables["density"].sum())
+    stepped = fluid_solver(start, pred_length=20, save_results=False)
+print(f"{int(stepped.observables['time_index'])} steps")
+print(f"energy ratio {energy(stepped) / start_energy:.4f}")
+print(f"mass ratio {float(stepped.observables['density'].sum()) / start_mass:.6f}")
+```
+
+### Sources and registration
+
+A `MomentSource` adds the rates of two sources. `PHYSICS_CONFIGS.validate` turns a block into the model that its tag selects. The decorator `register_physics`
+refuses four kinds of class. None of them reaches the registry. A grid optimizer states two methods.
+
+```{python}
+#| label: sources
+from neurde.api.physics import (
+    PHYSICS_CONFIGS,
+    BaseGridOptimizer,
+    BasePhysics,
+    MomentSource,
+    PressureConvention,
+    ShallowWater,
+    register_physics,
+)
+
+body = MomentSource(mass=torch.ones(1, 1, 4), force=torch.full((1, 1, 4), 2.0))
+drag = MomentSource(force=torch.full((1, 1, 4), 3.0))
+total = body + drag
+print("mass rate", total.mass[0, 0, 0].item(), "force rate", total.force[0, 0, 0].item())
+print("conventions:", [convention.name for convention in PressureConvention])
+print("recorded:", [convention.recorded for convention in PressureConvention])
+
+shallow_block = {"type": "shallow_water", "parameters": {"gravity": 9.81, "reference": {"height": 1.0}}}
+print("a block by its tag:", type(PHYSICS_CONFIGS.validate(shallow_block)).__name__)
+try:
+    PHYSICS_CONFIGS.validate({"type": "plasma"})
+except ValueError as error:
+    print("an unknown tag:", str(error).split(";")[0])
+
+
+class Bare(BasePhysics):
+    pass
+
+
+class Mute(BasePhysics):
+    pressure_convention = PressureConvention.NONE
+
+
+registrations = {
+    "a dict": lambda: register_physics("dict_gas")(dict),
+    "a tag in use": lambda: register_physics("acoustic")(ShallowWater),
+    "no pressure convention": lambda: register_physics("bare")(Bare),
+    "no recorded observable": lambda: register_physics("mute")(Mute),
+}
+for name, register in registrations.items():
+    try:
+        register()
+    except (TypeError, ValueError) as error:
+        print(f"{name}: {type(error).__name__}: {error}")
+print("a grid optimizer implements", sorted(BaseGridOptimizer.__abstractmethods__))
+```
+
+The force rates add to 5.0 and the mass rate stays 1.0, because the second source has none. An unknown tag raises `ValueError`, and the message lists the registered tags. The convention `NONE` has no
+recorded name, and the other two have the names that the rollout file states. The four registrations fail before they touch
+the registry. The checks run in this order: the base class, the tag, the convention, then the recorded observable.
+
+### Look a physics up
+
+Two dicts hold the registrations: `PHYSICS_REGISTRY` for the classes and `GRID_OPTIMIZER_REGISTRY` for the optimizers. Both map a tag to a
+class. `get_physics_class` and `get_grid_optimizer` look a tag up the way the solver and the `optimize_grid` app do.
+
+```{python}
+#| label: lookup
+from neurde.api.physics import (
+    GRID_OPTIMIZER_REGISTRY,
+    PHYSICS_REGISTRY,
+    get_grid_optimizer,
+    get_physics_class,
+)
+
+print("physics registry:", sorted(PHYSICS_REGISTRY))
+print("shallow_water is", get_physics_class("shallow_water").__name__)
+print("its optimizer is an instance of", type(get_grid_optimizer("shallow_water")).__name__)
+print("grid optimizers:", sorted(GRID_OPTIMIZER_REGISTRY))
+lookups = {
+    "physics": lambda: get_physics_class("plasma"),
+    "optimizer": lambda: get_grid_optimizer("compressible_mhd"),
+}
+for name, look in lookups.items():
+    try:
+        look()
+    except KeyError as error:
+        print(f"unknown {name}:", error.args[0])
+```
+
+The module registers the six physics when it imports, because it imports each physics class. `PHYSICS_REGISTRY` holds them at once. A
+plugin physics is not in it until the plugin imports. `get_physics_class` loads the plugins of the project and the entry points
+before it looks. `GRID_OPTIMIZER_REGISTRY` is empty after the import. The first call of `get_grid_optimizer` imports the five
+optimizers of the built-in physics and loads the plugins. The compressible MHD physics has no optimizer, so its lookup fails.
+
+The sentence of an unknown physics tag is the one that the lookups of the solver, the forcing and the closure registries share. It names the tag and lists the registered ones.
+It then tells you how to register an implementation of your own. The module must import, through an entry point or the `plugins:` list of the project.
+
+## Extend it
+
+A plugin adds a physics with up to four registrations that share one tag. The block model registers with
+`PHYSICS_CONFIGS.register`, the shared class with `register_physics`, the class of each solver family with `register_physics_family`, and an
+optimal-grid derivation with `register_grid_optimizer`. A class that extends a family class of a built-in physics registers for that family
+with `register_physics` alone.
+The `type` of the block model is a `Literal` of the tag.
+
+The recipe below is the smallest useful physics: a variant of the gas that checks its own state. The variant states one more
+row for the checks that the solver runs after every accepted step. `rollout_checks` returns `CheckResult` rows. The solver reports a
+row once when its status first reaches `WARN` or `FAIL`. In the `strict` validation mode a `FAIL` stops the rollout.
+
+`rollout_checks` runs for every solver family. The other hook, `validation_checks`, runs once at startup and only for a solver that
+settles scales, which is the LBM. Its rows are lattice numbers, such as `tau`, the celerity in cells per step and the lattice
+temperature. A finite-volume run never calls it, so a check of a finite-volume run belongs in `rollout_checks`.
+The isothermal physics follows this rule. Its guard requires `gamma R T` to equal the squared sound speed of the lattice. The guard is a `validation_checks` row on the lattice. On a finite-volume run it is a `rollout_checks` row, because the fixed-gauge equilibrium has the variance of the lattice.
+
+```python
+# plugin: hot_gas
+from typing import ClassVar, Literal
+
+from neurde.api.core import CheckResult, Fields
+from neurde.api.physics import (
+    PHYSICS_CONFIGS,
+    CompressibleFluids,
+    CompressibleFluidsPhysicsConfig,
+    LBMCompressibleFluids,
+    FiniteVolumeCompressibleFluids,
+    register_physics,
+    register_physics_family,
+)
+
+
+@PHYSICS_CONFIGS.register
+class HotGasConfig(CompressibleFluidsPhysicsConfig):
+    type: Literal["hot_gas"] = "hot_gas"
+
+
+@register_physics("hot_gas")
+class HotGas(CompressibleFluids):
+    temperature_limit: ClassVar[float] = 2.0
+
+    def rollout_checks(self, fields: Fields) -> list[CheckResult]:
+        hottest = float(fields.observables["temperature"].max())
+        return [
+            *super().rollout_checks(fields),
+            CheckResult(
+                name="hot gas temperature",
+                status="PASS" if hottest <= self.temperature_limit else "WARN",
+                value=hottest,
+                threshold=f"<= {self.temperature_limit}",
+                message=f"the hottest cell is at {hottest:.3g}",
+                remediation="lower the pressure of the initial state",
+            ),
+        ]
+
+
+@register_physics_family("lbm")
+class HotGasLBM(HotGas, LBMCompressibleFluids):
+    pass
+
+
+@register_physics_family("finite_volume")
+class HotGasFiniteVolume(HotGas, FiniteVolumeCompressibleFluids):
+    pass
+```
+
+The block model inherits the fields of `CompressibleFluidsPhysicsConfig`, so a case names the physics as it names the gas:
+`physics: {type: hot_gas, parameters: {...}}`. The shared class holds the check. The class of each solver family adds the populations and the hooks of its step by
+extending the family class of the gas, so the variant runs on the lattice and on the finite-volume step. `register_physics` accepts it because it has a `pressure_convention` and records observables. A gas at unit
+temperature passes the check. A gas at the temperature 4 still steps, and the solver warns once in the log. Once the module
+loads, `get_physics_class("hot_gas")` returns `HotGas`, and `PHYSICS_CONFIGS.models`, `PHYSICS_REGISTRY` and `PHYSICS_FAMILIES` hold the tag. All are plain
+dicts, so a test removes the tag with `pop` after it.
+
+A physics from scratch subclasses `BasePhysics[YourParameters]`. It states the class attributes `PhysicsParameters`
+and `pressure_convention`. It declares at least one recorded observable in `variables`, and it implements
+`get_observables` and `viscous_time`. A class for each solver family extends it with `LBMPhysics` or `FiniteVolumePhysics` and declares
+the `populations` of the family. The registration of that class is `register_physics_family`. Its block extends `PhysicsBlockConfig` and its parameters extend
+`BaseParameters`. The tutorial [Physics authoring](../tutorials/physics-authoring.qmd) writes one in full.
+
+A physics that supports a derived grid (`discretization.optimal`) also registers a grid optimizer under its tag. The
+`optimize_grid` app looks it up by the physics type with `get_grid_optimizer`. The recipe below registers an optimizer for `hot_gas`. It matches the Mach and
+the Reynolds number, sizes the grid with `resolve_N` and returns the plan that `build_optimal_plan` assembles.
+
+```python
+# plugin: grid_optimizer
+import math
+from collections.abc import Mapping
+from typing import Any
+
+from neurde.api.config import OptimalDerivationConfig
+from neurde.api.core import (
+    FlowReference,
+    Lattice,
+    ObstacleSpeeds,
+    OptimalScalesResult,
+    SimilarityParameters,
+    UnitSystem,
+)
+from neurde.api.physics import (
+    BaseGridOptimizer,
+    build_optimal_plan,
+    register_grid_optimizer,
+    resolve_N,
+)
+
+
+@register_grid_optimizer("hot_gas")
+class HotGasGridOptimizer(BaseGridOptimizer):
+    def missing_inputs(
+        self,
+        *,
+        parameters: Mapping[str, Any],
+        reference: FlowReference,
+        optimal_cfg: OptimalDerivationConfig,
+        domain_length: tuple[float, ...] | None,
+    ) -> list[str]:
+        needed = ("specific_heat_ratio", "mach", "reynolds")
+        return [name for name in needed if parameters.get(name) is None]
+
+    def optimize(
+        self,
+        *,
+        optimal_cfg: OptimalDerivationConfig,
+        domain_length: tuple[float, ...] | None,
+        obstacle_speeds: ObstacleSpeeds,
+        lattice: Lattice,
+        dim: int,
+        parameters: Mapping[str, Any],
+        reference: FlowReference,
+        units: UnitSystem,
+    ) -> OptimalScalesResult:
+        theta = lattice.reference_temperature
+        gamma = float(parameters["specific_heat_ratio"])
+        mach = float(parameters["mach"])
+        reynolds = float(parameters["reynolds"])
+        u_l = mach * math.sqrt(gamma * theta)
+        cells, binding, audit = resolve_N(
+            reynolds=reynolds,
+            u_l=u_l,
+            lat_ref_temperature=theta,
+            char_length_p=reference.length,
+            optimal_cfg=optimal_cfg,
+        )
+        dx = reference.length_or_unit / cells
+        temperature = theta if reference.temperature is None else reference.temperature
+        dt = dx / math.sqrt(temperature / theta)
+        nu_l = u_l * cells / reynolds
+        plan = build_optimal_plan(
+            physics_name=self.physics_type,
+            lattice_name=lattice.name,
+            dim=dim,
+            units=units,
+            grid=[cells] * dim,
+            dx_p=dx,
+            dt_p=dt,
+            rho_ref=reference.density_or_unit,
+            temperature_scale=temperature / theta,
+            lattice_block={
+                "u_l": u_l,
+                "nu_l": nu_l,
+                "nu_relax_l": nu_l,
+                "tau1": 0.5 + nu_l / theta,
+                "reference_temperature": theta,
+            },
+            similarity=SimilarityParameters(
+                reynolds=reynolds, mach=mach, knudsen=mach / reynolds
+            ),
+        )
+        return OptimalScalesResult(plan=plan, audit=[f"binding: {binding}", *audit])
+```
+
+The decorator sets `physics_type` on the class. `get_grid_optimizer("hot_gas")` then builds an instance, and `GRID_OPTIMIZER_REGISTRY` holds the class. `missing_inputs` lists every parameter that the derivation needs and the case
+did not author, so the app reports them all at once. In `optimize`, the lattice velocity follows from the Mach number. `resolve_N` returns the cell
+count that the active knobs of `optimal_cfg` ask for, the name of the binding bound and the audit lines. It raises when no knob sizes the grid. The
+time step follows from the temperature that the reference states. `build_optimal_plan` turns the grid, the steps and the lattice
+numbers into the `ScaleReport` that the result carries.
+
+The recipe covers a cube of side `reference.length`, or of side one when the case states none. The built-in optimizers also read the
+`domain_length` of the case and, for compressible fluids, how fast its obstacles move. This recipe reads neither. The page [Optimize the grid](../campaigns/optimize-grid.qmd)
+says what the app derives.
+
+A project loads the module that holds this code before it builds a run. [Extending Neurde with plugins](../tutorials/plugins.qmd)
+says how a project, an entry point or a script imports it.
+
+## See also
+
+- [Physics](../kinetic-theory/physics.qmd): the populations, the observables from moments, the half step of a source and the completion of the parameters.
+- [Physics parameters](../kinetic-theory/parameters.qmd): the authored and the runtime layer, and where each lives.
+- [Compressible fluids](../kinetic-theory/compressible.qmd), [Weakly compressible fluids](../kinetic-theory/weakly-compressible.qmd), [Acoustic media](../kinetic-theory/acoustic.qmd), [Shallow water](../kinetic-theory/shallow.qmd), [Magnetohydrodynamics](../kinetic-theory/mhd.qmd) and [Compressible MHD](../kinetic-theory/compressible-mhd.qmd): the method of each physics.
+- [Pressure convention](../units/pressure-convention.qmd): what the recorded pressure means at an interface and inside the solver.
+- [The finite-volume solver](../finite-volume/solver.qmd): the solver that reads `Realizability`.
+- [Homogenized media](../lattice-boltzmann/homogenized-media.qmd): what the porosity of a `porous_medium` drives.
+- [Case blocks](../config/case-blocks.qmd): the case blocks, with the initial conditions and the optional parameters calculator.
+- [Physics authoring](../tutorials/physics-authoring.qmd): the tutorial that writes a physics from scratch.
+- [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
+- [Initial states in Python](initialization.qmd): the painters and the `parameters` hook that receives a `ParametersHookContext`.
+- [Obstacles and the immersed boundary in Python](obstacles.qmd): the `Cylinder` that the closure cell uses.
+- [Optimize the grid](../campaigns/optimize-grid.qmd): the app that calls a registered grid optimizer.
+- [Using Neurde from Python](../tutorials/library.qmd): the build of a run that this page copies.
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.physics`.

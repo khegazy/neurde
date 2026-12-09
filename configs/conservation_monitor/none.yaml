@@ -1,0 +1,12 @@
+# Explicitly disabled conservation monitor.
+#
+# Selected via: defaults: [/conservation_monitor: none] or conservation_monitor=none
+# (Root default is null — omit the group to leave monitoring off.)
+enabled: false
+expect: closed
+action: warn
+check_at_end: true
+tracker_prefix: conservation
+mass_rel: 1.0e-8
+momentum_rel: null
+energy_rel: null

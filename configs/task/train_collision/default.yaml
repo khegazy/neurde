@@ -1,0 +1,58 @@
+# Training length of a single-step stage, and what a stabilizer is trained to match:
+# the scale the numeric teacher recorded. A model that solves a fixed point (the DEQ family)
+# keeps its Jacobian small and is weighted toward the cells that leave BGK.
+#
+# A term is used when the run's facts say so (see neurde/runtime/hydra/recipe_terms.py):
+# `when` lists facts that must all hold, `any` at least one, `unless` none.
+defaults:
+  - /dataloader@dataset: stabilizer_neurde
+  - _self_
+loop:
+  epochs: 300
+loss:
+  mse:
+    mesoscopic: [stability_scale]
+    unless: &fixed_point
+      - stabilizer:deq
+      - stabilizer:entropy_root_deq
+      - stabilizer:native_deq
+      - stabilizer:paper_entropy_root_deq
+  weighted_mse:
+    scale: 1.0e-5
+    mesoscopic: [stability_scale]
+    params: { w_non_bgk: 1.0e5 }
+    any: [stabilizer:deq, stabilizer:entropy_root_deq, stabilizer:native_deq]
+  # The paper's pretraining loss (Appendix F.5), for the paper's model: the plain MSE of
+  # alpha - 2 weighted by 1 + 1e5 |alpha - 2|, at weight 1.
+  weighted_mse_paper:
+    metric: weighted_mse
+    mesoscopic: [stability_scale]
+    params: { w_non_bgk: 1.0e5, normalize_by_target_rms: false }
+    any: [stabilizer:paper_entropy_root_deq]
+  jac_reg:
+    scale: 0.1
+    observables: all
+    enabled: true
+    monitor_only: false
+    every_n_steps: 100
+    on_validation: false
+    any: *fixed_point
+  # What the stabilizer predicts, watched over the validation set: a scale that
+  # collapses to one value (the BGK 2) has no spread. Monitors are reported, never
+  # optimized.
+  scale_mean:
+    metric: mean
+    mesoscopic: [stability_scale]
+    monitor_only: true
+  scale_std:
+    metric: std
+    mesoscopic: [stability_scale]
+    monitor_only: true
+  scale_min:
+    metric: min
+    mesoscopic: [stability_scale]
+    monitor_only: true
+  scale_max:
+    metric: max
+    mesoscopic: [stability_scale]
+    monitor_only: true

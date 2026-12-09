@@ -1,0 +1,21 @@
+# CNN stabilizer — convolutional alpha predictor with fneq features.
+#
+# Forward inputs: declare on the model's ``closure`` / ``stabilizer`` block (``models/<name>.yaml``).
+#
+# Selected via: defaults: [/collision/stabilizer/learned@stabilizer: cnn]
+type: cnn
+mlp_widths:
+  - 256
+  - 256
+  - 128
+  - 64
+  - 1
+conv_kernels: 3
+alpha_min: 1.0
+alpha_max: 3.0
+conv_filters:
+  - -1
+  - 64
+  - 128
+  - 256
+  - 256

@@ -1,0 +1,11 @@
+# A DEQ stabilizer with a plain update net (`layer_widths`, the knob the width scaling
+# campaigns turn) on F, density, velocity and vorticity. Chosen with model=stabilizer_deq_mlp.
+defaults:
+  - /collision/stabilizer/learned@stabilizer: deq
+stabilizer:
+  input_dists:
+    - F
+  input_observables:
+    - density
+    - velocity
+    - vorticity

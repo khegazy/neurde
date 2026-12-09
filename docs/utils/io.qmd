@@ -1,0 +1,205 @@
+---
+title: "Input and Output"
+date: 2026-06-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+Neurde supports the following input/output formats:
+
+- HDF5
+- ADIOS2
+
+A package adds a backend with `register_rollout_backend` (`neurde.config.common.rollout_backends`). The call names the backend, its file suffixes and the module and class of three classes. The classes are a `RecordingBackend` subclass, a `GroupedRolloutWriter` and a `PairedForecastWriter`. Neurde imports the module on first use. The first suffix names the files that Neurde creates. After the call, `io.backend` accepts the name, and a path with one of the suffixes selects the backend under `io.backend: auto`. The module of the package is a plugin ([plugins](../tutorials/plugins.qmd)). [Runtime in Python](../api/runtime.qmd#extend-it) lists the limits of a plugin backend. Neurde reads `hdf5` and `adios2` files only. A backend has no registered reader, so `GroupedRolloutReader`, `open_rollout_file` and coarse graining refuse a plugin backend by name. The package reads the files of its own backend.
+
+Neurde derives the grouped rollout paths (`observables/`, `mesoscopic/dists/`, `time/`, …) from the
+**partition** of each field in the [`Fields` contract](../kinetic-theory/fields.qmd).
+Shared constants (`TIME_KEYS`, disk group names) live in
+`neurde.fields.constants` and `neurde.io.rollout.contract`.
+A run with an adaptive time axis (a finite-volume run) writes summary metadata (`accepted_steps`, `stop_reason`,
+`time_slots_used`) when it finishes. A fixed-step run, such as an LBM run, does not write it.
+The metadata is backend-neutral. HDF5 stores it as file attributes. ADIOS2 stores the same
+keys as BP attributes. `neurde.io.rollout.attrs` defines the names, and they
+match the fields of `neurde.simulation.rollout_statistics.RolloutStatistics`.
+
+Neurde writes a per-step vector with no batch, channel or spatial axis as `(pred_length, D)`.
+An example is the `(D,)` position of an obstacle. Such a value is neither a field nor a
+scalar series. A per-step scalar is a series of shape `(pred_length,)`.
+
+## Simulation checkpoints
+
+`neurde.checkpoints.simulation.save_simulation_checkpoint` writes a rollout checkpoint.
+The checkpoint carries the live partitions, and the clock rides in `observables` as `time`, `dt` and
+`time_index`. It also carries a `states` payload with two sections
+(`states_schema_version: 1`). Neurde refuses an older payload and does not read it:
+
+| Section      | Holds                                                         | Collected from            |
+| ------------ | ------------------------------------------------------------- | ------------------------- |
+| `components` | one entry per class that carries state across steps           | `BaseSolver.stateful_components()` |
+| `runtime`    | the runtime-control engine's resume slice                     | the solver             |
+
+Neither section comes off the carrier. Neurde refuses a section outside these two at
+save time. A class that carries something across
+steps implements
+`neurde.solver.base.protocols.ComponentState`:
+
+```python
+def checkpoint_state(self) -> dict[str, Any] | None: ...
+def load_checkpoint_state(self, raw: Mapping[str, Any]) -> None: ...
+def localize_state(self, fn: Callable[[Tensor], Tensor]) -> None: ...
+def reset_state(self) -> None: ...
+```
+
+`checkpoint_component_states` asks each component for its payload and skips the components with
+nothing to carry. So the section names only what a resume has to put back.
+`load_component_states` hands each section back. It **refuses** a section that this
+run has no component for, and does not drop it silently.
+
+The LBM names `equilibrium/<label>` and `forcing_term`. The finite-volume solver names `step_policy`, `forcing_term`,
+`finite_volume_work` and `force_applicator`. A run with a refinement patch adds `patch` and `patch/<name>`. They are the keys that `stateful_components()` returns, so
+renaming one loses the state of that component on resume.
+
+The payload carries no unit metadata. The state of a component is in its own frame,
+because `forward` opens the unit bracket before the body runs. The
+`units_signature` of the checkpoint already refuses a resume under a different normalization
+context.
+
+Neurde loads a simulation or training checkpoint with `weights_only=True` and refuses a file that pickles an object beyond tensors, plain containers and NumPy random state.
+
+## Recording backends
+
+A `ResultRecorder` decides what a rollout records (policy, time-axis
+bookkeeping). It reads the context and the log of the run and no solver: the solver hands it
+each snapshot in the units of the case, and the first state, the attributes, the geometry and the obstacles of the run when the file opens. A `RecordingBackend` (`neurde/io/rollout/backends/recording.py`) decides how
+it reaches disk. The recorder never branches on the name of the backend. `Hdf5Recording`
+and `Adios2Recording` implement the one contract: `open` (fresh or resumed), `write_step`,
+`write_metadata` (summary, finish status, abort status), `discretization`, `drain`,
+`estimated_drain_seconds`, `record_geometry`, `close` and `abort`. The operations that only a
+pre-sized file has (`resizes_time_axis`, `expand_time_axis`, `trim_time_axis`, `compact`)
+default to doing nothing on a backend without them. The ParaView sidecar
+(`write_viz_sidecar`) does the same. Both backends stamp one mapping of file-level attributes
+(`run_attributes` in `neurde/io/rollout/run_attributes.py`, called by `BaseSolver.file_attributes`). The `discretization` attribute is one JSON text on both backends: the `to_attr_dict()` of the config, written and read through `neurde/io/rollout/discretization_metadata.py`. A new backend subclasses `RecordingBackend` and
+registers with `register_rollout_backend`, together with its writers. `recording_backend` then loads the class by name. The bulk writers of finished files are a separate
+contract (`neurde/io/rollout/backends/protocol.py`).
+
+How the two store the same things:
+
+| | HDF5 | ADIOS2 |
+|---|---|---|
+| time axis | datasets pre-sized, grown and trimmed. An unrecorded slot is a gap (`time/time_index` NaN, with `use_fill_value: true`) | open-ended: one BP step per recorded frame, no gaps (`time/time_index` names each frame's step) |
+| initial state | `initial_conditions/` group, no slot of the time axis | the same group and names as variables of the first step, which holds no frame. A reader gives them the HDF5 shapes (`(B, C, 1, *spatial)`, or length-1 1-D) |
+| geometry | `geometry/masks`, `geometry/overlays`, `geometry/mesh_<i>` hold the geometry that the run starts with. An obstacle that moves adds `geometry/history`: the time slot of each change, and for each the `solid` and `blanked` masks and the mask of each overlay layer, one entry per saved frame whose masks differ from the one before | the same names as variables of the first step, with overlay display attributes as one `geometry_overlays` JSON attribute. A saved frame whose masks changed gets a step of geometry alone just before it. Readers skip that step when counting frames, and the number of frames before it is the slot of the change |
+| resume | reopen, rewrite the checkpoint's step | append after the initial step and the frames before the checkpoint's (`AppendAfterSteps`), then write the checkpoint's frame |
+| background writes | Python queue thread (`async_writer`) | BP5 engine (`io.adios2.parameters.AsyncWrite`) |
+
+ADIOS2 does not provide these:
+
+- the ParaView VTKHDF sidecar (it is an HDF5 format built over the rollout file)
+- `io.compression` (HDF5 filters)
+- per-variable `units` attributes (the file-level `units` attribute carries the same table)
+
+A resumed ADIOS2 stream cannot fill
+a gap. Steps that an interrupted job computed but never flushed stay missing, with a warning.
+
+## HDF5
+
+HDF5 is the best tested format and the default for Neurde. Neurde uses the [`h5py`](https://www.h5py.org/) library for HDF5 I/O. LBM is a very fast solver, so in most LBM simulations serialization and I/O bandwidth are the largest bottlenecks, and not the computations themselves. To reduce this cost and the time that the solver waits for each sample to reach disk, Neurde supports asynchronous I/O with HDF5. It does not wait for the synchronous write of each sample. An asynchronous queue buffers the writes and overlaps them with the computation of the solver. You can configure the size of this queue with the `async_queue_*` parameters.
+
+In some situations, compression of the HDF5 datasets can reduce the storage space or improve the I/O performance. The standard `h5py` library ships gzip and lzf. Neurde accepts `gzip` (or `deflate`), `lzf` and `blosc2`. Gzip is well supported, but it is old and does not take full advantage of modern multi-core systems. `h5py` supports pluggable compression methods through filters, so Neurde extends the support to other compression algorithms such as `blosc2` with the [`hdf5plugin`](https://github.com/silx-kit/hdf5plugin) library.
+
+To support the parallel nature of domain decomposition, Neurde also supports parallel HDF5 I/O through the [`h5py`](https://www.h5py.org/) library. This requires `mpi4py` and `h5py` to be built and installed with parallel support enabled. How you do this varies from system to system. Refer to the documentation for your installation.
+
+### The ParaView view (VTKHDF sidecar)
+
+With `io.viz.vtkhdf_sidecar: true` (the default on the HDF5 presets), the writer appends a `/VTKHDF` tree to `rollout.h5`. It hard-links the file as `rollout.vtkhdf` for the VTK HDF reader of ParaView. The tree is HDF5 virtual datasets over `observables/*`, so the view costs no space. Compression is whatever the rollout uses.
+
+The writer writes every rollout file with the HDF5 format bounds `ROLLOUT_HDF5_LIBVER` (`neurde/io/rollout/contract.py`, `("v114", "v114")`), and not with `libver="latest"`. On HDF5 2.x, `"latest"` gives every compressed (filtered) chunked dataset layout message version 5. This version widens the filtered-chunk size field to 64 bits ([HDF5 2.0.0 release notes](https://github.com/HDFGroup/hdf5/blob/2.0.0/release_docs/CHANGELOG.md)). The HDF5 1.14.6 inside the VTK 9.7 wheel cannot decode that version. A direct read reports `bad version number for layout message`. A virtual dataset swallows the error and returns its fill value. That was how `vtkHDFReader` once saw zeros. v114 is the newest format that this library reads. It costs nothing measurable: a 1500-step expandable write is the same speed and size as `"latest"` for no filter, gzip and blosc2. The virtual datasets fill with NaN, so a source that a reader cannot decode shows as NaN and not as a plausible zero field. A contract test pins every `libver=` in `neurde/` to the constant. A probe that is not part of the repository measured the write speed and size on 2026-11-03.
+
+blosc2 is a separate, reader-side limit. The VTK wheel does not register the blosc2 filter, and `vtkHDFReader` returns no array (`required filter 'blosc2' is not registered`). Set `HDF5_PLUGIN_PATH` to the plugin directory of the `hdf5plugin` package, **only in the process that runs VTK or ParaView**:
+
+```bash
+HDF5_PLUGIN_PATH=$(python -c "import hdf5plugin; print(hdf5plugin.PLUGINS_PATH)") paraview rollout.vtkhdf
+```
+
+Never export it in the shell that runs Neurde, because creating blosc2 datasets with h5py then fails. gzip and no compression need nothing.
+
+A check on a real rollout (`testing/minimal`, with none, gzip and blosc2) compared every array of every step with h5py. The result is 28 of 28 in both viewers:
+
+- the VTK 9.7.1 wheel (HDF5 1.14.6, which needs the v114 bounds above)
+- ParaView 6.2.0 (a system build against HDF5 2.2, which reads the v114 and the `"latest"` format alike)
+
+Without `HDF5_PLUGIN_PATH`, blosc2 data reads as no array in both, and the viewer logs the missing filter. It does not read as zeros. A probe that is not part of the repository ran the check on 2026-11-03.
+
+## ADIOS2
+
+[ADIOS2](https://github.com/ornladios/ADIOS2) is a high-performance I/O library that natively supports asynchronous and parallel I/O.
+
+The rollout writer supports backend-neutral serialization controls under `io`:
+
+```yaml
+io:
+  save_results: true # set false for compute-only (no file output)
+  save_every_n: 1 # save cadence: record every Nth accepted step (1 = every step)
+  save_burst: 1 # steps recorded at each save: the burst of consecutive steps ending on every Nth
+  record_equilibria: true # Feq/Geq are written; false rebuilds them from the observables where they are read (see notes)
+  async_writer: true # HDF5: background h5py writer thread (serial HDF5 only)
+  async_queue_depth: -1 # cap on a queue sized by memory (-1 = no cap); the fixed depth when memory_fraction is null or 0 (-1 = 4)
+  async_queue_memory_fraction: 0.70 # RAM fraction for the queue budget: 0.70 in the io presets, 0.12 in IOConfig; null or 0 = fixed depth (see notes)
+  async_queue_memory_basis: available # optional: available | total (host RAM)
+  async_put_timeout_s: 30 # seconds per queue put attempt when queue is full
+  staging_depth: 8 # HDF5: snapshots staged in reusable (pinned) host buffers ahead of the writer; 0 = clone each into fresh memory
+  use_fill_value: true # HDF5: NaN fill on unwritten chunks: true in the io presets, false in IOConfig, where they read 0.0 (see note)
+  compression: null # HDF5: null/false/none (default), "gzip", "lzf", or "blosc2" (via hdf5plugin)
+  compression_level: null # the level [0-9] of gzip (null = 4) or of blosc2 (null = 1; 0 stores the data uncompressed)
+  compression_shuffle: true # gzip: HDF5 shuffle before deflate; blosc2: Blosc2 shuffle pre-filter unless blosc2_filters is set
+  blosc2_cname: null # blosc2 only: blosclz | lz4 | lz4hc | zlib | zstd; null = zstd
+  blosc2_nthreads: null # blosc2 only: filter threads; null = the usable CPUs, at most 8
+  blosc2_filters: null # blosc2 only: optional shuffle | bitshuffle | none | delta (else compression_shuffle controls shuffle vs none)
+```
+
+The compression keys above are the defaults of `IOConfig`. Each preset under `configs/io/` sets the values below. A key that a preset leaves out takes the default of `IOConfig`.
+
+| Key | `IOConfig` default | `hdf5_async` (the root `io:`) | `hdf5_async_compression` | `finite_volume_hdf5` | `adios2` |
+| --- | --- | --- | --- | --- | --- |
+| `compression` | `null` | `null` | `blosc2` | `blosc2` | `null` |
+| `compression_level` | `null` (gzip 4, blosc2 1) | `null` | `1` | `1` | `null` |
+| `compression_shuffle` | `true` | `true` | `true` | `true` | `true` |
+| `blosc2_cname` | `null` (zstd) | `null` | `zstd` | `zstd` | `null` |
+| `blosc2_nthreads` | `null` | not set | not set | not set | not set |
+| `blosc2_filters` | `null` | not set | not set | not set | not set |
+
+Blosc2 level 0 stores the data uncompressed. A smooth 64³ float64 array took 2.12 MB at level 0, 1.56 MB at level 1 and 1.54 MB at level 5. The default is `null`, which maps to level 1. So `io.compression=blosc2` alone compresses, with `zstd` at level 1, in a simulation and in coarse graining alike. One resolver, `blosc2_codec_and_level` in `neurde/io/rollout/backends/hdf5/compression.py`, serves both. Set `io.compression_level=0` to store the chunks uncompressed under the Blosc2 filter. The `adios2` backend reads none of the compression keys.
+
+Notes:
+
+- `io.*` remains responsible for serialization behavior only (backend, compression, async writer, …).
+
+Behavior notes:
+
+- `save_results: false` runs compute-only and disables serialization. It does not create rollout or checkpoint directories under `paths.data_root`. The run uses only the Hydra `run_dir` under `outputs/`, for logs.
+- `save_every_n: N` (`N >= 1`, LBM and DUGKS, either backend): the save cadence. The run records an accepted step when its index is 1, a multiple of `N`, or the last step of the rollout. So the file holds about `1/N` of the frames. The unrecorded slots keep the fill value (with `use_fill_value: true`, `time/time_index` is NaN there). On HDF5 the time chunk of every dataset is one frame, and the writer allocates chunks when it writes them. So the unrecorded slots take no space, and the file is about `1/N` of the size of an `N: 1` rollout. Every frame would touch a chunk that spans `N` slots, and the file would be as large as one that recorded every step. Every recorded frame goes straight to the writer, the async queue by default. There is no host-side batching.
+- `save_burst: L` (`1 <= L <= save_every_n`): each save is the `L` consecutive steps ending on a multiple of `N`. The run still records step 1 and the last step. `L = 1` records single steps. A burst makes a thinned rollout trainable where the task needs adjacent steps. A stabilizer label belongs to the step after its input, so `task=train_component task.target=collision` samples only the recorded frames whose next recorded frame is the next step. The task refuses a rollout with none, and the error names `save_burst`. A solver rollout of `k` steps trains from a burst of `k + 1`. A thinned rollout without bursts trains a solver by spaced targets. The frames are `N` steps apart in `time/time_index`, and the trainer rolls the model there without a graph and takes one differentiable step. Readers (`NeurdeDataset`, the VTKHDF sidecar) walk the recorded slots, `neurde.io.rollout.scan.recorded_time_slots`.
+- `async_writer: true` (default for HDF5): a background thread performs I/O while the main thread continues LB steps. It works for **serial HDF5 only** (`Hdf5Recording` orchestrates `Hdf5AsyncWriter`). `parallel_hdf5: true` (MPI collective HDF5) disables it. When the queue is full, the solver blocks until the writer catches up. **ADIOS2** does not use this Python queue. The overlap comes from the BP5 engine parameters, for example `io.adios2.parameters.AsyncWrite: "true"` in `configs/io/adios2.yaml`. Multi-rank ADIOS2 keeps collective BP5 steps on the main thread.
+- **ADIOS2 GPU Put** (`io.adios2.use_gpu_put: true`): requires ADIOS2 Python bindings built with CUDA (`MemorySpace`). Generic PyPI wheels fall back to CPU NumPy Put automatically. Optional on HPC installs. It is off by default in `configs/io/adios2.yaml`.
+- **`io.async_drain`**: SLURM walltime preemption budget. HDF5 estimates the pending async-queue drain. ADIOS2 estimates one in-flight BP5 `EndStep` flush from recent finalize timings (`Adios2StepWriter`). Compose it via `configs/io/async_drain.yaml`, which `hdf5_async`, `hdf5_async_compression` and `adios2` include.
+- **`async_queue_*` / `async_put_timeout_s`**: HDF5-only (Python async writer). `configs/io/adios2.yaml` omits them. Only the coarse-graining slab queue reads `async_queue_memory_cap`, which caps its depth in place of `async_queue_depth`.
+- **Equilibria (`record_equilibria`, default `true`):** The writer writes `Feq` / `Geq` beside the populations, and training reads them. They are half of what a lattice rollout writes, and a closed function of the observables. So `io.record_equilibria=false` leaves them out and saves the disk. A dataset asked for one that the file lacks leaves it out of its samples. Whoever consumes the batch has `EquilibriumReconstructor` recompute it on the device from the observables. The consumers are the train loop, validation, the training, pointwise and forecast modes of `eval`, and the training snapshots. The reconstructor uses the analytic `equilibrium_closure` of the case, in the unit system of the file. The result is what the simulation would have recorded (to the Levermore Newton tolerance, `1e-6`, for `Geq`, and bit-exact for the other closures). This needs nothing set at train or eval time, but it is not free. A Levermore `Geq` is a Newton solve per cell, which costs about a third of a solver-training step on a 1-D shock tube. A probe that is not part of the repository measured that cost on 2026-11-19. So the reconstructor keeps what it has rebuilt for a time step, because every rollout window that contains the step asks for it. A case with a learned `equilibrium_closure` has an equilibrium that is not a function of the observables. The dataset refuses a file without the equilibria.
+- **Staging (`staging_depth`):** Neurde copies a snapshot into one of `staging_depth + 2` sets of reusable host buffers, and not into freshly allocated memory. For a device run Neurde pins the buffers and makes the copy asynchronous, ordered on the stream that produced the tensors. So taking a snapshot no longer blocks the step on a device-to-host transfer. The writer thread waits for the copy before it writes, and it returns the set afterwards. The queue of the writer is at most `staging_depth` deep. Neurde clones a snapshot that it takes while every set is waiting into fresh memory, and never holds it up. `staging_depth: 0` restores clone-per-snapshot and a queue sized by memory alone. On a 500x300 D2Q9 cylinder that writes 50 MiB per step to tmpfs, this took the step from 22 to 10 ms with bit-identical files. The solver alone takes 4 ms. A probe that is not part of the repository measured these times on 2026-10-12.
+- **Async queue sizing:** `async_queue_memory_fraction` sets the queue depth from memory. Its default is `0.70` in the `io` presets and `0.12` in `IOConfig`. Neurde chooses the depth after the **first** enqueued snapshot: `depth = max(2, floor((basis RAM × fraction) / estimated_bytes_per_snapshot))`. Here `estimated_bytes_per_snapshot` sums the tensor storage in the queued dist/variable payload. `async_queue_memory_basis` selects `available` (default) or `total` host RAM from `psutil`. With memory sizing, `async_queue_depth` caps the computed depth. Its default is `-1`, which sets no cap, and a **positive** value must be at least 2. Set `async_queue_memory_fraction` to `null` or `0` to use a fixed depth instead. The fixed depth is `async_queue_depth`, or `4` when that is `-1`. The writer thread then starts immediately after it writes `t=0`.
+- Neurde samples the CUDA timing synchronization at the `runtime_logging.every_n` cadence. The timing then remains useful, and the run does not force a full device sync every step.
+- Neurde still serializes the `t=0` initial conditions when `save_results: true`.
+- `use_fill_value: false` creates HDF5 datasets without a fill value, so any never-written time slot (for example in a truncated run) reads back as `0.0`. It is the default of `IOConfig`. The `io` presets (`hdf5_async`, `hdf5_async_compression` and `adios2`) set `true`, so a composed run writes a NaN fill and an unrecorded slot reads NaN. On parallel HDF5 with long rollouts, `false` avoids a multi-minute `create_dataset` stall on Lustre. Eager chunk allocation and fill-writing cause the stall. `true` restores NaN-on-read semantics, at the risk of slow creates on some HDF5 builds.
+- HDF5 chunks: a field `(B, C, T, ...)` has one time slot for each chunk, so a thinned rollout allocates only the frames it records. A per-step series, `(T,)` such as `time/time_index` or `(T, D)` such as an obstacle position, has a chunk of a block of slots: as many as fit in 1 MiB, the default size of the HDF5 chunk cache, and at most the whole series. A reader scans these series whole when it opens a rollout, and a block costs one read where a slot for each chunk costs one read for each step. A rollout that an older version wrote has the slot-sized chunks. `python scripts/rechunk_rollout_series.py <rollout.h5>` rewrites its series with blocks, and `compact_hdf5_file` reclaims the old chunks.
+- `compression` controls the optional chunk compression for HDF5 datasets. Set `compression: "gzip"` (or `"deflate"`) for built-in deflate. Set `compression: "blosc2"` for the [Blosc2](https://www.blosc.org/pages/blosc-in-depth/) filter via [`hdf5plugin`](https://hdf5plugin.readthedocs.io/en/stable/usage.html#blosc2), a multi-threaded block codec inside the filter. Leave `false`/`none` to disable it. Compression uses the low-level DCPL and requires chunked datasets (already true for rollout tensors in this backend). The same options apply with **`parallel_hdf5: true`** (MPI I/O). Each rank must see the Blosc2 filter (same Python env / `HDF5_PLUGIN_PATH` as for serial). Third-party filters can be pickier than built-in deflate on some parallel HDF5 builds, so validate with a short multi-rank job if you are unsure. Reading Blosc2 files in Python requires `import hdf5plugin` (or `HDF5_PLUGIN_PATH`). Loading Neurde HDF5 for training registers this automatically.
+- `compression_level` is the level of the codec, from `0` to `9`. For gzip, `0` is the fastest and weakest and `9` the slowest and strongest, and the default is `4`. For Blosc2, `0` stores the data uncompressed and the default is `1`. Zstd level 1 with the byte shuffle compresses a 10 MB frame in a twelfth of the time of level 5. The ratio is 2.57, against 2.62 for level 5, on a cylinder state. `io.blosc2_nthreads` (default: the usable CPUs, at most 8, past which the filter slows down) sets the number of threads that the filter compresses on. The filter used to run on one thread. A probe that is not part of the repository measured the compression times and ratios on 2026-10-12.
+- `compression_shuffle: true` enables the HDF5 shuffle pre-filter before gzip, or for Blosc2 selects the byte shuffle pre-filter unless `io.blosc2_filters` is set.
+- `runtime_logging.every_n: N` emits rollout heartbeats and simulation-statistics logs every N steps during simulate and eval. It also emits training metrics (console and tracker) every N optimizer steps. When `launch.compile=true` (Hydra launch preset or override), the solver also logs a one-time warning that `torch.compile` and the HIP/nvcc kernel compilation are coming. An LBM step runs eagerly until it returns the layout of its fields unchanged, and the first compiled step triggers the compile. The multi-minute stall therefore comes after the first few steps and is not a hang. A separate "first compiled accepted step complete" log reports the wall time up to and including that step, so the compile overhead is measurable. The heartbeat windows start after it. Set `launch.compile=false` to run eager. Set `runtime_logging.every_n: 0` to disable periodic log output.

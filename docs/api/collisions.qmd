@@ -1,0 +1,459 @@
+---
+title: "Collisions and stabilizers in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A collision relaxes the populations of a lattice-Boltzmann step toward their equilibrium. A case names its collision in
+the `collision` block. The block is a config model that its `type` selects: `BGK`, `entropic_BGK`, `MRT` or `KBC`.
+The solver builds a collision class from that model and calls it once for each population that it relaxes.
+
+Some collisions read a scale that a **stabilizer** sets in each cell. A numeric stabilizer is the `stabilizer` of
+the collision. A learned one is the `stabilizer` of the task's model. Both write the field `stability_scale`.
+The collision relaxes with it. A collision with no stabilizer relaxes with the scale of plain BGK, 2.
+
+The module `neurde.api.collisions` holds the config models of the collisions and of the stabilizers. It also holds the
+base classes, the registries and the decorators that a new collision or a new stabilizer uses. A script validates a
+block and a plugin package adds a collision. A case's `initialize.py` does not need the module.
+
+```python
+from neurde.api.collisions import BGKCollision, COLLISION_CONFIGS, register_collision
+```
+
+This page maps the module, runs four collisions on a periodic box and shows the recipe of a plugin collision and
+a plugin stabilizer. The theory is in the pages of [See also](#see-also).
+`tests/contracts/test_guide_collisions.py` runs this page, and the recipes in it.
+
+## What the module holds
+
+The module holds 41 names. A `type` names every config model, and a tag selects one model among the registered ones.
+So `{type: MRT, basis: central_hermite}` is an `MRTCollision`.
+
+### The collisions of a case
+
+Each model holds the keys that its collision reads, and it refuses any other key. A built model does not change.
+
+| Name                     | Tag            | What it is for                                                                                                                                           |
+| ------------------------ | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BGKCollision`           | `BGK`          | Relaxes each population at the rate `1 / tau`. It takes no stabilizer.                                                                                   |
+| `EntropicBGKCollision`   | `entropic_BGK` | BGK with the rate `alpha / (2 tau)`. The stabilizer sets `alpha`. It takes `entropic`, `piecewise` or `entropy_limiter`.                                 |
+| `KBCCollision`           | `KBC`          | The entropic multi-relaxation collision. It needs a `basis` (`hermite` or `central_hermite`) and takes the stabilizer `kbc`.                             |
+| `MRTCollision`           | `MRT`          | Relaxes the moments of the populations at their own rates. It needs a `basis`. The fields `ghost_rate`, `order_rates`, `rates` and `sigma` are optional. |
+| `MRTBasis`               | none           | The moments that an MRT or KBC collision relaxes: `hermite`, `central_hermite` or `orthogonal`.                                                          |
+| `LearnedCollisionConfig` | none           | The block `model.collision.<label>`: a learned network that replaces the collision of one scalar population. Its default has 3 hidden layers of 50.      |
+
+### Base class and registry
+
+| Name                   | What it is for                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CollisionConfigBase`  | The base of every collision config. It has the field `type` and the field `stabilizer`, forbids extra keys and is frozen.                                           |
+| `COLLISION_REGISTRY`   | The plain dict of the collision classes by tag. `register_collision` fills it. The built-in classes enter it when the module imports.                               |
+| `COLLISION_CONFIGS`    | The registry of the collision config models by `type`. `.register` adds a model and `.unregister` removes one. `.models` maps tag to model. `.validate` builds one. |
+| `CollisionConfig`      | The annotated type of the `collision` field. It validates a mapping into the model that its `type` selects.                                                         |
+| `list_collision_types` | A function with no argument. It returns the sorted tags of `COLLISION_REGISTRY` as a list.                                                                          |
+
+`CollisionConfigBase.STABILIZERS_TAKEN` is a class attribute: the stabilizer types that a collision takes. A collision
+that reads no scale takes none, so the config refuses a stabilizer for it.
+
+### The stabilizers of a case
+
+A numeric model computes the scale from the populations of each cell by a fixed rule and has no weights.
+
+| Name                      | Tag               | What it is for                                                                                                                                                 |
+| ------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EntropicStabilizerConfig`       | `entropic`        | The entropic scale `alpha` of the ELBM, with no learned parameters. `max_iterations` defaults to 20, and `tol` defaults to the square root of machine epsilon. |
+| `PiecewiseStabilizerConfig`      | `piecewise`       | A piecewise linear scale. Bands of the relative departure from equilibrium (`tolerances`) each take a `scales` entry.                                          |
+| `EntropyLimiterStabilizerConfig` | `entropy_limiter` | A limiter of the nonequilibrium entropy. Its `mode` is `trim`, `homothety`, `median` or `smooth`, and `threshold` defaults to 1e-3.                            |
+| `KBCStabilizerConfig`            | `kbc`             | The rate `gamma` of the KBC collision. `rule` is `entropic` (default) or `regularized`, and `bound` is `contraction` or unset.                                 |
+| `BGKStabilizerConfig`            | `bgk`             | The scale of plain BGK, 2 in every cell. `dist_label` (default `F`) names the population whose grid it takes. Only a model states it.                          |
+| `NumericStabilizer`       | none              | The marker of a numeric rule that a collision may state as its `stabilizer`. A config joins `NUMERIC_STABILIZER_CONFIGS` by extending it.                              |
+
+### Learned stabilizers
+
+A learned model predicts the scale with a trained network. Every one shares the fields of the learned base. Two fields name the inputs,
+`input_dists` and `input_observables`. The field `front_end` transforms them. The interval of the scale is `alpha_min`
+(1), `alpha_init` (2) and `alpha_max` (3). The config refuses an `alpha_init` outside the interval.
+
+| Name                           | Tag                      | What it is for                                                                                                                             |
+| ------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `MLPStabilizerConfig`                 | `mlp`                    | A dense network. It needs `layer_widths`, and an optional `filter_config` restricts the cells.                                             |
+| `CNNStabilizerConfig`                 | `cnn`                    | A convolution stack with a dense head: `conv_filters`, `conv_kernels` and `mlp_widths`.                                                    |
+| `UNetStabilizerConfig`                | `unet`                   | A U-Net. It needs `features`, the channels of each encoder level.                                                                          |
+| `SwinStabilizerConfig`                | `swin`                   | A Swin Transformer: `embed_dim`, `depth`, `num_heads`, `window_size`, `mlp_ratio` and `dropout`.                                           |
+| `ViTStabilizerConfig`                 | `vit`                    | A vision transformer: `patch_size`, `embed_dim`, `depth`, `num_heads` and `mlp_dim`.                                                       |
+| `DEQStabilizerConfig`                 | `deq`                    | Finds `alpha` as the fixed point of a learned update. It needs `layer_widths`.                                                             |
+| `EntropyRootDEQStabilizerConfig`      | `entropy_root_deq`       | A learned surrogate for the entropy root `alpha` of the ELBM, solved with torchdeq.                                                        |
+| `PaperEntropyRootDEQStabilizerConfig` | `paper_entropy_root_deq` | The entropy-root DEQ as the entropic learned closure paper describes it. Its defaults are the paper's.                                              |
+| `NativeDEQStabilizerConfig`             | `native_deq`                | The entropy-root DEQ on the native fixed-point solver, which its field `solver` configures.                                                |
+| `DEQSolverConfig`              | none                     | The fixed-point solve of a native DEQ model: `max_iterations` (18), `tol`, `damping` and the `adjoint` method.                                   |
+| `FilterConfig`                 | none                     | The cells where a stabilizer acts: a calculator `function` and a `cutoff`. It refuses a calculator that differentiates over the grid. |
+
+### Stabilizer base classes and registries
+
+| Name                   | What it is for                                                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `StabilizerConfigBase`  | The base of every stabilizer config. It has the field `type`, forbids extra keys and is frozen.                                       |
+| `STABILIZER_REGISTRY`   | The plain dict of the stabilizer classes by tag. `register_stabilizer` fills it. The built-in classes enter it at import.              |
+| `STABILIZER_CONFIGS`    | The registry of the stabilizer config models by `type`. It holds the numeric and the learned ones.                                    |
+| `NUMERIC_STABILIZER_CONFIGS`   | The models of `STABILIZER_CONFIGS` that extend `NumericStabilizer`: the ones that a collision takes.                                  |
+| `StabilizerConfig`      | The annotated type of a stabilizer block of any kind. It validates into a model of `STABILIZER_CONFIGS`.                               |
+| `NumericStabilizerConfig`     | The annotated type of the `stabilizer` field of a collision. It validates into a model of `NUMERIC_STABILIZER_CONFIGS`.                      |
+| `list_stabilizer_types` | A function with no argument. It returns two sorted lists of tags of `STABILIZER_REGISTRY`: the learned models, then the numeric ones. |
+
+### The solver side
+
+| Name                 | What it is for                                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BaseCollision`      | The class that every collision implements, `BaseCollision[Config]`. A subclass writes `forward`, which collides one population. `time_scale` returns the scale that it applied. |
+| `BaseStabilizer`      | The class of a stabilizer, `BaseStabilizer[Config]`. A subclass writes `stabilizer`, which sets `stability_scale` in place.                                                  |
+| `LearnedStabilizer`   | The base of a stabilizer with trained weights. It fits a front end and an output chart, and a subclass writes `predict_scale`.                                             |
+| `register_collision` | The decorator that registers a `BaseCollision` subclass under a tag. A class that is not a subclass raises `TypeError`, and a second class under the tag raises `ValueError`.   |
+| `register_stabilizer` | The same for a `BaseStabilizer` subclass.                                                                                                                                        |
+| `CollideStep`        | What a physics calls from `collide`. `relax(label, viscous_time, ...)` collides one population, `deliver_sources()` adds the sources, and `require_complete()` checks both happened.               |
+
+The reference holds the fields and the docstring of each name: see the [API reference](../reference/index.qmd).
+
+Two registries stand behind one tag. `COLLISION_CONFIGS` holds the config model, and `COLLISION_REGISTRY` holds the class
+that `register_collision` adds. A stabilizer has the same pair, `STABILIZER_CONFIGS` and `STABILIZER_REGISTRY`. A tag with
+a model and no class fails when the solver builds. The `ValueError` is the refusal of an unknown tag. It lists the
+registered tags and says where a plugin registers from. The class registries fill when the package
+`neurde/solver/lbm/collisions` first imports. It ends its `__init__.py` with an import of its `plugins.py`, which registers the
+built-in classes. The import of `neurde.api.collisions` imports the package, so `list_collision_types()` and
+`list_stabilizer_types()` list the built-in tags straight after it. `import neurde` alone does not import the package.
+The first cell of [Use it](#use-it) lists the tags before it builds anything.
+
+## Use it
+
+The first cell lists the registered tags and classes, validates a few blocks and refuses six bad ones. A model refuses a key that its
+collision does not read, and a collision refuses a stabilizer that it cannot use.
+
+```{python}
+#| label: blocks
+from pydantic import ValidationError
+
+import neurde
+import torch
+from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
+from neurde.api.closures import PolynomialClosure
+from neurde.api.collisions import (
+    COLLISION_CONFIGS,
+    COLLISION_REGISTRY,
+    STABILIZER_CONFIGS,
+    STABILIZER_REGISTRY,
+    NUMERIC_STABILIZER_CONFIGS,
+    BaseCollision,
+    BaseStabilizer,
+    BGKCollision,
+    EntropicBGKCollision,
+    EntropicStabilizerConfig,
+    KBCCollision,
+    KBCStabilizerConfig,
+    MRTBasis,
+    MRTCollision,
+    NumericStabilizer,
+    list_collision_types,
+    list_stabilizer_types,
+)
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    WeaklyCompressibleParameters,
+    WeaklyCompressiblePhysicsConfig,
+    constant_temperature,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import LBMSolverConfig
+
+print("collisions:", sorted(COLLISION_CONFIGS.models))
+print("numeric stabilizers:", sorted(NUMERIC_STABILIZER_CONFIGS.models))
+learned = sorted(set(STABILIZER_CONFIGS.models) - set(NUMERIC_STABILIZER_CONFIGS.models))
+print("other stabilizers:", learned)
+print("collision classes:", list_collision_types())
+learned_classes, numeric_classes = list_stabilizer_types()
+print("learned stabilizer classes:", learned_classes)
+print("numeric stabilizer classes:", numeric_classes)
+print(
+    set(COLLISION_REGISTRY) == set(COLLISION_CONFIGS.models),
+    set(STABILIZER_REGISTRY) == set(STABILIZER_CONFIGS.models),
+)
+
+entropic = EntropicStabilizerConfig(input_dists=["F", "Feq"])
+print(entropic.type, entropic.max_iterations, entropic.tol)
+mrt = COLLISION_CONFIGS.validate(
+    {"type": "MRT", "basis": "central_hermite", "sigma": 0.98}
+)
+print(type(mrt).__name__, mrt.basis.value, mrt.sigma, [basis.value for basis in MRTBasis])
+kbc = COLLISION_CONFIGS.validate(
+    {"type": "KBC", "basis": "hermite", "stabilizer": {"type": "kbc"}}
+)
+print(type(kbc.stabilizer).__name__, kbc.stabilizer.rule, kbc.STABILIZERS_TAKEN)
+print(sorted(EntropicBGKCollision.STABILIZERS_TAKEN), BGKCollision.STABILIZERS_TAKEN)
+
+refusals = {
+    "a stabilizer on BGK": lambda: BGKCollision(stabilizer=entropic),
+    "the wrong stabilizer": lambda: EntropicBGKCollision(stabilizer=KBCStabilizerConfig()),
+    "a learned stabilizer": lambda: EntropicBGKCollision(
+        stabilizer={"type": "mlp", "layer_widths": [-1, 8, 1]}
+    ),
+    "sigma off the central basis": lambda: MRTCollision(basis="hermite", sigma=0.5),
+    "a rate outside (0, 2)": lambda: MRTCollision(basis="orthogonal", ghost_rate=2.5),
+    "a key BGK does not read": lambda: BGKCollision(basis="hermite"),
+}
+for name, build in refusals.items():
+    try:
+        build()
+    except ValidationError as error:
+        print(f"{name}: {error.errors()[0]['msg']}")
+```
+
+The registries hold four collisions, four numeric stabilizers and ten other stabilizers. The ten are the learned
+models and `bgk`. `NUMERIC_STABILIZER_CONFIGS` leaves them out, so a collision cannot state one. A learned model is the
+`stabilizer` of a task's model. `list_stabilizer_types()` splits the classes into learned and numeric: nine learned tags and
+five numeric tags. The numeric five include `bgk`, which `NUMERIC_STABILIZER_CONFIGS` leaves out.
+
+The next cell puts a collision into a case and steps it. The case is a weakly compressible isothermal gas in a periodic
+box of 16 by 16 cells with a shear wave. It runs on the lattice solver and uses no Hydra and no file. The cell builds
+the run in Python, as the [library tutorial](../tutorials/library.qmd) does.
+
+```{python}
+#| label: step
+def lbm_run(collision, steps=20):
+    case = CaseConfig(
+        id="collisions_guide",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[16, 16], resolution=1),
+            temporal=TemporalDiscretizationConfig(grid=steps, resolution=1),
+        ),
+        physics=WeaklyCompressiblePhysicsConfig(
+            parameters=WeaklyCompressibleParameters(reynolds=100.0, mach=0.1)
+        ),
+        lattice=LatticeConfig(type="D2Q9"),
+        solver=LBMSolverConfig(),
+        collision=collision,
+        equilibrium_closure={"F": PolynomialClosure()},
+        boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=["x", "y"])),
+    )
+    return SolverRunConfig(case=case)
+
+
+def shear_wave(physics, amplitude=0.05):
+    def observables(x, y):
+        x, y = torch.meshgrid(x, y, indexing="ij")
+        velocity = torch.stack(
+            [amplitude * torch.sin(2 * torch.pi * y / 16), torch.zeros_like(x)], dim=-1
+        )
+        density = torch.ones_like(x)
+        temperature = constant_temperature(physics, density[None, None]).item()
+        return {"density": density, "velocity": velocity, "temperature": temperature}
+
+    return observables
+
+
+def step_collision(collision, steps=20):
+    run_cfg = lbm_run(collision, steps)
+    solver = neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("example"),
+        process_config=single_process_config(device="cpu"),
+    )
+    with torch.no_grad():
+        stepped = solver(
+            initial_state(solver, run_cfg, shear_wave(solver.physics)),
+            pred_length=steps,
+            save_results=False,
+        )
+    return solver.collision, stepped
+
+
+configs = {
+    "BGK": BGKCollision(),
+    "entropic_BGK": EntropicBGKCollision(stabilizer=entropic),
+    "MRT": MRTCollision(basis="central_hermite"),
+    "KBC": KBCCollision(basis="hermite", stabilizer=KBCStabilizerConfig()),
+}
+runs = {name: step_collision(config) for name, config in configs.items()}
+for name, (collision, stepped) in runs.items():
+    density = stepped.observables["density"][0, 0]
+    speed = stepped.observables["velocity"][0, 0].abs().max().item()
+    scale = stepped.mesoscopic.get("stability_scale")
+    scale_text = "none" if scale is None else f"{scale.mean().item():.4f}"
+    print(
+        f"{name}: {type(collision).__name__}, "
+        f"{isinstance(collision, BaseCollision)}, "
+        f"{type(collision.stabilizer).__name__}, "
+        f"{isinstance(collision.stabilizer, BaseStabilizer)}, "
+        f"relaxes {collision.relaxes!r}"
+    )
+    print(
+        f"  speed {speed:.5f}, mass {density.sum().item():.4f}, stability_scale {scale_text}"
+    )
+
+_, plain = step_collision(BGKCollision())
+_, unstabilized = step_collision(EntropicBGKCollision())
+gap = (
+    (plain.observables["velocity"] - unstabilized.observables["velocity"])
+    .abs()
+    .max()
+    .item()
+)
+print(f"entropic_BGK with no stabilizer against BGK: {gap:.1e}")
+```
+
+The painted wave has amplitude 0.05. The mass of every run stays at 256, the sum of 256 cells of unit density. After 20 steps
+the largest speed is below 0.05 under each collision, and the four speeds differ by less than 1e-4. The solver builds the collision with a stabilizer bound to it. A collision that reads no scale,
+BGK and MRT, gets the `bgk` model, `NumericBGK`, which the cell shows by its class. The `KBC` collision
+reports `relaxes 'mass'`, so the build refuses a physics with an energy or a field population. Without a stabilizer,
+`entropic_BGK` relaxes at `alpha = 2`, which is plain BGK. The `gap` line shows that its velocity equals the BGK velocity.
+The import of the module registered the classes of the built-in tags before these builds. The first cell shows that each class registry holds a
+class for every tag of its config registry.
+
+## Extend it
+
+A plugin adds a collision with two registrations that share one tag: the config model with `COLLISION_CONFIGS.register`
+and the class with `register_collision`. The decorator checks that the class extends `BaseCollision` and that the tag
+belongs to no other class. A stabilizer has the same pair, `STABILIZER_CONFIGS.register` and
+`register_stabilizer`. A numeric stabilizer extends `NumericStabilizer` as well, so a collision takes it as its `stabilizer`.
+
+The first block adds a collision `tempered_bgk`. It relaxes at the rate `alpha / (2 tau)` of the entropic collision, with
+`alpha` read from the stabilizer. Its config lists `fixed_scale` in `STABILIZERS_TAKEN`, so the config accepts that stabilizer. With no stabilizer, `alpha` is 2 and the collision is plain BGK.
+
+```python
+# plugin: tempered_bgk
+from typing import ClassVar, Literal
+
+import torch
+
+from neurde.api.collisions import (
+    COLLISION_CONFIGS,
+    BaseCollision,
+    CollisionConfigBase,
+    register_collision,
+)
+from neurde.api.core import Fields
+
+
+@COLLISION_CONFIGS.register
+class TemperedBGKCollision(CollisionConfigBase):
+    STABILIZERS_TAKEN: ClassVar[frozenset[str]] = frozenset({"fixed_scale"})
+    type: Literal["tempered_bgk"] = "tempered_bgk"
+
+
+@register_collision("tempered_bgk")
+class TemperedBGK(BaseCollision[TemperedBGKCollision]):
+    reads = frozenset({"stability_scale"})
+
+    def time_scale(self, fields: Fields) -> torch.Tensor:
+        tau = fields.mesoscopic["time_scale"]
+        return 2 * tau / fields.mesoscopic["stability_scale"]
+
+    def forward(
+        self,
+        fields: Fields,
+        *,
+        dist_label: str,
+        state_equilibrium: torch.Tensor | None = None,
+        stabilized: bool = True,
+    ) -> None:
+        del state_equilibrium
+        if self.stabilizer is not None and stabilized:
+            self.stabilizer(fields)
+        F = fields.dists[dist_label]
+        Feq = fields.dists[dist_label + "eq"]
+        fields.dists[f"{dist_label}_collided"] = F + (Feq - F) / self.time_scale(fields)
+```
+
+The class sets `reads` because the collision reads the variable `stability_scale` that a stabilizer declares. The
+build refuses a run in which no model declares a variable that the collision reads. `forward` writes the collided
+population `{label}_collided` into `fields.dists`. The solver streams that population. When `stabilized` is true, the
+collision calls the stabilizer first, which writes `stability_scale`. A population that relaxes beside the mass population
+passes `stabilized=False` and reuses the scale already in `fields.mesoscopic`.
+
+The second block adds the stabilizer `fixed_scale`. It writes one scale in every cell. The config extends
+`StabilizerConfigBase` and `NumericStabilizer`. The class extends `BaseStabilizer[Config]` and implements `stabilizer`,
+which sets `stability_scale` in place.
+
+```python
+# plugin: fixed_scale
+from typing import Literal
+
+import torch
+from pydantic import Field
+
+from neurde.api.collisions import (
+    STABILIZER_CONFIGS,
+    BaseStabilizer,
+    NumericStabilizer,
+    StabilizerConfigBase,
+    register_stabilizer,
+)
+from neurde.api.core import Fields
+
+
+@STABILIZER_CONFIGS.register
+class FixedScaleStabilizerConfig(StabilizerConfigBase, NumericStabilizer):
+    type: Literal["fixed_scale"] = "fixed_scale"
+    scale: float = Field(gt=0.0)
+    dist_label: str = "F"
+
+
+@register_stabilizer("fixed_scale")
+class FixedScale(BaseStabilizer[FixedScaleStabilizerConfig]):
+    def stabilize(
+        self, fields: Fields, *, features: torch.Tensor | None, mask: torch.Tensor
+    ) -> None:
+        del features, mask
+        reference = fields.dists[self.model_config.dist_label]
+        fields.mesoscopic["stability_scale"] = torch.full_like(
+            reference[:, :1], self.model_config.scale
+        )
+```
+
+The scale has shape `(batch, 1, *grid)`, one value for each cell. A numeric model has no features, so `features` is
+`None`. `mask` is the cells where the model acts, which is every cell unless the model overrides `filter`. A learned model
+extends `LearnedStabilizer` instead and writes `predict_scale`.
+
+A case now names both as it names a built-in. `collision` takes
+`{type: tempered_bgk, stabilizer: {type: fixed_scale, scale: 1.5}}`. In the run of [Use it](#use-it), the collision
+relaxes with `2 tau / 1.5`, so `momentum_time_scale` is `4/3` of `time_scale`. The config refuses what the page says:
+`fixed_scale` on `BGK`, a `fixed_scale` with `scale` 0, and `entropic` on `tempered_bgk`.
+
+After the two blocks run, `list_collision_types()` lists `tempered_bgk`, and `list_stabilizer_types()` lists `fixed_scale`
+among the numeric tags. A registry of configs removes a model with `unregister(tag)`. The two class registries are plain
+dicts, so `pop` removes a class. The test of this page removes the four entries after each run of the blocks. After that
+clean-up neither list holds the tags, and a second run of the blocks registers them again.
+
+A project loads the module that holds this code before it builds a run. How a project, an entry point or a script
+imports it is in [Extending Neurde with plugins](../tutorials/plugins.qmd).
+
+## See also
+
+- [Collisions](../lattice-boltzmann/collisions.qmd): the collisions, the stabilizer each one takes, and what one relaxation applies in order.
+- [Stabilizer](../learned-closures/stabilizer.qmd): the stabilizer types and the choice of a numeric or a learned model.
+- [Numeric stabilizers](../learned-closures/stabilizer-numeric.qmd): the entropic `alpha`, the KBC `gamma` and the limiters.
+- [Learned stabilizers](../learned-closures/stabilizer-learned.qmd): training a stabilizer, its front end and chart, and the entropy-root DEQ.
+- [Case blocks](../config/case-blocks.qmd): the other blocks of a case, such as boundary conditions and initial conditions.
+- [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
+- [Using Neurde from Python](../tutorials/library.qmd): the build of a run that this page copies.
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.collisions`.

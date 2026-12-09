@@ -1,0 +1,133 @@
+{
+ "Emitter": {
+  "abstract": [],
+  "init": "(depth: Tensor, lateral: Tensor, weight: Tensor, waveform: Callable[[Tensor], Tensor], kind: Literal['monopole', 'dipole'] = 'monopole', direction: tuple[float, float] = (0.0, 0.0)) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "FdtdField": {
+  "abstract": [],
+  "init": "(stress: Tensor, pressure: Tensor) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "Field": {
+  "abstract": [],
+  "init": "(wavefields: Tensor, receivers: Tensor) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "IdealGasState": {
+  "abstract": [],
+  "init": "(rho: Number, u: Number, p: Number, gamma: Number, *, dtype: dtype = torch.float64, device: device | str | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "pressure_function": "(self, p: Tensor) -> tuple[Tensor, Tensor]"
+  }
+ },
+ "Interface": {
+  "abstract": [],
+  "init": "(depth: float, bottom: Layer) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "Layer": {
+  "abstract": [],
+  "init": "(sound_speed: float, density: float, longitudinal_viscosity: float = 0.0) -> None",
+  "kind": "class",
+  "methods": {
+   "impedance": "property(self) -> float",
+   "relaxing": "classmethod(cls, sound_speed: float, density: float, tau: float, dt: float = 1.0) -> Layer"
+  }
+ },
+ "LayeredHalfSpace": {
+  "abstract": [],
+  "init": "(top: Layer, interface: Interface | None = None, wall: Wall | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "fastest": "property(self) -> float",
+   "rasterize": "(self, shape: tuple[int, int]) -> tuple[Tensor, Tensor]"
+  }
+ },
+ "MhdRiemannError": {
+  "abstract": [],
+  "init": "(...)",
+  "kind": "class",
+  "methods": {}
+ },
+ "MhdState": {
+  "abstract": [],
+  "init": "(density: float, velocity: tuple[float, float, float], transverse_field: tuple[float, float], pressure: float)",
+  "kind": "class",
+  "methods": {}
+ },
+ "MhdWave": {
+  "abstract": [],
+  "init": "(mode: WaveMode, density: float, pressure: float, field: float, amplitude: float, cycles: tuple[int, ...], angle: float = 0.0) -> None",
+  "kind": "class",
+  "methods": {
+   "fields": "(self, coordinates: Sequence[Tensor], *, lo: Sequence[float], length: Sequence[float], t: float, gamma: float) -> dict[str, Tensor]",
+   "scaled": "(self, speed: float, gamma: float) -> MhdWave",
+   "signal_speed": "(self, gamma: float) -> float",
+   "speed": "(self, gamma: float) -> float"
+  }
+ },
+ "Wall": {
+  "abstract": [],
+  "init": "(depth: float, reflection: float) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "exact_mhd_riemann": {
+  "kind": "function",
+  "signature": "(left: MhdState, right: MhdState, bx: float, gamma: float, x: Tensor, x0: float, t: float) -> dict[str, Tensor] | None"
+ },
+ "exact_riemann": {
+  "kind": "function",
+  "signature": "(rhoL: Number, uL: Number, pL: Number, rhoR: Number, uR: Number, pR: Number, gamma: Number, x: Tensor, x0: float, t: float, gas_constant: Number = 1.0) -> dict[str, Tensor] | None"
+ },
+ "exact_riemann_field": {
+  "kind": "function",
+  "signature": "(ic: RiemannIC, *, gamma: float, gas_constant: float, coordinates: Sequence[Tensor], lo: Sequence[float], length: Sequence[float], t: float) -> dict[str, Tensor]"
+ },
+ "fdtd": {
+  "kind": "function",
+  "signature": "(sound_speed: Tensor, viscosity: Tensor, emitter: Emitter, *, steps: int, frame_steps: Sequence[int], dt: float = 1.0, dx: float = 1.0, substeps: int | None = None, sponge: int = 0, sponge_e_folds: float = 10.0, device: device | str = 'cpu') -> FdtdField"
+ },
+ "gaussian_monopole": {
+  "kind": "function",
+  "signature": "(center: float, waveform: Waveform, *, amplitude: float, width: float, reach: int = 8, lateral: float | None = None, layer: Layer | None = None) -> Emitter"
+ },
+ "isentropic_vortex": {
+  "kind": "function",
+  "signature": "(ic: IsentropicVortexIC, *, gamma: float, coordinates: Sequence[Tensor], lo: Sequence[float], length: Sequence[float], t: float) -> dict[str, Tensor]"
+ },
+ "mhd_wave_speeds": {
+  "kind": "function",
+  "signature": "(density: float, pressure: float, field: float, gamma: float, angle: float) -> tuple[float, float, float]"
+ },
+ "normal_incidence_coefficients": {
+  "kind": "function",
+  "signature": "(top: Layer, bottom: Layer) -> tuple[float, float]"
+ },
+ "ricker": {
+  "kind": "function",
+  "signature": "(frequency: float, periods: float = 2.5) -> tuple[Waveform, Waveform]"
+ },
+ "solve": {
+  "kind": "function",
+  "signature": "(medium: LayeredHalfSpace, emitters: Sequence[Emitter], *, shape: tuple[int, int], dx: float, dt: float, steps: int, frame_steps: Sequence[int] = (), receivers: Sequence[tuple[int, int]] = (), lateral_period: int | None = None, time_pad_factor: float = 4.0, damping_tol: float = 1e-06, spectral_tol: float = 1e-10, device: device | str = 'cpu') -> Field"
+ },
+ "stable_substeps": {
+  "kind": "function",
+  "signature": "(sound_speed: Tensor, viscosity: Tensor, *, dx: float, dt: float) -> int"
+ },
+ "star_pressure": {
+  "kind": "function",
+  "signature": "(left: IdealGasState, right: IdealGasState) -> Tensor"
+ },
+ "viscous_monopole": {
+  "kind": "function",
+  "signature": "(center: float, frequency: float, *, amplitude: float, width: float, layer: Layer, reach: int = 8, lateral: float | None = None, shift: float = -1.0, pressure: bool = True, dx: float = 1.0, periods: float = 2.5) -> list[Emitter]"
+ }
+}

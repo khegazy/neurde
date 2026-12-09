@@ -1,0 +1,11 @@
+# The recipe of task=train_surrogate: an mse loss on every observable, 2 pretrain epochs,
+# patience 8. The architecture is the `surrogate` group.
+defaults:
+  - /dataloader@dataset: solver_neurde
+  - _self_
+loop:
+  epochs: 2
+  patience: 8
+loss:
+  mse:
+    observables: all

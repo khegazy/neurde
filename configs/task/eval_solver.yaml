@@ -1,0 +1,7 @@
+# Job kind; what its forecast reports is the `task/eval_solver` choice. Select it with
+# `task=eval`. A run with no `model` and no `weights` evaluates the numeric solver.
+defaults:
+  - /task/eval_solver@eval: default
+  - _self_
+name: eval
+target: solver

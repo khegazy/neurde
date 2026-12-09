@@ -1,0 +1,119 @@
+# Case 3 of [@Lerogeron2025] — supersonic laminar cylinder (Ma∞=2, Re∞=300).
+#
+# [@Lerogeron2025, Sec. 3.3 and Table 3]:
+#   domain [-2.5D, 17.5D] × [-10D, 10D], Δx = D/80, marker spacing = Δx
+#   Hybrid IBM-GN (Present): Δshock/D = 0.72, Cd = 1.60
+#   Wall: no-slip + adiabatic (hybrid_neumann); T-Passive is paper's cheap alt.
+#
+# Default is paper resolution (1600²). Cheap smoke (D/Δx=20):
+#   case.discretization.spatial.grid=[400,400]
+#   case.obstacles.0.center=[50,200] case.obstacles.0.radius=10
+#
+# Optional FODIBM-R [@Mao2026]:
+#   ++case.obstacles.0.ibm.transfer=onesided_solid
+#   ++case.obstacles.0.ibm.target_reconstruction=true
+#
+# Run:
+#   python -m neurde.apps.verify case=ibm/cylinder_ma2 task.protocol=spinup \
+#     launch.device=cuda
+#
+# What runs (Ma 2 / Re 300; Cd from the box momentum balance, Δshock/D from the
+# half-rise of the centerline density; see docs/lattice-boltzmann/continuum-ibm.qmd,
+# "Case 3"). The first three rows are from 2026-10-12 at T0 = 0.2:
+#   D/Δx = 20  completes 3000 steps:  Cd 1.46, Δshock/D 0.87
+#   D/Δx = 40  completes 6000 steps:  Cd 1.27, Δshock/D 1.02
+#   D/Δx = 80  stops at step ~150 at T0 = 0.2: a grid-scale density oscillation grows in
+#              the shock layer; with the `piecewise` stabilizer's tolerances [0.01, 0.05, 0.5]
+#              and scales [2, 1.8, 1.3] it runs to step ~800 and dies in the cold wake
+#   D/Δx = 80  (paper) completes 3000 steps at T0 = 0.15 with the default stabilizer
+#              (2026-11-25, `verify task.protocol=spinup`, GPU, 414 s): Cd 1.547 (paper
+#              1.60), Δshock/D 0.745 (paper 0.72)
+# The obstacle is the paper's: cosine δ, interior solved through (`volume_forced`
+# keeps it still) and κ=0.5. `interior: blanked` with a Peskin δ, this case's earlier
+# setting, collapses the rear fluid rim within 30-60 steps (the reservoir is not impermeable:
+# docs/lattice-boltzmann/continuum-ibm.qmd); κ=1 stops at step ~4.
+# A link-wall cylinder on the same grid gives the same standoff and the same standing
+# stripes in front of the obstacle: they are the bulk's, not the immersed boundary's.
+# The standoff follows the stabilizer's dissipation: at D/Δx = 20, tolerances
+# [0.02, 0.2, 2.0] with scales [2, 1.95, 1.7] give Cd 1.44 and Δshock/D 0.72 (paper
+# 1.60 / 0.72), and stop early at D/Δx = 40.
+defaults:
+  - /physics: compressible_fluids
+  # Positivity clamp on F injects mass under high-Ma IBM (same as Couette).
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: cylinder_ma2
+group: ibm
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    # Paper: 20D × 20D at D/Δx=80 → 1600².
+    grid: [1600, 1600]
+    resolution: 1
+  temporal:
+    # Bow-shock / wake settle; raise for Table 3 compare.
+    grid: 3000
+    resolution: 1
+
+lattice:
+  # The reference temperature is 0.15, which makes u∞ = Ma sqrt(γ T0) = 0.92 cells a step.
+  # At T0 = 0.2 (u∞ = 1.06) the shift had to sit in a narrow band on 1600² and the run
+  # stopped between steps 290 and 700 (0.529 fails ~440, 0.55 ~294, 0.58 ~600, 0.60 ~700+:
+  # F stream / ΣF<0 pockets). At T0 = 0.15 shifts of 0.46, 0.55 and 0.64 all complete 1000
+  # steps and 0.55 completes the 3000 steps of this case (2026-11-25, GPU, 416 s). At
+  # T0 = 0.1 the run stops within 40 steps.
+  shifts: [0.55, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 2.0
+    reynolds: 300
+    freestream_hold: reynolds
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      density: 1.0
+      temperature: 0.15
+  output_variables:
+    - all
+    - mach
+
+boundary_conditions:
+  x:
+    low:
+      type: inlet
+    high:
+      type: neuman
+  y:
+    low:
+      type: neuman
+    high:
+      type: neuman
+
+obstacles:
+  - kind: Cylinder
+    enforcement: continuum_ibm
+    control_id: body
+    # Cylinder at (0,0) in paper coords → lattice (2.5D, 10D) with D=80.
+    center: { cell: [200, 800] }
+    radius: 40
+    ibm:
+      delta: cosine_1_5
+      interior: volume_forced
+      marker_spacing: 1.0
+      # κ=1 stops the run within 5 steps: a rim cell at ρ≈0.08 reaches |u|≈3.6 at
+      # step 2 and T goes negative. κ=0.5 is stable.
+      stiffness: 0.5
+      weight_calibration: reciprocal
+      # Table 3 "Present" is Hybrid IBM-GN; switch to t_passive for cheap path.
+      thermal: hybrid_neumann

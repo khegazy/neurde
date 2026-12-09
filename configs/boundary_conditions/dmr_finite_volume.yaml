@@ -1,0 +1,42 @@
+# Double Mach reflection on the finite-volume solver: the post-shock (rho, ux, uy, p) state on x-low and on
+# y-low for x <= 1/6, a reflective wall beyond it, zero-gradient x-high, and an inclined
+# shock (speed 10, 60 degrees) moving along y-high. Used by double_mach_reflection/default.
+x:
+  low:
+    type: fixed_state
+    state:
+      - 8.0
+      - 7.144660940758388
+      - -4.125
+      - 116.5
+  high:
+    type: neuman
+y:
+  low:
+    type: split
+    threshold: 0.16666666666666666
+    below_or_equal:
+      type: fixed_state
+      state:
+        - 8.0
+        - 7.144660940758388
+        - -4.125
+        - 116.5
+    above: reflective
+  high:
+    type: moving_mach_shock
+    preshock:
+      - 1.4
+      - 0.0
+      - 0.0
+      - 1.0
+    postshock:
+      - 8.0
+      - 7.144660940758388
+      - -4.125
+      - 116.5
+    front0: 0.7440169358562926
+    shock_angle_deg: 60.0
+    shock_normal_speed: 10.0
+    time_offset_fraction: 0.5
+    transition_cells: 2.0

@@ -1,0 +1,15 @@
+# Nonequilibrium-entropy limiter — numeric, scales a cell's departure from equilibrium by
+# a function of its entropy before the collision [@Brownlee2008].
+#
+# Selected via: collision/stabilizer@case.collision.stabilizer=entropy_limiter, which swaps it
+# into a case that ships a stabilizer (an entropic_BGK one). A case that ships none takes
+# it added with a leading +, and needs the entropic_BGK collision: BGK and MRT refuse it.
+#
+# mode: trim | homothety | median | smooth. threshold (delta): the entropy above which a
+# cell is limited. steepness / exponent: smooth mode's 1 / (1 + steepness dS ** exponent).
+type: entropy_limiter
+mode: median
+threshold: 1.0e-3
+input_dists:
+  - F
+  - Feq

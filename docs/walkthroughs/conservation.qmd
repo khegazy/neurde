@@ -1,0 +1,405 @@
+---
+title: "Conservation: where the mass goes"
+date: 2026-11-27
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A finite-volume scheme conserves mass when the two cells of a face share one flux. Mass then leaves one cell and enters the next.
+Only a face of the domain breaks that rule. A periodic box and a box between slip walls close the mass budget. An open face lets mass cross.
+This page steps the Sod tube of the finite-volume solver of Neurde with three boundaries, two transports and three grids.
+It measures the mass at every step, and it compares the change on open faces with the flow through the end faces.
+You run nothing. The site runs the cells when it builds, and a test runs them too.
+
+## What you will see
+
+- The first figure (@fig-drift) shows the relative mass drift at each step for the three boundaries on three grids. A menu selects the transport.
+- The second figure (@fig-final) shows the drift after the last step as one bar per boundary and grid.
+- The third figure (@fig-open) shows the mass change of the open tube next to the integrated flow through its two end faces.
+
+Every figure is interactive. Hover for values and drag to zoom.
+
+The page measures the mass alone. It does not measure momentum or energy.
+
+## Step 1: set up the tube
+
+The first cell loads the packages and sets the look of every figure on the page once.
+Plotly draws the figures. The template is `plotly_dark` on a transparent background, as on the other walkthroughs.
+
+```{python}
+#| label: setup
+import numpy as np
+import plotly.graph_objects as go
+import plotly.io as pio
+import torch
+from plotly.subplots import make_subplots
+
+import neurde
+from neurde.api.boundaries import (
+    AxisFaces,
+    BoundaryConditions,
+    OutflowFace,
+    ReflectiveFace,
+)
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    CompressibleFluidsParameters,
+    CompressibleFluidsPhysicsConfig,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import (
+    DugksTransportConfig,
+    FiniteVolumeSolverConfig,
+    SemiLagrangianTransportConfig,
+)
+
+# One look for every figure of the page: the dark template of the site theme on a
+# transparent background, so that a figure sits on the page.
+pio.templates["neurde"] = go.layout.Template(
+    layout={
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "margin": {"l": 55, "r": 20, "t": 95, "b": 45},
+        "title": {"x": 0.0, "xanchor": "left", "y": 0.97, "yanchor": "top"},
+    }
+)
+pio.templates.default = "plotly_dark+neurde"
+```
+
+The tube is the one of the [Sod walkthrough](sod.qmd).
+The gas on the left has density 1 and pressure 1. The gas on the right has density 0.125 and pressure 0.1. Both rest.
+The tube has length 1, so its initial mass is 0.5625.
+The case below states the tube in Python alone, as [Using Neurde from Python](../tutorials/library.qmd) does.
+It differs from the Sod walkthrough in two ways. The CFL number is 0.5, and the boundary and the transport are arguments.
+
+The three boundaries are a periodic axis, a slip wall at each end (`ReflectiveFace`) and an open face at each end (`OutflowFace`).
+The `neuman` face of the Sod walkthrough resolves to the `outflow` face in the finite-volume solver, so the two are one boundary.
+The two transports are the face flux of the DUGKS scheme [@Kallikounis2022] and the semi-Lagrangian read.
+Both use the default `mp5` reconstruction.
+
+```{python}
+#| label: case
+GAMMA = 1.4
+CFL = 0.5
+STEPS = 20
+CELLS = (16, 64, 256)
+LEFT = {"rho": 1.0, "p": 1.0}
+RIGHT = {"rho": 0.125, "p": 0.1}
+
+BOUNDARIES = {
+    "periodic": BoundaryConditions(Periodic={"axes": ["x"]}),
+    "wall": BoundaryConditions(x=AxisFaces(low=ReflectiveFace(), high=ReflectiveFace())),
+    "open": BoundaryConditions(x=AxisFaces(low=OutflowFace(), high=OutflowFace())),
+}
+TRANSPORTS = {
+    "face flux": DugksTransportConfig(),
+    "semi-Lagrangian": SemiLagrangianTransportConfig(),
+}
+
+
+def tube(boundary, transport, cells):
+    case = CaseConfig(
+        id="conservation_walkthrough",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[cells], length=[1.0], unit="-"),
+            temporal=TemporalDiscretizationConfig(type="adaptive", grid=100_000, length=1.0, unit="-"),
+        ),
+        physics=CompressibleFluidsPhysicsConfig(
+            parameters=CompressibleFluidsParameters(dimension=1, specific_heat_ratio=GAMMA, dynamic_viscosity=1e-5)
+        ),
+        lattice=LatticeConfig(type="D2Q16", shifts=[0.0, 0.0], use_static_weights=True),
+        solver=FiniteVolumeSolverConfig(cfl=CFL, transport=transport),
+        boundary_conditions=boundary,
+    )
+    return SolverRunConfig(case=case)
+
+
+def sod(x):
+    left = x < 0.5
+    return {
+        "density": torch.where(left, LEFT["rho"], RIGHT["rho"]),
+        "velocity": torch.zeros_like(x),
+        "pressure": torch.where(left, LEFT["p"], RIGHT["p"]),
+    }
+
+
+for name, transport in TRANSPORTS.items():
+    scheme = getattr(transport.reconstruction, "scheme", transport.reconstruction)
+    print(f"{name:16s} type {transport.type}, reconstruction {scheme}")
+print("initial mass", 0.5 * LEFT["rho"] + 0.5 * RIGHT["rho"])
+```
+
+## Step 2: measure the mass at every step
+
+The function `measure` builds a run, steps it one accepted step at a time and records two things.
+The first is the mass, the sum of the density over the cells times `dx`. The second is the flow through the end faces.
+
+The semi-Lagrangian transport of an open face reads one ghost cell, which is the edge cell
+(`SemiLagrangianTransportConfig` states this). So the state at an end face is the state of the edge cell.
+In one step, the face passes the density times the velocity of the edge cell, times the step length `dt`.
+The cell adds the left face and subtracts the right face. It reads the fields before the step and `dt` after it.
+The page uses the same formula for both transports and for every boundary.
+The velocity of a `reflective` wall ghost has the opposite sign, so the formula is a statement about open faces.
+
+```{python}
+#| label: measure
+def measure(boundary, transport, cells, steps=STEPS):
+    """Step a Sod tube and record its mass and the flow through its end faces."""
+    run_cfg = tube(BOUNDARIES[boundary], TRANSPORTS[transport], cells)
+    solver = neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("conservation"),
+        process_config=single_process_config(device="cpu"),
+    )
+    state = initial_state(solver, run_cfg, sod)
+    dx = 1.0 / cells
+    mass, flow = [state.observables["density"].sum().item() * dx], [0.0]
+    for _ in range(steps):
+        density = state.observables["density"].flatten().numpy().copy()
+        speed = state.observables["velocity"][0, 0].numpy().copy()
+        with torch.no_grad():
+            state = solver(state, pred_length=1, save_results=False)
+        dt = float(state.observables["dt"])
+        flow.append(flow[-1] + dt * (density[0] * speed[0] - density[-1] * speed[-1]))
+        mass.append(state.observables["density"].sum().item() * dx)
+    change = np.array(mass[1:]) - mass[0]
+    return {"drift": change / mass[0], "change": change, "flow": np.array(flow[1:]), "mass": mass[0]}
+
+
+results = {}
+
+
+def measure_all(boundary):
+    for transport in TRANSPORTS:
+        for cells in CELLS:
+            result = measure(boundary, transport, cells)
+            results[boundary, transport, cells] = result
+            print(f"{boundary:9s} {transport:16s} {cells:4d} cells: largest drift {np.abs(result['drift']).max():.1e}")
+```
+
+The solver rebinds the entries of `state.observables` when it steps. So `measure` copies the density and the velocity before each step.
+Each of the next three cells runs one boundary on three grids with both transports.
+
+```{python}
+#| label: run-periodic
+measure_all("periodic")
+```
+
+```{python}
+#| label: run-wall
+measure_all("wall")
+```
+
+```{python}
+#| label: run-open
+measure_all("open")
+```
+
+## Step 3: draw the drift
+
+The relative drift at a step is the mass change since the start divided by the initial mass.
+The figure draws its absolute value on a log axis. The color gives the boundary, and the dash gives the grid.
+A menu selects the transport. No drift is exactly zero, so the floor of the axis, 1e-17, never applies.
+
+```{python}
+#| label: fig-drift
+#| fig-cap: "The relative mass drift of the Sod tube at each of 20 steps, for three boundaries and three grids."
+#| fig-alt: "Absolute relative mass drift against step on a log axis, with a menu that selects the face-flux or the semi-Lagrangian transport. Periodic and wall runs stay below 1e-14 on every grid. The open run on 16 cells leaves that band at step 9 and ends near 7e-6 with the face flux and near 3e-6 with the semi-Lagrangian read. The open runs on 64 and 256 cells stay below 1e-14."
+STEP_AXIS = np.arange(1, STEPS + 1)
+FLOOR = 1e-17
+COLORS = {"periodic": "#4C9BE8", "wall": "#F2A541", "open": "#E8604C"}
+DASHES = {16: "solid", 64: "dash", 256: "dot"}
+
+fig_drift = go.Figure()
+for transport in TRANSPORTS:
+    for boundary in BOUNDARIES:
+        for cells in CELLS:
+            drift = np.abs(results[boundary, transport, cells]["drift"])
+            fig_drift.add_scatter(
+                x=STEP_AXIS, y=np.maximum(drift, FLOOR), mode="lines+markers",
+                name=f"{boundary}, {cells} cells", legendgroup=boundary,
+                line={"color": COLORS[boundary], "dash": DASHES[cells]},
+                visible=transport == "face flux",
+            )  # fmt: skip
+per_transport = len(BOUNDARIES) * len(CELLS)
+menu = [
+    {
+        "label": transport,
+        "method": "update",
+        "args": [{"visible": [i // per_transport == index for i in range(len(fig_drift.data))]}],
+    }
+    for index, transport in enumerate(TRANSPORTS)
+]
+fig_drift.update_layout(
+    title="Relative mass drift of the Sod tube, step by step",
+    xaxis_title="step",
+    yaxis_title="|mass change| / initial mass",
+    yaxis={"type": "log", "range": [-16.5, -4], "exponentformat": "power"},
+    height=460,
+    updatemenus=[{"buttons": menu, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+)
+fig_drift
+```
+
+Pick a transport in the menu, and click a boundary in the legend to hide it.
+The periodic lines and the wall lines stay below 1e-14 at every step.
+The open line of the tube on 16 cells leaves that band at step 9.
+The open lines of the tubes on 64 and 256 cells stay in the band, because no wave reaches an end face in 20 steps.
+
+## Step 4: compare the final drift
+
+The next figure takes the last point of each line.
+
+```{python}
+#| label: fig-final
+#| fig-cap: "The relative mass drift after step 20 for each boundary and grid, one panel per transport."
+#| fig-alt: "Two panels of bars on a log axis, one for the face-flux transport and one for the semi-Lagrangian transport. Each panel has three groups for periodic, wall and open boundaries, and three bars for 16, 64 and 256 cells. Every bar is below 1e-14 except the open bar for 16 cells."
+CELL_COLORS = {16: "#4C9BE8", 64: "#7BC96F", 256: "#C792EA"}
+final = {key: abs(result["drift"][-1]) for key, result in results.items()}
+
+fig_final = make_subplots(rows=1, cols=2, subplot_titles=list(TRANSPORTS), shared_yaxes=True, horizontal_spacing=0.04)
+for column, transport in enumerate(TRANSPORTS, start=1):
+    for cells in CELLS:
+        values = [final[boundary, transport, cells] for boundary in BOUNDARIES]
+        fig_final.add_bar(
+            x=list(BOUNDARIES), y=values, name=f"{cells} cells", legendgroup=str(cells),
+            marker_color=CELL_COLORS[cells], showlegend=column == 1,
+            text=[f"{value:.1e}" for value in values], textposition="outside", row=1, col=column,
+        )  # fmt: skip
+fig_final.update_yaxes(type="log", range=[-16.5, -3], exponentformat="power", title_text="|drift| after step 20", col=1)
+fig_final.update_yaxes(type="log", range=[-16.5, -3], exponentformat="power", col=2)
+fig_final.update_layout(title="Mass drift after 20 steps", barmode="group", height=420)
+for boundary in BOUNDARIES:
+    print(f"{boundary:9s}" + "  ".join(f"{transport}: " + ", ".join(f"{final[boundary, transport, cells]:.1e}" for cells in CELLS) for transport in TRANSPORTS))
+fig_final
+```
+
+Eight of the nine bars of each panel stay below 1e-14. The ninth bar is the open tube on 16 cells.
+Its drift is 7.0e-6 with the face flux and 2.6e-6 with the semi-Lagrangian read.
+
+## Step 5: compare the open-face change with the flow
+
+The open tube on 16 cells is the one run whose mass changes. The next cell finds the step where the change first passes 1e-12.
+It compares the change at step 20 with the integrated flow through the end faces.
+It also applies the same formula to the wall run on 16 cells, where the ghost cell holds the reversed velocity.
+
+```{python}
+#| label: open-check
+arrival, agreement = {}, {}
+for transport in TRANSPORTS:
+    open_run = results["open", transport, 16]
+    arrival[transport] = int(np.argmax(np.abs(open_run["change"]) > 1e-12)) + 1
+    agreement[transport] = abs(open_run["change"][-1] / open_run["flow"][-1] - 1.0)
+    wall_run = results["wall", transport, 16]
+    print(
+        f"{transport:16s} arrival at step {arrival[transport]}, change {open_run['change'][-1]:.3e}, "
+        f"flow {open_run['flow'][-1]:.3e}, relative difference {agreement[transport]:.1e}"
+    )
+    print(f"{'':16s} wall run: change {wall_run['change'][-1]:.1e}, the formula gives {wall_run['flow'][-1]:.1e}")
+```
+
+```{python}
+#| label: fig-open
+#| fig-cap: "The mass change of the open Sod tube on 16 cells next to the integrated flow through its end faces."
+#| fig-alt: "Left panel: the mass change of the open tube against step as a line, and the integrated flow through the two end faces as markers. A menu selects the transport. Both stay at zero until step 9, then rise together to a few 1e-6. Right panel: the absolute difference of the two on a log axis, below 1e-14 at every step."
+fig_open = make_subplots(rows=1, cols=2, subplot_titles=("mass change and flow", "difference"), horizontal_spacing=0.12)
+for transport in TRANSPORTS:
+    open_run = results["open", transport, 16]
+    shown = transport == "face flux"
+    fig_open.add_scatter(
+        x=STEP_AXIS, y=open_run["change"], mode="lines", name="mass change", legendgroup="change",
+        visible=shown, row=1, col=1,
+    )  # fmt: skip
+    fig_open.add_scatter(
+        x=STEP_AXIS, y=open_run["flow"], mode="markers", name="flow through the end faces", legendgroup="flow",
+        visible=shown, row=1, col=1,
+    )  # fmt: skip
+    fig_open.add_scatter(
+        x=STEP_AXIS, y=np.maximum(np.abs(open_run["change"] - open_run["flow"]), FLOOR), mode="lines+markers",
+        name="|change - flow|", legendgroup="difference", visible=shown, row=1, col=2,
+    )  # fmt: skip
+menu = [
+    {
+        "label": transport,
+        "method": "update",
+        "args": [{"visible": [i // 3 == index for i in range(len(fig_open.data))]}],
+    }
+    for index, transport in enumerate(TRANSPORTS)
+]
+fig_open.update_layout(
+    height=420,
+    legend={"orientation": "h", "y": -0.2},
+    updatemenus=[{"buttons": menu, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+)
+fig_open.update_xaxes(title_text="step")
+fig_open.update_yaxes(title_text="mass (initial mass 0.5625)", exponentformat="power", col=1)
+fig_open.update_yaxes(type="log", range=[-17, -4], exponentformat="power", col=2)
+fig_open
+```
+
+The change passes 1e-12 at step 9 with both transports. Before that step it is below 1e-14 in size.
+At step 20 the change is 3.918e-6 with the face flux and 1.437e-6 with the semi-Lagrangian read.
+The integrated flow through the two end faces has the same two values, and the relative differences are 2.5e-10 and 5.7e-10.
+The right panel shows the difference at every step. It stays below 1e-14, while the change grows by nine orders of magnitude.
+The docstring of `SemiLagrangianTransportConfig` states four digits for this agreement. The run gives nine.
+
+The wall run on 16 cells gives a different result. The formula gives 4.9e-6 with the face flux and 1.9e-6 with the semi-Lagrangian read.
+The measured change is 1e-15 in both. The wall ghost holds the reversed velocity, so no mass crosses a wall.
+The formula describes an open face only.
+
+## What to look for
+
+- **Closed boxes.** Every periodic run and every wall run stays below 1e-14, at every step, on all three grids, with both transports.
+- **Open faces.** The mass changes only after a wave reaches an end face. On 16 cells that happens at step 9. On 64 and 256 cells it does not happen in 20 steps, and those runs stay below 1e-14 like the closed boxes.
+- **The flow.** The open change equals the integrated flow through the two end faces to a relative 1e-9 or better, with both transports.
+- **The two transports.** The face flux and the semi-Lagrangian read give the same picture. They differ in the size of the open change, 3.918e-6 against 1.437e-6.
+- **What the page did not measure.** The page measured mass alone. The docstring of `SemiLagrangianTransportConfig` states that momentum and energy cross a face by the same flux. No cell here tests that.
+
+## Try it
+
+The cell below runs the open tube on 64 cells for 120 steps with the semi-Lagrangian transport.
+The waves need more steps to reach the end faces on a finer grid.
+To try other changes, set `CELLS`, `STEPS` or `CFL` in the case cell, or pass another boundary to `measure`.
+Then run the page again.
+
+```{python}
+#| label: longer
+longer = measure("open", "semi-Lagrangian", 64, steps=120)
+reached = int(np.argmax(np.abs(longer["change"]) > 1e-12)) + 1
+print(f"64 open cells, 120 steps: the change passes 1e-12 at step {reached}")
+print(f"change {longer['change'][-1]:.3e}, flow {longer['flow'][-1]:.3e}, drift {longer['drift'][-1]:.1e}")
+print(f"relative difference {abs(longer['change'][-1] / longer['flow'][-1] - 1.0):.1e}")
+```
+
+The change passes 1e-12 at step 84. At step 120 it is -3.287e-5, and the flow through the end faces has the same value.
+The relative difference is 7.4e-11, and the drift is -5.8e-5. The tube has lost mass through its end faces.
+
+## Where this lives in Neurde
+
+- [Solvers in Python](../api/solvers.qmd) lists `FiniteVolumeSolverConfig` and the two transports.
+- [Domain boundaries](../api/boundaries.qmd) lists the faces, including `OutflowFace` and `ReflectiveFace`.
+- [The finite-volume solver](../finite-volume/solver.qmd) explains the method and what it cannot do.
+- [The finite-volume solver settings](../config/finite-volume.qmd) describe the semi-Lagrangian transport and its boundaries.
+- [Sod shock tube](sod.qmd) checks the same tube against the exact solution.

@@ -1,0 +1,32 @@
+# What a forecast reports besides the fields: named scalar series of the rollout
+# (neurde/diagnostics/diagnostics.py). A diagnostic is listed when the run's facts meet its
+# term (neurde/runtime/hydra/recipe_terms.py): `when` lists facts that must all hold, `any`
+# at least one, `unless` none; facts are `physics:<type>` and `feature:<tag>` (the case's
+# `features:`, what its flow has). A function two terms share is listed once.
+defaults:
+  - /dataloader@dataset: eval_neurde
+  - _self_
+# One-step errors on each split of the data the checkpoint trained on (the split is read
+# from the `train_config.yaml` saved beside it; the numeric baseline has none and
+# scores all of it), written as `metric_evals_<split>`, a sample at a time. `all` is every field the prediction and the data share.
+training_eval:
+  dataset:
+    pred_length: 1
+    batch_size: 1
+  evaluation:
+    mse:
+      observables: all
+    l1:
+      observables: all
+diagnostics:
+  # A compressible-gas flow with shocks: how strongly the density fluctuates, how fast the
+  # flow gets, how much kinetic energy it holds.
+  shock_flow:
+    when: [physics:compressible_fluids, feature:shocks]
+    functions: [density_rms_fluctuation, speed_max, kinetic_energy]
+  # A flow whose vortices are the physics of interest, whether it is turbulent or the wake
+  # behind an obstacle: kinetic energy, enstrophy, palinstrophy and the ratio of divergence to
+  # vorticity.
+  vortex_dynamics:
+    any: [feature:turbulence, feature:wake]
+    functions: [kinetic_energy, enstrophy, palinstrophy, divergence_vorticity_ratio]

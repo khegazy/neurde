@@ -1,0 +1,115 @@
+---
+title: "Geometric Augmentation"
+date: 2026-10-13
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+A trajectory of a periodic box holds one realization of the flow. The box has symmetries that a
+network does not have. Shift the state, mirror an axis, or exchange two axes of equal size, and
+the stepped state is the moved stepped state. Training on a sample moved by a random one of these
+symmetries (the target moved with it) gives more data of the same dynamics. It also teaches the
+equivariance that the architecture does not have.
+
+```bash
+python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_deq_fneq \
+  task=train_component task.target=collision augmentation=geometric
+python -m neurde.apps.train case=... model=<model> task=train_solver augmentation=geometric augmentation.permute=false
+```
+
+Compose promotes `augmentation=geometric` (`configs/augmentation/geometric.yaml`) into
+`task.train.dataset.augmentation`. It applies to every model type that reads a
+rollout (`train_component`, `train_solver`, `train_surrogate`), to the
+**train split only**. The dataset receives the transform and keeps it only when it is the
+train split (`NeurdeDataset.transform`). So the validation and test splits, and every eval
+app, never see it.
+
+## What a sample is moved by
+
+A sample moves by one element of the group that the case allows. The draw is uniform, and the
+input and the target get the same element (`neurde.data.augmentation`):
+
+| Flag (default `true`) | Operation                                      | Needs                                   |
+| --------------------- | ---------------------------------------------- | --------------------------------------- |
+| `translate`           | roll each axis by a random number of cells     | the axis is periodic                    |
+| `flip`                | mirror each axis with probability one half     | the axis is periodic                    |
+| `permute`             | exchange axes, uniformly over the permutations | the axes are periodic and equal in size |
+
+Flips and exchanges together are the signed permutations of the axes (the 8 elements of
+$D_4$ in 2-D, the 48 of the cube in 3-D). The draw comes from torch's global generator, which
+a `DataLoader` seeds for each worker.
+
+## What a case allows
+
+The flags enable operations. The case decides which ones hold. Neurde drops and logs an operation that the
+case breaks. A case with nothing left, or one that cannot be augmented at all, gets a
+`ValueError` when Neurde builds the datasets:
+
+| The case has                                         | Result                                                                                    |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| a non-periodic axis                                  | that axis is not moved                                                                    |
+| a physics without `preserves_geometry`               | refused (only `compressible_fluids` and `weakly_compressible_isothermal_fluids` claim it) |
+| a finite-volume solver                                        | refused (its populations are cell averages on the lattice nodes)                            |
+| an obstacle (`case.obstacles`)                       | refused: an obstacle is a place and a direction                                           |
+| a `constant` forcing                                 | translations only (`ForcingLaw.preserves_isotropy = False`)                               |
+| a `multipole_sources` forcing                        | none (`ForcingLaw.preserves_translation = False`)                                         |
+| a `linear`, `uniform_energy`, `random_modes` forcing | all operations (the random-mode force is isotropic in distribution)                       |
+| a shifted lattice                                    | translations only: $c + s \mapsto -c - s$ is not a node                                   |
+| a dataset with obstacle fields                       | refused when a sample is drawn                                                            |
+
+## How a field moves
+
+A field moves by what it is (`neurde.lattice.isometry.Law`). Under the isometry
+$x'_k = s_k x_{a_k} + t_k$ (a signed permutation $M$ of the axes and a shift):
+
+| Field                                   | Law                                                                              |
+| --------------------------------------- | -------------------------------------------------------------------------------- |
+| density, pressure, temperature, a scale | scalar: $s'(x') = s(x)$                                                          |
+| velocity, momentum                      | vector: $u'_k = s_k u_{a_k}$                                                     |
+| vorticity                               | axial: as a vector (3-D) or a scalar (2-D), times $\det M$, so a mirror flips it |
+| a population $f_i$                      | the channel moves with its link: $f'_j(x') = f_i(x)$ where $c_j = M c_i$         |
+| the clock (`time`, `time_index`)        | unchanged                                                                        |
+
+Neurde finds the population permutation by value from the nodes of the velocity set (the Hermite
+abscissae of `D2Q16` are irrational). This works for any set whose nodes the isometry maps onto
+themselves. A field with another number of channels, an MHD field, or a rank-2 diagnostic
+has no law. Neurde refuses it rather than moving it as a scalar. Neurde carries a scalar with a single cell (the
+temperature of an isothermal run) as it is.
+
+Neurde rebuilds an equilibrium that the dataset leaves out from the moved observables after loading. This
+agrees with moving it, because the closure is covariant.
+
+## Evidence
+
+`tests/data/augmentation/test_equivariance.py` steps the real solver on a periodic box from
+an asymmetric state and from the state moved by an element. It compares every recorded
+field of the second run with the first run moved by its law. The fields are populations, observables, vorticity and the scale of
+the entropic stabilizer. The measured relative error is $10^{-14}$ to $10^{-12}$ for the
+isothermal physics with the entropic stabilizer and for the thermal compressible physics (D2Q9,
+mirrors, exchanges and shifts). The same error holds for a linearly forced D3Q27 box (all three axes, the
+axial vorticity). `test_group.py` checks the laws against independent computations: the
+momentum of a moved population against the vector law, and a finite-difference curl against the
+axial law.
+
+A probe that is not part of the repository measured the errors above on 2026-10-13. The test holds the error of every field below $10^{-9}$.
+
+## Not covered
+
+- **MHD, shallow water, acoustic.** Their equivariance is not established. The magnetic
+  field is an axial vector. What its current and its divergence do under a mirror has
+  not been derived or tested here. Shallow water has a bed. The acoustic medium can vary. A
+  physics opts in with `BasePhysics.preserves_geometry` and a case in the equivariance test.
+- **Obstacles.** Their masks are scalars and their poses are positions, which
+  would move with the draw. Neurde does not build this.
+- **Rotations by other angles.** Neurde samples only the symmetries of the lattice itself: a 45-degree
+  rotation of `D2Q9` is not a symmetry of the set.
+- **Reference.** Equivariant networks ([@CohenWelling2016] and
+  [@WeilerCesa2019]) build the same group into the architecture. Here the group is data.

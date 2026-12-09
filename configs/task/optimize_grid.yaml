@@ -1,0 +1,7 @@
+# Derive the case's grid (both axes) from its physics before any run
+# (python -m neurde.apps.optimize_grid). Writes <run_dir>/optimal_grid.yaml and, when
+# write_preprocessing is true, the case's preprocessing file
+# simulations/<group>/preprocessing/<case_id>/optimal_grid.yaml that simulate/train/eval read
+# at compose (root: paths.preprocessing_dir).
+name: optimize_grid
+write_preprocessing: true

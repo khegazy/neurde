@@ -1,0 +1,50 @@
+# An inertial oscillation: a uniform current on a rotating plane, turning at f, finite-volume DUGKS: a rotating plane (the inertial frequency f = 0.05) whose
+# source `-f h z x u` the physics states, staged at the start of the step and recovered at the
+# velocity the half step is taken at (`ForceShift.revise`).
+#
+# Run: python -m neurde.apps.simulate case=shallow_water/finite_volume_inertial
+
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: shallow_water
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: periodic_2d
+
+id: finite_volume_inertial
+group: shallow_water
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [16, 16]
+    length: [16.0, 16.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 20000
+    length: 200.0
+    unit: "-"
+
+physics:
+  parameters:
+    gravity: 0.2
+    Fr: 0.1
+    kinematic_viscosity: 0.02
+    pressure_split: hydrostatic
+    coriolis: 0.05
+    reference:
+      height: 1.0
+
+initial_conditions:
+  kind: inertial
+  amplitude: 0.01
+
+solver:
+  cfl: 0.15
+  transport:
+    reconstruction:
+      muscl: true
+  stabilizer_telemetry: false

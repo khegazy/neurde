@@ -1,0 +1,14 @@
+# Synthetic pretraining sampling — acoustic, macroscopic mode.
+#
+# Samples density and velocity for acoustic learned closure pretraining.
+# Temperature defaults to the lattice reference temperature.
+#
+# Selected via: defaults: [sampling: acoustic_macroscopic]
+generation_mode: macroscopic
+density:
+  distribution: uniform
+  low: 0.8
+  high: 1.2
+velocity:
+  distribution: uniform
+  max: 0.1

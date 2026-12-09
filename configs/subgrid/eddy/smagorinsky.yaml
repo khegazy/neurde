@@ -1,0 +1,8 @@
+# Smagorinsky closure: an eddy viscosity (C_s dx)^2 |S| folded into the relaxation time,
+# the strain read from the non-equilibrium stress of the populations [@Malaspinas2012].
+# Consistent for one isothermal population only; the usual C_s is 0.1 to
+# 0.17 for 3-D turbulence, and a 2-D flow has no value of its own.
+#
+# Selected via: subgrid/eddy@case.subgrid.eddy=smagorinsky
+type: smagorinsky
+constant: 0.1

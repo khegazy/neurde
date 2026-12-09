@@ -1,0 +1,583 @@
+---
+title: "Acoustic media"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page describes the media of the `acoustic` physics. It covers layers, interfaces, gradients, an inclined interface and media read from files.
+It also covers the models [@Xia2022] and the plane waves of the lattice.
+Read it to author or check an acoustic case whose sound speed, density or viscosity varies in space.
+It is a separate page because only those cases need it. It was split from [Physics](physics.qmd), which covers populations,
+observables and parameters for every physics. The sibling page [Exact acoustic reference](../utils/acoustic-reference.qmd)
+computes the exact pressure field. The checks on this page compare runs with that field.
+
+## The acoustic medium
+
+The acoustic physics takes an optional `parameters.medium` of parallel layers along one
+axis, after the viscoacoustic LBM [@Xia2022]:
+
+```yaml
+physics:
+  parameters:
+    medium:
+      axis: 1
+      interfaces: [90]            # position of each plane between layers, in the case's length
+      layers:
+        - {fluid_sound_speed: 0.5773502691896257}
+        - {fluid_sound_speed: 0.5773502691896257, kinematic_viscosity: 0.01}
+      link_scale_degree: 1        # n sampled between nodes: 1 linear (default), 3 cubic
+```
+
+A layer states its sound speed. Its density and viscosity are the ambient ones unless
+set. A cell's *link scale* is $n = c / c_s$, the speed in lattice sound speeds. Its
+population streams $n\,e_i$ a step, so a uniform layer of speed $c$ is the unit lattice
+drawn on cells $n$ apart. The relaxation time follows from the viscosity,
+$\tau - 1/2 = \nu / (n c_s)^2$ per cell [@Xia2022, Eq. 34a]. Together with $Q = 1/(4\pi f_m \Delta t
+(\tau - 1/2))$ [@Xia2022, Eq. 36], this sets the attenuation of a layer. The kernels that build a
+population (the equilibria, the Guo sources) work on the unit links. They receive
+$u/n$ and $F/n$. The observables stay physical. $n(x)$ is a per-cell conversion factor, a velocity unit
+that varies over the grid. So it is a fact of the run, like the grid and the unit
+conversion. `SpatialGrid.link_frame` (`neurde/grid/link_frame.py`) holds it, is built from
+the layers when the context is built, and does the conversions (`in_unit_links`,
+`on_physical_links`). Only the stream needs the regions between interfaces and how far
+each link goes in a step (`split`, `reach`). `MediumLinks`
+(`neurde/grid/medium_links.py`) holds them. The physics builds it from the same layers
+(`MediumGrid.rasterize`) and gives it to the stream. The pressure is $n^2 \theta_0 (\rho - \rho_0(x))$.
+
+**Interfaces.** A population that arrives at the cell $x$ along the link $e_i$ departed
+the step before from a point on the line of the link. Where an interface lies between
+that point and $x$, the population spent part of the step in the medium of $x$, at the speed of
+that medium. It spent the rest at the speed of the other medium. Let $d$ be the distance from $x$ to the
+interface along the link (a half integer: the interface lies between two cells). Then the population
+departed
+
+$$
+\lambda = d + n_s\Bigl(1 - \frac{d}{n_x}\Bigr)
+$$
+
+cells away, which is not a cell. The part that the interface transmits is the population
+there, interpolated linearly between the two cells of the source medium around it. The
+part of the wave in the destination that the interface reflects into the link started on the mirror
+link $m(i)$. The mirror link is the link with its component along the interface normal reversed. It started at
+$x + e_i (n_x - 2d)$ along the normal and $x - n_x e_i^{t}$ along the others, half a cell
+from the interface at the nearest. Take the populations' departure from rest,
+$g = f - w\,\rho_0$:
+
+$$
+g_i(x) = T\, g'_i(\text{departure}) + R\, g'_{m(i)}(\text{partner}), \qquad
+R = \frac{Z_s - Z_x}{Z_s + Z_x}, \quad
+T = \Bigl(\frac{n_s}{n_x}\Bigr)^{2} \frac{2 Z_x}{Z_s + Z_x}, \quad Z = \rho_0 n,
+$$
+
+where $g'$ is the population after the collision. The code is in
+`neurde/physics_schemes/acoustic/interface.py`. The `after_stream` hook of the physics applies it
+before the domain faces act. This is the geometry of the phononic lattice solid by
+interpolation ([@Huang1994, Eqs. 17-24]), which
+the viscoacoustic LBM [@Xia2022] does not cite. Its equivalent distance is $\lambda$, its transmission coefficient
+for pressure is $T = 1 + R = 2Z_x/(Z_s + Z_x)$, and the mirror position of its reflected part
+is the one above. Its particles carry the pressure, and the populations of Neurde carry the density.
+The pressure of a layer is $c^2 \rho'$, which is the extra $(n_s/n_x)^2$. The printed Eqs. 10-11
+[@Xia2022] give $T = 1 - R$. This does not conserve the energy of a pressure wave,
+under either reading of them.
+
+Three choices are not free.
+
+- **The departure.** Suppose the stream pulls the population from $n_x$ cells away, as if it had not changed medium. It then
+  arrives early into a faster layer (3 cells at $1\to2$, 8 at $1\to3$), and the
+  reflected pulse arrives late (about 1 cell). A 1-D toy of the lattice
+  reproduces this. The departure above removes it.
+- **The partner.** The reflected part comes from the tangential displacement of the link
+  and the normal position above, not from the cell itself. The two links that exchange
+  populations must exchange the same two. With the cell itself, the physics grows
+  without bound on the first oblique wave to meet an impedance contrast. The normal position matters
+  where the faster layer is the layer in which the wave reflects. A
+  density contrast at $n = 3$ is 2 cells late with the partner at the first cell of the layer.
+- **Linear, and within the medium.** The interpolation is linear and never extrapolates. The
+  departure is kept at or past the first cell of the source medium. Its weights are
+  convex, and the one-step map of the toy has spectral radius exactly 1. A cubic
+  one-sided interpolation has 1.07, a quadratic one 1.004, and the cubic one grows by 7 % a step.
+  The crossing is one event per wave and not a bulk operation, so its error does not
+  accumulate. The cells that carry a weight must lie in the medium that they belong to. So a
+  layer thinner than a step of its neighbour, where a population would cross two interfaces, is
+  refused at build.
+
+*Provenance.* Date: 2026-10-06. Setup: a D1Q3 toy with one interface. Measured by a probe that is not part of the repository: the growth factors and the late reflected pulse. The arrivals of 3 and 8 cells are the errors that "What runs now" lists.
+
+**The gaps.** A point in the half cell between an interface and the first node $x_s$ of
+its medium has no node. Read at $x_s$, it puts every transmitted and reflected wave up
+to half a cell early or late. The error jumps with the contrast. It is 0.9 cells at
+most over the contrasts below. A point source over $n = 1 \to 1.5$ was 7.5 % from the
+exact field, against 3 % over $n = 1 \to 2$. Three such points occur. The first is the departure of the transmitted
+part. The second is the partner of the reflected part. The third is the own departure of the stream on a link
+that does not cross but ends in the gap. Between parallel layers each point is read as $x_s$
+plus the first-order change of the equilibrium from $x_s$ to the point. The code is
+`GapCorrection` in `neurde/physics_schemes/acoustic/interface.py`:
+
+$$
+g'_i(y) = g'_i(x_s) + w_i\Bigl(\Delta\rho + \frac{\rho_0\, e_i\cdot\Delta u}{\theta}\Bigr),
+\qquad \Delta\rho = \frac{\Delta p}{\theta n^2}, \quad \Delta u = \frac{\Delta u_n}{n}\,\hat n,
+\qquad \Delta q = \frac{1 - 2\delta}{1 + r}\,\bigl(q(x_o) - q(x_s)\bigr),
+$$
+
+The equations hold on the unit links of the medium of $x_s$, where $n$ and $\rho_0$ are its own.
+Here $q$ stands for the pressure and for the normal velocity, which are continuous across the interface.
+$x_o$ is the first node across the interface. $\delta$ is the distance of the point from the interface. $r$ is the jump of the
+slope of the field at normal incidence. The jump is $\rho_0(x_o)/\rho_0(x_s)$ for $p$ ($\nabla p/\rho_0$ is
+continuous) and $K(x_s)/K(x_o)$, $K = \rho_0 n^2$, for $u_n$. The tangential velocity is
+$x_s$'s own. The correction moves only the equilibrium, so it extrapolates no grid-scale mode. A
+linear extrapolation of the whole population grows. $p$ and $u$ are the observables of the step,
+the fields that its equilibrium was built from. Away from a source they are the
+moments of the populations that the stream pulls. At a source they are the fields with the half
+step of the source (`half_step_moments`).
+
+**Why a pressure and a velocity can be added.** They are not. A factor multiplies each so that it becomes a mass density, and the correction adds the two
+densities. They are the mass
+moment and the momentum moment of the equilibrium, the sum $w_i(\rho' + \rho_0\, e_i\cdot u/\theta)$
+that every lattice Boltzmann equilibrium is. $\theta$ is a velocity squared, so
+$e_i\cdot u/\theta$ has no unit. Also $p = c^2 \rho'$ with $c^2 = \theta n^2$.
+
+| Field | Factor | Result |
+|---|---|---|
+| $\Delta p$ | $1/(\theta n^2)$ | $\Delta\rho'$, a density |
+| $\Delta u_n$ | $\rho_0\, e_n/(\theta n)$ | $\rho_0\, e_n\cdot\Delta u/\theta$ with $\Delta u = \Delta u_n/n$, a density |
+
+For a plane wave along the link, $u_n = c\rho'/\rho_0$, and the velocity term is
+$e_n/\sqrt{\theta}$ times the pressure term. So the two fields carry one wave. A test
+checks this over an impedance-matched interface
+(`test_the_two_terms_of_a_gap_correction_are_one_density_for_a_plane_wave`).
+
+The change is the part of $f^{eq}(\rho(y), u(y)) - f^{eq}(\rho(x_s), u(x_s))$ that is
+linear in the fluctuations about rest. Every isothermal closure that conserves mass and
+momentum and is $w_i \rho$ at rest has this part. The second-order polynomial and the entropic
+closure agree to second order in $u$. So the correction does not call the run's closure.
+The one-step map about rest is the same as with the full difference of the
+polynomial. What the correction drops is of the order of the amplitude of the wave times its velocity.
+These are the terms of the closure that are quadratic in $u$, and $\rho'\, e_i\cdot\Delta u$ ($\rho_0$ in place of
+$\rho$).
+
+- **Timing.** A plane pulse (24 cells wide, $\tau = 0.505$, its shape fitted) crosses each
+  of 12 contrasts within 0.06 cells of its exact time. This holds for the transmitted and the reflected pulse. It crosses
+  $1 \to 3$ within 0.08 cells. Read at the node, it was up to 0.91 cells off. Any two of the
+  three corrections leave an error of 0.26 cells or more. A straight line in place of the bent one
+  leaves 0.65 cells.
+- **Stability.** The one-step map about rest (two layers in a periodic strip of 160 by 4,
+  $\tau = 0.505$, every eigenvalue) gives these results. Read at the node, all seven contrasts tried grow, by
+  2e-5 to 1e-4 a step. Corrected, four have no eigenvalue above one (1e-12, the floor of the method).
+  The contrast $1 \to 1.5$ grows by 2.4e-6 (3.7e-5 at the node). The two weak contrasts
+  between fractional layers ($n$ 1.12 to 1.23 and 1.15 to 1.5, densities about 2) grow by
+  5e-4 and 9e-4 either way. The gaps do not cause this mode. In a periodic box of $n = 1.3$
+  over $2.7$ (density 1.25), a pulse read at the node grows. Its largest pressure is 1.5 of
+  its own over the first 1500 steps and 3.2 by 15000. Corrected, it decays (1.2 by 15000).
+- **Every kernel.** The correction does not depend on what interpolates the stream. The
+  scatter draws its departure and partner linearly on its own. The stream clamps a
+  departure in a gap to the node at any degree. A spline hands a link within its reach of
+  an interface to the Lagrange kernel. The interface tests have nine contrasts. Over them,
+  four kernels put the
+  pulses the same 0.03 to 0.11 cells late where they cross from the slower side. The four kernels are the
+  Lagrange kernels of degree 3 and 5 and the B-splines of degree 3 and 5. Where a part stays in the
+  faster layer, the lag is 0.26 to 0.44 cells, that layer's own lag. The linear kernel
+  adds its own dispersion at the fractional contrasts, 0.06 to 0.29 cells. Read at the node, the
+  pulses were 0.4 to 0.9 cells late under every kernel. Where $n$ is a whole number on both
+  sides, the kernel never acts and every kernel gives the same bits.
+- **Conservation.** A uniform fractional medium conserves the sum of every population
+  exactly, because the weights sum to one. So what an interpolated stream loses, it loses where
+  the fraction changes: at an interface or in a field medium. Take a pulse in a periodic box of
+  160 by 4 for 6000 steps (cubic kernel). Its mass is the sum of $\rho'$ less the surface
+  mass of a moved density interface, $-(\rho_0^{\mathrm{below}} - \rho_0^{\mathrm{above}})\,\xi$.
+  Its momentum is the sum of $\rho_0 u_n$. Over the same nine contrasts the mass drifts
+  by at most 9e-4 of the mass of the pulse between layers of one density. It drifts by at most 4e-3 across a density
+  jump (1.9e-2 and 8e-3 read at the node). The momentum drifts by at most 1.3e-3 of the momentum of the pulse
+  (2.1e-2 at the node). The drift has either sign. A density step between layers of one $n$ has
+  nothing in a gap. It is left as it was (2.6e-3 at $1 \mid 1.25$, 2.4e-2 at $3 \mid 3$
+  with density 2). In a periodic box, the Marmousi 2 window of `acoustic/xia-marmousi` loses or gains with the kernel alone.
+  It is a field medium, where the correction is off. Over 500 steps after its source is quiet,
+  the sum of $\rho'$ grows by 0.6 % of its
+  $L^1$ norm. The momentum grows by up to 1e-3 of its own. Both hold under every kernel.
+- **Where it does not apply.** A staircase (a dipping layer, a medium read from files) keeps
+  the nearest node, because its facets were not measured. A learned closure would differ from the
+  correction by the error of its own slope, but the two never meet. The code refuses a learned closure wherever
+  the speed varies (`LearnedEquilibrium.equilibrium`). Where the speed does not vary ($n = 1$
+  throughout), every point that the step reads is a node, so there is no gap. The alternative is to call the run's own
+  equilibrium. The note `docs/notes/plans/acoustic_gap_equilibrium_at_cells.md` describes it and what it costs.
+
+**Fractional links.** A cell whose $n = m + \alpha$ is not a whole number pulls the
+value at the departure point $x - n e_i$. In a gradient, $n$ is the value at the midpoint of the
+path (see below). The departure point lies between nodes, so the stream
+interpolates the value along the link. The result is a weighted sum of $\text{degree} + 1$ consecutive whole
+steps $f(x - s e_i)$, with the Lagrange weights of those cells on the line of the link
+(`StandardStream.link_pulls`). Each cell of the stencil costs one gather with its own
+per-cell weight. So the cost is the degree plus one gathers in place of one. The kernel
+is `solver.interpolation`, and its degree matters. The interpolation attenuates a wave as
+well as the viscosity does. So the default linear kernel gives a quality factor of about
+half of the value that Eq. 36 [@Xia2022] gives. The stream says so at build. A cubic kernel is within 0.2 %. The
+weights sum to one, so a uniform fractional medium conserves the sum of every population.
+
+The stencil has the departure point at its centre, so it reaches the cells ahead of the cell
+as well as behind it. A stencil that is not centred leans to one side and amplifies. The
+factor $|H|$ that one pull gives a Fourier mode is at most 1 for a centred Lagrange stencil
+of any degree. For a leaning stencil it is 1.00 at degree 1 and 2, 1.18 at degree 3, 1.63 at 4 and 2.5 at
+degree 5. This covers every shape that the stream can build. A mode with a factor above one grows
+every step. It grows slowly enough to start from rounding error and to go missed for thousands of
+steps in a uniform medium. So the stream cuts a stencil where the link meets the end of its medium
+(`StandardStream.line_room`: an interface, from `MediumLinks.reach`, or an open face). A cut stencil
+does not read past the end. Its degree is then at
+most 2 (`CUT_STENCIL_DEGREE`, in `neurde/constants.py`). The stream takes a departure point that lies
+between the last cell of the medium and the interface at that cell. It corrects the point
+as a gap (above). The scatter handles what crosses
+the interface, with the bilinear form of the cell of the reflected part. That cell lies
+between two cells on the normal and on the tangential axes.
+
+The first version of the fractional links had two defects. Both are fixed, and a test covers them now
+(`test_interface.py::test_a_pulse_over_a_fractional_density_interface_does_not_grow`).
+First, the stencil started at the cell and did not reach ahead of it. For the
+quintic kernel between $n = 1$ and 2, it leaned downwind and amplified by up to 1.06. Second, the
+search for the interface behind a link stopped after $n + 1$ steps. A cubic stencil
+reaches that far and a quintic one does not, so quintic stencils read the other layer. A cut stencil
+of degree 3 also grows, slowly. A pulse over a density interface at $n = 1.3$ was steady for
+4500 steps with a cubic kernel and 1e4 times its size by 8000.
+
+*Provenance.* Date: 2026-10-06. Setup: every stencil shape of the stream. Measured by a probe that is not part of the repository: the gain of each. The pulse growth dates from the commit of 2026-10-11.
+
+**The spline.** A cardinal B-spline of degree 3 or 5
+(`solver.interpolation={family: bspline, degree: 5}`) interpolates the departure point of a link from the
+coefficients of the spline. The coefficients are the field filtered along the link by the inverse of the sampled
+spline. This filter is the prefilter. Its taps fall by 0.27 per node for a cubic and 0.43 for
+a quintic. At the default tolerance this gives 18 and 28 taps either side. The interpolation then weights $\text{degree} + 1$
+of the coefficients by the spline at the departure point, $B(t - s)$. The references are [@Unser1993a; @Unser1993b]
+and [@Thevenaz2000]. The filter is the same for every cell and every
+fraction. So the stream filters the field once per step, and each cell has only its own
+weights (`StandardStream.link_coefficients`, `StreamTap.coefficients`).
+
+The filter reaches tens of cells. The field jumps across an interface or an open face,
+so a coefficient near one carries the other side. A cell therefore uses the spline only
+where the whole line that its coefficients read lies in its own medium and inside the domain
+(`StandardStream.spline_cells`). This line runs from the first node less the reach of the filter to
+the last node plus the reach. Within that distance of an interface, the cell uses the Lagrange
+kernel of the same degree, cut as above. The stream filters the rest part of the populations ($w_i \rho_0$,
+which jumps at a density interface) with them. This part cancels where the physics
+subtracts it, because the filter is linear. What the jump leaves in a cell beyond the reach of the filter
+is below the tolerance of the filter, $10^{-10}$ of the jump.
+
+*Whether it pays.* The per-shift damping of one pull at its worst fraction is, at 8 and 46 cells per wavelength:
+
+| kernel | 8 cells | 46 cells | taps |
+|---|---|---|---|
+| Lagrange 3 | 8.5e-3 | 8e-6 | 4 |
+| Lagrange 5 | 1.0e-3 | 3e-8 | 6 |
+| cubic spline | 1.2e-3 | 9e-7 | 4 (+ filter) |
+| quintic spline | 2.1e-5 | 6e-10 | 6 (+ filter) |
+
+The cubic spline is not better than Lagrange 5, and it costs the filter. The quintic spline is better. The difference matters at the
+resolutions that a heterogeneous medium runs at, 8 to 16 cells per wavelength. There the damping of the interpolation is as large as the
+damping of the viscosity. Take a standing
+wave in a medium of $n = 1.3$ at 10 cells per wavelength and $\tau = 0.505$. With the quintic spline it keeps
+$0.985$ of the quality factor of Eq. 36 [@Xia2022] (the lattice's own value).
+Lagrange 3 keeps 0.37 and Lagrange 5 keeps 0.87. Lagrange 5 gave 1.19 before the stencil was
+centred, which is more than Eq. 36 [@Xia2022] and is the amplification above.
+
+*Provenance.* Date: 2026-10-06. Setup: one pull of each kernel. Measured by a probe that is not part of the repository: the damping table. The quality factors date from the commit of 2026-10-11.
+
+*The filter's cost.* The prefilter is a filter, so on a periodic field it is a product in
+the Fourier domain. The response of each link is the inverse of the symbol of the sampled spline
+at the angle $e_i \cdot k$ (`BSplineKernel.prefilter_response`, built once per grid by
+`StandardStream.spectral_prefilter`). The stream takes one real transform of the
+populations, multiplies, and transforms back (`StandardStream.link_coefficients`). Summing
+$2 \times 28$ shifts of the field per link cost about half of a quintic step. The response is
+the whole tail of the filter, not the taps cut at the tolerance. So the two differ by that
+tolerance ($10^{-10}$) and no more. The transform is 4 to
+11 times faster on the CPU and 4 to 100 times faster on the GPU. The comparison is against the sum of shifts and against `conv1d`.
+On the GPU the launch of the shifts limits them. `conv1d` helps only
+the axis-aligned links and loses in double precision on a large grid.
+A quintic step at 256² on the CPU went from 25.6 to 13.4 ms, against 11.7 ms for Lagrange 5. At 1024² on the GPU it costs what Lagrange 5 does: 14.0 s against 15.2 s for 300 steps, with `solver.interpolation` the only difference.
+
+*Provenance.* Date: 2026-10-11, the commit that introduced the timings. Setup: a CPU at 256² and a GPU at 1024². Measured by a probe that is not part of the repository: the step times.
+
+**What runs now.** A viscosity contrast between layers runs. So does any sound speed (a multiple of the
+lattice's, whole or not). So do layers of different sound speeds and densities (planes
+perpendicular to the axis). Tests verify these on the real solver (`test_link_stream.py`,
+`test_fractional_stream.py`, `test_interface.py`):
+
+- A standing wave of $nN$ cells in a uniform medium of speed $n c_s$ has the angular
+  frequency and decay of one of $N$ cells on the unit lattice. This holds for $n = 2, 3$.
+- At $n = 1.3$ and $2.7$ (cubic kernel) it rings at $n c_s k$ to 2 parts in a thousand
+  and dies as Eq. 36 [@Xia2022] says to 1 %. The pulled value is a polynomial of the kernel's degree
+  at the departure point, exactly. This holds on every link, up to a stencil's room next to an
+  interface.
+- With the quintic spline, the standing wave keeps 0.99 and 0.985 of the quality factor of Eq. 36 [@Xia2022].
+  This is at 14 and 10 cells per wavelength and
+  $\tau = 0.505$. The remaining loss is the lattice's own
+  error. Lagrange 3 keeps 0.52 and 0.37 at $n = 1.3$, and 0.80 at 14 cells for $n = 2.7$. `test_spline_stream.py` holds the quintic spline within 6 % and the cubic spline within 10 %
+  of Eq. 36 [@Xia2022] at 14 cells for $n = 1.3$ and $2.7$. The interface
+  contrasts at fractional speeds come within 1 % of the coefficients of the impedances. These contrasts are 1 to 1.5, 2.7 to 1.3, and 1.3 to 2.7 with a density
+  contrast. The tolerance of the test is
+  2 % (`test_interface.py`).
+- A plane pulse at normal incidence reflects and transmits as the impedances say, sign included. This holds to
+  2 % for density, $1\to2$, $2\to1$, $1\to3$ and combined contrasts, at whole or fractional
+  speeds. It arrives where the exact solution has it, to 0.5 cell
+  reflected and 1 cell transmitted. Before the departure above, the errors were 3 and 8 cells at $1\to2$ and
+  $1\to3$.
+- An oblique packet (34 degrees) across a density contrast, at a whole or a fractional
+  speed, transmits and reflects with the same coefficients, to 3 %.
+- A Ricker point source above the interface differs from the exact reflectivity field of
+  `neurde.reference.acoustic` by 2 % for a density contrast. The difference is 3 % into a faster layer
+  (it was 11 %) and 6 % out of one (it was 8 %).
+- A pulse in a periodic box of two fractional layers rings for 3000 steps without
+  growing.
+
+**Limits.** The rule has no angle in it, and needs none. It acts on every population of
+a wave, whose momentum parts carry the $\cos\theta$ of the oblique impedance. So an oblique
+packet over a speed contrast reflects with the exact $R(\theta)$. A probe shows this: $1\to2$ at 25
+degrees gives 0.57 against 0.54, where the normal-incidence value is 0.33, and $2\to1$ at 40
+degrees gives 0.419 against 0.423. What remains is the lattice's own error. A pulse in a
+faster layer is narrower in the units of its own sublattice (its width over $n$). So it
+lags by dispersion (0.5 cell at $n = 2$, 0.9 at $n = 3$ for a pulse of width 24 cells). The interface is a plane perpendicular to
+the layering axis at whole-cell positions. Only one interface lies within a step of a link (not
+a thin layer). The following are not verified: tilted or curved interfaces, an interface within a step of a domain face,
+domain decomposition, and 3-D. The code is written for any dimension.
+A probe alone checks the oblique reflection at an interface *between speeds*, at 25 and 40 degrees.
+
+*Provenance.* Date: 2026-10-11, the commit that introduced the numbers. Setup: oblique packets over one interface. Measured by a probe that is not part of the repository: the reflection coefficients.
+
+**A smooth medium.** A layer between two interfaces can state the sound speed
+(`fluid_sound_speed_end`) or the density (`density_end`) that it has at its far end. Both
+then vary linearly across the layer, from the values of the layer at its first interface.
+Where the next layer starts at the values that this layer ends at, there is no interface there. Where
+it does not, the jump is an interface like any other. Values within a relative
+`MEDIUM_CONTINUITY_TOLERANCE` (1e-6) of each other are the same. So a start that is computed
+another way than the end before it, an ulp off, does not make an interface. Only a layer between two
+interfaces can ramp. An interface is a case length over the length of the cell. One authored on a
+node in metres can come back an ulp above the node ($3 \times 0.1 / 0.1$). Within
+`LINK_SCALE_INTEGER_TOLERANCE` of a node it is on the node, which is below it. `MediumLinks.region` numbers the runs of cells that the medium is smooth
+in. The scatter acts where the number changes. `has_gradients` says whether anything varies
+inside one run, by more than the same `MEDIUM_CONTINUITY_TOLERANCE`, so a step of an ulp builds
+no transfer.
+
+The impedance transfer is not specific to sharp interfaces. Streamed alone, the
+populations keep their density perturbation. This is a pressure $n^2$ times larger over
+a medium of $n$ times the speed. A wave into a medium of twice the speed would rise by
+3.7, where its energy flux says $\sqrt{Z_2/Z_1}$. In a medium that varies slowly on the
+scale of a wavelength, a wave is locally a plane wave. What is conserved along it is
+its energy flux $p^2/(\rho c)$, so $p \propto \sqrt{\rho c}$. This is geometrical acoustics, the
+WKB amplitude ([@Pierce1989, Sec. 8-5], for a ray tube of constant
+area). The same argument for waves in a canal of varying depth is Green's law.
+`SmoothTransfer` (`neurde/physics_schemes/acoustic/transfer.py`) applies the law of the interface
+to every link of a cell in a gradient. It uses $Z$ at the point that the population departed
+from and at the cell: $g_i = T\, g'_i$, $T = (n_d/n_x)^2\, 2 Z_x/(Z_d + Z_x)$. This factor is
+$1 - \tfrac32\delta$ to first order in the jump $\delta$ of $n$ along one step. The transfer is
+applied before the scatter, and the scatter overrides the links that cross an interface.
+The reflection that a gradient makes is of the order of the gradient. It is not applied.
+
+On the real solver (`test_smooth_medium.py`, a ramp of 600 cells, a Gaussian pulse of
+width 30), the transmitted pressure is $\sqrt{Z_2/Z_1}$ to 2 % for these contrasts:
+
+- $1\to2$: 1.412 against 1.414.
+- $2\to1$: 0.697 against 0.707.
+- $1\to2.5$: 1.578 against 1.581.
+- A density ramp $1\to2$: 1.410.
+- A density ramp $1\to0.5$ at $n = 1.5$: 0.704.
+
+The reflection is below 1 % (0.000 to three places). The same contrasts through a sharp interface give $1 + R$,
+which is 6 to 10 % lower (1.333 at $1\to2$, 1.429 at $1\to2.5$).
+
+**The departure in a gradient.** A population that arrives at $x$ along $e_i$ was carried
+at $n$ cells per step along its path. So it departed the integral of $n$ along the path
+back, not the cell's own $n(x)$. `MediumLinks.split` takes the midpoint rule of
+$dx/dt = n(x)\, e_i$, $d_i = n\big(x - \tfrac12 n(x)\, e_i\big)$, interpolated along
+the layering axis within the region of the cell. This rule is second order in the gradient, and it is
+the cell's own $n$ wherever the medium is uniform. With the cell's own $n$ each step went
+$n n'/2$ too far. This sums to $(n_2 - n_1)/2$ cells over any ramp, whatever its width. A
+pulse over $1\to2$ arrived 0.76 cells ahead of its rays ($\int dz/c$), over $2\to1$ 0.52 cells
+behind and over $1\to2.5$ 1.27 cells ahead. It now arrives within 0.12 cells of them. The test
+bounds the lag at a quarter cell. A point source over a 40-cell ramp $1\to2$ is 2.3 % from the finite-difference
+field of the same medium, where it was 6.7 %.
+
+*Provenance.* Date: 2026-10-11, the commit that introduced the arrival times. Setup: the ramps of this paragraph. The test `test_smooth_medium.py` bounds them.
+
+The scale at the midpoint is sampled between nodes linearly by default, or by cubic Lagrange
+interpolation on four nodes with `medium.link_scale_degree: 3`. The cubic is shifted to lie
+in the cell's own region, one-sided near its ends. A region of fewer than four cells
+takes the linear sample. The two agree on the layers authored today, where $n$ is linear
+within a ramp, because a cubic reproduces a line. They differ only in the cells beside the
+kink of a ramp. The pulses above arrive late by two numbers of cells, one for each of the two samples, with the same
+transmission to six places:
+
+- $1\to2$: 0.0364 and 0.0368.
+- $2\to1$: 0.1141 and 0.1143.
+- $1\to2.5$: 0.0507 and 0.0514.
+
+The cubic is for a profile with curvature, such as a gridded map of $n$.
+
+A medium that is a gridded map of $n(x)$, such as Marmousi, is a medium from files
+([below](#a-medium-from-files)). The case `simulations/acoustic/xia-marmousi.yaml` states one. It is one smooth
+region, so it uses this transfer as it is.
+
+**Refused at build, until applied.** A layer thinner than a step of its neighbour and a
+medium on a shifted lattice are refused. Once the links of a cell are not the lattice's, these are refused too:
+
+- The faces that read the velocity (inlet, pressure outlet, the outflows).
+- Obstacles.
+- A decomposed grid.
+
+Neumann faces and the absorbing sponge are supported.
+
+**Not supported, and not refused.** This is a medium whose layering axis is periodic, with a ramp
+or a gradient reaching the seam. `MediumLinks.split` holds the midpoint of a link inside the
+region of its cell and does not wrap it across the seam. `MediumLinks.reach` does wrap. Regions are
+numbered along the axis, so the first and last layers are two regions even where their
+values continue across the seam. Within half a link of the seam, a midpoint that lies across it
+is held to the end cell of the region. It takes the $n$ of that cell. The error is first order in the gradient there, the
+error that the midpoint rule removes elsewhere. Uniform layers meeting at a periodic
+seam are unaffected, because their $n$ is the cell's own either way. Put the seam inside a
+uniform layer, or close the axis with sponges.
+
+### An inclined interface
+
+`medium.dip` (degrees, 2-D) tilts the planes. Interface $p$ is the line $x_a + \tan(\text{dip})\,x_b = p$. The nodes
+on one side of it are one layer, so the interface is a staircase of cell faces. The scatter
+chooses the mirror link per entry from the facet that the link crosses. The facet is the axis where the last
+cell of the link in the destination's medium has the other medium for a neighbour. A link that
+crosses a corner, where the facets of two axes meet, or crosses no facet, reflects into its opposite link
+at the cell. A layering with no dip takes the same code and gives the same populations as the
+physics before it (to $0$ on four layered media). The staircase is not a plane. The reflected
+wave of a tilted interface is its mirror image to 4 to 5 % at 14° to 30°
+(`tests/physics_schemes/acoustic/test_inclined_interface.py`). A lattice of only $0°$, $45°$ and $90°$ mirror
+links has no better rule at 14° (the dip of the paper). So a convex redistribution of the reflected
+part over the links of the lattice was not needed.
+
+The comparison is against the exact layered solution in the frame of the plane. The source is a Ricker point source over
+$n = 1$ and $2$ (the contrast of the paper). The snapshot error is 5.3 to 7.1 % at every dip from
+0° to 45°. In a uniform medium of the same protocol it is 5.1 %. So the interface adds a few percent in quadrature at
+$\le 30°$ and about 5 % at 45°. Take the measure of the paper: the largest difference of a snapshot over the
+largest value, against the finite-difference solution, $\tau = 1.0$ over $0.6$, a $14°$ interface. On it the tilted interface is 5 to
+10 % against 4 % for the horizontal one, at the same whole-snapshot $L_2$ of 2 to 3 %. So the error of the staircase is local, on the interface
+cells. Neither case reaches the 0.45 % and 0.56 % of the paper.
+
+*Provenance.* Date: 2026-10-15. Setup: a Ricker point source over a dipping medium. Measured by a probe that is not part of the repository: the snapshot errors.
+
+### A medium from files
+
+A medium that varies from cell to cell in any dimension is a recipe over two arrays of
+the case's assets (`AcousticFieldMedium`, `neurde/physics_schemes/acoustic/field.py`). The arrays are the sound speed
+and the density. Each is a SEG-Y file or a `.npy` whose axes are the grid's. Each comes with the scale
+that turns the numbers of the file into the case's units. The files are kept as published, as a
+checksummed asset in the cache (`neurde.context.assets`). The recipe says where the grid lies in
+them (`origin`, and the data's `source_spacing`). The grid decides the resolution. A solver
+cell covers a whole number $f$ of the data's cells along each axis. It is the effective
+medium of the $f^d$ cells under it: the mean density $\langle\rho\rangle$ and the mean
+compliance $\langle 1/(\rho c^2)\rangle$, which give $c = 1/\sqrt{\langle\rho\rangle
+\langle 1/K\rangle}$ [@Backus1962]. Averaging the speed has the wrong travel time and
+impedance. The averaging is `neurde.utils.blocks.block_mean`, the alignment that the rollout coarsening and the initial state use.
+So a coarse cell covers the same data cells in all of them. A grid finer than the data is
+refused, and a sound speed can be clipped (`clip_sound_speed`) before it is averaged.
+
+The density of the effective medium is a tensor ($\langle\rho\rangle$ across layers,
+$1/\langle 1/\rho\rangle$ along them, for inviscid layers). The density that the physics uses is a scalar. So a field
+of cells far from uniform is approximately the data's medium, to second order in the contrast
+within a cell. The field has no interface. It is one region, smooth, and a jump of the data is a
+steep ramp over a cell or two. Each cell relaxes with the $\tau$ of the recipe. So its viscosity is
+$\nu = c^2(\tau - 1/2)$ from its own $n$ ($\nu/n^2$ is the same everywhere). The case's
+`kinematic_viscosity` is not read. `MediumLinks` takes its links from the field in any
+dimension. It interpolates $n$ at the midpoint $x - \tfrac12 n(x) e_i$ of a link along the line of the
+link, exact on a linear field whatever the direction of its gradient.
+
+### The models of Xia et al.
+
+Two shelf cases state the homogeneous and the horizontally layered models of the paper.
+They use its own SI units, as its Fig. 7 and Table 1 do [@Xia2022] (`simulations/acoustic/xia-homogeneous.yaml` and
+`xia-layered.yaml`, `units: SI`). The setup is 801 × 801 cells of 1 m, a step of 0.5 ms and $\rho = 1000\
+\mathrm{kg/m^3}$. The wavelet is a 25 Hz Ricker (`frequency: 25.0`, peaking at the track's default
+$1.5/f_m$). The lattice's own sound speed is $\Delta x/(\sqrt3\,\Delta t) = 2000/\sqrt3 = 1154.70\
+\mathrm{m/s}$, so the paper's 1155 and 2310 m/s are $n = 1$ and $n = 2$, and the cases write them as
+$2000/\sqrt3$ and $4000/\sqrt3$. Written as 1155, a layer would be $n = 1.0003$, a fractional link in every
+cell, and the run would be an interpolating scheme
+(`test_the_papers_layers_in_si_are_whole_link_scales_relaxing_at_its_times`). The viscosity is Eq. 34a of the
+paper [@Xia2022], $\nu = c^2(\tau - \tfrac12)\Delta t$. It is 200 m²/s for the homogeneous case's $\tau = 0.80$
+($Q = 21.2$, and $\tau = 0.51$ gives 6.67 m²/s and $Q = 636.6$). It is 333.3 and 266.7 m²/s for the layered
+case's $\tau = 1.0$ over $0.6$ ($Q = 12.73$ and $63.66$). The interface is at 400 m and the source
+at $(z, x) = (351, 401)$ m. The paper does not give its boundaries or snapshot times. The cases put
+a 60-cell absorbing layer on every side. Its width is in cells and its strength is a fraction per step,
+so the unit system does not touch them. The exact field
+([`neurde.reference.acoustic`](../utils/acoustic-reference.qmd), Kelvin–Voigt layers) is an
+unbounded one. A run in SI and the same run in lattice units agree to $10^{-11}$ of the field
+(roundoff) for both cases. So both cases exercise the conversion of a medium (interfaces in metres, speeds in m/s,
+viscosities in m²/s) end to end.
+
+The run takes 4 s on a GPU for 700 steps.
+Against that field, at the measure of the paper (the largest difference of a snapshot over its largest
+value), the errors are:
+
+| Model | Snapshot error |
+| --- | --- |
+| Homogeneous, $\tau = 0.80$ (801², steps 200–700) | 1.4 to 2.3 % |
+| Homogeneous, $\tau = 0.51$, $\tau = 1.0$ (401², step 330) | 1.3 %, 3.0 % |
+| Layered, $n = 1$ over $2$, $\tau = 1.0$, $0.6$ (steps 200–500) | 3.2 to 5.8 % |
+
+The paper reports 0.45 % between its LBM and an FDM of the Kelvin–Voigt model on the same grid. The
+two measures are not the same. The exact field has none of the grid dispersion that the lattice and
+a finite-difference scheme share. At 46 cells per wavelength this dispersion is the 1 to 3 % of the
+homogeneous model. So a smaller number against an FDM on the same grid does not mean a smaller
+error against the truth. In the layered model, most of the error is in the lower layer. This error
+is the lattice's own at the same resolution (a uniform $n = 2$ medium has 1 to 4 % before the
+reflection of the sponge returns). A point source over the layers of the paper follows the exact field to 4 %
+at 29 cells per wavelength in the upper layer (`tests/physics_schemes/acoustic/test_interface.py`).
+
+*Provenance.* Date: 2026-10-07. Setup: the two cases against the exact field. Measured by a probe that is not part of the repository: the table. The 4 s run time dates from the commit of 2026-10-11.
+
+### The lattice's own plane waves
+
+The comparisons above mix the lattice's dispersion with any defect. A plane wave in a
+uniform medium at rest has a closed-form dispersion. It is the von Neumann analysis of the
+physics [@Lallemand2000].
+`tests/support/acoustic_dispersion.py` builds it, and
+`tests/physics_schemes/acoustic/test_dispersion_oracle.py` uses it as an oracle. Linearized about rest,
+$f_i = w_i + f_i'$, the equilibrium is $f^{\mathrm{eq}\prime} = J f'$ with
+
+$$
+J_{ij} = w_i \left(1 + \frac{\mathbf c_i \cdot \mathbf c_j}{\theta_0}\right),
+\tag{1}
+$$
+
+the matrix is the same for the polynomial and the entropic closures, which differ at $O(u^2)$. One BGK collide and
+stream, applied to a plane wave
+$f_i' = \mathrm{Re}\,[G_i(t)\, e^{i \mathbf k \cdot \mathbf x}]$, gives
+
+$$
+G(t+1) = A(\mathbf k)\, G(t), \qquad
+A(\mathbf k) = \operatorname{diag}\!\left(e^{-i \mathbf k \cdot \mathbf c_i}\right)
+\left[\left(1 - \tfrac{1}{\tau}\right) I + \tfrac{1}{\tau} J\right],
+\tag{2}
+$$
+
+and a mode $A v = \lambda v$ with $\lambda = e^{-i(\omega - i\gamma)}$ rings at
+$\omega = -\arg\lambda$ and decays at $\gamma = -\ln|\lambda|$ per step. Of the nine modes, the
+two that carry a density pulse at rest are the sound waves. They tend to the Kelvin–Voigt
+fluid, $\omega \to c_s k$ and $\gamma \to \nu k^2$, at second order in $k$.
+
+What the tests find, on CPU in float64:
+
+- **A run is the oracle.** Every population of a 16² box of the acoustic physics equals
+  $w_i + \mathrm{Re}[(A^t G(0))_i e^{i \mathbf k\cdot\mathbf x}]$ for twenty steps. This holds at 0° and
+  45° and $\tau = 0.505$ and $0.8$, to $10^{-5}$ of the wave. The difference is the nonlinearity of the wave itself, at an
+  amplitude of $10^{-7}$.
+- **Over hundreds of steps.** A standing wave at 16 to 64 cells per wavelength measures the
+  oracle's own $\omega$ to $2 \times 10^{-10}$ and $\gamma$ to $10^{-6}$. This holds when both are read the
+  same way. Against the eigenvalue itself, the standing-wave estimator is off by up to
+  $1.3 \times 10^{-4}$ in $\omega$ and 1.5 % in $\gamma$. This is at 45°, 16 cells and $\tau = 0.505$, where the
+  wave loses 9 % of its amplitude in the run. Its end step overshoots the last whole turn by
+  up to a step, on a spiral that the dispersion makes an ellipse. This is the error of the estimator,
+  not of the physics.
+- **H2's error is the dispersion.** The exact field of the point-source convergence
+  problem, carried through the wavenumber of the lattice, predicts 4.66 % and 1.11 %. These are at
+  19 and 38 cells per wavelength. The wavenumber is $\lambda(\kappa \hat{\mathbf d}) = e^{-i\omega}$, a
+  ratio of 2-D Green's functions per frequency and receiver. The measured values are 4.91 % and 1.15 %. The run is
+  three times closer to that prediction than to the exact field.

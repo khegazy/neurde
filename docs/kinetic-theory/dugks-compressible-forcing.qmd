@@ -1,0 +1,333 @@
+---
+title: "DUGKS compressible body forcing"
+date: 2026-09-13
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+  - name: Kareem Hegazy
+---
+
+This page describes how the DUGKS applies the continuum `momentum` and `energy` sources
+to its populations. The sources act on the `ft` and `gt` spine: collide, bar-plus and the
+optional face characteristic force. The LBM and the DUGKS share the continuum laws and the IBM assembly.
+Only the discrete kernels differ.
+
+**Forcing pages.**
+
+| Page                                                                | Read it for                                                                                                             |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| [Forcing terms](forcing.qmd)                                        | The contract: named sources, multipole sources, entropy balance, support table and MHD scope.                           |
+| [Forcing laws](forcing-laws.qmd)                                    | The continuum laws `linear`, `random_modes`, `sum` and `darcy_forchheimer`, their parameters and turbulence validation. |
+| [Mechanical forcing](../lattice-boltzmann/forcing.qmd)              | How the LBM applies a force: the forced step, the Guo source, what the solver accepts, the shipped cases.               |
+| [DUGKS compressible forcing](dugks-compressible-forcing.qmd)        | How the DUGKS applies the `momentum` and `energy` sources.                                                              |
+| [Forcing and immersed boundaries](../tutorials/forcing-and-ibm.qmd) | The operator guide to the case YAML keys.                                                                               |
+
+Related: [Forcing terms](forcing.qmd), [Compressible fluids](compressible.qmd),
+[Immersed boundary](immersed-boundary.qmd),
+[The finite-volume solver](../finite-volume/solver.qmd).
+Deferred work: [DUGKS forcing follow-ups](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/dugks_compressible_forcing_followups.md).
+
+## Continuum contract
+
+For `compressible_fluids`,
+
+$$
+\partial_t(\rho\boldsymbol{u}) + \cdots = \boldsymbol{F},
+\qquad
+\partial_t(\rho E) + \cdots = \boldsymbol{u}_*\!\cdot\!\boldsymbol{F} + Q.
+$$
+
+The `energy` source key of Neurde is the **full** right-hand side of the energy equation
+($\boldsymbol{u}_*\!\cdot\!\boldsymbol{F}+Q$), not $Q$ alone. Laws and IBM
+fill named continuum keys. The DUGKS maps them to the unprefactored population
+sources $S^f$ and $S^g$ on `StepScratch`.
+
+The equilibria are the Grad expansions of the Maxwellian of the cell on the lattice nodes. Through the moments of the contract,
+$\sum_i f_i^{\mathrm{eq}}=\rho$ and $\sum_i g_i^{\mathrm{eq}}=\left(C_v - \tfrac{D}{2}\right)\rho T$.
+
+## Population sources
+
+|       | Discrete source                                                                                                                                                                  |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| $S^f$ | Wu kernel [@Wu2016] on `ft`, $S^f_i=(\mathbf c_i-\mathbf u)\!\cdot\!\mathbf G\,f^{\mathrm{eq}}_i/RT$, plus the force on the non-equilibrium stress $S^{\sigma}_i$ |
+| $S^g$ | The zeroth moment $w_i S$ when `energy` is present                                                                                                                               |
+
+Here $\mathbf G=\mathbf F/\rho$. The term $\mathbf c_i-\mathbf u$ is the node relative to the fluid.
+Without the $\mathbf u$, the source adds $\rho\,\mathbf u\!\cdot\!\mathbf G/RT$ of mass, and a box that a body force
+accelerates from rest gains that mass as $a^2 t$. Thermal IBM obstacles
+stage the same sources, and their $W+Q$ is the `energy` key.
+
+```yaml
+physics:
+  physics:
+    type: compressible_fluids
+    forcing_term:
+      type: linear # or uniform_energy, …
+      rate: 0.01
+      force_centering: explicit
+```
+
+The code is in `neurde/solver/finite_volume/forcing/`, in the modules `policy`, `applicator`, `staging`, `staged`,
+`context`, `sources/{momentum,energy}` and `time`. The face pass reads the staged sources in
+`neurde/solver/finite_volume/transport/dugks/face_pass/forcing.py`.
+
+### Which laws the step takes
+
+The step has a `momentum` channel and an `energy` channel, on both transports. A law declares the
+channels that it returns (`ForcingLaw.channels`). `build_forcing_law` and `validate_finite_volume_run`
+refuse at build what the step cannot place. The table of cells is
+`tests/solver/finite_volume/forcing/test_support_matrix.py`.
+
+| Law                  | Channel                             | On the finite-volume solver                                                                                                                                                                                               |
+| -------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `constant`, `linear` | `momentum`                          | `compressible_fluids`, `weakly_compressible_isothermal_fluids`, `shallow_water`                                                                                                                       |
+| `sum`                | Those of the terms                  | The cells of the terms. The solver refuses a sum when it refuses any term, and the error names the term.                                                                                              |
+| `random_modes`       | `momentum`                          | The same three physics, in two and three dimensions. Only `force_centering: explicit` or `characteristic`.                                                                                            |
+| `uniform_energy`     | `energy`                            | `compressible_fluids` only. An isothermal bath absorbs a heat source, and the energy of shallow water is not independent of $h$ and $\mathbf u$. The solver refuses the law on them when it is built. |
+| `darcy_forchheimer`  | `momentum`                          | A case with a `porous_medium`. Only `force_centering: explicit`, because the drag follows the velocity stiffly (`tests/solver/finite_volume/test_porous_drag.py`).                                             |
+| `multipole_sources`  | `mass`, `momentum`, `momentum_flux` | Refused. The step has no mass-source channel and no stress term (`finite-volume solver does not step a mass source or a quadrupole stress yet`).                                                                      |
+
+`random_modes` is the acceleration of an Ornstein--Uhlenbeck process [@Uhlenbeck1930] for each Fourier mode
+([law](forcing-laws.qmd#random-low-mode-forcing-law)). The law projects the acceleration
+divergence-free, and the acceleration has zero net momentum. The law is a momentum source $\rho\,\mathbf a$
+only, and the step applies it like the constant force.
+
+The law carries its coefficients from step to step. The step opens that carry once, before
+the first stage, with the `dt = 0` call of the law. The LBM does the same at start, in
+`write_sources`. A resume gets the carry back from the checkpoint, like every stateful
+component.
+
+The step evaluates the law once for each accepted step. So a refused trial gives back the
+carry that it started from. The retry is the same step, and the law keys its innovation by
+the step that it advances from. The `midpoint`, `trapezoid` and `trapezoid_corrector`
+centerings evaluate a law again at a predicted state, after the first evaluation has moved
+the carry. A stateful law refuses them when the solver is built. `explicit` is the default.
+
+On a box at rest, with a correlation time longer than the run, the measured velocity equals
+the $\mathbf a_0 t$ of the law to 0.1 to 0.9 %. The damping of the modes by the transport
+causes the difference. This holds on every model and both transports, in 2-D and 3-D.
+
+The finite-volume solver recovers the observables with the half source of the start of the step, $\mathbf S^n$.
+The LBM recovers them with $\mathbf S^{n+1}$ (`ForcingLaw.half_step_source`). For an
+acceleration that moves in time, the recovered velocity of the finite-volume solver lags that of the LBM by half
+a step. Neurde does not change this convention.
+
+The published evidence for the law is three-dimensional. The docstring of the law calls the
+two-dimensional support numerical.
+
+### The stress term
+
+Write the force as $-\mathbf G\!\cdot\!\nabla_\xi f$ and $f=f^{\mathrm{eq}}+f^{\mathrm{neq}}$. The
+Wu kernel is the part on $f^{\mathrm{eq}}$. The part on $f^{\mathrm{neq}}$, at third
+order in the peculiar Hermite basis, is
+
+$$
+S^{\sigma}_i=\frac{W_i}{2s\theta^3}\,G_aA_{bc}H_{abc}(\mathbf c_i),
+\qquad
+A_{bc}=\sum_j f^{\mathrm{neq}}_j c_{jb}c_{jc},
+$$
+
+Here $H_{abc}=c_ac_bc_c-\theta(c_a\delta_{bc}+c_b\delta_{ac}+c_c\delta_{ab})$, $\theta=T_L$ and
+$s=\sqrt{T/\theta}$. The part $f^{\mathrm{neq}}=(\tilde f-f^{\mathrm{eq}})\,2\tau/(2\tau+\Delta t)$
+comes from the transformed populations.
+
+The term adds no mass, momentum, energy or stress. It adds
+$G_a\Pi_{bc}+G_b\Pi_{ac}+G_c\Pi_{ab}$ to the third moment: the work of the force on the
+stress enters the heat flux (`stress_population_source`). The tests check the moments at
+$T=0.7,\,1,\,1.3$.
+
+This is the $\sigma$ term of Li and Shan
+[@Li2023, Eq. 2.22]. The $\tau$-dependent factor
+$(1-1/2\hat\tau)$ and the $-\tfrac12\rho\mathbf G\mathbf G$ of the LBM form come from its
+discrete time step. Here the trapezoid is already in the physics.
+
+Guo-type forcing on **`f` only** leaves **`g` unsourced** and drops the mechanical work
+from the total-energy update. $S^g$ and the $\tfrac12\xi^2S^f$ moment ($=\mathbf u\!\cdot\!\mathbf F$)
+keep the work. Thermal-compressible **LBM** still refuses the isothermal Guo applicator
+([LBM forcing](../lattice-boltzmann/forcing.qmd)).
+
+### Production dual-pop split
+
+Under Kallikounis recovery,
+
+$$
+\Delta(\rho\boldsymbol u)=\sum_i\boldsymbol\xi_i S^f_i,
+\quad
+\Delta E=\sum_i\tfrac12|\boldsymbol\xi_i|^2 S^f_i+\sum_i S^g_i.
+$$
+
+`gt` carries **only** the continuum energy density via $\Phi_i=w_i S$
+(`ENERGY_POPULATION_FACTOR = 1` in `solver/finite_volume/physics/compressible_fluids.py`, not the factor 2 of the LBM).
+
+## The transformed populations
+
+The DUGKS advances $\tilde\phi=\phi-\tfrac{\Delta t}{2}(\Omega+S)$ at a cell and
+$\bar\phi=\phi-\tfrac{h}{2}(\Omega+S)$ at an interface, where $h=\Delta t/2$. Collision
+conserves $\rho$, $\rho\mathbf u$ and $\rho E$. So each moment of a transformed
+population differs from the physical moment by the moment of the staged source. The
+moments of the `momentum` source are $\sum S^f=0$, $\sum\boldsymbol\xi S^f=\mathbf F$ and
+$\sum(\tfrac12\xi^2 S^f+S^g)=\mathbf u\cdot\mathbf F+Q$ (checked on the lattice). Hence:
+
+|             | cell                                                              | interface                                                                         |
+| ----------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| $\mathbf u$ | $\tilde{\mathbf u}+\tfrac{\Delta t}{2}\mathbf F/\rho$             | $\bar{\mathbf u}+\tfrac{\Delta t}{4}\mathbf F_{\mathrm{face}}/\rho$               |
+| $T$         | $\tilde T+\tfrac{\delta^2}{2C_v}+\tfrac{\Delta t}{2}Q/(\rho C_v)$ | $\bar T+\tfrac{\delta_f^2}{2C_v}+\tfrac{\Delta t}{4}Q_{\mathrm{face}}/(\rho C_v)$ |
+
+The table follows Eq. 19 of the incompressible DUGKS paper [@Shang2021, Eq. 19]. The interface force is the mean of the forces of its two cells. Here
+$\delta$ is the velocity shift ($\tfrac{\Delta t}{2}\mathbf F/\rho$ at a cell, and $\delta_f$ at its
+interface). The term $\delta^2/2C_v$ is the work of the force at the physical velocity,
+$\boldsymbol\delta\cdot(\tilde{\mathbf u}+\boldsymbol\delta)$, less the kinetic energy that
+$\tilde{\mathbf u}\to\tilde{\mathbf u}+\boldsymbol\delta$ adds,
+$\boldsymbol\delta\cdot\tilde{\mathbf u}+\delta^2/2$. A force heats nothing, so a box under a
+constant force keeps its temperature. The code does the following:
+
+- `conserved_from_pops(fields, shift=...)` recovers the conserved quantities from the
+  populations. The callers that hold transformed populations add the shift
+  (`FiniteVolumeSolver.staged_force_shift`). Finalize adds the shift of the cell. The face
+  pass adds the shift of the interface (`FacePassContext.force`). The limiter
+  reads the populations as they are.
+- Neurde recovers the interface populations raw, with the source term:
+  $\phi=(\bar\phi+\alpha\phi^{eq}+\tfrac h2 S)/(1+\alpha)$, $\alpha=h/2\tau$.
+- **Seeding.** A state seeded from observables starts on the equilibrium. The transformed
+  populations there are $\phi^{eq}-\tfrac{\Delta t}{2}S$. The seed itself holds
+  $\phi^{eq}$ and says so (`FiniteVolumeForceApplicator.unoffset`). The first step of the
+  rollout moves the populations. It uses the $\Delta t$ of its own trial, including a refused
+  or clipped first trial. It uses the source at the values of the tracks at the clock that the
+  rollout starts from. The seed is built before control runs and cannot know these values.
+  Without the offset, a quiescent box under a constant force reaches $(n-\tfrac12)a\Delta t$
+  when $\tau\ll\Delta t$ and $(n+\tfrac12)a\Delta t$ when $\tau\gg\Delta t$. A uniform
+  energy source heats the first step only. The solver takes the populations that the initial
+  condition supplies (a resume, a replay) as transformed already.
+- **Adaptive steps.** The offset belongs to the step. A step that differs from the last one
+  finds the populations at the old offset. Once the step has staged its source,
+  `FiniteVolumeForceApplicator.rebase_offset` moves the populations by
+  $-\tfrac{\Delta t-\Delta t_{\mathrm{prev}}}{2}S$. The checkpoint of the trapezoid corrector
+  moves with them. The step at which the populations were left is a component state
+  (`force_applicator`). An accepted step sets it, and a resume carries it. Without it, a box
+  under $a=4$ fell 0.2% behind $at$. The CFL step of that box shrinks by 45% as it speeds up.
+  With it, and the shift above, $u/(at)$ and $T/T_0$ are $1$ to $10^{-14}$ in every centering.
+  The collision has its own part of the offset, $\tfrac{h}{2\tau}(\phi-\phi^{eq})$ for the step $h$ that
+  made the population. The collide of a step $\Delta t$ reads it as the part of that step. When the step
+  changed, the part has the wrong size, and the error of the scheme is of the first order over a run.
+  `FiniteVolumeCollision.rebase_populations` scales $\tilde\phi+\tfrac{\Delta t}{2}S-\phi^{eq}$ by
+  $(\tau+\Delta t/2)/(\tau+h/2)$ before the collide, with $\tau_2$ for the heat flux at $\mathrm{Pr}\ne1$.
+  The trapezoid scheme passes the step $h$ of the force applicator. It passes nothing when
+  $h=\Delta t$. It also passes nothing at the first step of a rollout, which has no earlier step. Take a smooth wave
+  and a step that varies by 30%. The order between 64 and 128 steps is 2.1.
+- The step evaluates every equilibrium at the physical observables.
+
+A probe that is not part of the repository measured the 0.2% and the 45% above on
+2026-10-08. It ran `testing/finite_volume_2d_uniform` on $6\times6$ cells, with $a=4$ and $\mu=10^{-2}$.
+
+`tests/solver/finite_volume/forcing/test_force_shift.py` pins these results:
+
+- $u=at$ for every centering at $\mu=10^{-5}$ and $10^{-1}$.
+- $\Delta T=Qt/C_v$.
+- $u=at$ at $T=0.7$ and $1.3$ (the momentum of the source is $\mathbf F$ at every $T$).
+- The single-step density response of a standing-wave force. That response is $0.50$ of the
+  exact value without the interface shift and $1.46$ with the shift of the cell.
+
+## A force that varies in time
+
+The solver reads a runtime-control track at the start of the step that the track drives.
+Control runs after the accepted step. So at that moment the law holds its values for
+$t^{n+1}$, and the step knows its $\Delta t$. The transformed populations advance with
+$S^n$ alone. That is what the transformation is for, so the source of the step is right.
+
+The recovery of the observables uses the half source of the _end_ of the step,
+$\tfrac{\Delta t}{2}S^{n+1}$. With $S^n$ they lag by half a step. A centering samples the
+state and never the time, so that lag is first order for every centering.
+`FiniteVolumeForceApplicator.recenter` (called from `after_runtime_control`) evaluates the law again
+at the state at which the step staged it. So only the dependence of the law on the clock
+moves. It adds the difference of the shifts to $\mathbf u$ and $T$ as the recovery forms them
+($\boldsymbol\delta$ and $\delta^2/2C_v$).
+Obstacles and the centering keep their own sources. `recenter` runs only for a law that
+control has driven. The LBM does the same (`recenter_driven_forcing`, [forcing](forcing.qmd)).
+So the two families share one rule. **The source of a step is the
+law's at $t^n$. Every half-step term belongs to the level it is projected at.**
+
+A probe that is not part of the repository measured the numbers of this section on 2026-10-08.
+It ran the case `testing/finite_volume_2d_uniform` (then named `testing/dugks_finite_volume_2d_uniform`), a
+periodic box of $n\times4$ cells. The commit of 2026-10-11 recorded them.
+
+The first measurement is a standing wave in a periodic box, forced by $g(t)=1+200\,t$, against
+the exact acoustic solution. The density response was low
+by 8.8%, 4.5% and 2.2% at 64, 128 and 256 cells. It is now low by 0.15%, 0.04% and 0.01%.
+For a shear mode forced by a driven linear rate, the growth was 3.1% (explicit) and 2.8%
+(trapezoid) short at 48 cells. The shortfall halved with the step. It is now 0.7% and
+0.4% (`tests/solver/finite_volume/forcing/test_driven_forcing.py`).
+
+For a law that depends on the state as well as the clock, one error stays first order: the
+second sample of the trapezoid centerings. The step takes that sample at the state predicted
+for $t^{n+1}$ but with the value of the law for $t^n$. The error is 0.09% at 192 cells for a
+rate that doubles in 30 steps. A constant or state-independent law is second order. The state
+lag of the explicit centering is its own definition, not a timing error.
+
+Two things that looked like force residuals are not residuals. First, the density response of
+a standing-wave force at 64 cells is 1.3% to 3% low at later times with the first-order
+reconstruction (`solver.transport.reconstruction.muscl: false`). The shortfall halves with the
+cell size: 0.9867, 0.9936 and 0.9968 at 64, 128 and 256 cells, to $t=0.064$. With MUSCL the
+response is exact to $5\times10^{-4}$, so the force path is not at fault. Second, an obstacle
+that moves under a control track cannot meet the force path at all. A pose binding moves an
+obstacle between steps (`apply_binding_plan`), and the step evaluates an obstacle at the clock
+that the rollout starts from.
+
+## Time centering
+
+The volume update [@Wu2016] uses $(\Delta t/2)(S^{n+1}+S^n)$. The collide and bar
+coefficients (`collide_source_coeff`, `bar_source_coeff`) match the
+single-$S$ rearrangement. `force_centering` chooses which $S$ the step stages:
+
+| Policy                | Behaviour                                                                                                                                           |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `explicit`            | $S^{n+1}\approx S^n$ (default)                                                                                                                      |
+| `midpoint`            | Reassembles continuum $F$ at $\mathbf u^*=\mathbf u+(\Delta t/2)G^n$                                                                                |
+| `trapezoid`           | Takes the observables of an Euler predictor. Stages $(S^n+S^{n+1})/2$ and does not commit the law state twice.                                      |
+| `trapezoid_corrector` | Collides and advects as a predictor, restores $t^n$, then makes a second pass with the averaged $S$.                                                |
+| `characteristic`      | Uses the cell $S^n$ in collide. The face pass injects $(S_{\mathrm{face}}+S_{\mathrm{foot}})/2$. The cell bar-plus defers the force. |
+
+## Step path
+
+```mermaid
+flowchart LR
+  subgraph dugks [FiniteVolumeSolver]
+    A[assemble continuum sources] --> B[stage S^f / S^g]
+    B --> C[collide + bar-plus]
+    C --> D[advect FV fluxes]
+    D --> E[finalize observables]
+  end
+  subgraph limited [optional limiter]
+    D --> F[realizability limiter]
+  end
+```
+
+1. Before collide, `FiniteVolumeForceApplicator.stage` merges IBM and `forcing_term`,
+   builds the population packs and writes `grid_sf` and `grid_sg`.
+2. Collide and bar-plus consume the scratch sources. The characteristic mode keeps the cell
+   bar force-free.
+3. Finalize: the observables that the step recovers from the transformed populations carry the
+   half step of the staged source (previous section).
+
+The limiter does not own forcing. It sees the same observables and populations as plain
+DUGKS.
+
+## IBM on DUGKS
+
+The shared marker assembly returns continuum $(\boldsymbol F,\,W+Q)$. The DUGKS
+maps $\boldsymbol F\to S^f$ and $W+Q\to S^g$ only. It must never duplicate work on
+$S^f$. [Immersed boundary](immersed-boundary.qmd) gives the overview and the contrast with the LBM.
+
+## Tests
+
+```bash
+pytest tests/solver/finite_volume/forcing
+```
+
+## Sources
+
+- The DUGKS finite-volume step follows [@Kallikounis2022].
+- The DUGKS force template follows [@Wu2016].
+- The thermal compressible force moments follow [@Li2023].
+- The isothermal Guo source is the contrast [@Guo2002a].
+- The IBM energy of the LBM follows [@Lerogeron2025].
+- The compressible forcing of homogeneous isotropic turbulence follows [@Petersen2010].

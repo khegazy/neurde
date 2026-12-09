@@ -1,0 +1,174 @@
+---
+title: "LBM Boundary Conditions"
+date: 2026-07-19
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page documents the boundary-condition architecture of the LBM solver.
+It describes the implemented behavior. The known limitations are on the two detail pages.
+It does not catalog boundary conditions that exist only as plans.
+
+This page is the overview. It gives the architecture, the order of one step and a map to two detail pages.
+[LBM domain boundaries](domain-boundaries.qmd) covers the faces of the domain.
+[LBM obstacle walls](obstacle-walls.qmd) covers the solids inside it.
+Read this page first, then the page for the boundary that you set.
+
+## Which page to read
+
+| You want to | Read |
+| ----------- | ---- |
+| Set a face of the box: periodic, `neuman`, `inlet`, `wall`, an outflow or the sponge | [Domain boundaries](domain-boundaries.qmd) |
+| Set the `boundary_conditions` block | [Domain boundaries, Domain faces](domain-boundaries.qmd#domain-faces) |
+| Choose a fixed or a free mass at an inlet | [Domain boundaries, Inlet](domain-boundaries.qmd#fixed-or-free-mass-mass-fixed-free) |
+| Open a face to waves or a pressure | [Domain boundaries, Pressure outlet](domain-boundaries.qmd#pressure-outlet-pressureoutlet) and [Riemann outflow](domain-boundaries.qmd#riemann-outflow-riemannoutflow) |
+| Put a cylinder, a box, a mesh or a mask in the flow | [Obstacle walls](obstacle-walls.qmd) |
+| Set the `obstacles` block and the keys of its `wall:` block | [Obstacle walls, Configuration](obstacle-walls.qmd#configuration) |
+| Choose halfway or Bouzidi walls | [Obstacle walls, Obstacle-wall geometry](obstacle-walls.qmd#obstacle-wall-geometry) |
+| Set a thermal or a magnetic wall | [Obstacle walls, Robin face and thermal walls](obstacle-walls.qmd#robin-face-and-thermal-walls-robin-thermal-adiabatic-robin) |
+| Moving obstacles (the LBM refuses them) | [Obstacle walls, Moving obstacles](obstacle-walls.qmd#moving-obstacles) |
+| Know how a face or a wall is built, and in which order a step applies them | This page |
+
+## Domain boundaries and obstacle walls
+
+The implementation separates two concerns:
+
+- **Domain boundaries** act on the domain faces of the Cartesian domain.
+  Under `boundary_conditions`, declare `Periodic` (optional) and per-axis
+  `x` / `y` / `z` blocks with `low` / `high` slots. Each slot has one primary
+  `type` (for example `inlet`, `neuman`, `characteristic_outflow`). A slot can
+  include a nested `absorbing: { width, sigma_max }` for an acoustic sponge on
+  that face.
+- **Obstacle walls** (bulk solids) represent objects *inside* the domain through
+  discrete fluid–solid links and bounce-back-style population rules. Configure the
+  geometry under `obstacles` (`enforcement: link_wall`). The nested `wall` block selects
+  the momentum and thermal policies. This is **not** continuum Peskin IBM. That path is
+  [Immersed boundary](../kinetic-theory/immersed-boundary.qmd) /
+  [LBM continuum IBM](continuum-ibm.qmd).
+
+Geometry classes own masks and indices only. `WallManager` and the policies under
+`neurde/solver/lbm/boundaries/walls/conditions/` own the boundary physics.
+
+```mermaid
+flowchart LR
+  C[Hydra case] --> D[build_domain_boundaries]
+  C --> O[Obstacle loader]
+  D --> W[BoundaryWrapper]
+  O --> G[Geometry masks]
+  G --> M[WallManager]
+  M --> L[Fluid-solid links]
+  L --> P[Momentum and thermal policies]
+```
+
+### Construction path
+
+`build_domain_boundaries` in `neurde/solver/lbm/boundaries/face_compose.py` turns the
+config into runtime objects. The LBM solver calls it while it builds its components.
+Every object is made in the run's context:
+
+- `build_domain_boundaries` reads the typed `BoundaryConditions`, records the
+  `Periodic` axes (streaming handles them), and lowers the faces with
+  `build_boundary_objects_from_faces`. That function groups the faces of one type with identical keys and builds `BaseBoundary` instances with `from_face_specs`. It appends at most one `FaceAbsorbingSponge` from the nested `absorbing`. A face type that the LBM
+  solver does not implement is an error. `build_domain_boundaries` then returns a
+  `BoundaryWrapper` that applies the objects in compose order. Each object takes the
+  run's `Numeric` (precision and device) at construction. It re-derives what it reads
+  from the live solver in `refresh_from_solver`, which the solver calls whenever it
+  refreshes its grid.
+- `load_obstacles` reads `obstacles`, splits each `link_wall` entry into geometry
+  kwargs and a `WallConditionConfig` wall policy, and returns the case's obstacles.
+  `CaseObstacles` holds the link-wall geometries and the continuum-IBM obstacles. The
+  solver holds them as `obstacles` (`LBMObstacles`, an `Obstacles`). Once the lattice
+  and the equilibria exist, the solver builds `obstacles.walls`, a `WallManager`, from
+  the link walls, and `obstacles.immersed`, a continuum-IBM manager, from the rest.
+  Runtime control and resume move, resize and restore an obstacle through `obstacles`,
+  whichever way the solver enforces it and whichever family steps it.
+
+Package layout:
+
+| Path | Role |
+|------|------|
+| `base.py` | `BaseBoundary` API for outer-face conditions |
+| `wrapper.py` | Container of the domain boundary conditions |
+| `face_compose.py` | Typed `BoundaryConditions` → `BoundaryWrapper` (`BaseBoundary` + sponge instances) |
+| `registry.py` | `LBM_BOUNDARY_REGISTRY` and `register_lbm_boundary`: the class of each face `type` |
+| `plugins.py` | Imports `domain/` so that each class registers |
+| `boundary_ops.py` | Out-of-place face writes for training |
+| `domain_face.py` | LBM `(dim, bnd)` ↔ shared `FaceSpec` / `DomainFaceRef` |
+| `domain/` | Primary face boundary condition classes (`Neuman`, `Inlet`, the open faces) |
+| `modifiers/` | Post-step modifiers (`FaceAbsorbingSponge`) |
+| `domain/lodi.py` | LODI / CBC kernels (`LodiState`, `WaveAmplitudes`) |
+| `walls/` | Links, `WallManager`, wall policies |
+
+A plugin adds a face with a config model, an LBM class and a finite-volume behaviour. The recipe is in
+[Boundary faces in Python](../api/boundaries.qmd#extend-it). `face_compose` looks the LBM
+class up by `type`.
+
+The `ghost_cells` of a finite-volume behaviour tells how the face forms the cells past it. The default
+`"state"` means that the face states its state. `"copy"` copies the cell at the face, and
+`"mirror"` mirrors the cells at it. The built-in behaviours are in
+`neurde/solver/finite_volume/boundaries/faces.py`. The solver refuses a face with no behaviour by name,
+with the list of the registered tags.
+
+Put custom obstacle geometries
+under `obstacles` with a nested `wall` block. The built-in geometries live under
+`neurde.obstacles.geometry`.
+
+## Integration order
+
+One LBM trial applies boundaries in this order:
+
+1. Collide.
+2. Domain-decomposition communication.
+3. Advect and stream, including the domain-face boundary behavior.
+4. Apply the obstacle and thin-wall policies after streaming.
+5. Recompute the observables and the equilibrium populations.
+
+Obstacle walls run eagerly through
+`LBMSolver._apply_obstacles`. They stay outside the compiled collide/advect
+graph on purpose, because the static link lists require irregular per-direction
+indexing.
+
+The post-stream placement matters. A fluid population that streams along
+direction \(q\) into a solid neighbor is available at the solid-side endpoint
+of the link. The wall condition uses that value to reconstruct the unknown
+incoming population in direction \(\bar q\) at the fluid node.
+
+## Configuration
+
+The `boundary_conditions` block is in [LBM domain boundaries](domain-boundaries.qmd#domain-faces).
+The `obstacles` block, the keys of the `wall:` block, the lengths and the units are in [LBM obstacle walls](obstacle-walls.qmd#configuration).
+
+## Known limitations
+
+The limits of the faces are in [LBM domain boundaries](domain-boundaries.qmd#known-limitations).
+The limits of the obstacle walls are in [LBM obstacle walls](obstacle-walls.qmd#known-limitations).
+
+## Validation
+
+The tests of the faces are in [LBM domain boundaries](domain-boundaries.qmd#validation).
+The tests of the obstacle walls are in [LBM obstacle walls](obstacle-walls.qmd#validation).
+
+## Sources
+
+This page cites no source of its own.
+Each detail page cites its own: [domain boundaries](domain-boundaries.qmd) and [obstacle walls](obstacle-walls.qmd).
+
+## Related plans
+
+Neurde ships continuum IBM (see
+[Immersed boundary](../kinetic-theory/immersed-boundary.qmd)). Only leftovers remain
+in [continuum_ibm.md](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/continuum_ibm.md).
+
+- [ALD impermeable particles](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/ald_impermeable_particles.md)
+- [Corrected MEA plan](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/mea_lorenz_2009.md), after [@Lorenz2009]
+- [Corrected MEA plan](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/mea_chen_2013.md), after [@Chen2013]
+- [Lees–Edwards bulk shear](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/lees_edwards_shear.md)

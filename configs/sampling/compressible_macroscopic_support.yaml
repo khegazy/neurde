@@ -1,0 +1,33 @@
+# Synthetic pretraining sampling: the whole support of the compressible G closure.
+#
+# The ranges are wide, and `support` draws again each cell whose state the Levermore
+# closure cannot solve on the lattice. The closure states its own edge
+# (`edge_ratio`: the energy flux over the energy, inside the hull of the node
+# velocities), so no range is calibrated to a flow. Every state below the edge solves
+# (no failure in 600k draws at gamma 1.2, 1.4 and 1.667), and the density only scales
+# the populations, so its range does not matter.
+#
+# The labels steepen towards the edge: the log of a population changes as 1 / (1 - r)
+# for a ratio r, so a derivative of about 1e4 at the limit `max_edge_ratio` of 0.999. With
+# these ranges 21% of the draws have r above 0.9 and 2% lie in [0.99, 0.999), because the
+# box reaches speeds that the lattice cannot hold. A lower limit or a smaller
+# `velocity.max` trades coverage of the edge for labels that are easier to fit. A lattice
+# shift moves the support to `shift - 1 < H u / E < shift + 1`, so a shifted lattice needs
+# a wider `velocity.max`.
+#
+# Selected via: defaults: [sampling: compressible_macroscopic_support]
+generation_mode: macroscopic
+density:
+  distribution: uniform
+  low: 0.4
+  high: 2.2
+velocity:
+  distribution: uniform
+  max: 1.0
+temperature:
+  distribution: uniform
+  low: 0.02
+  high: 0.95
+support:
+  max_edge_ratio: 0.999
+  max_rounds: 100

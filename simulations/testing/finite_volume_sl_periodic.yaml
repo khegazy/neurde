@@ -1,0 +1,38 @@
+# Semi-Lagrangian finite-volume solver on a periodic 1-D box (``solver.transport.type = semi_lagrangian``).
+#
+# A right-moving acoustic wave of the Euler equations on a gas at rest; the transport test
+# replaces it with the exact eigenvector of the linearised kinetic model.
+#
+# Run: python -m neurde.apps.simulate case=testing/finite_volume_sl_periodic
+
+defaults:
+  - /solver: finite_volume_semi_lagrangian
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: periodic_1d
+
+id: finite_volume_sl_periodic
+group: testing
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [128]
+    length: [1.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 2000
+    length: 0.1
+    unit: "-"
+
+physics:
+  parameters:
+    dimension: 1
+    specific_heat_ratio: 1.4
+    # The oracle (tests/support/finite_volume_acoustics.py) relaxes f and g at one tau: Pr = 1.
+    prandtl: 1.0
+    dynamic_viscosity: 1.0e-03

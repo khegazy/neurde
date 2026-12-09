@@ -1,0 +1,11 @@
+# Coarse-grain a case's full-resolution rollout onto a smaller grid (python -m
+# neurde.apps.coarse_grain). Every other field is the task model's own default
+# (``CoarseGrainTaskConfig``), so that a field the case's ``coarse_grain:`` block sets is told
+# from one the command line set.
+#
+# Paths derive from the composed case physics:
+#   input:  paths.data_root/<case.simulation_subdir>/tiers/full/rollout.*
+#   output: paths.data_root/<case.simulation_subdir>/tiers/<N>/rollout.*
+#
+# Set data_tier=<tier> or override task.targets_spatial=[128,128] directly.
+name: coarse_grain

@@ -1,0 +1,37 @@
+# Raw finite-volume Sod smoke.
+#
+# Run: python -m neurde.apps.simulate case=testing/finite_volume_raw_sod
+
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: open_ends
+
+id: finite_volume_raw_sod
+group: testing
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [64]
+    length: [1.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 500
+    length: 0.05
+    unit: "-"
+
+physics:
+  parameters:
+    dimension: 1
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 1.0e-05
+initial_conditions:
+  interface: 0.5
+  left: { density: 1.0, pressure: 0.15 }
+  right: { density: 0.125, pressure: 0.015 }

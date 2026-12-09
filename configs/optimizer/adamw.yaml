@@ -1,0 +1,10 @@
+# AdamW preset — override at launch, e.g. optimizer.lr=5e-4 (see configs/README.md)
+
+# torch.optim.AdamW. Any torch.optim or pytorch_optimizer class works by name, and every
+# other key is a keyword argument of it (betas, eps, ... are added the same way).
+type: AdamW
+# The peak rate: a scheduler scales it (fixed_warmup ramps up to it, onecycle_lr peaks at
+# it).
+lr: 5.0e-4
+# Decoupled weight decay.
+weight_decay: 0.0001

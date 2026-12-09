@@ -1,0 +1,11 @@
+# Closed domain (periodic / no mass flux): warn on mass drift.
+#
+# Selected via: defaults: [/conservation_monitor: closed] or conservation_monitor=closed
+enabled: true
+expect: closed
+action: warn
+check_at_end: true
+tracker_prefix: conservation
+mass_rel: 1.0e-8
+momentum_rel: null
+energy_rel: null

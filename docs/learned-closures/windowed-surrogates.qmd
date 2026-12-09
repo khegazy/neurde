@@ -1,0 +1,459 @@
+---
+title: "Windowed surrogates: what an input window gives"
+date: 2026-10-16
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+A block-CNN surrogate (`neurde/solver/surrogate/models/block_cnn.py`) predicts the next
+coarse frame of a flow. This page asks two questions. First, what happens when the surrogate
+sees the last `history` frames instead of one? Second, does the surrogate need the
+mesoscopic populations `F`, or do the macroscopic fields $(\rho, \mathbf{u})$ suffice?
+The second is the Mori–Zwanzig question. A filtered state is not Markov, so memory is
+expected to help most where the state is least complete.
+
+::: {.callout-warning}
+The page covers one flow (a doubly periodic shear layer), one trajectory split in time, one
+architecture and 2 seeds. The test split is the last 30 % of the same trajectory, not a
+different flow. The runs last 10 epochs and are not tuned. The page scores open-loop
+rollouts from 8 start times.
+:::
+
+## Data
+
+The data come from the doubly periodic double shear layer
+(`simulations/doubly_periodic/shear_layer.yaml`) at Re = 5e4 and Ma = 0.1. The run uses 512²
+cells for 20,000 steps and records every 4th step (`io=hdf5_async_compression`,
+`save_every_n=4`). `neurde.apps.coarse_grain` then box-filters the data in space with
+`time_method=last` to 128², 64² and 32² (coarsening 4, 8 and 16). The repo case is 512² and
+20,000 steps. The 512² simulation took 136 s on one GPU. The 109 GiB file is the largest,
+and the tiers are 9.2, 1.1 and 0.1 GiB. This page uses the 64² tier (2500 frames) and the
+32² tier (1250).
+
+The splits run in time. Training takes the fraction 0 to 0.5 of the frames, validation 0.5
+to 0.7 and test 0.7 to 1.
+
+## The bars to beat
+
+Holding the state is not the bar here. The coarse step is short compared with the time the
+flow takes to change. The velocity is therefore smooth in time, and a window extrapolates it
+almost exactly. The table gives the one-step mean squared error of the velocity on the test
+split (about 150 frames):
+
+
+| Tier | Hold state | Linear extrapolation $2u_t - u_{t-1}$ | Quadratic $3u_t - 3u_{t-1} + u_{t-2}$ |
+| --- | --- | --- | --- |
+| 128² | 7.1e-10 | 5.0e-13 | 5.7e-15 |
+| 64² | 2.6e-9 | 6.1e-12 | 2.7e-13 |
+| 32² | 8.1e-9 | 6.2e-11 | 8.7e-12 |
+
+A surrogate that cannot beat the linear row has not used its window.
+
+## What the surrogate is
+
+The surrogate is `block_cnn` with `block_size=1`, 6 circular 3×3 convolutions of 64
+channels, bf16 autocast and `torch.compile`. It trains with MSE on the next frame's density
+and velocity. The loss is the same for every arm, so the arms differ only in input. The
+`physics` representation ([Population representation](representation.qmd)) centres and
+scales the state, extended to observables. It measures $\rho$ from 1 in units of
+$(u_\mathrm{ref}/c_s)^2$ and $\mathbf{u}$ in units of
+$u_\mathrm{ref} = \mathrm{Ma}\,c_s$. It uses the same `physics_scale` as the populations,
+so no data statistics enter.
+
+- **meso → macro**: the input is the populations `F`. The network predicts the residual of
+  `F`, and the density and velocity are their moments (`dists=[F]`).
+- **macro → macro**: the input is $(\rho,\mathbf{u})$. The network predicts their
+  residual (`dists=[]`, `observables` and `output_observables` of density and velocity).
+- **window**: `history=m` frames of whichever the input is (`<name>_lag<j>`). The dataset
+  reads `m` from the model, and `input_history_stride` sets the spacing of the frames.
+- **`history_input`**: `frames` feeds the window as it is. `differences` feeds the current
+  frame and the successive differences times `history_scale`. The code forms the
+  differences in the fp64 of `Fields`, before the cast.
+- **`extrapolation_order`**: the network predicts a correction to the window's polynomial
+  extrapolation (order 1: $2x_t - x_{t-1}$) instead of to the current frame.
+- **`output`**: `residual` makes the network predict a correction to that base. `direct`
+  makes it predict the next state. `block_cnn` defaults to `residual` and `fno` to `direct`.
+  A direct network has no base, so it refuses an `extrapolation_order` above 0.
+  `tendency` is a residual whose correction is the network output times the Courant
+  number of the step (see [The time of a step](#the-time-of-a-step)).
+
+The window, the representation and `output` belong to every network surrogate
+(`NetworkSurrogate` in `neurde/solver/surrogate/network.py`). The FNO takes them as well as
+the block CNN. The runs on this page use `output=residual`.
+
+
+## Results (64² tier, test split, one-step velocity MSE)
+
+Hold is 2.57e-9. Linear extrapolation is 6.1e-12.
+
+| Variant | window | macro → macro | meso → macro |
+| --- | --- | --- | --- |
+| frames | 1 | 2.6e-9 | 3.9e-9 |
+| frames | 2 | 3.3e-9 | 4.1e-9 |
+| frames | 4 | 2.5e-9 | 3.7e-9 |
+| frames | 8 | 2.6e-9 | 3.8e-9 |
+| differences | 2 | 7.9e-11 | 1.3e-10 |
+| differences | 4 | 1.1e-10 | 1.3e-10 |
+| differences | 8 | 1.5e-10 | 1.9e-10 |
+| differences + linear base | 2 | 1.9e-11 | 2.6e-11 |
+
+The table gives the mean of 2 seeds. The window-1 row has no differences. The same
+ordering holds on the 32² tier. Hold is 8.2e-9. Frames give 9.4e-9 to 1.1e-8 for macro and
+1.0e-8 to 1.6e-8 for meso. Differences give 3.1e-10 (macro, m = 2) and 5.3e-10 (meso,
+m = 2).
+
+What it says:
+
+1. **Fed as raw frames, a window does nothing here.** Every frames row is at or above the
+   hold-state error. The macro rows give 2.5e-9 to 3.3e-9 and the meso rows 3.7e-9 to
+   4.1e-9. The change between two
+   frames is about $10^{-3}$ in the input units of the network. That is below what the first
+   layer resolves in bf16, and a small signal beside the frames themselves in fp32. An fp32
+   rerun improved the one-step error by about 5 %.
+2. **Fed as differences, the same window is worth a factor of 20 to 30.** The macro arm at
+   m = 2 reaches 7.9e-11, against hold 2.6e-9.
+3. **With a linear-extrapolation base,** the surrogate is 110 to 170 times better than
+   holding the state. It is within 2 to 4 times of linear extrapolation itself (1.9e-11
+   against 6.1e-12). The two seeds give macro 1.5e-11 and 2.3e-11, and meso 1.9e-11 and 3.4e-11.
+4. **Observables beat populations as input at this small step**, at every window and in every
+   variant. The margin is 16 to 38 % with differences and 28 % with the linear base, over 2
+   seeds. This does not hold at the larger step below. The mesoscopic arm has more channels
+   and a harder target: nine populations whose moments only matter.
+5. **A longer window does not help.** In the differences variant the error grows from m = 2
+   to m = 8 (macro 7.9e-11 to 1.5e-10). At this coarse step the extra frames carry no more
+   than the first difference does, and they add inputs.
+
+## How rough is this flow? Four flows compared
+
+Whether extrapolation works over a stretch of steps depends on the flow. The doubly
+periodic shear layer is a smooth, periodic, low-Mach 2D flow. The same measurement on
+three other runs gives the relative L2 error of the velocity $s$ steps ahead. The runs use
+their native grid and 8000 steps (20000 for the forced run). Each records every 4th step.
+The test fraction is 0.7 to 1, with 24 start times. The runs are:
+
+- `kolmogorov/Re-50k_Ma-1en1` (256²): despite its name an *unforced* double shear layer. It
+  has the same initializer as the shear-layer cases and a thicker, smoother layer
+  (`lambda: 30`). The profile is `tanh(lambda (y - 1/4))`, so a larger `lambda` is sharper,
+  and the DPSL cases use 80. It has no forcing term. It is the DPSL again, with a smoother
+  layer, not a Kolmogorov flow.
+- `homogeneous_isotropic_turbulence/Re-50k_Ma-1en1` (128²): decaying 2D turbulence.
+- the same case with linear forcing at constant energetics (entropic BGK, `forcing_term:
+  {type: linear, rate_policy: bassenne, target_u_rms: 0.04, solenoidal: true}`). The run
+  is stationary at $u_\mathrm{rms}$
+  = 0.0405, but 2D forcing condenses the flow into one large vortex (see the poster's
+  gallery). The run used the exact-difference source, which the code no longer has. Guo
+  takes the polynomial or the entropic equilibrium, and the forcing gate refuses a learned
+  `F` equilibrium, so this is the numeric entropic one.
+
+| | DPSL λ = 80, 64² tier | DPSL λ = 30, 256² | decaying 2D HIT, 128² | forced 2D HIT, 128² |
+| --- | --- | --- | --- | --- |
+| hold error at which linear extrapolation stops beating hold | 3.8 % | 5.6 % | about 20 % | about 20 % |
+| linear / hold at a hold error of about 1 % | 0.35 | 0.25 to 0.44 | 0.17 | 0.27 |
+| quadratic better than linear up to a hold error of | 1 to 2 % | 1.5 to 3 % | 1 to 2 % | not computed |
+
+None of the four is rough in time. In each, extrapolation beats holding the state until the
+state has changed by 4 to 20 %. The DPSL is not an outlier among them. The two DPSL columns
+are one flow at two layer thicknesses, so they are not independent evidence. The regime
+found here is therefore not special to this case. But three of the four are shear layers or
+vortex-dominated flows with a few large coherent structures. None is a forced flow with a
+sustained cascade (a Kolmogorov flow, which the repo does not have). None has shedding,
+shocks or three-dimensional turbulence. Those would move the stride at which a window has to
+do more than extrapolate towards the step itself. No run has tried them.
+
+## A larger time step: where extrapolation fails
+
+The step above is so short that a window is worth only a finite difference. Longer strides
+show where that stops. The table extrapolates the velocity over each stride (relative L2
+error, test fraction, 512² teacher box-filtered to the grid, 24 start times):
+
+| Stride (fine steps) | 8 (this tier's step) | 32 | 64 | 128 | 256 | 512 |
+| --- | --- | --- | --- | --- | --- | --- |
+| hold, 64² | 1.3e-3 | 5.1e-3 | 1.0e-2 | 2.0e-2 | 3.8e-2 | 6.6e-2 |
+| linear extrapolation / hold, 64² | 0.048 | 0.19 | 0.35 | 0.62 | 1.00 | 1.38 |
+
+At 256 fine steps (32 coarse steps of the 64² tier) extrapolation is no better than holding
+the state, and quadratic is worse. A surrogate there must learn the dynamics. The same
+tier gives the data, with no new simulation. The settings `block_size=32`,
+`input_history_stride=32` and a dataset target 32 frames ahead (`pred_length=32`,
+`n_targets=1`, `temporal_sampling=linear`) use every frame of the tier as a start.
+A block surrogate maps a state `block_size` steps ahead and advances the clock by that
+many. The dataset builder therefore passes `step_spacing=block_size` to the dataset
+(`neurde/data/dataset_kwargs.py`), and
+the dataset samples only the pairs whose recorded steps (`time/time_index`) are that far
+apart. On a rollout recorded every $N$-th step, the dataset leaves out the pairs at its ends
+(step 1, a final step off the cadence). It refuses a rollout with no pair that far apart,
+and the error names `io.save_every_n`. The tiers number their frames as coarse steps, so
+there a frame is a step.
+
+One-step MSE on the test split at this stride:
+
+| | velocity | density |
+| --- | --- | --- |
+| hold | 2.28e-6 | 2.01e-7 |
+| linear extrapolation | 2.33e-6 | 6.9e-7 |
+
+Macro → macro, window of raw frames, test split, 64², mean of 2 seeds:
+
+| window $m$ | velocity MSE | density MSE |
+| --- | --- | --- |
+| 1 | 1.2e-6 | 2.2e-7 |
+| 2 | 1.1e-6 | 9.6e-8 |
+| 4 | 8.4e-7 | 3.0e-8 |
+| 8 | 9.6e-7 | 2.2e-8 |
+
+- **The model learns dynamics at this step.** It is 2 to 3× below hold on the velocity (6×
+  on the validation split), with no window.
+- **Density shows a memory effect.** With a single frame the density error is the hold error
+  (2.2e-7 against 2.0e-7). It falls by 2× with two frames, 7× with four and 9 to 10× with
+  eight, to about a tenth of the hold error. The two seeds agree to 20 %. No run explains
+  why the density needs history and the velocity does not. One untested guess is that the
+  density carries compressive, acoustic content whose phase one frame does not fix.
+- **The velocity gain from the window is modest.** It saturates by $m = 4$ (about 30 % below
+  $m = 1$), and $m = 8$ is not better.
+- **Mesoscopic input needs the differences to show the density effect.** The losses
+  are the next frame's density and velocity, or those plus $F$. Fed as raw frames with
+  either loss, the meso arm keeps the density at the hold error for every window. The
+  density error is 2.0e-7 at $m$ = 1, 2 and 4. The velocity error of the meso arm falls from 1.2e-6 to 8.1e-7. With
+  `history_input=differences` (one seed) the meso density error falls the way the macro one
+  does. It is 2.0e-7, 9.4e-8 and 2.8e-8 at windows 1, 2 and 4. A macro window needs no such
+  help.
+
+This section has one trajectory and two seeds (one seed for the differences and $F$-loss
+rows), at 64² and stride 32 only.
+The validation numbers of this section need the block-surrogate evaluation fix below.
+
+## Open-loop rollouts (64², seed 1, test split)
+
+Relative L2 error of the velocity after $h$ steps of feeding the model its own output and
+its own window, mean over 8 start times:
+
+| $h$ | 1 | 2 | 4 | 8 | 16 | 32 | 64 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| hold | 0.0013 | 0.0026 | 0.0053 | 0.0105 | 0.0205 | 0.0388 | 0.0665 |
+| macro, differences, m = 2 | 0.0003 | 0.0006 | 0.0016 | 0.0051 | 0.0216 | 79 | diverged |
+| macro, linear base, m = 2 | 0.0001 | 0.0004 | 0.0012 | 0.0041 | 0.0155 | 0.0628 | 5.9 |
+| meso, linear base, m = 2 | 0.0001 | 0.090 | 0.93 | 8.8 | 16 | 16 | 16 |
+
+The macro surrogate with the linear base beats holding the state by 13× at one step and 4× at
+four. It beats holding by 2.5× at eight and 1.3× at 16. It is worse than holding the state at 32 and diverges by
+64. The mesoscopic surrogate is unstable from the second step. Both train one step at a
+time and see only true frames in training. A rollout feeds back their own errors, which a
+predictor built on differences amplifies. Multi-step (rollout) training is the next step,
+and no run has done it.
+
+## Width scaling (64², window 2, differences + linear base, seed 1)
+
+Best validation velocity MSE (the 10-epoch run's minimum, one seed) against the number of
+parameters, from the hidden width 8 to 256 (six 3×3 layers):
+
+| width | parameters (macro) | macro → macro | meso → macro (parameters) |
+| --- | --- | --- | --- |
+| 8 | 3.6k | 1.3e-10 | 7.7e-11 (3.7k) |
+| 16 | 14k | 1.1e-10 | 8.1e-11 (14k) |
+| 32 | 56k | 1.6e-10 | 2.3e-11 (56k) |
+| 64 | 222k | 2.5e-11 | 2.6e-11 (223k) |
+| 128 | 887k | 2.2e-11 | 1.7e-11 (889k) |
+| 256 | 3.5M | 1.6e-11 | 1.5e-11 (3.5M) |
+
+
+For scale: hold is 5.6e-9 on this validation split. Linear extrapolation is 6.1e-12 on the
+test split. No run has computed it on the validation split.
+
+- **A step, then a slow decline, not a power law.** Below the step the error is flat within
+  seed noise. For macro it is 1.1e-10 to 1.6e-10 from 3.6k to 56k parameters. Above the step
+  the error falls by 1.6× over a 16× increase in parameters (macro 2.5e-11 to 1.6e-11, meso
+  2.6e-11 to 1.5e-11).
+- **The step comes earlier for the mesoscopic input.** It comes at 56k parameters against
+  222k for observables. With the populations, a small network reaches the plateau sooner. At 56k a
+  small macro network is 7× worse than a small meso one.
+- **Both inputs reach the same error at 3.5M parameters** (1.6e-11 and 1.5e-11), at the
+  one-step level. The advantage of observables in the table above holds at 222k parameters and is
+  not asymptotic in size.
+- Each point has one seed, and the seed-to-seed spread is 10 to 40 %. The curve shows the
+  shape of the dependence, not exponents.
+
+## What did not help
+
+- bf16 versus fp32: the one-step error differs by about 5 %, for the macro arm only.
+- A smaller output scale (`residual_scale` 0.1, 0.01, 0.001) and a zero-initialised output
+  layer: the model stays at the hold-state error. The code no longer has these knobs.
+- A quadratic base with a window of 3 (`extrapolation_order=2`) gives a one-step error like
+  the linear base (macro 2.1e-11). Its rollouts are worse (0.014 at 8 steps against 0.0041).
+
+## Architectures
+
+The formulation above is shared. `surrogate=<name>` picks the network inside it:
+
+| `surrogate=` | Network                                                                      | Predicts by default | Grid                                   |
+| ------------ | ---------------------------------------------------------------------------- | ------------------- | -------------------------------------- |
+| `fno`        | Fourier neural operator (`neuralop`)                                         | `direct`            | any                                    |
+| `block_cnn`  | a stack of 3×3 convolutions                                                  | `residual`          | any                                    |
+| `unet`       | U-Net of residual blocks, group normalisation, GELU [@Ronneberger2015]       | `residual`          | divides by `2 ** n_levels`, or padded  |
+| `cno`        | convolutional neural operator, band-limited activations [@Raonic2023]        | `residual`          | divides by `2 ** n_levels`, or padded  |
+| `transformer` | a hidden stream of periodic convolutions, attention and MLPs, with a residual head | `residual`  | periodic, any size                     |
+| `kinetic_transformer` | the same stream, driving a conservative transport and collision of populations | `direct` | periodic, at least the window       |
+
+`unet` and `cno` convolve two spatial axes and wrap around the domain when
+`use_periodic_bc` is true (the default). A case with a wall or an open boundary sets it to
+false, and the convolutions then pad with zeros. A grid that does not divide by the stride
+of the network is padded on its far sides (by wrapping when periodic, by repeating the edge
+cell otherwise) and the output is cropped back. A periodic network commutes with a shift
+of the grid by `2 ** n_levels` cells.
+
+The CNO differs from the U-Net in its activation. Each activation upsamples its input by
+2, applies the leaky ReLU and downsamples it again, so the activation makes no features
+above the band that the grid can hold. The paper resamples with a sinc filter
+[@Raonic2023, Eq. 2.5]. Neurde uses the anti-aliased bicubic filter of PyTorch in its place.
+It is a close low-pass filter and not the same one, so the band limit is approximate. Its
+FLOP count (`torch.utils.flop_counter`) holds the convolutions and leaves out the
+resampling. `use_bn` turns off the batch normalisation of the CNO, whose batch statistics
+differ between training and a long rollout.
+
+### The transformers
+
+`transformer` and `kinetic_transformer` read the density and the velocity of one frame and
+return those of the next frame. The `kinetic_transformer` conserves the mass and the momentum
+of the grid for every weight. The `transformer` has the same hidden stream and no constraint.
+[Learned architectures](architectures.qmd#kinetic-transformer) defines both networks and states
+the hypotheses that they test.
+
+Both networks scale the observables themselves, with $u_\mathrm{ref} = \mathrm{Ma}\, c_s$. They
+need `physics_scale` and no statistic of the data. The case needs an unshifted isothermal
+lattice and a periodic grid of two axes. The grid must be as wide as the transport window.
+
+```bash
+python -m neurde.apps.train case=doubly_periodic/shear_layer task=train_surrogate \
+  solver=surrogate surrogate=kinetic_transformer ++surrogate.physics_scale=0.0577
+```
+
+```bash
+python -m neurde.apps.train case=doubly_periodic/shear_layer task=train_surrogate \
+  solver=surrogate surrogate=unet ++surrogate.hidden_channels=32 ++surrogate.n_levels=3
+```
+
+## The time of a step
+
+One step of a network surrogate is one recorded frame. The frames of a rollout are not one
+solver step apart when the rollout is thinned (`io.save_every_n`, `io.save_burst`), and not
+a fixed time apart when the solver takes a CFL step (finite-volume solver). The dataset therefore gives each
+sample the clock of the frames of its horizon: `horizon_time` and `horizon_index`, the time
+and the step count (`time_index`) of every frame from the input to the last target. A
+surrogate step reads the interval to the next frame from these tables, at the step count of
+its state. The clock of the rollout then follows the data: the time and the step count of a
+predicted frame are those of the target frame. Training counts the steps between targets in
+frames, so a thinned rollout trains in the same consecutive, spaced (`n_targets`) and
+chunked paths as a rollout of every step.
+
+The tables are an input of the sample and no output of the rollout. A carrier with no
+tables, such as a rollout from an initial condition with no data, takes `dt` for every step
+(`block_size` of them for a block surrogate).
+
+Three keys of the model config use the interval. All three take the Courant number
+$\mathrm{Co} = \Delta t\, c / \Delta x$ of the step, where $c$ is the reference speed
+of the velocity set. The number comes from the case and the pair of frames. No statistic of
+the data enters.
+
+- **`time_conditioning: channel`** appends $\mathrm{Co}$ to the input as a constant channel.
+- **`time_conditioning: log_channel`** appends $\log_2 \mathrm{Co}$ instead, so that a jump twice as long is one more unit of the channel.
+- **`output: tendency`** multiplies the correction by $\mathrm{Co}$. The network predicts a
+  rate, so one network serves steps of different times. On a fixed step this is a
+  `residual` with the constant folded into the output scale.
+- **`time_step: <t>`** replaces the tables with one step of time `t`, for a rollout that
+  needs a step of its own, or for a comparison at one time.
+
+A window assumes equally spaced frames. Its `extrapolation_order` rule is approximate when
+the steps differ.
+
+## Obstacles
+
+A network reads the geometry of the case when its model block states `obstacles: [fluid_mask]`.
+The mask is 1 in a fluid cell and 0 in a cell that an obstacle covers. It is one more input
+channel after the window. It is not lagged, not normalized and not predicted, so the channel
+count of the network is `channels` plus one for each field and one for the time of the step
+when `time_conditioning` is on. The key `channels` does not count them.
+
+```bash
+python -m neurde.apps.train case=motion/cylinder_radius_ramp task=train_surrogate \
+  solver=surrogate surrogate=fno "++surrogate.obstacles=[fluid_mask]" \
+  "++surrogate.observables=[density,velocity]" "++surrogate.dists=[]"
+```
+
+Compose adds `fluid_mask` to the `input_obstacles` of the dataset. The dataset reads the mask
+of each frame from the geometry that the rollout file recorded, so a moving obstacle gives each
+sample its own mask. A rollout that starts from a case holds the mask of the case at step
+zero.
+
+An obstacle that a track drives moves in a surrogate run too. The surrogate applies the
+`obstacles.<id>.pose.center` and `geometry.<id>.params` bindings of the case, at the clock of
+the sample or of the rollout, and writes the mask again after each move. It applies no other
+binding, and no alarm or signal. The mask that a step leaves is the mask that the file recorded
+for the next frame. A run with such a binding takes its training samples one at a time, as a
+run with a runtime control does for every family. A rollout file of the surrogate records the
+cells that the obstacles cover.
+
+Four limits apply:
+
+- Only link-wall obstacles have a mask. A case with a continuum immersed-boundary obstacle is
+  refused.
+- The mask follows the position of the obstacle, and nothing follows its wall velocity. A
+  binding that sets a wall velocity alone is refused.
+- The transformers lift the observables and read no extra channel, so they refuse `obstacles`.
+- The loss scores the fluid cells of the input frame. `++task.train.dataset.target_obstacles=[fluid_mask]`
+  scores those of the target frame instead, which differ when an obstacle moves.
+
+## A fix this needed
+
+Validating a block surrogate (`block_size > 1`) asked it for `block_size` accepted steps
+to reach a target `block_size` frames away. But each accepted step already advances
+`block_size` of them. The validation therefore rolled 1024 frames and compared them with the
+frame 32 ahead. The validation loss was meaningless for any block model, and so was the best
+checkpoint that it selects. `evaluate_groups` now counts accepted steps
+(`neurde/evaluation/evaluate.py`).
+
+## Limits
+
+- The runs cover one flow family: periodic, 2D, Ma = 0.1 (see the comparison above). A
+  window that extrapolates is enough on these flows. No run has tried rougher flows.
+- The runs use one trajectory, and the test split is a later time of the same flow. No run
+  has a held-out initial condition (another `epsilon`).
+- The runs use two seeds. The seed-to-seed spread of a one-step error is 10 to 40 %,
+  comparable to some of the differences in the tables.
+- Rollouts diverge after 16 to 32 steps. Nothing here is a long-horizon surrogate.
+- The runs do not train on the 128² tier or the 512² control.
+- The large-step results cover one stride (256 fine steps) and one tier. No run covers other
+  strides or a rollout at the large step.
+
+## Reproducing
+
+The `run_arm`-style command for one arm (macro, window 2, differences, linear base) is:
+
+```bash
+python -m neurde.apps.train case=doubly_periodic/shear_layer \
+  "case.discretization.spatial.grid=[64,64]" case.discretization.temporal.grid=2500 \
+  task=train_surrogate solver=surrogate surrogate=block_cnn \
+  launch.device=cuda launch.compile=true precision.amp_enabled=true launch.tracker.enabled=false \
+  ++surrogate.block_size=1 ++surrogate.hidden_channels=64 \
+  ++surrogate.history=2 \
+  ++surrogate.history_input=differences ++surrogate.history_scale=500 \
+  ++surrogate.extrapolation_order=1 \
+  ++surrogate.representation.input.kind=physics ++surrogate.physics_scale=0.0577350269 \
+  "++surrogate.dists=[]" "++surrogate.observables=[density,velocity]" \
+  "++surrogate.output_observables=[density,velocity]" \
+  "++task.train.dataset.input_dists=[]" "++task.train.dataset.target_dists=[]" \
+  "++task.train.dataset.input_observables=[density,velocity]" \
+  "++task.train.dataset.target_observables=[density,velocity]" \
+  ++task.train.dataset.pred_length=1 "++task.train.loss.mse.observables=[density,velocity]" \
+  ++task.train.loop.epochs=10 ++task.train.loop.patience=100 \
+  +paths.dataset_path=<64^2 tier rollout.h5> ++paths.data_root=datasets
+```
+
+For the mesoscopic arm, use `++surrogate.dists=[F]`, `++surrogate.observables=[]`,
+`++task.train.dataset.input_dists=[F]` and no output observables.

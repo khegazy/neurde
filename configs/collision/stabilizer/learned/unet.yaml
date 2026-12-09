@@ -1,0 +1,14 @@
+# U-Net stabilizer — encoder-decoder with skip connections.
+#
+# Forward inputs: declare on the model's ``closure`` / ``stabilizer`` block (``models/<name>.yaml``).
+#
+# Selected via: defaults: [/collision/stabilizer/learned@stabilizer: unet]
+type: unet
+in_channels: -1
+features:
+  - 32
+  - 64
+  - 128
+  - 256
+alpha_min: 1.0
+alpha_max: 3.0

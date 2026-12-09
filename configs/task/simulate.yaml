@@ -1,0 +1,2 @@
+# Run the case's solver and write its rollout under paths.data_root. Takes no keys.
+name: simulate

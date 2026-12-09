@@ -1,0 +1,111 @@
+---
+title: "Stabilizer"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+# Stabilizer
+
+The stabilizer feeds entropic BGK and related collisions a spatial `stability_scale`. A numeric stabilizer is the stabilizer of the collision, `case.collision.stabilizer`. A collision that states none relaxes at the scale of plain BGK, 2. A learned stabilizer is the model of the task, `model.stabilizer`. Its presets are in `configs/collision/stabilizer/learned/`, and `models/stabilizer_*.yaml` composes them. Set `type` to one of the following. See `neurde/config/components/stabilizer.py`.
+
+| `type`                   | Role                                                                              | Parameters                                                                                                                                                                                                                                                                                                                       |
+| ------------------------ | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `piecewise`              | Piecewise scaling from tolerances                                                 | `tolerances`, `scales` and `input_dists`, which lists each population with its equilibrium, such as `F` and `Feq`                                                                                                                                                                                                                |
+| `entropic`               | Numeric entropic $\alpha$: series near equilibrium, Newton elsewhere              | `input_dists`, which lists `F` and `Feq`. Optional: `max_iterations` (default 20) and `tol`. `tol` is the tolerance on the Newton step in $\alpha$, and $\sqrt{\varepsilon}$ when unset. The code guards $\alpha$ by mirror-population positivity (`project_alpha_positive_populations`)                                         |
+| `mlp`                    | Learned scaling (MLP)                                                             | `layer_widths`. Optional: `input_dists`, `input_observables`, `filter_config`, `alpha_min` and `alpha_max`                                                                                                                                                                                                                       |
+| `cnn`                    | Learned scaling (CNN)                                                             | `conv_filters`, `conv_kernels` and `mlp_widths`. Optional: inputs, `alpha_min` and `alpha_max`                                                                                                                                                                                                                                   |
+| `unet`                   | Learned scaling (U-Net)                                                           | `features`. Optional: inputs, `alpha_min` and `alpha_max`                                                                                                                                                                                                                                                                        |
+| `swin`                   | Learned scaling (Swin)                                                            | The blocks alternate W-MSA and SW-MSA and use a relative window bias, with no APE. The fields are `embed_dim`, `depth`, `num_heads`, `window_size`, `mlp_ratio` and `dropout`. Optional: inputs, `alpha_min` and `alpha_max`                                                                                                     |
+| `vit`                    | Learned scaling (ViT)                                                             | `patch_size`, `embed_dim`, `depth`, `num_heads` and `mlp_dim`. Optional: `dropout` (default 0.1), `in_channels` (default -1, which takes the channel count of the inputs), inputs, `alpha_min` and `alpha_max`. The preset is `configs/collision/stabilizer/learned/vit.yaml`                                                    |
+| `deq`                    | DEQ-style stabilizer                                                               | `layer_widths`. Optional: `input_dists`, `input_observables`, `alpha_min`, `alpha_max`, `deq_max_iterations`, `deq_tol` and the solvers                                                                                                                                                                                                |
+| `entropy_root_deq`       | Entropy-root DEQ surrogate                                                        | Optional: `input_dists` and `input_observables`, `hidden_dim`, `num_layers`, `encoder_kernel`, `update_kernel`, the hint gains, and the DEQ and $\alpha$ fields. The loss is `stabilizer_deq`                                                                                                                                    |
+| `paper_entropy_root_deq` | The entropy-root DEQ as the entropic learned closure paper describes it [@LaraBenitez2026] | `hidden_dim` (multiple of 8), `num_layers`, `activation`, `deq_max_iterations`, `deq_tol`, `f_solver`, `b_solver`, `ift`, `residual_hint_gain` and `newton_hint_gain`, which all have defaults. Optional: inputs, `alpha_min` and `alpha_max`. See [The paper's model](stabilizer-learned.qmd#the-papers-model-paper_entropy_root_deq) |
+| `native_deq`                | Entropy-root DEQ on the native fixed-point solver                                 | `solver` (`max_iterations`, `tol`, `damping`, `check_every`, `adjoint`, `adjoint_max_iterations`, `adjoint_tol`, `neumann_terms`), plus the `entropy_root_deq` architecture and $\alpha$ fields. The loss is `stabilizer_deq`, and the `jac_reg` term scores its Jacobian probe                                                              |
+| `entropy_limiter`        | Scales a cell's departure from equilibrium by its entropy                         | `mode` (`trim`, `homothety`, `median`, `smooth`), `threshold`, `steepness`, `exponent` and `input_dists`                                                                                                                                                                                                                         |
+| `bgk`                    | The scale of plain BGK, 2: what a collision with no stabilizer runs               | Optional: `dist_label` (default `F`). Only a model's `stabilizer` states it, because `case.collision.stabilizer` refuses it                                                                                                                                                                                                      |
+| `kbc`                    | The stabilizer $\gamma$ of the KBC collision                                      | Optional: `rule` (`entropic`, the default, or `regularized`) and `bound` (`contraction`, unset by default). See [The KBC stabilizer](stabilizer-numeric.qmd#the-kbc-stabilizer)                                                                                                                                                  |
+
+## Numeric or learned
+
+A numeric stabilizer computes the scale from the populations of each cell by a fixed rule. It has no weights and needs no training data.
+
+A learned stabilizer computes the scale with a trained network. It needs a rollout to train on and runs the network at every step.
+
+The numeric types are `piecewise`, `entropic`, `entropy_limiter`, `kbc` and `bgk`. Every other type in the table names a learned model.
+
+`case.collision.stabilizer` takes the first four. The `entropic_BGK` collision accepts `entropic`, `piecewise` and `entropy_limiter`, and the KBC collision accepts `kbc`. BGK and MRT accept none. A learned type, and `bgk`, can only be the `stabilizer` of a model.
+
+Every learned type also takes `input_dists`, `input_observables`, `front_end`, `alpha_min` (default 1), `alpha_init` (default 2) and `alpha_max` (default 3).
+
+Both kinds write `stability_scale`, so a collision reads either one. A learned model trains on the scale of a numeric one. The entropic $\alpha$ and the KBC $\gamma$ are different scales, so a learned model fits one collision.
+
+## Where each topic is
+
+Numeric stabilizers, on [Numeric stabilizers](stabilizer-numeric.qmd):
+
+- [Numeric entropic $\alpha$](stabilizer-numeric.qmd#numeric-entropic-alpha) solves the entropy balance of ELBM.
+- [Why $\alpha$ is erratic near equilibrium](stabilizer-numeric.qmd#why-alpha-is-erratic-near-equilibrium) gives the measurements behind the series and the Newton residual.
+- [The KBC stabilizer](stabilizer-numeric.qmd#the-kbc-stabilizer) gives the $\gamma$ of the KBC collision.
+- [Limiters](stabilizer-numeric.qmd#limiters) covers `entropy_limiter` and the shock viscosity of a sensor.
+
+Learned stabilizers, on [Learned stabilizers](stabilizer-learned.qmd):
+
+- [Train a stabilizer](stabilizer-learned.qmd#train-a-stabilizer) gives the commands.
+- [System-parameter input features](stabilizer-learned.qmd#system-parameter-input-features) and [departure-moment features](stabilizer-learned.qmd#departure-moment-features-and-an-mlp-baseline) give the inputs.
+- [Front end and output chart](stabilizer-learned.qmd#front-end-and-output-chart-of-a-learned-model) gives what every learned model owns.
+- [Entropy-root DEQ](stabilizer-learned.qmd#entropy-root-deq) gives the DEQ models and their loss.
+- [Early-frame skip](stabilizer-learned.qmd#early-frame-skip-min_time_index) and [thinned rollouts and bursts](stabilizer-learned.qmd#thinned-rollouts-and-bursts) give what the training data must hold.
+
+The rest of this page is what both kinds share.
+
+## Sources and the stabilizer's equilibrium
+
+A forcing that shifts the macroscopic state that the collision's equilibrium is built
+from leaves $f_{\mathrm{eq}}-f$ with a moment defect $F/2$ (and
+$q/2$). An entropy balance would read that defect as nonequilibrium. The half steps of
+the multipole sources are such a forcing (`forcing_term: {type:
+multipole_sources}`). The solver
+therefore gives the collision `LBMSolver.populations_equilibrium` and passes it
+on (`BaseStabilizer.forward(state_equilibrium=...)`). The model sees the
+equilibrium of the populations' own moments, $\sum f$ and
+$\sum f c/\sum f$, in place of the $F_{\mathrm{eq}}$ in `Fields` for that step. It
+restores the collision's $F_{\mathrm{eq}}$ afterwards. A Guo force does the same (a
+shift of $F/2$ is no departure from equilibrium). This holds for numeric
+and learned stabilizers alike. The collision still relaxes toward the
+source-shifted equilibrium, so the delivered source is unchanged. The section
+[Entropy balance of a forced entropic step](../kinetic-theory/forcing.qmd#entropy-balance-of-a-forced-entropic-step)
+derives the entropy balance of a forced step. It also derives why this choice keeps the
+collision's entropy production nonnegative.
+
+## Reading what the stabilizer did
+
+A stabilizer that is on in every run is a diagnostic as well as a cure. The frequency of its action says
+whether the closure under it is stable. The `piecewise` model reports its activity every step as
+the component `lbm.stabilizer` of the run's simulation statistics:
+
+| metric                | meaning                                                                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `eps_mean`, `eps_max` | the relative departure $\lvert F - F^{eq}\rvert / \lvert F^{eq}\rvert$ of the populations from their equilibrium that the tolerances threshold, averaged over the nodes of a cell, over the grid |
+| `active_frac`         | the share of cells above the first tolerance (where the scale leaves its plain value)                                                                                                            |
+| `saturated_frac`      | the share above the last (relaxed to equilibrium)                                                                                                                                                |
+
+They appear in the console on the cadence of `runtime_logging.every_n` (`[lbm] stabilizer`, next to
+`levermore`'s Newton counts). They appear in W&B and MLflow as `sim_stats/lbm.stabilizer/<metric>`, the mean over
+the steps since the last log (see [configuration](../config/index.qmd)). They appear in the rollout summary
+as `sim_stats_summary/lbm.stabilizer/<metric>_avg` and `_max`. A run whose `active_frac` stays at zero
+never needed the stabilizer. The stabilizer holds a run that lives at a steady few per cent in a quiet region.
+The closure under it has a linear instability that the stabilizer only clamps
+(`docs/notes/research/levermore_g_bulk_instability.md`).
+
+`piecewise` measures `F` against `Feq` only unless `input_dists` also lists `G` and `Geq`. The
+`entropic` model reports its Newton solve as `lbm.entropic`. A model reports an activity of its own by
+implementing `BaseStabilizer.step_diagnostics`, which returns nothing by default.

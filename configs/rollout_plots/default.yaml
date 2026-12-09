@@ -1,0 +1,17 @@
+# Default rollout file visualization: multi-field video, all plottable observables.
+backend: matplotlib
+output:
+  format: png # png | jpg | svg | pdf
+  dpi: 150 # raster formats; a figure is laid out at 100 px per inch
+rollout:
+  mode: video
+  fields: null
+  stride: 1
+  # null = ~20 progress lines per encode phase; raise for very long rollouts
+  progress_every_n: 100
+  video:
+    enabled: true
+    fps: 30
+    cmap: null
+    symmetric: false
+    grayscale: false

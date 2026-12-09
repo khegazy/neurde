@@ -1,0 +1,6 @@
+# Zero-gradient (Neumann) open faces on both x faces: the ends of a 1-D shock tube or blast.
+x:
+  low:
+    type: neuman
+  high:
+    type: neuman

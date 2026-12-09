@@ -1,0 +1,89 @@
+# The data of the step-network normalization test: two testbeds, each a 4 x 4 grid of regimes
+# that differ in physics, simulated at 256^2 and restricted to 128^2.
+#
+#   reference_shear --> coarse_shear        reference_hit --> coarse_hit
+#
+#   python -m neurde.campaigns.grid.run campaigns/grid/step_normalization_data.yaml \
+#       launch=<preset> paths.data_root=<root> [--dry-run | --status | --stage <name>]
+#
+# Testbeds: the doubly periodic shear layer (`doubly_periodic/shear_layer`) and decaying 2-D
+# homogeneous isotropic turbulence (`homogeneous_isotropic_turbulence/Re-50k_Ma-1en1`), both
+# weakly compressible isothermal, entropic BGK on D2Q9. The Mach number is a unit choice of
+# that scheme and stays 0.1. The physics that varies is the Reynolds number and the length
+# scale of the flow in cells: the shear-layer steepness `lambda` (a larger value is a thinner
+# layer) and the peak wavenumber `k0` of the turbulence spectrum.
+#
+# Split (the training stages that read this data hold out one regime of each testbed):
+#   Re      5e3  2e4  1e5  5e5
+#   lambda  20   40   80   160      shear layer; the held-out regime is Re 5e5, lambda 160
+#   k0      2    4    8    16       turbulence; the held-out regime is Re 5e5, k0 16
+# Each turbulence regime has three random seeds. The shear layer has one trajectory per regime,
+# because its initial state has no random part.
+#
+# A scan at 256^2 ran all 40 regimes for 10000 steps to the end with no rejected step. The
+# fraction of enstrophy above a quarter of the grid wavenumber stays below 5 % except in the
+# turbulence regime with Re 5e5 and k0 16 (14 %), which is the held-out one.
+#
+# The reference records the observables every 16 steps (a frame holds the state at step 16 m).
+# The coarse tier box-filters each frame to 128^2. A coarse LBM step at 128^2 is two steps of
+# the reference, so one frame is 8 steps of a 128^2 solver. `temporal_factor` equals
+# `save_every_n`, because the coarse tier reads only the recorded frames, and the time method
+# is `last`, which takes the state itself and no time average.
+
+name: step_normalization_data
+
+fixed_overrides:
+  - io=hdf5_async_compression
+  - io.save_every_n=16
+  - io.record_populations=false
+  - io.record_equilibria=false
+  - io.viz.vtkhdf_sidecar=false
+  - case.discretization.spatial.grid=[256,256]
+  - case.discretization.temporal.grid=10000
+
+definitions:
+  reynolds: &reynolds { case.physics.parameters.reynolds: [5000, 20000, 100000, 500000] }
+  steepness: &steepness { case.initial_conditions.lambda: [20, 40, 80, 160] }
+  peak_wavenumber: &peak_wavenumber { case.initial_conditions.k0: [2, 4, 8, 16] }
+  seeds: &seeds { case.initial_conditions.random_seed: [42, 43, 44] }
+  coarse: &coarse
+    - data_tier=128
+    - task.time_method=last
+    - task.temporal_factor=16
+
+stages:
+  - name: reference_shear
+    task: simulate
+    case: doubly_periodic/shear_layer
+    axes:
+      - *reynolds
+      - *steepness
+
+  - name: reference_hit
+    task: simulate
+    case: homogeneous_isotropic_turbulence/Re-50k_Ma-1en1
+    axes:
+      - *reynolds
+      - *peak_wavenumber
+      - *seeds
+
+  - name: coarse_shear
+    task: coarse_grain
+    case: doubly_periodic/shear_layer
+    fixed_overrides: *coarse
+    axes:
+      - *reynolds
+      - *steepness
+    after:
+      - stage: reference_shear
+
+  - name: coarse_hit
+    task: coarse_grain
+    case: homogeneous_isotropic_turbulence/Re-50k_Ma-1en1
+    fixed_overrides: *coarse
+    axes:
+      - *reynolds
+      - *peak_wavenumber
+      - *seeds
+    after:
+      - stage: reference_hit

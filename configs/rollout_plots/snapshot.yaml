@@ -1,0 +1,14 @@
+# Static snapshot (png, jpg, svg or pdf: see output) from a grouped rollout file
+# (.h5 / .bp).
+backend: matplotlib
+output:
+  format: png # png | jpg | svg | pdf
+  dpi: 150 # raster formats; a figure is laid out at 100 px per inch
+rollout:
+  mode: snapshot
+  fields: null
+  time_indices: [-1]
+  static:
+    layout: panels
+    aspect: auto
+    symmetric: false

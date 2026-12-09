@@ -1,0 +1,262 @@
+---
+title: "Hyperparameter Sweeps"
+date: 2026-06-28
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+# Hyperparameter Sweeps
+
+Neurde runs hyperparameter sweeps through **Hydra-native campaign specs** under `campaigns/sweep/`. Each sweep template declares a parameter space, a search backend and a launch preset. The runner (`python -m neurde.campaigns.sweep.run`) dispatches **one job per trial** with Hydra overrides. It does this the same way as an invocation of `python -m neurde.apps.train` or `python -m neurde.apps.simulate` by hand. A template's `task` picks the app. `simulate` runs `neurde.apps.simulate`, and any training task runs `neurde.apps.train`. The runner refuses other tasks.
+
+Sweep YAMLs are **not** Hydra compose roots. They reference a case (`case: flow_around_objects/cylinder`) and emit override strings per trial.
+
+## Quick start
+
+```bash
+# Dry-run: print the command for one representative trial
+python -m neurde.campaigns.sweep.run \
+    campaigns/sweep/train_solver.yaml --dry-run \
+    case=flow_around_objects/cylinder
+
+# Local adaptive search, one trial at a time
+python -m neurde.campaigns.sweep.run \
+    campaigns/sweep/train_solver.yaml +backend=optuna \
+    case=flow_around_objects/cylinder launch=local_cuda
+
+# SLURM on Perlmutter with adaptive search
+uv sync --extra hyperopt
+python -m neurde.campaigns.sweep.run \
+    campaigns/sweep/train_closure.yaml \
+    case=mhd/orszag_tang_vortex \
+    task.population=F \
+    launch=perlmutter_regular \
+    +backend=deephyper
+```
+
+Each trial writes to `outputs/sweeps/<name>/<trial_id>/`. Set `run_root` in the template to override this directory.
+
+## Directory layout
+
+```
+campaigns/sweep/
+  train_closure.yaml      # learned closure pretrain template
+  train_solver.yaml       # Solver training template
+  train_surrogate.yaml    # Surrogate (FNO) training template
+  backends/
+    deephyper.yaml        # CBO defaults
+    optuna.yaml           # TPE sampler defaults
+    nevergrad.yaml        # NGOpt defaults
+
+neurde/campaigns/sweep/
+  schema.py               # SweepConfig, ParameterSpec, ObjectiveConfig
+  run.py                  # CLI entry point
+  search/                 # deephyper, optuna, nevergrad drivers
+
+outputs/sweeps/
+  <sweep_name>/
+    <trial_id>/
+      checkpoints/ …
+      metrics/run_result.json
+      .hydra/ …
+```
+
+## Sweep template anatomy
+
+Generic templates live in `campaigns/sweep/`. The CLI provides the **case**, which every template requires. The CLI also provides the **population** and the **launch** preset, as the header of `train_closure.yaml` says.
+
+Example — `campaigns/sweep/train_closure.yaml`:
+
+```yaml
+name: train_closure
+case: null              # required on CLI: case=<group>/<case>
+task: train_component
+launch: local
+fixed_overrides: []
+
+objective:
+  metric: best_valid_loss
+  goal: minimize
+
+backend: deephyper      # default; override with +backend=optuna|nevergrad
+
+parameters:
+  optimizer.lr:
+    values: [0.00005, 0.0001, 0.0002]
+  optimizer.weight_decay:
+    values: [0.000001, 0.00001, 0.00005]
+  task.train.dataset.batch_size:
+    values: [4, 8, 16]
+  scheduler.pct_start:
+    values: [0.15, 0.2, 0.3]
+  scheduler.div_factor:
+    values: [10.0, 20.0]
+  scheduler.final_div_factor:
+    values: [50.0, 100.0]
+```
+
+| Field | Role |
+| ----- | ---- |
+| `name` | Sweep label in the output paths and the SLURM job names |
+| `case` | Hydra case (`<group>/<case>`). The template can hold `null`, and the CLI sets the case |
+| `task` | Hydra task (`train_component`, `train_solver`, `train_surrogate`, …, or `simulate`) |
+| `launch` | Launch preset from `configs/launch/` (`local`, `local_cuda`, `perlmutter_regular`, …) |
+| `parameters` | Search space — keys are **Hydra override paths** |
+| `fixed_overrides` | Overrides applied to every trial (architecture knobs, tracker flags, …) |
+| `objective` | Metric name and minimize/maximize goal |
+| `backend` | Search algorithm (`deephyper`, `optuna`, `nevergrad`) |
+| `optimizer` | Backend-specific sub-config (loaded from `backends/<name>.yaml` when using `+backend=`) |
+| `run_root` | Trial output root (default `outputs/sweeps`) |
+
+CLI overrides merged into the spec:
+
+| CLI override | Effect |
+| ------------ | ------ |
+| `case=<group>/<case>` | Sets the Hydra case |
+| `launch=<preset>` | Swaps the launch preset |
+| `+backend=<name>` | Loads `campaigns/sweep/backends/<name>.yaml` |
+| `task.population=F` | The runner appends it to `fixed_overrides` (learned closure) |
+| Any other `key=value` | The runner appends it to `fixed_overrides` |
+
+## Parameter keys
+
+Sweep parameters use the **same keys as Hydra CLI overrides** for the app the task runs (`neurde.apps.train` here, `neurde.apps.simulate` in [Simulation grids](#simulation-grids)). The runner renders each sampled value as `key=value`:
+
+| Sweep key | Overrides |
+| --------- | --------- |
+| `optimizer.lr` | Root optimizer preset |
+| `optimizer.weight_decay` | Root optimizer preset |
+| `scheduler.pct_start` | Root scheduler preset |
+| `task.train.dataset.batch_size` | Training dataset batch size |
+| `model.equilibrium_closure.F.method.coeff_layers` | Learned closure architecture |
+| `surrogate.hidden_channels`, `surrogate.n_layers` | FNO architecture (with `task=train_surrogate`) |
+
+Each `ParameterSpec` must set **exactly one** of:
+
+- `values: […]` — categorical list
+- `range: [low, high]` — continuous or integer range (requires `type: float` or `type: int` for adaptive backends)
+
+The optional `default` supplies the dry-run representative when you use `--dry-run`.
+
+> **Peak LR:** schedulers that need a max LR (for example OneCycle) take it from `optimizer.lr`. Do not sweep `scheduler.max_lr`.
+
+## Search backends
+
+| Backend | When to use | Extra deps |
+| ------- | ----------- | ---------- |
+| `deephyper` | Adaptive search on HPC (default in templates) | `uv sync --extra hyperopt` |
+| `optuna` | TPE / CMA-ES studies with optional storage | `uv sync --extra hyperopt` |
+| `nevergrad` | Derivative-free optimization | `uv sync --extra hyperopt` |
+
+Select a backend:
+
+```bash
+# Template default (deephyper in all three templates)
+python -m neurde.campaigns.sweep.run campaigns/sweep/train_solver.yaml …
+
+# Optuna with template defaults from backends/optuna.yaml
+python -m neurde.campaigns.sweep.run campaigns/sweep/train_solver.yaml \
+    +backend=optuna case=… launch=local_cuda
+```
+
+Backend YAMLs under `campaigns/sweep/backends/` set `backend:` and optional `optimizer.deephyper` / `optimizer.optuna` / `optimizer.nevergrad` blocks (budget, workers, sampler, …).
+
+Adaptive backends run until `max_evals` / `n_trials` / `budget` in the backend config (or until you stop the driver). To run every combination of a few values instead, use a [grid campaign](grids.qmd).
+
+## Running trials
+
+### Dry-run
+
+```bash
+python -m neurde.campaigns.sweep.run campaigns/sweep/train_solver.yaml --dry-run \
+    case=acoustic/mvp launch=local_cuda
+```
+
+The dry-run prints one command, for a representative parameter set (`default`, else the first value or the lower bound). The command is `python -m neurde.apps.<app> …` or the SLURM wrapper.
+
+### Local execution
+
+With `launch=local` or `launch=local_cuda`, the sweep driver spawns trials as subprocesses on the current machine, one at a time. Each runs on the launch preset's one device. A local launch refuses an adaptive backend whose config asks for more than one worker (`optuna.n_jobs`, `deephyper.num_workers`). Launch through SLURM to run trials concurrently.
+
+### SLURM execution
+
+When the chosen launch preset defines `launch.slurm` (for example `perlmutter_regular`, `frontier_debug`), the runner submits each trial through the machine script:
+
+```yaml
+# configs/launch/perlmutter_regular.yaml (excerpt)
+slurm:
+  script: slurm_scripts/submit_perlmutter.sh
+  nodes: 1
+  gpus_per_node: 4
+  time: "12:00:00"
+  qos: regular
+```
+
+The sweep runner composes the launch preset, with the `launch.*` overrides of the sweep and of the trial on top (the preset, a case or a task is all it needs), builds Hydra overrides for the trial, and invokes `bash slurm_scripts/submit_<machine>.sh train … -- case=… task=… paths.run_dir=outputs/sweeps/…`.
+
+The job name is `<sweep_name>-<trial_id>`, unless `launch.slurm.job_name` sets one. Monitor jobs:
+
+```bash
+squeue -u $USER -o "%j %T" | grep "<sweep_name>-"
+scancel -u $USER -n <sweep_name>-<trial_id>
+```
+
+Trial stdout/stderr follow the normal Hydra run layout: `<run_dir>/logs/<jobid>/slurm.out`.
+
+## Trial outputs
+
+Each trial sets an explicit run directory:
+
+```text
+outputs/sweeps/<name>/<trial_id>/
+  .hydra/config.yaml
+  checkpoints/
+  metrics/run_result.json
+  tracker_run.json        # if tracker enabled
+```
+
+Both apps that a sweep launches, `neurde.apps.train` and `neurde.apps.simulate`, write `metrics/run_result.json` on the master rank (`neurde.campaigns.common.results.RunResult`). Its fields are:
+
+- `status` — `completed`, `interrupted` or `failed` from the app. `interrupted` is a run that a shutdown request stopped with work left: a continuation job goes on from its checkpoint, so a SLURM trial keeps waiting for the result that ends the run. The runner records `failed` when a local trial left no file, and `timeout` when a SLURM trial's final result never appeared. A grid campaign also records `timeout` for a job that SLURM ended at its time limit.
+- `objective`, `objective_metric`, `objective_goal` — the value the search scores, its name and `minimize`/`maximize`.
+- `metrics` — scalar summary of the run (for training, the numeric entries of the run summary. For simulation, see below).
+- `run_dir`, `checkpoint_path` (training), `error`, `metadata` (`case_path`, `task`).
+
+Training writes `best_valid_loss` as the objective (minimize). The runner removes a stale file before launching a trial and reads the new one back. Adaptive backends score trials from it.
+
+## Simulation grids
+
+A [grid campaign](grids.qmd) runs a case over a design of overrides. Examples are the question "which collision, limiter or grid keeps this case stable", or a Reynolds ladder of datasets. A grid campaign is not a sweep, because it has no objective and no search.
+
+## Wiring checkpoints into later stages
+
+- **learned closure → solver:** name the closure run in the trial's overrides (`weights.G=outputs/.../train_component/seed-<N>`), in case YAML or in sweep `fixed_overrides`. A path that ends in `…/checkpoints/save-optimal.pt` pins a file.
+- **Solver eval:** `weights.solver=<train_solver run or checkpoint>`.
+
+See [Neurde Configuration](../config/index.qmd) for single-run path conventions.
+
+## Trackers
+
+W&B or MLflow can track each trial through `launch.tracker.enabled=true`. The local driver or the SLURM submission coordinates the sweep itself.
+
+## Optional dependencies
+
+```bash
+uv sync --extra hyperopt   # DeepHyper, Optuna, Nevergrad backends
+```
+
+## Related docs
+
+- [Neurde Quickstart](../tutorials/quickstart.qmd) — install, SLURM, standard pipeline.
+- [Neurde Configuration](../config/index.qmd) — Hydra cases, tasks, overrides, launch presets.
+- [Scaling campaigns](scaling.qmd) — isoflop width scaling (separate from HPO sweeps).
+- [Campaigns overview](index.qmd) — how cases and campaigns relate.

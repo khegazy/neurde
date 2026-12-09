@@ -1,0 +1,298 @@
+---
+title: "Mesh Obstacles"
+date: 2026-07-21
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+Stationary **mesh obstacles** let LBM cases use arbitrary watertight triangle
+geometry instead of analytic solids (`Cylinder`, `RigidWall`). The solver converts
+the mesh once into a boolean lattice mask. Wall physics stays on the usual `wall:`
+policies, such as halfway bounce-back and the Bouzidi interpolation.
+
+This is **not** continuum immersed-boundary (Peskin) forcing. A `Mesh` itself is
+stationary: it has no pose, so it has no motion.
+[Immersed boundary](../kinetic-theory/immersed-boundary.qmd) documents continuum
+IBM.
+
+Analytic `Cylinder`, `Sphere` and `Box` obstacles can move.
+[LBM obstacle walls](obstacle-walls.qmd#moving-obstacles) describes their prescribed
+motion, with remask and refill of newly uncovered fluid cells. Contact and
+lubrication between obstacles remain unbuilt
+([ALD impermeable particles](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/ald_impermeable_particles.md)). The
+corrected momentum-exchange force on an obstacle also remains unbuilt
+([the plan](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/mea_lorenz_2009.md) follows [@Lorenz2009]).
+[LBM boundary conditions](boundary-conditions.qmd) documents the
+boundary-condition architecture and the order of one step.
+
+## What a mesh obstacle is
+
+```mermaid
+flowchart LR
+  Asset[GLB or other mesh file] --> Load[Trimesh load]
+  Load --> Xform[scale rotate translate]
+  Xform --> Voxel[voxelize pitch 1]
+  Voxel --> Mask[boolean solid mask]
+  Mask --> Links[fluid-solid links]
+  Links --> Wall[wall momentum thermal]
+```
+
+At setup, `Mesh` in `neurde/obstacles/geometry.py`:
+
+1. Resolves `path` (case group directory, then working directory).
+2. Loads the asset with Trimesh. The optional `node` selects one named scene
+   geometry. Without `node`, it concatenates the scene.
+3. Requires a **watertight** volume, which filled voxelization needs.
+4. Applies `scale`, `rotate_deg` (XYZ extrinsic, degrees), then `translate`. The loader
+   has already divided `scale` and `translate` by the cell size, so they are in
+   cells here.
+5. Marks the cells of `spatial_grid` whose middle is inside the mesh. It voxelizes at pitch
+   `1.0` cell to find them, and tests the middle of each cell that the surface touches.
+6. On **2D** grids, OR-collapses the cells along \(Z\) onto the \(xy\) plane. The mesh
+   must hold a whole \(z\) coordinate (a prism centred on \(z=0\), as the mesh editor
+   writes, does).
+7. Stores provenance (`path`, `sha256`, `node`, transform) for physics hashing
+   and IO.
+
+After that, `WallManager` cannot tell the solid from a `Cylinder` mask. It applies
+the same link extraction and the same wall policies.
+
+Prefer **GLB/GLTF** as the on-disk format, the interchange format that Trimesh
+recommends. STL and OBJ files also work when they are watertight. GLB is the
+default format that this page documents and the repository ships.
+
+### Coordinates and units
+
+A case states a `Mesh` in its own length units, like every obstacle. The loader divides
+`scale` and `translate` by the cell size (`discretization.spatial.resolution`, in the
+same units) before it builds the mask. `scale` is the length that one asset unit
+measures. `translate` is a shift of the asset's origin. Under `units: lattice` with a
+cell of 1, both are cell counts. Take a grid with a cell of 0.01 m. There `scale: 0.01`
+makes one asset unit one cell. There `translate: [1.66, 1.5, 0]` places the asset as
+`[166, 150, 0]` does on the unit grid. The two runs have identical masks.
+[LBM obstacle walls](obstacle-walls.qmd#lengths-are-in-the-cases-length-units) states the rule for all obstacles.
+
+After the transform the mesh is in the frame of the cell indices. Coordinate `j` is the
+middle of cell `j`, and a cell is solid when its middle is inside the mesh. A middle on a
+face of the mesh counts for the face on its low side. So a box that is 4 cells wide
+holds 4 cells along each axis. At 10 cells per unit, a cube of unit edge holds 1000 cells.
+A corner tetrahedron of unit legs, with a volume of 1/6, holds 167 cells on average over
+placements. So the asset's origin lands on the middle of cell `translate / resolution`.
+`translate` carries no half-cell shift. A `Cylinder` `center` is a distance from the corner of the
+box. Its cell `i` has its middle at `(i + 1/2) * resolution`, and the loader takes
+the half cell off. A cylinder and a mesh on the same cell `i` have
+`center: {cell: [i, j]}` and `translate: [i * resolution, j * resolution]`. Do not
+write a mesh `translate` as `{cell: [i, j]}`. That form gives the middle of the cell,
+and it puts the origin on the edge between two cells.
+
+Example: a cylinder of radius 20 centered at the origin in the file lands on cell
+\((166, 150)\) of a 2D unit grid with `translate: [166, 150, 0]`. This is the
+`flow_around_objects/cylinder_mesh` twin of the analytic cylinder case, whose `center`
+is `{cell: [166, 150]}`.
+
+An alarm region of the [runtime control](../utils/runtime-control.qmd) with
+`type: mesh` states `translate` and `scale` the same way. It builds its mask with this
+class.
+
+## Configuration
+
+```yaml
+obstacles:
+  - kind: Mesh
+    enforcement: link_wall
+    path: assets/cylinder_prism.glb
+    translate: [166, 150, 0]
+    scale: 1.0
+    rotate_deg: [0, 0, 0]
+    invert: false
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      interior: fixed_equilibrium
+```
+
+| Field | Meaning |
+|-------|---------|
+| `path` | Asset path: relative to its case group or the working directory, or absolute |
+| `node` | Optional named geometry in a multi-obstacle GLB scene |
+| `translate` | Shift of the asset's origin, a length in the case's units, padded to 3 components. On 2D collapse, \(z\) matters only for which \(z\) coordinates the mesh holds |
+| `scale` | The length that one asset unit measures, in the case's units. Uniform float or per-axis list |
+| `rotate_deg` | Extrinsic XYZ Euler angles in degrees |
+| `invert` | If true, the solid is the complement of the voxelized volume |
+| `wall` | Same policies as other volumetric obstacles |
+
+Several `Mesh` obstacles are several `obstacles` entries. The physics identity hashes
+the `obstacles` block, which holds the asset `path` and not the bytes of the file. The
+solver records the content hash of the file as `sha256` in the provenance of each mesh.
+Stationary rollouts write `/geometry/mesh_{i}/` once, as HDF5 attrs and `solid_mask`.
+ADIOS2 stores provenance string attrs only.
+
+### Multi-obstacle: one file, many walls
+
+Prefer **one GLB scene** with named nodes and a YAML **list**. The list entries share
+`path` and set `node`, `translate` and `wall` for each obstacle. The geometry stays in
+**local** coordinates, with the centroid at the origin. The YAML owns the lattice
+placement, so you can move an obstacle without re-exporting the mesh:
+
+```yaml
+obstacles:
+  - kind: Mesh
+    enforcement: link_wall
+    path: assets/ramjet.glb
+    node: rail_top
+    translate: [120, 250, 0]
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      interior: fixed_equilibrium
+  - kind: Mesh
+    enforcement: link_wall
+    path: assets/ramjet.glb
+    node: spike
+    translate: [200, 150, 0]
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      interior: fixed_equilibrium
+```
+
+A `Mesh` without `node` still concatenates every geometry in the scene. This is the
+legacy single-mask behavior.
+
+Reference case:
+
+```bash
+python -m neurde.apps.simulate case=flow_around_objects/cylinder_mesh
+```
+
+Asset: `simulations/flow_around_objects/assets/cylinder_prism.glb`.
+
+## Creating meshes programmatically
+
+Use [Trimesh](https://trimesh.org/), which is already a neurde dependency. The usual
+workflow has four steps:
+
+1. Build a watertight `Trimesh`.
+2. Optionally transform it to the size that `scale` expects.
+3. Export **GLB**.
+4. Point the case YAML at that file.
+
+### Primitive solids
+
+```python
+import trimesh
+from pathlib import Path
+
+# Disk of radius 20 asset units, extruded in z for 2D OR-collapse.
+# Trimesh cylinders are aligned with +Z and centered at the origin.
+mesh = trimesh.creation.cylinder(radius=20.0, height=4.0, sections=64)
+assert mesh.is_watertight, "volume voxelization requires a closed surface"
+
+out = Path("simulations/flow_around_objects/assets/cylinder_prism.glb")
+out.parent.mkdir(parents=True, exist_ok=True)
+mesh.export(out)  # GLB by suffix
+```
+
+Other constructors include `trimesh.creation.box`, `icosphere` and `capsule`.
+Boolean CSG works through `trimesh.boolean` when a backend is available. Always check
+`mesh.is_watertight` before you rely on `Mesh` voxelization. If it is false, repair
+the mesh with `mesh.fill_holes()` or another Trimesh repair utility.
+
+### From vertices and faces
+
+```python
+import numpy as np
+import trimesh
+
+vertices = np.array([...], dtype=np.float64)  # (N, 3)
+faces = np.array([...], dtype=np.int64)       # (M, 3)
+mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=True)
+mesh.fix_normals()
+if not mesh.is_watertight:
+    raise ValueError("open surface — cannot volume-voxelize")
+mesh.export("body.glb")
+```
+
+### Placing geometry on the grid
+
+You can bake the placement into the file. You can also leave the solid at the origin
+and use the YAML keys `translate`, `scale` and `rotate_deg`. Prefer the YAML keys for
+reuse. A baked placement is in asset units, so `scale` multiplies it too. The next
+block bakes `translate` into the asset, for a case with `scale` equal to one cell:
+
+```python
+# Optional: bake translate into the asset instead of YAML
+mesh.apply_translation([166.0, 150.0, 0.0])
+mesh.export("cylinder_at_site.glb")
+```
+
+Keep assets **deterministic**, with fixed seeds and fixed tessellation parameters,
+so that the recorded `sha256` stays stable across machines.
+
+### Round-trip check
+
+```python
+from neurde.api.obstacles import load_mesh_geometry
+
+loaded = load_mesh_geometry("assets/cylinder_prism.glb")  # or node="solid_0"
+assert loaded.is_watertight
+print(loaded.bounds)
+```
+
+This mirrors what `Mesh.create_mask` does before voxelization.
+
+## Interactive mesh editor
+
+A PySide6 sketch tool lives at the repository root under `mesh_editor/`. It is a
+development tool of the repository and is not in the installed package:
+
+```bash
+uv sync --group mesh-editor
+python -m mesh_editor.app
+```
+
+Set `nx × ny`. Paint the domain edges as Inlet, Neuman or Periodic, and click an
+edge to cycle through them. Draw solid polygons snapped to the lattice. Then click
+**Export YAML + GLB**. The dialog defaults to `simulations/flow_around_objects/`. The
+output is a **case fragment** (`discretization` / `boundary_conditions` /
+`obstacles`) plus a multi-node watertight `.glb` beside it. Merge the fragment into
+a case YAML to simulate.
+
+Each polygon becomes a named scene node in **local** coordinates. The fragment writes
+a matching `translate` (centroid) and a `wall` block for each obstacle. You can edit
+placement and wall physics in the YAML without touching the GLB.
+
+`tests/mesh_editor/test_export.py` tests the Qt-free model and export code.
+
+## Limitations
+
+- Stationary only: no per-step remeshing, rigid motion, or deformation.
+- A mesh must be a watertight volume. `Mesh` rejects open shells and thin sheets.
+- Voxelization is first-order, so it gives jagged surfaces relative to an analytic
+  `Cylinder`. With `wall.geometry: bouzidi`, the triangles place the wall
+  through ray–triangle link fractions
+  ([Interpolated bounce-back](obstacle-walls.qmd#interpolated-bounce-back-bouzidi)).
+  The mask and the link set remain voxelized.
+- Domain decomposition localizes the masks, as for other obstacles. Links across
+  ranks have gaps for solids that straddle a rank boundary. Cylinders have the same
+  known limitation.
+
+## See also
+
+- [LBM obstacle walls](obstacle-walls.qmd) — wall policies and link
+  geometry
+- [LBM boundary conditions](boundary-conditions.qmd) — the architecture and the order of one step
+- `mesh_editor/` — PySide6 mesh editor (`python -m mesh_editor.app`)
+- `neurde/obstacles/geometry.py` — `Mesh` implementation
+- `neurde/obstacles/mesh_assets.py` — path resolution and content hash
+- `tests/obstacles/test_obstacle_geometry.py` — unit tests of `Mesh` (procedural fixtures)
+- `tests/obstacles/test_mesh_assets.py` — unit tests of path resolution and content hash
+- `tests/mesh_editor/test_export.py` — sketch model / GLB+YAML export

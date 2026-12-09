@@ -1,0 +1,159 @@
+---
+title: "Authoring Configs"
+date: 2026-11-16
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+---
+
+# Authoring Configs
+
+This page shows where a config goes, what it looks like, and when to write one file instead of composing.
+[`configs/README.md`](https://github.com/khegazy/kinet/blob/main/configs/README.md) maps every preset group.
+[Neurde Configuration](../config/index.qmd) is the reference for what each block means. This page is the
+short path: run something other than the default, then add a preset, a recipe, a model or a case.
+
+All of it lives in the project that you run in. A checkout of this repository is a project (see [A project to run in](quickstart.qmd#a-project-to-run-in)).
+A case reads its `initialize.py` from `simulations/`. `configs/config.yaml` fixes the search path that finds cases and models.
+
+## What a run is made of
+
+```bash
+python -m neurde.apps.train case=sod/subsonic model=learned_closure_mlp_g task=train_solver optimizer.lr=1e-4
+```
+
+| Piece                | File                                  | Chosen by                      |
+| -------------------- | ------------------------------------- | ------------------------------ |
+| The case             | `simulations/sod/subsonic.yaml`       | `case=<group>/<id>`            |
+| The learned part     | `models/learned_closure_mlp_g.yaml`            | `model=<name>`                 |
+| The job and its loop | `configs/task/train_solver.yaml` and `configs/task/train_solver/<recipe>.yaml` | `task=`, `recipe=` |
+| Training presets     | `configs/optimizer/`, `scheduler/`, `gradient_clipping/` | `optimizer=…`        |
+| The machine          | `configs/launch/<preset>.yaml`        | `launch=…`                     |
+
+Hydra composes them from `configs/config.yaml`, and each `key=value` on the command line goes on
+top. A key that is not a group choice is a leaf (`optimizer.lr=1e-4`). When the run validates, it refuses a key that the config does not
+have, and the error names the key:
+
+```text
+1 validation error for NeurdeRunConfig
+launch.sed
+  Extra inputs are not permitted
+```
+
+## See what a run is
+
+```bash
+python -m neurde.apps.train <overrides> --cfg job        # every value of the composed run
+python -m neurde.apps.train <overrides> --info defaults  # which file each piece came from
+python -m neurde.apps.train case=sod/subsonic task=train_solver --help   # every group and its presets
+```
+
+Each run also writes what it used into its run directory. The files are `resolved_config.yaml` and Hydra's
+`.hydra/`. You can therefore read a finished run back without recomposing it.
+
+## Add a preset
+
+A preset is a file in the group's directory. It fills one config model, so its keys are that
+model's fields. It opens with a comment that says what it is (a test requires it).
+The name `adamw_slow` is an example. The repository has no such preset, so create this file to run the command:
+
+```yaml
+# configs/optimizer/adamw_slow.yaml
+# AdamW at a tenth of the default rate, for a fine-tuning run.
+type: AdamW
+lr: 5.0e-5
+weight_decay: 0.0001
+```
+
+```bash
+python -m neurde.apps.train case=sod/subsonic model=learned_closure_mlp_g task=train_solver optimizer=adamw_slow
+```
+
+Nothing registers it, because the directory is the list. Add a group that the case does not select with `+` and its package, as its header says.
+Such groups are a `subgrid` closure, a forcing law and a stabilizer. An example is
+`+subgrid/eddy@case.subgrid.eddy=smagorinsky`.
+
+## Add a recipe
+
+A recipe is the training loop of a task (its curriculum, loss and diagnostics). It is a file in
+`configs/task/<task>/` that starts from `default` and changes what differs.
+The name `short_curriculum` is an example. Create this file to run the command:
+
+```yaml
+# configs/task/train_solver/short_curriculum.yaml
+# The solver recipe with a short curriculum: three horizons, five epochs each.
+defaults:
+  - default
+  - _self_
+loop:
+  curriculum:
+    type: explicit
+    pred_lengths: [1, 5, 25]
+    N_epochs: [5, 5, 5]
+```
+
+```bash
+python -m neurde.apps.train case=sod/subsonic model=learned_closure_mlp_g task=train_solver recipe=short_curriculum
+```
+
+## Add a model
+
+A model is a flat file in `models/`. It holds the learned closures and the stabilizer, with no case
+inside. Start from an existing model and override what differs.
+The name `learned_closure_mlp_g_wide` is an example. Create this file, then choose it with `model=learned_closure_mlp_g_wide`:
+
+```yaml
+# models/learned_closure_mlp_g_wide.yaml
+# The G closure of learned_closure_mlp_g with a wider network. Chosen with model=learned_closure_mlp_g_wide.
+defaults:
+  - learned_closure_mlp_g
+  - _self_
+equilibrium_closure:
+  G:
+    method:
+      basis_layers: [2, 128, 128, 128, 128]
+      coeff_layers: [-1, 128, 128, 128, 128]
+```
+
+## Add a case
+
+A case is `simulations/<group>/<id>.yaml` beside the group's `initialize.py`, which builds the
+initial state ([simulations/README.md](https://github.com/khegazy/kinet/blob/main/simulations/README.md)).
+Copy the nearest case and change its `id`. A case names its physics, lattice, boundary conditions
+and I/O as presets in its `defaults:` list, and it states only what is its own.
+The group's `initialize.py` must also list the new `id` in an `@initializer("<id>")`. A run of an unlisted `id` fails with `registers no initializer for case`, and so does `neurde.apps.check case=<group>/<id> task=simulate`, which asks the loader for the initializer before it builds anything.
+
+## Composed or flat
+
+Composition is the default, so a change to a preset reaches every case that selects it. A case with
+no `defaults:` list and every value written out composes to the same run. A flat case is therefore as
+supported as a composed one. To start a flat case, print a composed case and keep its `case:` block:
+
+```bash
+python -m neurde.apps.simulate case=sod/default --cfg job
+```
+
+Save that block, dedented, as `simulations/sod/<new_id>.yaml` with a new `id`. Add the `id` to the `@initializer` of `simulations/sod/initialize.py`, and check that it composes:
+
+```bash
+python -m neurde.apps.check case=sod/<new_id> task=simulate check_yes=true
+```
+
+A paper's run is kept flat in `experiments/<paper>/train.yaml` in the same way, but for the whole
+run and not only the case. The file holds every value of one run of its pipeline. Run it with
+`python -m neurde.apps.train --config-dir experiments/<paper> --config-name train`. `python scripts/flat_run.py`
+generates the file, and a test fails when it is stale.
+
+## Checklist
+
+- A new preset opens with a comment that says what it is. `configs/README.md` names its group.
+- Choose a group that a case owns as `collision=bgk` (the app adds the `+` when the case does not
+  select it). Spell the groups with a package of their own (`subgrid`, `forcing`, the stabilizers) in full,
+  as their header says: `+subgrid/eddy@case.subgrid.eddy=sigma`.
+- After changing a preset, a recipe or a pipeline, run `python scripts/flat_run.py`.

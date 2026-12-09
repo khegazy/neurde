@@ -1,0 +1,41 @@
+# Score the stabilizer by the second law as well as by the teacher's scale: the
+# mirror state F - scale (F - Feq) has the entropy of F (`second_law_equality`). The task
+# loads `Feq` for these terms. `thermo_second_law` is not here: the H-theorem needs the
+# collided populations, which only a solver prediction holds (see `train_solver`). The
+# regularizer `penalize_stability_scale` (the scale's departure from the BGK 2 over the
+# entropy the populations are away from equilibrium) is reported beside them: it
+# optimizes once `task.train.loss.penalize_stability_scale.monitor_only=false` and a
+# `scale` say so.
+defaults:
+  - /dataloader@dataset: stabilizer_neurde
+  - _self_
+loop:
+  epochs: 300
+loss:
+  l1:
+    mesoscopic: [stability_scale]
+  second_law_equality:
+    observables: [all]
+    params: { loss_type: l1 }
+  penalize_stability_scale:
+    observables: [all]
+    monitor_only: true
+  # What the stabilizer predicts, watched over the validation set: a scale that
+  # collapses to one value (the BGK 2) has no spread. Monitors are reported, never
+  # optimized.
+  scale_mean:
+    metric: mean
+    mesoscopic: [stability_scale]
+    monitor_only: true
+  scale_std:
+    metric: std
+    mesoscopic: [stability_scale]
+    monitor_only: true
+  scale_min:
+    metric: min
+    mesoscopic: [stability_scale]
+    monitor_only: true
+  scale_max:
+    metric: max
+    mesoscopic: [stability_scale]
+    monitor_only: true

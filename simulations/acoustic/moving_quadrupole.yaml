@@ -1,0 +1,44 @@
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: entropic
+id: moving_quadrupole
+group: acoustic
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 600
+      - 300
+    resolution: 1
+  temporal:
+    grid: 1000
+    resolution: 1
+physics:
+  parameters:
+    kinematic_viscosity: 0.00033333333333333365
+    reference:
+      density: 1.0
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: longitudinal_quadrupole
+        control_id: quadrupole
+        position: { cell: [150, 150] }
+        amplitude: 0.02
+        width: 0.2
+        direction: [1, 0]
+        drive:
+          gain: { type: sinusoid, omega: 0.121, ramp_periods: 1.0 }
+          # [@Xiao2025, Case 8]: the source starts moving at t = 50, which is step 500 at
+          # dt = 0.1; U = 0.1 is cells per step.
+          position: { type: drift, origin: { cell: [150, 150] }, velocity: [0.1, 0.0], start: 500.0 }
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y

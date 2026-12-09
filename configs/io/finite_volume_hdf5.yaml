@@ -1,0 +1,21 @@
+# The finite-volume solver IO — HDF5 with adaptive time slots, expandable axis, and blosc2 compression.
+#
+# Hydra simulate writes to:
+#   {data_root}/{group}/{case_id}/{identity_key}/tiers/full/rollout.h5
+backend: hdf5
+save_results: true
+record_equilibria: false
+record_populations: true
+save_every_n: 1
+save_burst: 1
+adaptive_time_slots: true
+trim_unused_time_slots: true
+expandable_time_axis: true
+async_writer: true
+async_queue_memory_fraction: 0.70
+compression: blosc2
+blosc2_cname: zstd
+compression_level: 1
+compression_shuffle: true
+viz:
+  vtkhdf_sidecar: true

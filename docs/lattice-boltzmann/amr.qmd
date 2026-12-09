@@ -1,0 +1,161 @@
+---
+title: "Adaptive mesh refinement of the lattice Boltzmann solver"
+date: 2026-11-12
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+This page describes a refined slab of a coarse lattice Boltzmann level. The slab steps with the
+level. The code is in `neurde/solver/lbm/amr/` and `LbmHierarchy`.
+[The finite-volume solver](../finite-volume/amr.qmd) describes the
+hierarchy of the finite-volume solver. Both solvers share the patch
+geometry (`Patch`, `neurde/grid/patch.py`), the transfers (`restrict`, `prolong`,
+`neurde/grid/transfer.py`) and the hierarchy they sit in
+(`neurde/solver/base/refinement/`).
+
+## Time refinement is the method
+
+A population moves one cell along its link in each step, so the step of a level scales with its
+cell size (acoustic scaling). A patch refined by $r$ takes $r$ steps, each as long as a coarse step over $r$. In the
+same fluid the lattice viscosity is therefore $\nu_{l,f} = r\,\nu_{l,c}$. In terms of the
+relaxation time, this reads
+
+$$
+\tau_f - \tfrac12 = r\,(\tau_c - \tfrac12),
+$$
+
+and a Reynolds number measured on a length (`physics.parameters.reference.length`, see
+[units](../units/index.qmd)) gives each level its own $\tau$ with no further code. The length is
+the same on every level.
+The hierarchy refuses a patch whose lattice viscosity is not $r$ times the coarse level's.
+
+## The exchange
+
+The levels exchange *populations*, as the volumetric method [@Rohde2006] does. The
+exchange interpolates the ghost cells in space. It does not rescale the non-equilibrium part, so it
+does not know the collision. The relaxation time and everything else that a collision does stay
+with each level. Any collision model of the solver takes part.
+
+- **Explosion.** The exchange takes the coarse level's populations after its collision, at the time
+  its step starts. It interpolates them to the fine cells of the coarse cells beside the patch.
+  The interpolation is linear with the central slope, and it is mean-preserving. The exchange
+  scales the slope so that a child stays in the range of its neighbours. The interpolated
+  populations fill the patch's ghost cells. The ghost cells do not collide. A population
+  in them moves along its link one cell in each step. The population that enters the patch at patch
+  step $k$ is therefore the one that started $k + 1$ cells out. Its link displaces it along the
+  interface.
+  Over the $r$ steps, the fine cells of a coarse cell's footprint send the patch what the coarse
+  cell sends across the interface.
+- **Coalescence.** The hierarchy takes what streams from the patch into its ghost cells. It
+  carries this along the interface to where its link has it at the end of the coarse step. It sums
+  the result over the $r$ steps and averages it over the $r^{D-1}$ fine cells of a coarse face. The
+  coarse cell next to the patch receives the result in place of the populations that its own step
+  streamed from cells the patch covers.
+- **Average-down.** The coarse cells under the patch take the mean of the fine cells in them.
+
+The levels on the two sides of the interface count a population that moves along a link once. The
+construction therefore conserves the mass and the momentum of the composite grid.
+The method needs no register. This is the difference from the face-flux solver. A link is a population that
+hops to a neighbour, and a diagonal link crosses a corner. There is no face flux to record, so the
+per-link record above does the register's job.
+
+## What is built
+
+The patch is a **slab**. It spans the periodic coarse level in full along every axis but one. It
+has two interfaces, both perpendicular to that axis, and no edge or corner.
+Both levels are `LBMSolver`s on one lattice, with links of at most one cell. The patch solver is
+built on the padded patch. `LBMSolver.collided_hook` overwrites its ghost cells after the
+collision. The patch has populations only, with no vector components. It has no forcing term, wall
+or immersed obstacle.
+
+## Running a refined case
+
+A case asks for the slab with its `refinement` block ([config](../config/case-blocks.qmd#refinement)).
+The block gives `lo`, `hi` and `ratio`. `lo` and `hi` are in coarse cells, and `ratio` is the number
+of fine cells per coarse cell along an axis. The box spans every periodic axis but one in full. The
+solver derives the rest (`LBMSolver.refinement_patch`, `refined_run`):
+
+- The padding is `ratio` fine cells. This is how far the explosion reaches.
+- The patch's run is the coarse run on the padded patch's cells. With a physical unit system
+  (`SI`, `CGS`, `custom`), its cell and its step are `ratio` times smaller than the coarse ones.
+  A `reference.length` that the case does not state is the coarse box's. Under `units: lattice`
+  the numbers are the lattice's, so each level's cell and step are 1. The
+  patch counts its lengths in its own cells. The Reynolds length is therefore $r$ times the
+  coarse level's number of cells, which makes $\nu_{l,f} = r\,\nu_{l,c}$.
+- The patch's context and solver enter the solver's units with the run's.
+  `LbmHierarchy.initial_patch` interpolates the patch's populations from the coarse level's, after
+  the seed of the coarse level. A resume takes the patch's populations from the checkpoint.
+
+The startup validation reports each level's own numbers. Its Reynolds round trip reads the length of the
+Reynolds number (`L_l`, in cells). It does not read the domain's first axis.
+Therefore a patch passes it, although its domain is not that length.
+
+In everything else the run is the coarse level's. `BaseSolver.forward`, the accepted-step loop,
+recording and the conservation monitor see the coarse carrier. Its cells under the
+patch hold the mean of the fine ones. The run adds the statistics and the FLOPs of the patch's
+collision to the coarse level's under the same names. The FLOPs of a step are therefore the coarse
+cells' plus $r$ times the padded patch's.
+The run records the patch to `patches/0/patch.h5` ([config](../config/case-blocks.qmd#refinement)).
+Its clock counts steps that are a ratio-th as long, so its `time_index` is $r$ times the coarse
+level's. Its `time` in lattice units is $r$ times the coarse level's, which is the same time in the
+case's units. The method does not include a time-interpolated ghost state or the collisions
+that carry state.
+
+## Checks
+
+The tests are in `tests/solver/lbm/amr/`, `tests/grid/test_patch.py`, `tests/grid/test_transfer.py`,
+`tests/solver/base/refinement/` and `tests/simulation/test_refined_resume.py`.
+Through the solver, the two levels agree with the hierarchy stepped by hand to round-off. The
+coarse density agrees to $10^{-12}$ and the patch's populations to $10^{-14}$. A resumed run equals
+the straight run to $10^{-13}$. The FLOPs equal the sum of the two levels'.
+The collision-free fluid (a Reynolds number of $10^{-8}$) shows where a population goes. A spike sent
+into the patch is two cells deep in the four fine cells of its coarse cell after one coarse step.
+A spike that the patch sends out reaches the next coarse row, a quarter of it per fine cell.
+
+The table gives a weakly compressible Taylor-Green shear on D2Q9. The box is $32^2$, with a slab of
+the middle half at ratio 2. The Reynolds number is $\mathrm{Re} = 100$, and each level's $\tau$
+comes from its own lattice viscosity (the rule above).
+
+| quantity | result |
+|---|---|
+| mass, momentum drift of the composite grid over 30 coarse steps | $3 \times 10^{-16}$ of the mass, $10^{-17}$ absolute |
+| the patch with exact ghost cells against the uniform fine grid | $10^{-13}$ in the populations |
+| velocity error against the uniform fine grid, slab core (coarse steps 10 / 40 / 80) | $1.1 \times 10^{-4}$ / $1.0 \times 10^{-4}$ / $1.2 \times 10^{-4}$, against $2.6 \times 10^{-4}$, $2.6 \times 10^{-4}$, $2.5 \times 10^{-4}$ of the coarse level alone |
+| velocity error, whole box | $2.7 \times 10^{-4}$ / $2.4 \times 10^{-4}$ / $2.4 \times 10^{-4}$, against $2.6$, $2.6$, $2.5 \times 10^{-4}$ of the coarse level alone |
+
+The patch helps in its middle. With the central slope, it no longer costs at its interfaces. The
+error of the composite over the whole box is the coarse level's or below it.
+The interpolation is the cause. The limited slope of the finite-volume solver is zero at an
+extremum, which is at the antinodes of the wave. With that slope, the whole-box error is
+$7.0 \times 10^{-3}$ of the flow at step 80, against the coarse level's $4.8$ (the central slope:
+$4.5$). A shear layer on the interface and a Gaussian pulse across it do not distinguish the two.
+
+At $\mathrm{Re} = 1000$ ($\tau_c = 0.5055$), the whole-box error after 200 coarse steps is 3
+times the coarse level's with BGK and 7 times with `recursive_regularized`. The error comes from
+noise that the interface generates and that nothing damps, in the far field. The hybrid recursive
+regularized collision ([collisions](collisions.qmd#hybrid-recursive-regularized-hrr)) is the
+one that removes it. `hrr` with $\sigma = 0.9$ gives $5.3 \times 10^{-3}$ against
+$5.7 \times 10^{-3}$ for the coarse level alone. MRT gives $6.6$ against $8.8 \times 10^{-3}$.
+The measured ratio of the two levels' departures supports rescaling the non-equilibrium part of
+the exchanged populations by the ratio of the levels. The rescaling makes the error larger for every
+collision tried, and it makes some of them unstable. It also lets the mass and the momentum drift by
+$10^{-6}$ to $10^{-4}$. The measurements and the other collisions are in
+`docs/notes/research/lbm_amr_interface_error.md`. They are probes, not tests.
+
+## Not built
+
+- A box patch (edges and corners, where a diagonal link crosses between coarse cells),
+  several patches, and a patch against a domain boundary.
+- Forcing, walls (Bouzidi), immersed obstacles and vector populations at the patch.
+- The collisions that carry state between steps, such as a time-scale closure or a stabilizer.
+  Their state would need the same exchange as the populations.
+- Not measured: three dimensions, ratios of 3 or more, the entropic and the learned
+  collisions, and Reynolds numbers other than 100 and 1000.

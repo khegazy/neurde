@@ -1,0 +1,523 @@
+---
+title: "Neurde Quickstart"
+date: 2026-06-28
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+# Neurde Quickstart
+
+This page is a quickstart for newcomers. It shows how to install Neurde, run a case locally, submit SLURM jobs, chain or resume runs, and follow the standard train and eval pipeline. Every entry point takes **`case=<group>/<case_id>`**. For example, use `case=acoustic/mvp` or `case=flow_around_objects/cylinder`, and use `case=sod/default` for the finite-volume solver. For how Hydra configs compose, see **[Neurde Configuration](../config/index.qmd)**. For where your own config goes, see **[Authoring configs](authoring-configs.qmd)**. For multi-run sweeps and scaling campaigns, see **[Hyperparameter Sweeps](../campaigns/sweeps.qmd)** and **[Scaling Campaigns](../campaigns/scaling.qmd)**.
+
+## Install
+
+From the repo root with [uv](https://docs.astral.sh/uv/):
+
+```bash
+git clone https://github.com/khegazy/kinet.git && cd neurde
+uv sync --extra nvidia   # CUDA torch; --extra amd for ROCm, none for CPU/macOS
+source .venv/bin/activate   # or: uv run …
+uv pip install -e .
+pre-commit install          # optional
+```
+
+The `nvidia` and `amd` extras are exclusive. They select the torch wheel. The optional extras are:
+
+```bash
+uv sync --extra tracking    # W&B / MLflow
+uv sync --extra hyperopt    # sweep backends (DeepHyper, Optuna, …)
+uv sync --extra scaling     # isoflop VPNLS fitting
+```
+
+The Sedov analytic reference scores the Sedov cases. It lives in
+`simulations/sedov/reference.py` and needs a fork of ExactPack [@ExactPack]. The fork is not on
+PyPI, so the package does not depend on it. A checkout installs the fork with `uv sync`
+(the `sedov` dependency group). With a wheel, install it by hand:
+
+```bash
+pip install "exactpack @ git+https://github.com/alexk101/ExactPack@cf6d826"
+```
+
+No other code needs the fork. The exact Riemann solution that scores the Sod and Riemann
+cases is in `neurde/reference/riemann/`.
+
+Neurde supports Python 3.12 to 3.15. Torch 2.14 disables `torch.compile` on Python 3.15. With that release, `launch.compile=true` raises, and the test suite skips the tests that compile. Torch 2.15 and the nightlies lift the limit. For example:
+
+```bash
+uv pip install "torch==2.15.0" --index-url https://download.pytorch.org/whl/test/cu132 \
+  --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match
+```
+
+After that install, run with `UV_NO_SYNC=1`. Then `uv run` does not put torch 2.14 back.
+
+On an HPC cluster, use the environment modules and scripts that `slurm_scripts/submit_*.sh` names. The Perlmutter and Frontier scripts export the environment before they launch Python.
+
+## A project to run in
+
+Neurde is code. You own the parts that compose a run: the presets (`configs/`), the learned parts
+(`models/`) and the cases (`simulations/`). Together they are a **project**. An app reads the
+project it runs in. That project is `$NEURDE_PROJECT` if you set it. Otherwise it is the nearest
+directory, at or above the working directory, that holds `configs/config.yaml`. A checkout of
+this repository is a project, so everything below works from its root. After
+`pip install neurde` there is no checkout, so make a project:
+
+```bash
+neurde init my-project        # a copy of the reference presets, models and cases
+cd my-project
+python -m neurde.apps.simulate case=sod/default launch.device=cpu
+```
+
+You can edit the files. Add a case as `simulations/<group>/<case>.yaml` and a model as
+`models/<name>.yaml`. To run from another directory, set `NEURDE_PROJECT=path/to/my-project`.
+An app that runs outside any project reports that and names `neurde init`. The code of Neurde
+does not use these folders when you use Neurde as a library ([Using Neurde from Python](library.qmd)).
+
+## Smoke test (local)
+
+```bash
+# Compose + sanity check (paths, grid, dataset wiring)
+python -m neurde.apps.check case=testing/minimal task=simulate check_yes=true
+
+# Short simulate (~48×48, 40 steps)
+python -m neurde.apps.simulate case=testing/minimal launch.device=cpu
+```
+
+`launch.device=cpu` runs without a GPU. On a machine with CUDA, use `launch=local_cuda` instead. The run writes its log and config under `outputs/testing/minimal/simulate/job_<timestamp>/`. It writes the rollout under `paths.data_root` (see [Run directories](#run-directories)).
+
+## Standard workflow
+
+Most LBM cases follow this pipeline:
+
+```{mermaid}
+flowchart LR
+  og[optimize_grid optional]
+  sim[simulate]
+  cg[coarse_grain optional]
+  learned_closure[train_component closure]
+  stab[train_component collision optional]
+  solver[train_solver]
+  eval[eval]
+
+  og --> sim --> cg --> learned_closure --> stab --> solver --> eval
+```
+
+| Step | Task               | Purpose                                                                                                                              |
+| ---- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 0    | `optimize_grid`    | Optional. Derive the grid from the physics of a `discretization.optimal` case ([Optimize the grid](../campaigns/optimize-grid.qmd)). |
+| 1    | `simulate`         | Generate rollout HDF5 training data                                                                                                  |
+| 2    | `coarse_grain`     | Optional. Make a lower-resolution tier (`data_tier=64` at train and eval time).                                                      |
+| 3    | `train_component`  | Optional. Pretrain the learned equilibrium of each population (`target=closure`, for example `F` and `G`).                                         |
+| 4    | `train_component`  | Optional. Train the stabilizer (`target=collision`, high-Re and entropic cases).                                                                    |
+| 5    | `train_solver`     | Train the full solver with a curriculum rollout.                                                                                     |
+| 6    | `eval`             | Run the solver forecast and compute the metrics on held-out rollouts (the default eval task).                                        |
+| —    | `eval`             | Optional. With no `model` and no `weights`, run the same eval path for the numeric solver baseline.                                                     |
+| 7    | `eval`             | Optional. Evaluate the stabilizer pointwise (`task.target=collision`, `task/eval_collision`).                                                           |
+
+For sparse temporal targets on `train_solver` (optional), set `task.train.dataset.n_targets=<N>` when `N < pred_length`. See [Sparse temporal targets](../config/training.qmd#n-targets).
+
+**Surrogate benchmarks** (`train_surrogate`: FNO and block CNN) follow a separate path from the LBM learned_closure → solver pipeline. See [Tasks reference](#tasks-reference).
+
+Example: a Taylor–Green vortex with a numeric `F` closure and a learned stabilizer, and no learned closure pretrain:
+
+```bash
+# 0. Optional: derive the grid from the physics (cases with a
+#    `discretization.optimal` block only; see optimize-grid.qmd)
+# python -m neurde.apps.optimize_grid case=<group>/<case_id>
+
+# 1. Data generation
+python -m neurde.apps.simulate case=taylor_green_vortex/Re-50k_Ma-1en1
+
+# 2. Optional coarse tier
+python -m neurde.apps.coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
+    task=coarse_grain task.targets_spatial=[64,64]
+# On SLURM: always --single-rank 1 (not multi-rank srun). See config-run.qmd#coarse-graining.
+
+# 4. Stabilizer pretrain
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq \
+    task=train_component task.target=collision
+
+# 5. Solver training (optionally on coarse tier), starting from the stabilizer weights
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq \
+    task=train_solver data_tier=64 \
+    weights.stabilizer=outputs/taylor_green_vortex/Re-50k_Ma-1en1/train_component/<job>
+
+# 6. Evaluation of the trained solver
+python -m neurde.apps.eval case=taylor_green_vortex/Re-50k_Ma-1en1 \
+    task=eval data_tier=64 \
+    weights.solver=outputs/taylor_green_vortex/Re-50k_Ma-1en1/train_solver/<job>
+```
+
+**Checkpoint wiring:** a stage starts from the weights that you name. After the closure run, run `train_solver ... weights.G=outputs/<case>/train_component/<job>`. The value is a training run or a checkpoint file. `weights.stabilizer=...` works the same way. Neurde does not look up weights by case directory. See [Training and evaluation — Weights](../config/training.qmd#component-pretrain).
+
+Finite-volume cases, such as `case=sod/default`, are **simulate-only** today. Run one with `python -m neurde.apps.simulate case=sod/default`.
+
+For continuum body forcing and continuum IBM, including
+`case=ibm/cylinder_finite_volume`, see
+**[Forcing and immersed boundaries](forcing-and-ibm.qmd)**.
+
+## Hydra apps
+
+| App                   | Command                                                             | Default / required task                                                                  |
+| --------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Optimize grid         | `python -m neurde.apps.optimize_grid`                                | `task=optimize_grid` (default). See [Optimize the grid](../campaigns/optimize-grid.qmd). |
+| Simulate              | `python -m neurde.apps.simulate`                                     | `task=simulate` (default)                                                                |
+| Train                 | `python -m neurde.apps.train`                                        | **`task=` required**                                                                     |
+| Eval                  | `python -m neurde.apps.eval`                                         | `task=eval` (default)                                                             |
+| Coarse-grain          | `python -m neurde.apps.coarse_grain`                                 | `task=coarse_grain` (default)                                                            |
+| SLURM chain           | `python -m neurde.runtime.slurm.chain`                               | **`pipeline` or `repeat`**, then `--` and the stages                                     |
+| Pre-flight            | `python -m neurde.apps.check`                                        | **`task=` required**                                                                     |
+| Verify (paper gates)  | `python -m neurde.apps.verify`                                       | `task=verify` (default)                                                                  |
+| Visualize rollout     | `python -m neurde.apps.visualize`                                    | No `case=`. Pass `task.input_file=…`.                                                    |
+| Analyze periodic flow | `python -m neurde.apps.analyze_periodic_flow` / `neurde-analyze-flow` | No `case=`. Pass a rollout path or `task.input_file=…`.                                  |
+
+The [Tasks reference](#tasks-reference) lists every `task=` value, the app that accepts it, and the required overrides.
+
+Ad-hoc overrides use Hydra dot syntax:
+
+```bash
+python -m neurde.apps.simulate case=acoustic/mvp \
+    case.discretization.spatial.grid=[64,64] \
+    case.discretization.temporal.grid=200
+
+python -m neurde.apps.train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+    optimizer=lion optimizer.lr=2e-4
+```
+
+## Tasks reference
+
+A task is the file `configs/task/<task>.yaml`, which holds its name and options. A task that trains or evaluates also has a recipe in `configs/task/<task>/`, which holds the loop, the loss and the dataloader. Choose the recipe with `recipe=<variant>`. Compose derives the field keys of the dataset from the physics and the model. The full compose rules are in [config.qmd — Tasks](../config/index.qmd#tasks).
+
+| Task                    | App                                | Default? | Purpose                                                                                                                                                        |
+| ----------------------- | ---------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `optimize_grid`         | `neurde.apps.optimize_grid`         | yes      | Derive the grid (dx, dt, N) of a case from its physics into `simulations/<exp>/preprocessing/<id>/optimal_grid.yaml` ([guide](../campaigns/optimize-grid.qmd)) |
+| `simulate`              | `neurde.apps.simulate`              | yes      | Generate rollout HDF5 files under `paths.data_root`                                                                                                            |
+| `coarse_grain`          | `neurde.apps.coarse_grain`          | yes      | Downsample a rollout tier (`task.targets_spatial=…`)                                                                                                           |
+| `train_component`       | `neurde.apps.train`                 | —        | Train one learned component alone. `task.target` is `closure` or `collision`, or Neurde takes the one that `model=` learns. A closure takes `task.population=F\|G\|…`, and Neurde infers it from a sole key in `model.equilibrium_closure`. A collision trains `model.stabilizer`. |
+| `train_solver`          | `neurde.apps.train`                 | —        | Train the full LBM solver (curriculum). It starts from the checkpoints that `weights.*` names.                                                                 |
+| `train_surrogate`       | `neurde.apps.train`                 | —        | Train the end-to-end surrogate baseline (FNO, block CNN). It needs `solver=surrogate` and takes the architecture from the root `surrogate=` group.             |
+| `eval`                  | `neurde.apps.eval`                  | yes      | Compute the forecast and the metrics for a trained **solver** checkpoint. With no `model` and no `weights`, the same path for the **numeric** solver. With `task.target=collision`, evaluate a trained **stabilizer** pointwise (snapshot times and fields from `task/eval_collision`) |
+| `verify`                | `neurde.apps.verify`                | yes      | Check a case against its analytic or paper reference ([verification](../utils/verification.qmd))                                                               |
+| `visualize`             | `neurde.apps.visualize`             | —        | Plot and render video from an HDF5 rollout (`task.input_file=…`, no `case=`)                                                                                   |
+| `analyze_periodic_flow` | `neurde.apps.analyze_periodic_flow` | —        | Compute spectra and statistics on a grouped rollout ([diagnostics](../utils/diagnostics.qmd), no `case=`)                                                      |
+
+`train` and `check` always require an explicit `task=`. `eval` defaults to the solver (`task.target=solver`).
+
+**Examples — eval variants:**
+
+```bash
+# Solver eval (default task)
+python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval \
+    weights.solver=outputs/flow_around_objects/cylinder/train_solver/<job>
+
+# Stabilizer pointwise eval (snapshots from task/eval_collision; task.eval.evaluate.times=[...] overrides)
+python -m neurde.apps.eval \
+    case=doubly_periodic/shear_layer task=eval task.target=collision \
+    weights.stabilizer=outputs/doubly_periodic/shear_layer/train_component/<job>
+
+# Surrogate (FNO) training (separate benchmark path; often swept — see sweeps.qmd)
+python -m neurde.apps.train case=acoustic/mvp task=train_surrogate solver=surrogate surrogate=fno
+```
+
+`eval` with a `model` refuses a run with no `weights`. The value is a training run or a checkpoint file.
+
+For a **numeric baseline**, which has no learned weights and uses `equilibrium_closure` / `collision.stabilizer`:
+
+```bash
+python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval
+```
+
+See [Training and evaluation — Numerical eval](../config/training.qmd#numerical-eval).
+
+## SLURM submission
+
+Use the machine wrapper. The wrapper forwards everything **after `--`** as Hydra overrides.
+
+For **`simulate`**, **`eval`**, and **`coarse_grain`**, you can omit `task=`. The submitter injects the same default as the Python apps (`simulate`, `eval`,
+`coarse_grain`). **`train`** requires an explicit task (`train_component`, `train_solver`, …).
+
+```bash
+# Perlmutter — simulate (task=simulate optional)
+bash slurm_scripts/submit_perlmutter.sh simulate  \
+    --nodes 1 --gpus-per-node 4 --time 12:00:00 --qos regular -- \
+    case=taylor_green_vortex/Re-50k_Ma-1en1
+
+# Perlmutter — train
+bash slurm_scripts/submit_perlmutter.sh train \
+    --nodes 1 --gpus-per-node 4 --time 12:00:00 --qos regular -- \
+    case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+
+# Frontier — simulate
+bash slurm_scripts/submit_frontier.sh simulate \
+    --nodes 1 --gpus-per-node 1 --time 01:00:00 --qos debug -- \
+    case=sod/subsonic
+
+# Frontier — train
+bash slurm_scripts/submit_frontier.sh train \
+    --nodes 1 --gpus-per-node 1 --time 2:00:00 --partition batch -- \
+    case=testing/minimal model=learned_closure_mlp_f task=train_solver
+
+# Frontier — coarse-grain (CPU Dask; --single-rank 1 unless scheduler=mpi)
+bash slurm_scripts/submit_frontier.sh coarse_grain \
+    --single-rank 1 --nodes 1 --time 02:00:00 --partition batch -- \
+    case=taylor_green_vortex/Re-50k_Ma-1en1 \
+    task=coarse_grain task.targets_spatial=[64,64] \
+    task.scheduler=threads
+```
+
+Supported apps: `simulate`, `train`, `eval`, `coarse_grain`.
+
+**Before submitting**, run check locally or on a login node:
+
+```bash
+python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.check … check_yes=true   # non-interactive (errors still exit 1)
+```
+
+To **dry-run** a submit script where it supports that, pass `--dry-run` to the submitter. It prints the `sbatch` line and the resolved run directory, and it does not launch the job.
+
+### Multi-GPU on SLURM
+
+The submit scripts set `distributed.is_slurm=true`. For multi-node and multi-GPU data generation, pass the resource flags that suit the machine and enable domain decomposition on the case. Domain decomposition applies to `simulate` only. `train` and `eval` run every rank on the whole grid.
+
+```bash
+bash slurm_scripts/submit_perlmutter.sh simulate --nodes 1 --gpus-per-node 4 --time 12:00:00 --qos regular -- \
+    case=taylor_green_vortex/Re-50k_Ma-1en1 \
+    distributed=torchrun domain_decomposition.enabled=true \
+    domain_decomposition.mesh_shape=[2,2]
+```
+
+**Coarse-grain:** with `task.scheduler=sync|threads|processes`, use `--single-rank 1`. `task.scheduler=mpi` is the multi-rank spatial-sharding path. Details: [Launch, IO and run directories — Coarse graining](../config/run.qmd#coarse-graining).
+
+## Run directories
+
+The Hydra run directory follows this pattern:
+
+```text
+outputs/<group>/<case_id>/<task.name>/job_<STAMP>/
+├── .hydra/config.yaml
+├── .hydra/overrides.yaml
+├── resolved_config.yaml
+├── run_provenance.yaml
+├── logs/<jobid>/slurm.out
+├── checkpoints/          # training
+├── results/                # eval artifacts
+└── metrics/                # run_result.json, the result of the run
+```
+
+- **`STAMP`**: a timestamp. The SLURM submit scripts set it before `sbatch`, because SLURM needs it to redirect stdout and stderr into the same directory. A local run generates the timestamp directly.
+- **Simulation HDF5** for training: it lives under `paths.data_root` (default `./datasets`). A simulate run writes its rollout there and not into `results/`. Neurde resolves the path from the case and the tier. See [Launch, IO and run directories — Data root](../config/run.qmd#data-root-and-dataset-paths).
+- **`data_tier=64`**: train and eval on the coarse-grained tier without a change to the case YAML. Compose keeps the tier on the dataset block. The file resolver then selects `tiers/64/rollout.h5` and does not fall back silently to the full tier. Check that the first `Loaded … data` log line has `path=…/tiers/64/rollout.h5`. Details: [Launch, IO and run directories — data-tier resolution](../config/run.qmd#data-tier-resolution).
+
+Submit scripts source `slurm_scripts/lib/run_layout.sh`, which picks the run directory in this order:
+
+1. `paths.resume_from=<dir>` — continue an existing run (training). Hydra metadata goes to a **fresh** nested directory, `<resume>/hydra/job_<STAMP>`. Then multi-rank jobs do not rewrite the prior `.hydra/` while the resume reads it. Checkpoints still continue under `<resume>` through `paths.run_dir`.
+2. `hydra.run.dir=<dir>` — fixed tree (chained submissions)
+3. `paths.run_dir=<dir>` — explicit override. A local run does the same: the app CLI adds `hydra.run.dir=<dir>` unless the command line has one or has `paths.resume_from`.
+4. Default: `outputs/<group>/<case>/<task>/job_<STAMP>`
+
+When (2)–(4) apply and the CLI does not have `hydra.run.dir`, the submitter appends `hydra.run.dir=${NEURDE_RUN_DIR}`. Then logs, checkpoints and Hydra metadata share one path. On resume (1), the submitter rewrites a co-located `hydra.run.dir=<resume>` to the nested path.
+
+## Chained and resumed jobs
+
+Two independent ideas:
+
+1. **Resume / shared run directory** — continue checkpoints or pin `hydra.run.dir` (patterns A–C below).
+2. **SLURM dependency chaining** — queue jobs with `afterok` so stage _N+1_ starts only after stage _N_ succeeds (pattern E).
+
+### A. Resume training in the same run directory
+
+Use this pattern when a job hit walltime or you stopped it early, and you want **the same checkpoints and config**:
+
+```bash
+python -m neurde.apps.train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+    paths.resume_from=outputs/acoustic/mvp/train_solver/job_x
+```
+
+On SLURM, pass the same override after `--`. The submit layout nests a fresh `hydra/job_<STAMP>` under the resume tree for the Hydra metadata and the SLURM logs of this launch. `build_run_config` forces `paths.run_dir` back to the resume directory for the checkpoints.
+
+The launch checks its config against `<resume>/resolved_config.yaml`. The first launch of the run wrote that file. The launch then continues from the latest training checkpoint.
+
+Do **not** point `hydra.run.dir` at the same path as `paths.resume_from` on multi-rank jobs, including a hand-rolled sbatch. Every rank rewrites `.hydra/` there. That can tear the files on Lustre and kill one rank before `init_process_group`. The other ranks then wait out the store timeout.
+
+### B. Chain multiple SLURM submissions into one logical run tree
+
+Use this pattern for **several batch jobs** that write to **one checkpoint folder**, with a fixed path and not a new `job_<STAMP>` each time:
+
+```bash
+# First submission — pin the run directory
+bash slurm_scripts/submit_perlmutter.sh train --nodes 1 --time 12:00:00 --qos regular -- \
+    case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+    hydra.run.dir=outputs/acoustic/mvp/train_solver/my_long_run
+
+# Continuation — paths.resume_from reloads checkpoints; submitter nests Hydra under
+# my_long_run/hydra/job_<STAMP> (do not co-locate hydra.run.dir with resume_from)
+bash slurm_scripts/submit_perlmutter.sh train --nodes 1 --time 12:00:00 --qos regular -- \
+    case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+    paths.resume_from=outputs/acoustic/mvp/train_solver/my_long_run
+```
+
+Pattern A (`paths.resume_from` alone) is the preferred continuation form on SLURM.
+
+### C. Resume a long simulation after SIGTERM / walltime
+
+A simulate job resumes automatically from **`sim_checkpoints/`** next to the rollout output when you resubmit it with the **same case and dataset path**. On SIGTERM or SIGUSR1 the handler writes `simulation_checkpoint_step-*.pt`. The next simulate run detects the file and continues the rollout. It appends to the HDF5 file when configured.
+
+```text
+<dataset_dir>/sim_checkpoints/simulation_checkpoint_step-<N>.pt
+```
+
+There is no special CLI flag. Resubmit the same simulate command, with the same `case=` and the same data layout. Give the new job enough walltime for the **remaining** steps. A distributed simulate requires a checkpoint on **every rank**.
+
+LBM and the finite-volume solver (DUGKS or semi-Lagrangian) resume the same way. `neurde/simulation/run_from_config.py` is one driver for both. A resumed DUGKS run is the same as the uninterrupted run. See [Launch, IO and run directories — IO config](../config/run.qmd#io-config).
+
+### D. Scaling campaign seed → cooldown (specialized)
+
+Isoflop scaling uses manifest-driven **seed** and then **cooldown** waves. This differs from `paths.resume_from`. Cooldown jobs load seed **milestones** through `task.train.from_checkpoint`. See **[Scaling Campaigns](../campaigns/scaling.qmd)**.
+
+### E. SLURM dependency chaining (`python -m neurde.runtime.slurm.chain`)
+
+Use this pattern to make the **scheduler** wait between submissions. The chain driver calls `submit_*.sh` with `--dependency=afterok:<prev>`. On manual submits, use `DEP_JOB_ID` or `--dependency`. Each stage still needs the right Hydra overrides, such as `task=…` and `data_tier=…`.
+
+**Pipeline** — different apps and tasks in order, with `---` between the stages:
+
+```bash
+python -m neurde.runtime.slurm.chain pipeline \
+    --machine perlmutter --nodes 1 --time 12:00:00 --qos regular \
+    --dry-run \
+    -- \
+    app=simulate case=taylor_green_vortex/Re-50k_Ma-1en1 \
+    --- \
+    app=coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
+        task=coarse_grain task.targets_spatial=[64,64] \
+    --- \
+    app=train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq \
+        task=train_solver data_tier=64 \
+    --- \
+    app=eval case=taylor_green_vortex/Re-50k_Ma-1en1 \
+        task=eval data_tier=64
+```
+
+Drop `--dry-run` to submit. By default the **first** stage has no dependency. Each later stage waits on the previous job id. To hang a whole pipeline off an earlier job, pass `--dependency <jobid>`. For example, a solver chain can wait on a stabilizer chain. The option applies to stage 1 only.
+
+**Repeat** — the same training job _N_ times, to extend the walltime. Set `hydra.run.dir=...` as the checkpoint tree. The continuations add `paths.resume_from` to that path. The submitter nests the Hydra metadata of each launch under `<run>/hydra/job_<STAMP>`:
+
+```bash
+python -m neurde.runtime.slurm.chain repeat 5 \
+    --machine perlmutter --nodes 1 --time 12:00:00 --qos regular \
+    -- \
+    app=train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+        hydra.run.dir=outputs/acoustic/mvp/train_solver/my_long_run
+```
+
+Manual single-step chaining still works with `DEP_JOB_ID=<prev>` or `--dependency <prev>` on `submit_*.sh`. The submit scripts also accept `--parsable`, which makes stdout only the job id.
+
+## Pre-flight check
+
+`neurde.apps.check` validates the dataset paths, the grid consistency and common config mistakes before you burn queue hours:
+
+```bash
+python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component task.population=G
+```
+
+Add `check_yes=true` for batch and CI runs. It skips the interactive prompts, and hard errors still fail.
+
+## Modular training (learned closure → stabilizer → solver)
+
+You train the components separately. Neurde composes them at solver train time:
+
+```bash
+# Distribution F then G (each model learns one closure: learned_closure_mlp_f learns F, learned_closure_mlp_g learns G)
+python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_f task=train_component task.population=F
+python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component task.population=G
+
+# Optional: equilibrium snapshot plots during learned closure pretrain (off by default)
+python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component task.population=G \
+    plots=learned_closure_pretrain
+
+# Stabilizer (if case uses learned stabilizer)
+python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_deq_fneq task=train_component task.target=collision \
+    plots=stabilizer_pretrain
+
+# Full solver — starts from the pretrained components that weights.* names
+python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver \
+    weights.G=outputs/flow_around_objects/cylinder/train_component/<job>
+
+# Evaluate solver or stabilizer after training
+python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval \
+    weights.solver=outputs/flow_around_objects/cylinder/train_solver/<job>
+python -m neurde.apps.eval \
+    case=doubly_periodic/shear_layer task=eval task.target=collision \
+    weights.stabilizer=outputs/doubly_periodic/shear_layer/train_component/<job>
+```
+
+If the model learns one closure, you can omit `task.population` for a closure. A model with several closures needs it.
+
+**Surrogates** (`train_surrogate`) skip the learned closure, stabilizer and solver composition. Use `solver=surrogate` with the root `surrogate=` config group. A macroscopic surrogate also trains on the rollout of a finite-volume case (`dists: []`, see [the solver block](../config/index.qmd#the-solver-block)). See [sweeps.qmd](../campaigns/sweeps.qmd) for sweep templates.
+
+## Multi-run campaigns (sweeps & scaling)
+
+This page does not cover these step by step:
+
+| Goal                  | Doc                                     | Entry point                                                                    |
+| --------------------- | --------------------------------------- | ------------------------------------------------------------------------------ |
+| Hyperparameter search | [sweeps.qmd](../campaigns/sweeps.qmd)   | `python -m neurde.campaigns.sweep.run campaigns/sweep/train_solver.yaml case=…` |
+| Isoflop width scaling | [scaling.qmd](../campaigns/scaling.qmd) | `scripts/campaigns/scaling/plan_campaign.py` → `submit_scaling_campaign.py`    |
+
+## Where to look next
+
+| Question                                  | Document                                                                                                                |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| How do case YAMLs and `configs/` compose? | [config.qmd](../config/index.qmd)                                                                                       |
+| Where are case files?                     | [simulations/README.md](https://github.com/khegazy/kinet/blob/main/simulations/README.md)                               |
+| Sweeps / scaling                          | [sweeps.qmd](../campaigns/sweeps.qmd), [scaling.qmd](../campaigns/scaling.qmd), [campaigns.qmd](../campaigns/index.qmd) |
+| Agent / dev command reference             | [CLAUDE.md](https://github.com/khegazy/kinet/blob/main/CLAUDE.md)                                                       |
+
+## Common recipes (copy-paste)
+
+**Derive the grid, then simulate on it:**
+
+```bash
+python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal
+python -m neurde.apps.simulate case=testing/minimal_weakly_optimal \
+    ++case.discretization.temporal.grid=5 launch.device=cpu
+```
+
+**Local debug train:**
+
+```bash
+python -m neurde.apps.train case=testing/minimal model=learned_closure_mlp_f task=train_solver \
+    launch=local_cuda case.discretization.temporal.grid=40
+```
+
+**SLURM simulate + fixed run dir for sim checkpoint chaining:**
+
+```bash
+bash slurm_scripts/submit_perlmutter.sh simulate --nodes 1 --time 04:00:00 --qos regular -- \
+    case=taylor_green_vortex/Re-50k_Ma-1en1 \
+    hydra.run.dir=outputs/taylor_green_vortex/Re-50k_Ma-1en1/simulate/tgv_full_rollout
+# Resubmit the same command after SIGTERM until rollout completes
+```
+
+**Eval with explicit checkpoint:**
+
+```bash
+python -m neurde.apps.eval case=flow_around_objects/cylinder \
+    weights.solver=outputs/flow_around_objects/cylinder/train_solver/job_…
+```
+
+**Rollout visualization (no case):**
+
+```bash
+python -m neurde.apps.visualize \
+    task.input_file=/path/to/rollout.h5 rollout_plots=snapshot
+```

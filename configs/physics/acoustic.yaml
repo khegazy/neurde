@@ -1,0 +1,10 @@
+# Acoustic physics — linearized acoustics with source terms.
+#
+# Selected via: defaults: [physics: acoustic]
+# Cases state parameters.kinematic_viscosity (a field medium states its time scale
+# instead) and may override the reference ρ₀ and add sources.
+# The sound speed is the lattice's: a medium's layers state theirs.
+type: acoustic
+parameters:
+  reference:
+    density: 1.0

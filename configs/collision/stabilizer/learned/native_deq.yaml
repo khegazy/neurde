@@ -1,0 +1,32 @@
+# NativeDEQ — the entropy-root DEQ on the native fixed-point solver
+# (neurde.solver.lbm.collisions.entropic.learned.fixed_point).
+#
+# Same latent state, α interval and physics hints as entropy_root_deq. Precision: the
+# entropy balance, hints, state, Broyden and the adjoint run in precision.dtype; with
+# precision.amp_enabled only the two convolution stacks run in amp_dtype (autocast on fp32
+# weights, channels-last).
+# solver.tol / solver.adjoint_tol: relative per-cell RMS residual (0 = run max_iterations).
+# solver.adjoint: broyden | neumann | jacobian_free.
+#
+# Selected via: defaults: [/collision/stabilizer/learned@stabilizer: native_deq]
+type: native_deq
+solver:
+  max_iterations: 18
+  tol: 0.01
+  damping: 0.1
+  check_every: 1
+  adjoint: broyden
+  adjoint_max_iterations: 18
+  adjoint_tol: 0.01
+  neumann_terms: 4
+alpha_init: 2.0
+alpha_min: 1.0
+alpha_max: 3.0
+hidden_dim: 64
+num_layers: 5
+encoder_kernel: 3
+update_kernel: 3
+residual_hint_gain: 1.0e10
+newton_hint_gain: 1.0e3
+physics_hint: newton
+derivative_hint_gain: 1.0e5

@@ -1,0 +1,8 @@
+# The sigma model ([@Nicoud2011]): an eddy viscosity (C_sigma dx)^2 D of the singular
+# values of the velocity gradient, which vanishes for any flow in two dimensions, in a laminar
+# shear and in a solid rotation, and goes as y^3 at a wall. C_sigma = 1.5 ([@BayaToda2010]). Three-dimensional lattices only; differences the velocity:
+# periodic, undecomposed domains without obstacles only.
+#
+# Selected via: +subgrid/eddy@case.subgrid.eddy=sigma
+type: sigma
+constant: 1.5

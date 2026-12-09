@@ -1,0 +1,52 @@
+# Tiny compressible_fluids smoke case (48x48, 40 steps, periodic).
+#
+# Fast, deterministic CPU regression fixture — not a physics demo. A weak
+# Gaussian density pulse on a rest background; fields must stay finite.
+#
+# Run: python -m neurde.apps.simulate case=testing/minimal_compressible
+
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: minimal_compressible
+group: testing
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [48, 48]
+    resolution: 1
+  temporal:
+    grid: 40
+    resolution: 1
+
+lattice:
+  shifts: [0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    prandtl: 0.71
+    dynamic_viscosity: 0.025
+    specific_heat_ratio: 1.4
+    reference:
+      density: 1.0
+      temperature: 0.2
+
+boundary_conditions:
+  Periodic:
+    axes: [x, y]
+
+initial_conditions:
+  density_pulse:
+    amplitude: 0.05
+    sigma: 6.0

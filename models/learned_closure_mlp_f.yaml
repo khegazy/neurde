@@ -1,0 +1,9 @@
+# The F closure, an MLP on density and velocity. Chosen with model=learned_closure_mlp_f.
+defaults:
+  - /equilibrium_closure/learned@equilibrium_closure.F: mlp_exponential
+equilibrium_closure:
+  F:
+    input_dists: []
+    input_observables:
+      - density
+      - velocity

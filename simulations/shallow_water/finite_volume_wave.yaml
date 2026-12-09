@@ -1,0 +1,52 @@
+# A sound wave of 1% of the depth on the still surface of a periodic strip: its frequency is
+# the celerity sqrt(g h) times the wavenumber, and it decays at the viscous rate.
+#
+# The finite-volume DUGKS on shallow water: one population on the nodes of the Gauss-Hermite
+# D2Q16 (the whole hydrostatic pressure g h^2 / 2 is the pressure of the gas;
+# [@Kallikounis2022] with R T = g h / 2), stepped with every stabilizer off.
+#
+# Run: python -m neurde.apps.simulate case=shallow_water/finite_volume_wave
+
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: shallow_water
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: periodic_2d
+
+id: finite_volume_wave
+group: shallow_water
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [64, 16]
+    length: [64.0, 16.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 5000
+    length: 300.0
+    unit: "-"
+
+physics:
+  parameters:
+    gravity: 0.2
+    Fr: 0.1
+    kinematic_viscosity: 0.02
+    pressure_split: hydrostatic
+    reference:
+      height: 1.0
+
+initial_conditions:
+  kind: sound
+  amplitude: 0.01
+
+solver:
+  cfl: 0.15
+  transport:
+    reconstruction:
+      muscl: true
+  stabilizer_telemetry: false

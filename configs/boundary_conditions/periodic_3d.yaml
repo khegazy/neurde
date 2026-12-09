@@ -1,0 +1,6 @@
+# Periodic in x, y and z.
+Periodic:
+  axes:
+    - x
+    - y
+    - z

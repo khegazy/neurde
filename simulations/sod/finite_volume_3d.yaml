@@ -1,0 +1,47 @@
+# 3D Sod shock tube — planar Riemann along x, periodic y/z.
+#
+# Extruded classic Sod IC (gamma=1.4, mu=1e-5). Transverse faces are periodic
+# so the solution stays 1D; x faces are open outflow.
+#
+# Run: python -m neurde.apps.simulate case=sod/finite_volume_3d launch.device=cuda
+
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d3q64
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: sod_3d
+
+id: finite_volume_3d
+group: sod
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    # Physical [nx, ny, nz] / [Lx, Ly, Lz]; shock tube along x.
+    grid: [128, 32, 32]
+    length: [1.0, 0.25, 0.25]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 100000
+    length: 0.2
+    unit: "-"
+
+physics:
+  parameters:
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 1.0e-05
+
+io:
+  save_every_n: 20
+
+solver:
+  cfl: 0.15
+
+initial_conditions:
+  interface: 0.5
+  left: { density: 1.0, pressure: 0.15 }
+  right: { density: 0.125, pressure: 0.015 }

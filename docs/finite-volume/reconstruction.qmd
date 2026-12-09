@@ -1,0 +1,260 @@
+---
+title: "The finite-volume solver: reconstruction"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page describes how the `finite_volume` solver reconstructs the populations of a cell inside the cell,
+and what each scheme measured. It is a separate page because the schemes and their measurements fill
+about 280 lines of the solver page, [The finite-volume solver](solver.qmd).
+The other pages split from that page are [walls](walls.qmd) and
+[adaptive mesh refinement](amr.qmd).
+
+## Reconstruction
+
+Both transports read the populations of a cell through the _profile_ of the cell. The profile is the polynomial
+over the width of the cell that has its average. The code builds it from the averages of the cells around it
+(`neurde/solver/finite_volume/reconstruction/`, `Profile`, `Reconstruction`). The face-flux step reads
+the profile at the foot of the half-step characteristic (Eq. 47). The semi-Lagrangian step
+integrates it over the interval that a node sweeps. The code writes a reconstruction once, on tensors of
+the averages of the `2 r + 1` cells along an axis. So it is elementwise over every face, node
+and population, along any axis, in any dimension. A plugin adds a reconstruction or a limiter under a name, and the config then selects it by that
+name. [Solvers in Python](../api/solvers.qmd#a-reconstruction-scheme-and-a-limiter)
+shows the recipe.
+
+| name                                                      | radius $r$ | profile                                                                                                                                                                                                                                                                                                    |
+| --------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `minmod`, `van_leer`, `mc`, `superbee`, `sweby`           | 1          | the average and a limited slope. The paper's MUSCL is `van_leer`                                                                                                                                                                                                                                           |
+| `parabolic3`                                              | 1          | the parabola through three averages, not limited. It is the K3 kernel of the semi-Lagrangian read and of its `k3_tvd` limiter                                                                                                                                                                              |
+| `mp<K>`, odd `K >= 5`                                     | $K // 2$   | the polynomial of degree $K - 1$ through $K$ cells. The monotonicity-preserving constraint [@Suresh1997] holds its values at the two faces. It is of order $K$ in the whole cell where the constraint changes nothing. Names: `mp5` (**the default of both transports**), `mp7`, `mp9` |
+| `teno<K>`, `K >= 5`                                       | $K // 2$   | the TENO polynomial of degree $K - 1$ through $K$ cells [@Fu2016; @Takagi2023]. It is of order $K$ everywhere in the cell. Names: `teno5`, `teno6`, ...                                                                                             |
+| `teno<K>thinc` (`teno5thinc`, `teno6thinc`, `teno8thinc`) | $K // 2$   | `teno<K>` with a hyperbolic-tangent step (THINC [@Xiao2005]) in the cells whose density or pressure holds a discontinuity. The solver finds the discontinuity once per cell from the cut-off flags of its neighbours [@Takagi2023, Sec. 3; @Yang2026]                                |
+
+Choose the scheme with `solver.transport.reconstruction.scheme` for DUGKS and with
+`solver.transport.reconstruction` for the semi-Lagrangian read. For DUGKS, `limiter` is the slope limiter of
+the staged sources. A reconstruction of radius $r$ reads $r$ cells beyond each of the two
+cells of a face, along the normal and along every tangent. The stencil of a face pass in two
+dimensions has 8 states at $r = 1$ and 14 at $r = 2$. The ghost cells and the reflected cells of
+a wall follow. The reconstruction reads $r + 1$ cells past a face of the domain or a wall.
+
+On the face-flux step, the cells past a _reflective_ face of the domain are the exact mirror
+image of the cells at it. This holds at every depth, along the normal and along a tangent.
+The solver reverses the velocity along the normal, and each population sits on the node of the opposite normal
+velocity (`ghost_strip`). Past an _open_ face, the cells are the cell at it, whole, repeated. So the face does not lose the
+stress that a cell carries. A shear flowing out of open faces decayed 5 % off a
+periodic box's when the face held the equilibrium of the observables of the cell. It now does not
+differ. The cell past any other face is the one ghost cell that its condition puts there,
+repeated. The semi-Lagrangian ghosts are the same for these two faces, population by
+population. For the other faces, the solver rebuilds them from the moments of the cell, and then does not keep what lies beyond the Grad
+contract. The solver also mirrors the sources staged on the cells (a body force) at
+a reflective face. It reverses the component of a force along the normal. So no force acts at a
+wall and no mass crosses it. Repeated, a force normal to a wall pushed 6e-6 of the mass through
+it in 60 steps at 32 cells. So a closed box keeps its mass to rounding. It is the half of the periodic box twice
+as long, to 1e-14 over 150 steps. A node at rest along the normal of the face takes the mean of the samples of the two sides
+(`upwind_side`). D2Q9 has one such node on each axis. Taking the left sample made the
+step lean to one side. A periodic box of the weakly compressible fluid showed this as a
+mirror asymmetry of 1e-7 after one step.
+
+The commits of 2026-10-28 and 2026-10-29 that introduced each scheme record the measured numbers of this section. They run on the CPU or the GPU in fp64.
+The tables marked `COMPARE=1` use `scripts/finite_volume_probes/run_case.py`.
+Probes that are not part of the repository measured the scalar runs outside the solver and the TENO6Opt and TENO8Opt trials.
+
+**Why.** A limited slope reads a smooth extremum as a shock and flattens it. The speed of the nodes sets the loss, not the flow.
+A periodic shear wave of 24 cells on a
+uniform gas (`tests/support/finite_volume_shear.py`, $\nu = 4\times10^{-4}$) decays at 1.38 times the
+viscous rate with `van_leer` on the face-flux step. It decays at 1.21 times with `mc`, and at 1.16 times on the semi-Lagrangian
+read. The excess is independent of the amplitude and of the flow speed up to Mach 0.5. It
+grows as $\sqrt{T}$ (at four times the temperature, 1.53). So a hotter gas damps a flow at a lower Mach number more. The excess falls by four per doubling of the resolution (a fourth-derivative
+term of a second-order scheme). It is almost all clipping: an unclipped central slope has
+1.17. With `mp5` the ratio is 1.0015 (face-flux) and 1.003 (semi-Lagrangian). With `mp7`, `mp9`,
+`teno6` and `teno8` the ratios are 1.000 and 1.001. The profile is the polynomial through the cells, of the order of the
+scheme inside the cell where nothing is limited. The first `mp5` and `teno5` joined the face values with the average in a parabola. That parabola is
+third order inside the cell whatever the order of its faces. The two had 1.005 and 1.014.
+
+| smooth wave, decay of a shear wave over $\nu k^2$ (24 cells) | `van_leer` / K3 | `mp5`   | `mp7`   | `teno6` |
+| ------------------------------------------------------------ | --------------- | ------- | ------- | ------- |
+| face-flux, $U = 0$                                           | 1.376           | 1.0015  | 1.000   | 1.000   |
+| face-flux, $T = 4$                                           | 1.533           | not run | not run | 1.000   |
+| semi-Lagrangian, $U = 0$                                     | 1.162           | 1.003   | 1.0007  | 1.0007  |
+
+The isentropic vortex (`isentropic_vortex/default`, Mach 1.2, 100 by 100 cells, once round the
+box, GPU, fp64, run with `COMPARE=1 scripts/finite_volume_probes/run_case.py`) has the density $L_1/\bar\rho$:
+
+| transport       | `van_leer` / K3     | `mp5`               | `mp7`               | `teno5`             | `teno6`             | `teno8`            |
+| --------------- | ------------------- | ------------------- | ------------------- | ------------------- | ------------------- | ------------------ |
+| face-flux       | $3.18\times10^{-3}$ | $1.30\times10^{-4}$ | $1.29\times10^{-4}$ | $1.30\times10^{-4}$ | $1.29\times10^{-4}$ | not run            |
+| semi-Lagrangian | $2.16\times10^{-4}$ | $1.48\times10^{-5}$ | $1.23\times10^{-5}$ | $1.5\times10^{-5}$  | $1.2\times10^{-5}$  | $1.2\times10^{-5}$ |
+
+The error of the semi-Lagrangian read is the error of the reconstruction. It falls from $2.9\times10^{-5}$ (the first `mp5`, a
+parabola inside the cell) to $1.5\times10^{-5}$ with the polynomial of five cells, and to $1.2\times10^{-5}$ with seven,
+where it stops. The face-flux step does not move, because its error is another one (`docs/notes/research/dugks_face_error_budget.md`).
+
+`flow_around_objects/cylinder_dugks` (Mach 1.8, 500 by 300, walls) completes 400 steps with `van_leer`, `teno5` and the first `mp5`.
+`teno5` costs 3.2 times the wall time there (936 s against 290 s).
+The cause is the radius-2 stencil through the reflection of the wall.
+
+The cost is about twice the wall time of `van_leer` on the face-flux
+step. It is 1.5 times for the semi-Lagrangian step (the vortex 11.2 s against 16.8 s). It is 1.8 times
+for the 2-D vortex on the face-flux step (87 s against 153 s).
+
+**TENO of any order.** A K-point TENO scheme reconstructs a cell from $K - 2$ candidate stencils of
+growing width. Three have width three. Then come a downwind and an upwind stencil of each width from four. Each
+stencil has the linear weight that makes the combination the polynomial through all $K$ cells where every
+candidate is smooth. A sharp cut-off on the smoothness drops the candidates that a discontinuity crosses
+(`reconstruction/stencils.py`, `teno.py`). The code generates the stencils, the polynomials, the smoothness
+indicators and the linear weights in exact rationals for any $K$. They reproduce the
+formulas [@Takagi2023] for six and eight points to the digit (the weights
+$(9, 6, 1, 4)/20$ and $(30, 18, 4, 12, 1, 5)/70$, and the coefficients of $\beta_{3,4}$, $\beta_{5,5}$ and
+$\beta_6$). The tests are those formulas. The paper reconstructs the value at a face. The profile here is
+the whole polynomial. So the face step reads it at the foot of a characteristic, and the flux read
+integrates it over a swept interval. The weights of the paper are those of the face. At another position,
+the linear weights that give the full polynomial are negative in the middle of the cell. The weight of the centred
+stencil is $1.2$ at its centre. Those linear weights cannot be the convex weights of a scheme that drops stencils. So
+where the cut-off drops no candidate, the profile is the polynomial through the $K$ cells. This is the linear scheme,
+of order $K$ in the whole cell. A parabola on the face values is third order inside. It was the profile
+of the first `teno5` here. Where the cut-off drops a candidate, the profile uses the weights of the face renormalised over the kept
+candidates. It is ENO-like, and convex. The code averages two profiles. One is biased to the high face, and the other is biased to the low
+face (the same function of the cells in reverse order). The code does this because a transport reads either
+side of the centre. Where the cut-off drops nothing, they are one polynomial for an odd $K$. The cut-off is
+$10^{-5}$ for five points and $10^{-7}$ above. The code forms the indicators from the differences of
+the cells from the middle one.
+
+A sine advected once round by the flux read in one dimension (outside the solver, Courant 0.4, 64
+cells) has these $L_1$ errors:
+
+- $2.3\times10^{-5}$ for the first `mp5` (a parabola inside the cell).
+- $4.2\times10^{-7}$ for `mp5` and `teno5`.
+- $8.9\times10^{-10}$ for `mp7`.
+- $1.1\times10^{-9}$ for `teno6`.
+- $1.9\times10^{-12}$ for `mp9`.
+- $2.2\times10^{-12}$ for `teno8`.
+
+The orders are 5, 7 and 9. The mean of the two orientations of an even TENO scheme
+is better than either.
+
+On the composite of a Gaussian, a square wave, a triangle and an ellipse once round
+200 cells, the $L_1$ error is:
+
+- $2.0\times10^{-2}$ for the first `mp5` (overshoot $1.2\,\%$)
+- $1.8\times10^{-2}$ for `mp5` (overshoot $1.5\,\%$)
+- $1.9\times10^{-2}$ for `teno5` ($5\times10^{-5}$)
+- $1.5\times10^{-2}$ for `mp7` ($1.5\,\%$)
+- $1.3\times10^{-2}$ for `mp9` ($1.6\,\%$)
+- $1.4\times10^{-2}$ for `teno6` and `teno7` ($0.5\,\%$)
+- $1.3\times10^{-2}$ for `teno8`.
+
+On 100 cells the same error is $4.0\times10^{-2}$ for the first `mp5`, then
+$3.6\times10^{-2}$ (`mp5`), $4.0\times10^{-2}$ (`teno5`), $2.8\times10^{-2}$ (`mp7`), $2.6\times10^{-2}$ (`mp9`) and $3.0\times10^{-2}$ (`teno7`).
+
+In the solver, the gain is where the reconstruction is the error: the semi-Lagrangian vortex, a shear wave and
+a smooth wave. The vortex of the face-flux step is limited by something else, and no order helps there. The cost is
+that of the stencil and, eager, it is large. The wall times are:
+
+- Semi-Lagrangian vortex with the three `mp`: 19 s, 21 s and 24 s (17 s for the first `mp5`).
+- Semi-Lagrangian vortex with `teno5`, `teno6` and `teno8`: 21 s, 28 s and 40 s.
+- `cylinder_dugks`: 400 steps in 1022 s with `mp5` (1413 s with `teno5`, 290 s with `van_leer`, $\rho_{\min}$
+  0.095, 0.107 and 0.122). The runs refuse no step.
+
+The profile is a function of tensors. It consists of many pointwise operations on the differences of the cells.
+`launch.compile` fuses it. A compiled kernel of the TENO profile on a $16 \times 500 \times 300$ field, fp64,
+GPU, takes 3.3 ms, 4.7 ms and 7.8 ms for `teno5`, `teno6` and `teno8`. Eager takes 5.3, 8.1, 13.9 and 23.9 ms.
+The code applies the stencils as sums of whole fields and not as a matrix product. A matrix product runs at a fifth of the
+speed of a pointwise kernel on a field this long. The halo and the ghost cells of a wall are $K // 2$ cells wide.
+The default is `mp5`. It has the profile of the order of
+the scheme inside the cell. `docs/notes/plans/high_order_reconstruction.md` has what is open.
+
+**TENO with a tanh step (THINC).** A TENO scheme keeps the stencils that a discontinuity does not cross.
+This is an ENO-like choice that smears a contact over a long advection. THINC replaces the profile of a cell by
+$f_a + f_d \tanh(\beta (X - d))$, $X = x + 1/2$. Here $f_a$ and $f_d$ are the mean and half the difference of the two
+neighbours of the cell. The position of the jump that gives the cell its average is
+$d = 1/2 + \ln\frac{1 - T_2/T_1}{1 + T_2/T_1} / (2\beta)$, with
+$T_1 = \tanh(\beta/2)$, $T_2 = \tanh(\alpha\beta/2)$ and $\alpha = (f_i - f_a)/f_d$. In the paper, the text layer of the PDF drops the $1/2$ of
+Eq. 2.20 [@Takagi2023]. The profile is monotone, between the neighbours, and has the average of the cell. The `Step` gives its closed-form value and
+integral, so both transports read it. The cut-off flags
+$\delta_1$, $\delta_2$ are those of the two candidates of width three, downwind and upwind of the face.
+The code takes a cell to hold a discontinuity from them.
+Then $\zeta_i = 2$ if both are
+cut. It is 1 if only the downwind one is (a discontinuity to the right), $-1$ if only the upwind one is, and 0 otherwise.
+The cell holds a discontinuity when its own $\zeta$ is 0 and there is one to its left and one to its right within two cells.
+This is the compact
+criterion [@Yang2026], with $\beta = 2.3$. The three-cell criterion of the paper, with $\beta = 1.8$, let a scalar advected ten times
+round 100 cells overshoot by $75\,\%$, and the compact one by $7\,\%$. The flags of the paper are those of the reconstruction
+biased toward the high face. A cell takes the step when that criterion and its mirror image both say so. So the code treats a
+mirrored problem in a mirrored way. Where the cell holds a discontinuity but is not between its neighbours, the profile is flat
+(the paper's first-order fallback).
+
+_Where the discontinuities are found._ A population is no characteristic variable. So the solver applies the criterion **once per cell and axis to the observables of the gas**. These are the density and the
+pressure $\rho T$. A velocity jump alone, a vortex sheet, is not stepped. The function `discontinuity_flags` does this
+(`neurde/solver/finite_volume/transport/discontinuities.py`). The solver hands the flag of the cell to the reconstruction of every population of the cell.
+The flux read takes the flags of the donor behind and the one ahead of each face.
+The face pass carries them in its stencil (`DonorFlags`), along the normal and along each tangent. The scheme therefore reads the cells of
+`teno<K>` and no more. The scale separation of the criterion is relative, so it also flags the noise of a nearly
+uniform field. The density and pressure of the smooth vortex flagged 3 to 5 % of its cells and made its error 46 times
+the error of `teno6`. A cell counts only when its window spans $10^{-2}$ of the range of the field (`THINC_SIGNIFICANCE`, not tuned).
+A cell whose criterion reads a solid cell is not flagged. The observables of a solid cell are no state of the gas, so
+no flagged cell is next to a wall. A smooth field gets the TENO profile to the digit. The vortex has $1.233\times10^{-5}$
+with `teno6` and with `teno6thinc` on the semi-Lagrangian read, and $1.293\times10^{-4}$ on the face-flux step.
+
+On the composite wave through the flux read of a scalar (1-D, Courant 0.4, 200 cells), the $L_1$ error after one period is:
+
+- $1.4\times10^{-2}$ for `teno6` and $8.8\times10^{-3}$ for `teno6thinc`.
+- $1.3\times10^{-2}$ and $9.0\times10^{-3}$ for `teno8` and `teno8thinc`.
+- $1.9\times10^{-2}$ and $1.2\times10^{-2}$ for `teno5` and `teno5thinc`.
+
+After ten periods, the error is $2.1\times10^{-2}$ and $1.3\times10^{-2}$ (six points),
+$1.7\times10^{-2}$ and $1.1\times10^{-2}$ (eight), and $2.8\times10^{-2}$ and $1.6\times10^{-2}$ (five), with no more overshoot.
+On 100 cells and ten periods, it is
+$5.3\times10^{-2}$ and $3.2\times10^{-2}$ (six points, overshoot $8\,\%$ and $7\,\%$), $4.1\times10^{-2}$ and $3.3\times10^{-2}$ (eight points, overshoot $6\,\%$ and $18\,\%$),
+and $8.0\times10^{-2}$ and $6.5\times10^{-2}$ (five points, $9\,\%$ and $14\,\%$). These values are for the scalar with the criterion on the scalar itself.
+
+In the solver on the isentropic vortex (GPU, fp64, density $L_1$, `COMPARE=1`, eager):
+
+| case                                         | `teno6`             | `teno5thinc`        | `teno6thinc`        | `teno8thinc`        | `mp5`               |
+| -------------------------------------------- | ------------------- | ------------------- | ------------------- | ------------------- | ------------------- |
+| `isentropic_vortex/default`, face-flux       | $1.29\times10^{-4}$ |                     | $1.29\times10^{-4}$ |                     |                     |
+| `isentropic_vortex/default`, semi-Lagrangian | $1.23\times10^{-5}$ |                     | $1.23\times10^{-5}$ |                     | $1.48\times10^{-5}$ |
+
+The step costs
+10 to 40 % of the wall time of `teno<K>` (measured with other work on the machine for some of the runs). The compiled
+profile kernel is that of `teno<K>` with a step. The flags of the observables are one compiled kernel for each field and axis. The step
+is not the default.
+
+**The MP profile.** The linear scheme of $K$ cells (odd) is the polynomial through them, of order $K$ at the faces and
+inside the cell. The MP constraint holds its values at the two faces. The constraint is the median of the value with the
+bounds of the monotone, the upper-limit and the curvature intervals. These intervals come from the five cells around the face. The five cells are the same
+whatever $K$. Where the constraint leaves both values as they are, the profile is the polynomial. It does so on a resolved sine at the
+extremum as at a zero. Where the constraint brings either value to a bound, the profile is the parabola
+of the average of the cell and the two limited values. This is the original scheme. The code does not hold, between the faces, the polynomial that gave the face values,
+and a transport reads inside the cell. The first try was the polynomial plus the one parabola of no
+average that gives it the limited values at the faces. On a scalar it overshoots less, $3\times10^{-4}$
+against $1.5\,\%$ at 200 cells. At a spike, it
+leaves a bump inside the cell that the limiter had removed. A spike is a local extremum whose faces the constraint brings to the own value of the cell. The first `mp5` used the parabola of the
+limited faces everywhere, third order inside the cell where the face values are fifth. A reconstruction read at the foot
+of a characteristic or integrated over a swept interval has the error of a third-order scheme. That is why its
+shear wave decayed at 1.014 and its vortex had twice the error of `teno5`. A clip of the profile to the range of
+its neighbours cost $17$ to $29\,\%$ of the
+wall time. It is the weighted positive and flux conservative method [@Minoshima2025], as `mp5_bounded`. Neurde does not keep it. Neurde does not build two more ideas of that paper. The first is a fifth-order profile as the convex combination of
+the three quadratics of the substencils, with weights that depend on the Courant number. It serves the semi-Lagrangian read only,
+and the polynomial profile of `mp<K>` and `teno<K>` makes it unnecessary. The second is weights that favour the substencil of larger $L_2$
+norm. It gains only at under-resolved wavenumbers, and it depends on the bound.
+
+**Tried and not built: the spectrally optimised TENO6Opt and TENO8Opt weights** [@Takagi2023, Sec. 2.2.4; @Fu2016; @Fu2017; @Fu2019].
+They are the weights of the _face value_ of a semi-discrete scheme with a Runge-Kutta step. As the convex weights of a
+profile at every position, the scheme amplifies waves. The profile is fifth and sixth order at the face and third order inside the cell.
+The amplification is a factor 50 in ten periods at six points per wavelength, and 1.07 to 1.8 at 12 to 24. With the face values of the paper and the full
+polynomial inside, the scheme is stable. It has the order of the paper (5.2 and 6.0 on a sine). The full polynomial is the polynomial plus the parabola of no average that gives it the face values, in a scratch script.
+On the flux read of a scalar, the scheme is no better than the standard weights. It is more dissipative
+at Courant 0.4 (amplitude 0.974 against 0.987 for six points at 12 points per wavelength). It is less dissipative at Courant 0.1, but with a larger
+phase error (0.7 cell against 0.01 after ten periods at 8 points per wavelength). The eight-point scheme amplifies slightly
+(1.005 to 1.23 at 12 to 6 points per wavelength at Courant 0.4). The optimisation is for the semi-discrete operator of the paper. It does
+not transfer to the exact-in-time characteristic read of these transports.

@@ -1,0 +1,386 @@
+---
+title: "Optimize the grid"
+date: 2026-09-28
+---
+
+Neurde can derive the whole discretization of a case (the spatial grid count, dx and
+dt) from its physics, so you do not author it. The derivation is a
+**preprocessing step**. Run `python -m neurde.apps.optimize_grid` once for each
+case. It writes the derived grid to the preprocessing folder of the case. Every
+other app (`simulate`, `train`, `eval`, `check`, …) reads that file when it
+composes the case.
+
+The derivation never runs inside a simulation. The grid fixes dx and dt, and these fix the unit
+conversion. The unit conversion converts the physics parameters. A derivation inside the build
+of the solver would make the units depend on themselves.
+
+| Depth                                        | Page                                                                                                                                                  |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Constraint set, scaling laws, remediation    | [`docs/units/discretization.qmd`](../units/discretization.qmd)                                                                                        |
+| How the coefficients follow from the physics | [`docs/units/normalization-coefficients.qmd`](../units/normalization-coefficients.qmd)                                                                |
+| Why `units: lattice` cannot use it           | [`docs/notes/decisions/lattice_optimal_derivation.md`](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/lattice_optimal_derivation.md) |
+
+## Quick start
+
+The tracked example case `testing/minimal_weakly_optimal` has the setup for this:
+
+```bash
+# 1. Derive the grid (seconds, CPU, no GPU or allocation needed)
+python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal
+
+# 2. Run as usual; compose reads the derived grid
+python -m neurde.apps.simulate case=testing/minimal_weakly_optimal
+```
+
+Step 1 writes
+`simulations/testing/preprocessing/minimal_weakly_optimal/optimal_grid.yaml`.
+Step 2 logs the grid that it picked up:
+
+```text
+optimize_grid: case testing/minimal_weakly_optimal runs on the grid derived in
+.../simulations/testing/preprocessing/minimal_weakly_optimal/optimal_grid.yaml
+(spatial grid [179, 179], dx 0.00558659, dt 0.000322542)
+```
+
+## 1. Author the case
+
+A case asks for a derived grid when it authors a `discretization.optimal` block.
+That block is the marker. It replaces the spatial axis entirely.
+The temporal axis states only how long the run lasts.
+
+```yaml
+id: my_case
+group: my_group
+units: SI # a physical system: SI, CGS or custom (not lattice)
+
+discretization:
+  optimal: # the derivation's knobs; `optimal: {}` takes the defaults
+    tau_target: 0.809
+    max_grid: 512
+  temporal:
+    grid: 4000 # the duration: EITHER a step count ...
+    # length: 2.0      # ... OR a physical end time, not both
+
+physics:
+  parameters: # the physics the grid is derived from
+    mach: 0.1
+    reynolds: 100
+    fluid: air
+    gas_temperature: 293.15
+    reference:
+      density: 1.0
+```
+
+Rules the config enforces:
+
+- There is no spatial grid to write. The config refuses a case that states one, and it refuses
+  a `case.discretization.spatial.grid` override. The derived grid would replace it.
+- The config refuses `temporal.type: adaptive` together with `optimal`. The derivation
+  produces a fixed dt, and adaptive stepping chooses a dt for each step.
+- Per-axis `type: optimal` no longer exists. The block is the only spelling.
+
+### Required physics, per physics
+
+The app checks these before it derives anything and names **every** missing
+one in a single error. "Reynolds set" means `reynolds`, or `reference.velocity`
+plus `reference.length` plus `kinematic_viscosity`.
+
+| Physics                                 | Required inputs                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `weakly_compressible_isothermal_fluids` | Reynolds set                                                                                                                                                                                                                                                                                                                                                                                     |
+| `compressible_fluids`                   | `specific_heat_ratio`, `mach` (or `reference.velocity`) and Reynolds set                                                                                                                                                                                                                                                                                                                         |
+| `mhd`                                   | `mach`, `prandtl_m` and Reynolds set                                                                                                                                                                                                                                                                                                                                                             |
+| `shallow_water`                         | `gravity`, `Fr`, `reference.height` and Reynolds set. The derivation also needs `discretization.optimal.u_lattice`, the target celerity, and the app reports it apart from the others                                                                                                                                                                                                            |
+| `acoustic`                              | `kinematic_viscosity` in the case's units (on the derived grid it is $\nu_l = \nu_p\,\Delta t/\Delta x^2$, and it must give `tau` > 0.5), `discretization.optimal.feature_length` (the wavelength), `discretization.optimal.sound_speed` (the physical sound speed, which sets `dt = dx c_s / c`) and `discretization.spatial.length` (the domain, one side per axis, and it can be a rectangle) |
+
+Optional inputs that change the result:
+
+- `reference.length`: for the flow physics, the length on which the run measures the Reynolds number.
+  The constraints below bound the cells across it.
+- `discretization.spatial.length`: the domain, one side per axis. Without it, every side is
+  `reference.length` (default 1 in the case's units).
+- `reference.velocity`: the velocity scale (default 1).
+- `reference.temperature` and `reference.density`.
+- For the compressible physics, `prandtl` and `R_specific` / `molar_mass` / `fluid`.
+
+A flow case keeps the domain and the Reynolds length apart. The Reynolds length is
+`reference.length`, else the first side of the domain. This is the length that the run measures the
+Reynolds number on (`ViscousPhysics.reynolds_length`).
+
+The first axis takes the least whole number of cells that has at least the bound's cells across the
+Reynolds length. The cells cover that axis exactly, and each cell is the side over that number.
+Each other axis takes the nearest whole number of those cells, within half a cell of its side.
+The audit lists each axis that is not exact.
+
+Two examples, for a domain of 4 m by 1.5 m and a bound of 100 cells across:
+
+- With a stated `reference.length` of 1 m, the bound gives 400 by 150 cells of 1 cm.
+- With no `reference.length`, the Reynolds length is the 4 m side. The same 100 cells across it give 100 by 38
+  cells of 4 cm.
+
+When the domain asks for more cells than the bound, the Reynolds length
+spans more than the bound's cells. The run reproduces the viscosity of the cells that the
+Reynolds length spans.
+
+The config refuses an authored `spatial.resolution` or `temporal.resolution` beside an
+`optimal` block, as it refuses `spatial.grid`. The compressible physics cannot see
+an obstacle, so its derivation measures Re on `reference.length` or on the first side of the domain.
+A case with an obstacle closes the Reynolds number on the size of the obstacle at run time (the
+`freestream_length` policy). That case differs from the derivation.
+
+An acoustic case keeps the two apart. Its domain is geometry, stated as
+`discretization.spatial.length` beside the `optimal` block. Its `reference.length`
+is the characteristic length of the problem, an obstacle's size for scattering. It
+bounds the cell only when `points_per_reference_length` asks for points across it.
+
+The cell is the finer of `feature_length / points_per_feature` and
+`reference.length / points_per_reference_length`. The cells cover the first axis
+exactly. Each other axis takes the nearest whole number of those cells, within half
+a cell of its stated side.
+
+A case authors an obstacle in cells, and a grid that is not yet
+derived has none. An obstacle's size therefore reaches the derivation only as
+`reference.length`. Take a 320 m by 150 m domain, a 46.19 m wavelength at
+46 points and a 10 m obstacle at 20 points across. They derive 640 by 300 cells of
+0.5 m. The obstacle binds. With 5 points across the obstacle, the wavelength binds, at
+319 by 150 cells of 320/319 m. A changed domain makes the derived file stale,
+like any other input.
+
+### The knobs
+
+All knobs live under `discretization.optimal`:
+
+| Knob                                                | Default        | Effect                                                                                                                                                                                                                                                                                                                  |
+| --------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resolve_kolmogorov`, `kolmogorov_spacing`          | `false`, `1.0` | Lower bound `N >= Re^(3/4) / spacing`. N counts the cells across the integral length that resolve the Kolmogorov length to `spacing` of it ([@Peng2010]: 1 for the lattice Boltzmann equation, 2.1 for a pseudo-spectral method). It applies to a turbulent flow.                                           |
+| `slip_tolerance`                                    | unset          | The wall slip of halfway bounce-back with BGK, over the centreline velocity, `(16 Λ/3 − 1)/N²` with `Λ = (τ − ½)²` [@Krueger2017, Eq. 5.67]. It gives a lower bound `N >= 1/sqrt(A + tol)`. When `A = 16 u_l²/(3 Re² θ²)` exceeds the tolerance, it also gives an upper bound. The app refuses a window with no member. |
+| `tau_target`                                        | unset          | Lower bound on N that lands tau at this value. It is a design choice with no error attached (0.809 in [@Zhao2013]).                                                                                                                                                                                              |
+| `u_lattice`                                         | unset          | Lattice velocity when Mach is not matched. Unset, it is the speed at which the density variation `Ma²/2` equals `units.tolerances.compressibility`. The compressible physics rejects it. For a shallow-water run, it is the celerity target.                                                                            |
+| `points_per_feature`, `feature_length`              | unset          | Lower bound `N >= ppf * L0 / feature_length`. For acoustic, `ppf` is the points per wavelength (default 16), so the cell is at most `feature_length / ppf` over the stated domain.                                                                                                                                      |
+| `sound_speed`                                       | unset          | Acoustic only: the medium's physical sound speed, in the case's units. The clock is `dt = dx sqrt(theta_0) / sound_speed`                                                                                                                                                                                               |
+| `points_per_reference_length`                       | unset          | Acoustic only: cells across `reference.length` (an obstacle's size). The cell is at most `reference.length / points_per_reference_length`. Unset, the reference length bounds nothing.                                                                                                                                  |
+| `resolve_boundary_layer`, `n_boundary_layer_points` | `false`, `5`   | Lower bound `N >= n_bl * sqrt(Re)`                                                                                                                                                                                                                                                                                      |
+| `cell_reynolds_max`                                 | unset          | Lower bound `N >= Re / Re_cell`                                                                                                                                                                                                                                                                                         |
+| `max_grid`                                          | unset          | The app refuses a derived N above this budget                                                                                                                                                                                                                                                                           |
+| `obstacle_mach`                                     | unset          | The Mach number an obstacle moves at, when its tracks do not say (a track with no end). The derivation uses the larger of this value and what the tracks reach (compressible only).                                                                                                                                     |
+| `scaling`                                           | `acoustic`     | `acoustic` (dt proportional to dx) or `diffusive` (dt proportional to dx², needs `kinematic_viscosity`, which the app names as missing)                                                                                                                                                                                 |
+
+### Obstacles that move
+
+An obstacle that runtime control moves sets no grid, but the lattice must carry it.
+`neurde.runtime.control.obstacle_speed` reads the speed of every track bound to the centre
+of an obstacle (`obstacles.<id>.pose.center`) or to its geometry (`geometry.<id>.params`).
+It samples the track over the span in which the track changes.
+The compressible plan reports the lattice velocity of the obstacle, `u_obstacle_l`, beside the flow's `u_l`.
+The lattice-velocity check (compressibility tolerance, critical Mach number) takes
+the larger of the two. A track on `physical_time` is a speed in the case's units, so its
+Mach number is that over the reference sound speed. A track on `accepted_step` is a speed
+per step in length units. The speed is cells per step only when the plan knows the cell. The plan
+therefore reads it against the `dx` that the constraints of the flow derived. A track that never ends (a sine) has
+no span to sample. State `discretization.optimal.obstacle_mach`. The grid, the viscosity and the
+Reynolds round trip stay the flow's. A case whose tracks change has a stale grid file,
+because the tracks are in the fingerprint.
+
+## 2. Run the optimization
+
+```bash
+python -m neurde.apps.optimize_grid case=<group>/<case_id>
+```
+
+It is an ordinary Hydra app. You can override any case value on the
+command line, with `++` for a key that the case already sets. The override is part
+of what the app derives:
+
+```bash
+# Try another tau target and Reynolds number
+python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal \
+    ++case.discretization.optimal.tau_target=0.7 \
+    ++case.physics.parameters.reynolds=300
+
+# Write somewhere other than simulations/ (scratch, sweeps, tests)
+python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal \
+    paths.preprocessing_dir=$SCRATCH/preprocessing
+
+# Only write the copy in the run directory; leave the case's file alone
+python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal \
+    task.write_preprocessing=false
+```
+
+You must also pass the overrides that you pass here to the later apps. The file
+records the fingerprint of the physics from which the app derived it (see
+[step 4](#stale)).
+
+The console shows every constraint on N and the one that binds. It runs the startup
+checks **strictly** on the derived plan, and it shows the result:
+
+```text
+optimize_grid: N constraint stability: >= 1.903
+optimize_grid: N constraint tau_target: >= 178.401  <== binding
+ CHECK                               VALUE  ACCEPTED                                  STATUS
+ tau1                              0.81004  (> 0.5)                                     PASS
+ Re round-trip                           0  (rel < 1e-12)                               PASS
+ grid                                  179  (N >= 1)                                    PASS
+ openlb_parity                  1.3878e-17  |nu_l - (tau - 1/2) theta| <= 1.000e-12     PASS
+ u_l                              0.057735  (< 0.423; WARN density variation > 0.005)   PASS
+ ...
+optimize_grid: derived grid for testing/minimal_weakly_optimal
+{'spatial': {'grid': [179, 179], 'resolution': 0.00558659217877095, 'unit': 'm', ...},
+ 'temporal': {'resolution': 0.0003225420498266066, 'unit': 's', ...},
+ 'written': ['<run_dir>/optimal_grid.yaml',
+             '.../simulations/testing/preprocessing/minimal_weakly_optimal/optimal_grid.yaml']}
+```
+
+### What was derived (weakly compressible example)
+
+Two relations tie the relaxation time and the lattice viscosity to the matched Reynolds
+number [@Krueger2017, Ch. 7]:
+
+$$
+\tau = \frac{1}{2} + \frac{\nu_l}{\theta}, \qquad \nu_l = \frac{u_l N}{\mathrm{Re}},
+$$ {#eq-og-tau}
+
+Here $\theta$ is the lattice reference temperature ($c_s^2 = 1/3$ on D2Q9). With
+`mach` authored, the lattice velocity is Mach-matched,
+$u_l = \mathrm{Ma}\sqrt{\gamma\,\theta}$. The tau-target bound on N then follows
+from @eq-og-tau:
+
+$$
+N \ge \frac{(\tau^\star - \tfrac{1}{2})\,\theta\,\mathrm{Re}}{u_l}.
+$$ {#eq-og-n}
+
+N is the ceiling of the largest active lower bound. Then
+$\Delta x = L_0 / N$ and, for acoustic scaling,
+$\Delta t = u_l\,\Delta x / U_0$.
+
+The example has $\mathrm{Re} = 100$,
+$\mathrm{Ma} = 0.1$, $\gamma = 1$ and $L_0 = U_0 = 1$. It gives $u_l = 0.0577$ and the bound
+$N \ge 178.4$, so $N = 179$. Then $\tau = 0.8100$, $\Delta x = 5.587 \times 10^{-3}$
+m and $\Delta t = 3.225 \times 10^{-4}$ s.
+
+The other physics anchor the clock differently. The compressible
+physics anchors the reference temperature, $C_u = \sqrt{R\,T_\mathrm{ref}/\theta}$
+and $\Delta t = \Delta x / C_u$ [@Frapolli2020, Sec. 2.1], with $\tau_F$ from
+[@Saadat2019, Eq. 40]. Shallow water uses the celerity $\sqrt{g h}$
+[@Zhou2002]. It keeps that celerity under the stable celerity of the pressure split. That limit is 1.0 cells per step for
+`lattice`. For `hydrostatic` it is 0.4 to 1.0 cells per step, rising with tau, less the flow speed ([the stability envelope](../kinetic-theory/shallow.qmd#the-stability-envelope)).
+It takes $\tau$ from $P_0/h$. MHD takes the larger N of the fluid and magnetic windows
+[@Dellar2002]. Acoustic sizes N by points per wavelength and takes tau from the
+viscosity converted to the derived grid, $\tau = \tfrac12 + \nu_p\,\Delta t/(\Delta x^2\theta_0)$ [@Xiao2025]. The full constraint set is in
+[`docs/units/discretization.qmd`](../units/discretization.qmd).
+
+Without `discretization.spatial.length`, the spatial grid is $[N]^D$: every axis spans $L_0$.
+
+## 3. What is written
+
+The app writes `simulations/<group>/preprocessing/<case_id>/optimal_grid.yaml`, with its root
+from `paths.preprocessing_dir` (default the `simulations/` of the project). It also writes a
+copy as `<run_dir>/optimal_grid.yaml`:
+
+```yaml
+schema_version: 1
+case_path: testing/minimal_weakly_optimal
+physics: weakly_compressible_isothermal_fluids
+lattice: D2Q9
+dim: 2
+source:
+  fingerprint: 60bbe30d2341b0d2  # hash of the physics below; what compose checks
+  generated_at: '2026-09-28T13:54:28+00:00'
+  git_sha: a4a9d1d6…
+discretization:               # merged into case.discretization
+  spatial: {type: provided, grid: [179, 179], resolution: 0.005586…, unit: m}
+  temporal: {type: provided, resolution: 0.0003225…, unit: s}
+units:                        # merged into case.units
+  characteristic_scales: {density: 1.0, temperature: 300.0}
+lattice_block: {u_l: 0.0577…, nu_l: 0.1033…, tau1: 0.8100…, reference_temperature: 0.3333…}
+similarity: {reynolds: 100.0, mach: 0.1, knudsen: 0.001}
+report: {...}                 # the full ScaleReport
+validation: [{name: tau1, status: PASS, ...}, ...]
+audit: ['physics=weakly_compressible; binding=tau_target', ...]
+```
+
+Compose reads back only `discretization` and `units`. The rest records how the app found the
+grid. The file is small. Commit it next to the case, so that a run is reproducible from the repository alone.
+
+## 4. Use it {#stale}
+
+You need nothing extra. Run any app on the case.
+
+```bash
+python -m neurde.apps.simulate case=my_group/my_case
+python -m neurde.apps.train    case=my_group/my_case model=<model> task=train_solver
+```
+
+At compose, the case gets:
+
+- `discretization.spatial` = the derived axis
+- `discretization.temporal` = the derived step with your duration. Compose keeps a
+  `temporal.grid`. A `temporal.length` becomes
+  `grid = round(length / dt)`, as for any provided axis.
+- `units.characteristic_scales` = the derived density gauge and the temperature scale (`C_u²` for an isothermal physics).
+
+You can still override the duration for each run, for example for a short smoke run:
+
+```bash
+python -m neurde.apps.simulate case=testing/minimal_weakly_optimal \
+    ++case.discretization.temporal.grid=5 launch.device=cpu
+```
+
+**Compose refuses a stale file.** The fingerprint covers
+`physics.type`, `physics.parameters`, `discretization.optimal` and `lattice`.
+It also covers the domain (`discretization.spatial.length`), `runtime_control`,
+the physics dimension (`physics.parameters.dimension`, else the lattice's)
+and the unit system. Change any of them, in the YAML or on the
+command line, and compose stops:
+
+```text
+ValueError: .../optimal_grid.yaml was derived for fingerprint 3f0c… but the
+composed physics hash to 91ab… (physics.parameters,
+discretization.optimal, the domain, lattice, units or dimension changed).
+Re-run: python -m neurde.apps.optimize_grid case=my_group/my_case
+```
+
+Re-run the app with the same overrides. The duration is not part of the
+fingerprint, so changing how long a run lasts never requires re-deriving.
+
+**Over a design of runs.** A [grid campaign](grids.qmd) over a physics parameter (a Reynolds
+ladder) derives the grid of each point itself. It writes the grid into the preprocessing directory of
+the point (`paths.preprocessing_dir`), so the points do not overwrite the file of one another.
+
+## 5. Errors and how to fix them
+
+| Message starts with | Cause | Fix |
+| --- | --- | --- |
+| `optimize_grid: <physics> cannot derive a grid for case …; missing: …` | Required physics not authored | Add every listed key under `physics.parameters` (`reference.*` under `parameters.reference`) or `discretization.optimal` |
+| `optimize_grid needs a physical unit system` | `units: lattice` | Use `SI`, `CGS` or `custom`. See [the issue page](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/lattice_optimal_derivation.md) |
+| `optimize_grid: case … has no discretization.optimal block` | The case authors its grid | Add `discretization.optimal: {}` or run simulate directly |
+| `optimal N = … exceeds max_grid` | The budget is too small for Re | Raise `max_grid`, relax `tau_target`, or reduce the resolved Re |
+| `a flow of … cells per step is above …` | The Mach number is too high for the lattice | Lower `mach`, or raise `units.tolerances.stability_margin` |
+| `NormalizationValidationError … FAILED: …` | A derived plan fails a strict check | Follow the `-> FIX:` line in the printed report |
+| `case … asks for an optimal grid but … does not exist` | Another app ran before `optimize_grid` | Run the command in the message |
+| `the case declares discretization.optimal but has no grid` | A solver was built from an optimal case outside compose | Compose through an app, or pass the derived grid |
+
+The app runs the physics-independent checks strictly. Checks that need a live
+physics, for example the isothermal consistency guard, run when the solver is
+built. They run in `warn` mode unless `units.validation` says otherwise.
+
+## 6. Custom units
+
+The app resolves the unit system before the derivation, so constants such as the
+specific gas constant come out in the case's own units. A custom system needs
+the SI conversion table:
+
+```yaml
+units:
+  system: custom
+  fundamental_units: {length: ft, time: s, temperature: R, mass: lb,
+                      pressure: psi, energy: BTU}
+  conversion_to_SI: {length: 0.3048, time: 1.0, mass: 0.45359237,
+                     temperature: 0.5555555555555556}
+```
+
+The derived axes then carry the labels `ft` and `s`. The compressible physics
+resolves $R = R_\mathrm{universal}/M$ through SI and back.
+
+## Further sources
+
+The grid derivation also draws on [@Latt2008] for the choice of units. It draws on [@Wissocq2020] for the critical Mach number of a second-order equilibrium. The keys of the units checks are entries of the [bibliography](../bibliography.qmd).

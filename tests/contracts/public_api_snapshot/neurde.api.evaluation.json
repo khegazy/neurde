@@ -1,0 +1,2859 @@
+{
+ "ComponentEvalConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "DiscretizationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "optimal": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/OptimalDerivationConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "spatial": {
+       "$ref": "#/$defs/SpatialDiscretizationConfig"
+      },
+      "temporal": {
+       "$ref": "#/$defs/TemporalDiscretizationConfig"
+      }
+     },
+     "required": [
+      "spatial",
+      "temporal"
+     ],
+     "type": "object"
+    },
+    "EvalDatasetBaseConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "batch_size": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "conditions": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "data_split": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "data_tier": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "data_type": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "file_name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_history_stride": {
+       "default": 1,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "input_mesoscopic": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_observables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_obstacles": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "is_temporal": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "min_time_index": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "model_discretization": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/DiscretizationConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "pred_length": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "shuffle": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "simulation": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "spatial_resolution": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_mesoscopic": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_observables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_obstacles": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "EvalDatasetSubsetConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "batch_size": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_mesoscopic": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_observables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_obstacles": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "is_temporal": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "pred_length": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_mesoscopic": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_observables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_obstacles": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "EvalEnvelope": {
+     "additionalProperties": false,
+     "properties": {
+      "mesoscopic": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "observables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "variable_scales": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "EvalTerm": {
+     "additionalProperties": false,
+     "properties": {
+      "envelope": {
+       "$ref": "#/$defs/EvalEnvelope"
+      },
+      "params": {
+       "$ref": "#/$defs/MetricParams"
+      }
+     },
+     "required": [
+      "envelope",
+      "params"
+     ],
+     "type": "object"
+    },
+    "EvaluateConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "dataset": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/EvalDatasetSubsetConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "dists": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "mesoscopic": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "observables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "times": {
+       "anyOf": [
+        {
+         "items": {},
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "ForecastConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "dataset": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/EvalDatasetSubsetConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "diagnostics": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "times": {
+       "items": {
+        "$ref": "#/$defs/ForecastTimesConfig"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "times"
+     ],
+     "type": "object"
+    },
+    "ForecastTimesConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "pred_lengths": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      "start": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "start",
+      "pred_lengths"
+     ],
+     "type": "object"
+    },
+    "MetricParams": {
+     "additionalProperties": false,
+     "properties": {},
+     "type": "object"
+    },
+    "OptimalDerivationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cell_reynolds_max": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "feature_length": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "kolmogorov_spacing": {
+       "default": 1.0,
+       "type": "number"
+      },
+      "max_grid": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "n_boundary_layer_points": {
+       "default": 5,
+       "type": "integer"
+      },
+      "obstacle_mach": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "points_per_feature": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "points_per_reference_length": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "resolve_boundary_layer": {
+       "default": false,
+       "type": "boolean"
+      },
+      "resolve_kolmogorov": {
+       "default": false,
+       "type": "boolean"
+      },
+      "scaling": {
+       "default": "acoustic",
+       "enum": [
+        "acoustic",
+        "diffusive"
+       ],
+       "type": "string"
+      },
+      "slip_tolerance": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "sound_speed": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "tau_target": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "u_lattice": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "SpatialDiscretizationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "grid": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "length": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "resolution": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "default": "provided",
+       "enum": [
+        "data",
+        "provided"
+       ],
+       "type": "string"
+      },
+      "unit": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "TemporalDiscretizationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "grid": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "length": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "resolution": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "default": "provided",
+       "enum": [
+        "data",
+        "provided",
+        "adaptive"
+       ],
+       "type": "string"
+      },
+      "unit": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "TrainingEvalConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "dataset": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/EvalDatasetSubsetConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "evaluation": {
+       "anyOf": [
+        {
+         "additionalProperties": {
+          "$ref": "#/$defs/EvalTerm"
+         },
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "dataset": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/EvalDatasetBaseConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "evaluate": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/EvaluateConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "evaluation": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "$ref": "#/$defs/EvalTerm"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "forecast": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ForecastConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "training_eval": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/TrainingEvalConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "DIAGNOSTIC_NAMES": {
+  "kind": "value",
+  "type": "tuple"
+ },
+ "EmptyParams": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {},
+   "type": "object"
+  }
+ },
+ "EvalDatasetBaseConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "DiscretizationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "optimal": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/OptimalDerivationConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "spatial": {
+       "$ref": "#/$defs/SpatialDiscretizationConfig"
+      },
+      "temporal": {
+       "$ref": "#/$defs/TemporalDiscretizationConfig"
+      }
+     },
+     "required": [
+      "spatial",
+      "temporal"
+     ],
+     "type": "object"
+    },
+    "OptimalDerivationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cell_reynolds_max": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "feature_length": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "kolmogorov_spacing": {
+       "default": 1.0,
+       "type": "number"
+      },
+      "max_grid": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "n_boundary_layer_points": {
+       "default": 5,
+       "type": "integer"
+      },
+      "obstacle_mach": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "points_per_feature": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "points_per_reference_length": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "resolve_boundary_layer": {
+       "default": false,
+       "type": "boolean"
+      },
+      "resolve_kolmogorov": {
+       "default": false,
+       "type": "boolean"
+      },
+      "scaling": {
+       "default": "acoustic",
+       "enum": [
+        "acoustic",
+        "diffusive"
+       ],
+       "type": "string"
+      },
+      "slip_tolerance": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "sound_speed": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "tau_target": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "u_lattice": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "SpatialDiscretizationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "grid": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "length": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "resolution": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "default": "provided",
+       "enum": [
+        "data",
+        "provided"
+       ],
+       "type": "string"
+      },
+      "unit": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "TemporalDiscretizationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "grid": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "length": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "resolution": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "default": "provided",
+       "enum": [
+        "data",
+        "provided",
+        "adaptive"
+       ],
+       "type": "string"
+      },
+      "unit": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "batch_size": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "conditions": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "data_split": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "data_tier": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "data_type": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "file_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_history_stride": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "input_mesoscopic": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_obstacles": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "is_temporal": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "min_time_index": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "model_discretization": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/DiscretizationConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "pred_length": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "shuffle": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "simulation": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "spatial_resolution": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "target_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "target_mesoscopic": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "target_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "target_obstacles": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "EvalDatasetSubsetConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "batch_size": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_mesoscopic": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_obstacles": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "is_temporal": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "pred_length": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "target_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "target_mesoscopic": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "target_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "target_obstacles": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "EvalEnvelope": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "mesoscopic": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "observables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "variable_scales": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "EvalTerm": {
+  "abstract": [],
+  "init": "(envelope: EvalEnvelope, params: MetricParams) -> None",
+  "kind": "class",
+  "methods": {
+   "authored": "(self) -> dict[str, Any]"
+  }
+ },
+ "EvaluateConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "EvalDatasetSubsetConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "batch_size": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_mesoscopic": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_observables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_obstacles": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "is_temporal": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "pred_length": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_mesoscopic": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_observables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_obstacles": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "dataset": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/EvalDatasetSubsetConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "dists": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mesoscopic": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "observables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "times": {
+     "anyOf": [
+      {
+       "items": {},
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "ForecastConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "EvalDatasetSubsetConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "batch_size": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_mesoscopic": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_observables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_obstacles": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "is_temporal": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "pred_length": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_mesoscopic": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_observables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_obstacles": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "ForecastTimesConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "pred_lengths": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      "start": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "start",
+      "pred_lengths"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "dataset": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/EvalDatasetSubsetConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "diagnostics": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "times": {
+     "items": {
+      "$ref": "#/$defs/ForecastTimesConfig"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "times"
+   ],
+   "type": "object"
+  }
+ },
+ "ForecastScores": {
+  "abstract": [],
+  "init": "(velocity_error: float, vorticity_correlation: float, vorticity_error: float, spectrum_rmse: float, high_k_ratio: float, palinstrophy_ratio: float) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "ForecastTimesConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "pred_lengths": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "start": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "start",
+    "pred_lengths"
+   ],
+   "type": "object"
+  }
+ },
+ "LossEnvelope": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "enabled": {
+     "default": true,
+     "type": "boolean"
+    },
+    "every_n_steps": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "mesoscopic": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "monitor_only": {
+     "default": false,
+     "type": "boolean"
+    },
+    "observables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "on_validation": {
+     "default": true,
+     "type": "boolean"
+    },
+    "scale": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "variable_scales": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "LossTerm": {
+  "abstract": [],
+  "init": "(envelope: LossEnvelope, params: MetricParams) -> None",
+  "kind": "class",
+  "methods": {
+   "authored": "(self) -> dict[str, Any]"
+  }
+ },
+ "METRIC_TERM_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "MetricParams": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {},
+   "type": "object"
+  }
+ },
+ "MetricTermRegistration": {
+  "abstract": [],
+  "init": "(kernel: Callable[..., Tensor], params: type[MetricParams], default_params: Mapping[str, Any] = <factory>, whole_state: bool = False, reads_scratch: bool = False, requires_spatial_shape: bool = False, reads_equilibrium: bool = False) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "Metrics": {
+  "abstract": [],
+  "init": "(config: Mapping[str, MetricTerm] | None, N_spatial_dims: int, is_temporal: bool, device: device) -> None",
+  "kind": "class",
+  "methods": {
+   "get_metric_name": "staticmethod(fxn_name: str, var_name: str) -> str",
+   "is_active": "(self, name: str, global_step: int | None = None, *, for_training: bool = True) -> bool",
+   "terms": "property(self) -> Mapping[str, MetricTerm]",
+   "total_variation_between_states": "(self, preds: PhysicsBuckets, targets: PhysicsBuckets, previous: dict[str, Tensor], *, n_samples: int, mask: Tensor | None, global_step: int | None, weight: float) -> Tensor"
+  }
+ },
+ "PhysicsBuckets": {
+  "abstract": [],
+  "init": "(dists: Mapping[str, Tensor], mesoscopic: Mapping[str, Tensor], observables: Mapping[str, Tensor], obstacles: Mapping[str, Tensor] = <factory>, scratch: Mapping[str, dict[str, Any]] = <factory>) -> None",
+  "kind": "class",
+  "methods": {
+   "contiguous": "(self) -> PhysicsBuckets",
+   "map_tensors": "(self, fn: Callable[[Tensor], Tensor]) -> PhysicsBuckets",
+   "merge": "(self) -> dict[str, Tensor]",
+   "slice": "(self, lo: int, hi: int) -> PhysicsBuckets",
+   "to": "(self, device: device | str, *, observables_as_tensordict: bool = False) -> PhysicsBuckets",
+   "to_fields": "(self, *, catalog: VariableCatalog) -> Fields"
+  }
+ },
+ "SupervisedSample": {
+  "abstract": [],
+  "init": "(input: PhysicsBuckets, target: PhysicsBuckets, units: str, preds: PhysicsBuckets | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "contiguous": "(self) -> SupervisedSample",
+   "flat_inputs": "(self) -> dict[str, Tensor]",
+   "flat_preds": "(self) -> dict[str, Tensor]",
+   "flat_targets": "(self) -> dict[str, Tensor]",
+   "from_buckets": "classmethod(cls, *, input_dists: Mapping[str, Tensor], input_mesoscopic: Mapping[str, Tensor], input_observables: Mapping[str, Tensor], target_dists: Mapping[str, Tensor], target_mesoscopic: Mapping[str, Tensor], target_observables: Mapping[str, Tensor], units: str, input_obstacles: Mapping[str, Tensor] | None = None, target_obstacles: Mapping[str, Tensor] | None = None, preds_dists: Mapping[str, Tensor] | None = None, preds_mesoscopic: Mapping[str, Tensor] | None = None, preds_observables: Mapping[str, Tensor] | None = None) -> SupervisedSample",
+   "live_input": "(self, model: DistributedNeurdeModel | BaseSolver, *, dists: Mapping[str, Tensor] | None = None, mesoscopic: Mapping[str, Tensor] | None = None, observables: Mapping[str, Tensor] | None = None, obstacles: Mapping[str, Tensor] | None = None) -> Fields",
+   "nbytes": "property(self) -> int",
+   "slice": "(self, lo: int, hi: int) -> SupervisedSample",
+   "to": "(self, device: device | str, *, observables_as_tensordict: bool = True) -> SupervisedSample",
+   "with_predictions": "(self, fields: Fields) -> SupervisedSample"
+  }
+ },
+ "SupervisionSpec": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "mesoscopic": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "observables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "variable_scales": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "TrainingEvalConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "EvalDatasetSubsetConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "batch_size": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_mesoscopic": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_observables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_obstacles": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "is_temporal": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "pred_length": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_mesoscopic": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_observables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "target_obstacles": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "EvalEnvelope": {
+     "additionalProperties": false,
+     "properties": {
+      "mesoscopic": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "observables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "variable_scales": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "EvalTerm": {
+     "additionalProperties": false,
+     "properties": {
+      "envelope": {
+       "$ref": "#/$defs/EvalEnvelope"
+      },
+      "params": {
+       "$ref": "#/$defs/MetricParams"
+      }
+     },
+     "required": [
+      "envelope",
+      "params"
+     ],
+     "type": "object"
+    },
+    "MetricParams": {
+     "additionalProperties": false,
+     "properties": {},
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "dataset": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/EvalDatasetSubsetConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "evaluation": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "$ref": "#/$defs/EvalTerm"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "VerificationReport": {
+  "abstract": [],
+  "init": "(case: str, group: str | None, passed: bool, metrics: dict[str, Any] = <factory>, gates: dict[str, float] = <factory>, checks: dict[str, bool] = <factory>, citation: str | None = None, protocol: str | None = None, steps: int | None = None, seed_analytic: bool | None = None, extra: dict[str, Any] = <factory>) -> None",
+  "kind": "class",
+  "methods": {
+   "from_mapping": "classmethod(cls, data: dict[str, Any]) -> VerificationReport",
+   "summary_lines": "(self, *, device: str | None = None) -> list[str]",
+   "to_dict": "(self) -> dict[str, Any]",
+   "write_json": "(self, path: Path | str) -> Path"
+  }
+ },
+ "VerifyArtifacts": {
+  "keys": {
+   "case_id": "str",
+   "mass_rel": "float",
+   "observables": "dict[str, Any]",
+   "protocol": "str",
+   "run_dir": "str",
+   "seed_analytic": "bool",
+   "spatial_grid": "list[int]",
+   "steps": "int"
+  },
+  "kind": "typed dict",
+  "required": []
+ },
+ "VerifyCaseFn": {
+  "abstract": [],
+  "init": "(*args, **kwargs)",
+  "kind": "class",
+  "methods": {}
+ },
+ "VerifyCfg": {
+  "kind": "value",
+  "type": "TypeAliasType"
+ },
+ "forecast_scores": {
+  "kind": "function",
+  "signature": "(velocity: Field, reference: Field) -> ForecastScores"
+ },
+ "load_verify": {
+  "kind": "function",
+  "signature": "(case_path: str) -> tuple[VerifyFn, ModuleType]"
+ },
+ "metric_term_registration": {
+  "kind": "function",
+  "signature": "(name: str) -> MetricTermRegistration"
+ },
+ "parse_eval_map": {
+  "kind": "function",
+  "signature": "(raw: object) -> dict[str, EvalTerm] | None"
+ },
+ "parse_loss_map": {
+  "kind": "function",
+  "signature": "(raw: object) -> dict[str, LossTerm] | None"
+ },
+ "register_metric_term": {
+  "kind": "function",
+  "signature": "(name: str, *, params: type[MetricParams] = <class 'neurde.config.components.metric_terms.EmptyParams'>, defaults: Mapping[str, Any] | None = None, whole_state: bool = False, reads_scratch: bool = False, requires_spatial_shape: bool = False, reads_equilibrium: bool = False) -> Callable[[K], K]"
+ },
+ "relative_l2_error": {
+  "kind": "function",
+  "signature": "(pred: Tensor, target: Tensor) -> Tensor"
+ },
+ "run_case_verify": {
+  "kind": "function",
+  "signature": "(case_path: str, solver: KineticSolver, cfg: VerifyCfg, *, dim: int, artifacts: VerifyArtifacts) -> VerificationReport"
+ },
+ "run_periodic_flow_analysis": {
+  "kind": "function",
+  "signature": "(task: AnalyzePeriodicFlowTaskConfig, *, plots: PlotsConfig, print_outputs: bool = True) -> dict[str, Path]"
+ },
+ "strain_rate_tensor": {
+  "kind": "function",
+  "signature": "(velocity: FieldArray, *, spacing: float | Iterable[float] = 1.0) -> Tensor"
+ }
+}

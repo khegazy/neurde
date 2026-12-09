@@ -1,0 +1,11 @@
+# Hybrid recursive regularized collision: the recursive regularized one with the stress of
+# the populations mixed with the one of the central-difference strain rate,
+# sigma a + (1 - sigma) (-2 rho theta tau S) [@Jacob2018, Eq. 31].
+# It damps the scales of a few cells with a hyperviscosity (1 - sigma) / (6 sigma) of the
+# viscous one. sigma = 0.98 is ours, inside the 0.97 to 0.99 the paper runs. Takes a
+# periodic domain without obstacles and a single isothermal population.
+#
+# Selected via: collision@case.collision=hrr
+type: MRT
+basis: central_hermite
+sigma: 0.98

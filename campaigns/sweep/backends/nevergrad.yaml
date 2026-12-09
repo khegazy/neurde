@@ -1,0 +1,12 @@
+# Nevergrad search backend overlay.
+#
+# Applied on top of a task template when +backend=nevergrad is used.
+# Nevergrad uses NGOpt with configurable budget and workers.
+backend: nevergrad
+
+optimizer:
+  nevergrad:
+    optimizer: NGOpt
+    budget: 50
+    num_workers: 4
+    seed: 2025

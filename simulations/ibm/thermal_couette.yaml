@@ -1,0 +1,105 @@
+# Thermal Couette via continuum IBM (in the style of [@Lerogeron2025, Case 2]).
+#
+# Fully periodic "double" Couette with two immersed Box plates:
+#   bottom — stationary, thermal: hybrid_neumann (ghost-node adiabatic + W)
+#   top    — moving U=Ma*c_s, thermal: isothermal at wall_temperature
+#
+# Equal double channel H=100 Δ on Ny=202; faces: channel; interior: fluid
+# (thin plates). Soft U PASS (~2e-2); soft T above gate (~1e-2) — diffuse
+# IBM heat vs paper LBM+FV / link-wall twin (see continuum-ibm.qmd Case 2).
+#
+# Paper: Ma=1.3, Re≈4193, Pr=0.71, H=100 Δ. Prefer hold_analytic for the
+# BC gate; unseeded Table 2 spin-up is O(H² Pr/ν) steps.
+#
+# Run:
+#   python -m neurde.apps.simulate case=ibm/thermal_couette
+#   python -m neurde.apps.verify case=ibm/thermal_couette \
+#     task.protocol=hold_analytic task.steps=1000 launch.device=cuda
+# Link-wall twin (sharp soft T): case=ibm/thermal_couette_link_wall
+defaults:
+  - /physics: compressible_fluids
+  # Positivity clamp on F injects mass under high-Ma IBM (Λ∝ρ then runs away).
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+  # volume_forced plates: no blanked mass reservoir (closed domain OK).
+  - /conservation_monitor: closed
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: thermal_couette
+group: ibm
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    # x periodic strip; Ny=202 → equal main+wrap gaps H=100 Δ.
+    grid: [48, 202]
+    resolution: 1
+  temporal:
+    grid: 1500
+    resolution: 1
+
+lattice:
+  # Couette gauge: S_x = U_top/2 = Ma*c_s/2 so peculiar speeds sit in
+  # [-U/2, +U/2] across the gap (walls at 0 and U). With T0=0.2, γ=1.4,
+  # Ma=1.3 → U≈0.688 → U/2≈0.344. Do not leave this at a freestream-style
+  # guess when Ma changes — retarget S_x to the new U/2.
+  shifts: [0.344, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 1.3
+    # [@Lerogeron2025, Sec. 3.2]: Re from channel height with μ0=1e-4 → Re≈4193.
+    reynolds: 4193
+    freestream_hold: reynolds
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+
+boundary_conditions:
+  # [@Lerogeron2025, Case 2]: fully periodic "double" Couette (walls fully immersed).
+  Periodic:
+    axes: [x, y]
+
+obstacles:
+  # 1-cell thin plates at y=50 / y=151; both gaps H=100 Δ (paper Table 2).
+  # Left/right end-caps omitted. Paper Case 2 uses cosine-1.5 δ.
+  - kind: Box
+    enforcement: continuum_ibm
+    control_id: bottom
+    low: [0, 50]
+    high: [47, 50]
+    ibm:
+      delta: cosine_1_5
+      interior: fluid
+      # Gap-facing markers only (omit wrap-around outer face).
+      faces: channel
+      marker_spacing: 1.0
+      stiffness: 1.0
+      weight_calibration: reciprocal
+      thermal: hybrid_neumann
+  - kind: Box
+    enforcement: continuum_ibm
+    control_id: top
+    low: [0, 151]
+    high: [47, 151]
+    ibm:
+      delta: cosine_1_5
+      interior: fluid
+      faces: channel
+      marker_spacing: 1.0
+      stiffness: 1.0
+      weight_calibration: reciprocal
+      thermal: isothermal
+      wall_temperature: 0.2

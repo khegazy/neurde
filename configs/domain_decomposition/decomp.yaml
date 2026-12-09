@@ -1,0 +1,5 @@
+# Distributed Domain Decomposition: problem should be divisible into the specific mesh shape.
+enabled: false
+mesh_shape: [4, 2]
+halo_width: [1, 1]
+print_topology: false

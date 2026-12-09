@@ -1,0 +1,48 @@
+# Tiny shallow_water smoke case (48x48, 40 steps, periodic).
+#
+# Fast, deterministic CPU regression fixture — not a physics demo. A small
+# square height bump on a flat rest surface; fields must stay finite.
+#
+# Run: python -m neurde.apps.simulate case=testing/minimal_swe
+
+defaults:
+  - /physics: shallow_water
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: short
+
+equilibrium_closure:
+  F:
+    type: polynomial
+    physics_type: swe
+
+id: minimal_swe
+group: testing
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [48, 48]
+    resolution: 1
+  temporal:
+    grid: 40
+    resolution: 1
+
+physics:
+  parameters:
+    gravity: 0.2
+    Fr: 0.1
+    mach: 0.1
+    R_specific: 1.0
+    reynolds: 1000
+    reference:
+      height: 1.0
+
+boundary_conditions:
+  Periodic:
+    axes: [x, y]
+
+initial_conditions:
+  perturbation_amplitude: 0.1
+  perturbation_radius: 4

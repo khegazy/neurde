@@ -1,0 +1,16 @@
+# The finite-volume solver with the semi-Lagrangian transport (``solver.type: finite_volume``).
+# defaults: [/solver: finite_volume_semi_lagrangian]
+#
+# Through each face the nodes that move toward it carry the integral of the profile of the
+# donor cell (the fifth-order MP5 one) over the interval they sweep, in a frame the two cells share, so every conserved quantity of
+# the box is kept to roundoff with no repair, and the flux of each face goes through the
+# physics' realizability limiter (neurde/solver/finite_volume/transport/flux_read.py). The step sweeps at
+# most one cell: the CFL number is at most 1. What lies past a face of the domain or a wall is
+# the ghost cells of its condition (neurde/solver/finite_volume/transport/ghosts.py).
+type: finite_volume
+cfl: 0.5
+transport:
+  type: semi_lagrangian
+  reconstruction: mp5
+  limiter: none
+stabilizer_telemetry: false

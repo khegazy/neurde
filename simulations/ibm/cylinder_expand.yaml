@@ -1,0 +1,91 @@
+# Continuum-IBM Cylinder with expanding radius (u_d = R_dot * n_hat).
+#
+# Twin of motion/cylinder_radius_ramp, but enforcement is continuum_ibm so the
+# surface carries the physical radial wall velocity from ΔR/Δt. Prefer this
+# over link-wall radius remask (which cannot represent a normal field).
+#
+# Run: python -m neurde.apps.simulate case=ibm/cylinder_expand
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: cylinder_expand
+group: ibm
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [200, 200]
+    resolution: 1
+  temporal:
+    grid: 500
+    resolution: 1
+
+lattice:
+  shifts: [0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 0.15
+    reynolds: 80
+    freestream_hold: reynolds
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+
+runtime_control:
+  tracks:
+    obstacle_radius:
+      type: linear
+      time: accepted_step
+      t0: 0
+      t1: 400
+      y0: 12.0
+      y1: 20.0
+  bindings:
+    - track: obstacle_radius
+      target: geometry.body.params.radius
+
+boundary_conditions:
+  x:
+    low:
+      type: neuman
+      absorbing: { width: 28, sigma_max: 0.3 }
+    high:
+      type: neuman
+      absorbing: { width: 28, sigma_max: 0.3 }
+  y:
+    low:
+      type: neuman
+      absorbing: { width: 28, sigma_max: 0.3 }
+    high:
+      type: neuman
+      absorbing: { width: 28, sigma_max: 0.3 }
+
+obstacles:
+  - kind: Cylinder
+    enforcement: continuum_ibm
+    control_id: body
+    center: { cell: [100, 100] }
+    radius: 12
+    ibm:
+      delta: peskin_4
+      interior: blanked
+      marker_spacing: 1.0
+      stiffness: 1.0
+      weight_calibration: reciprocal
+      thermal: t_passive

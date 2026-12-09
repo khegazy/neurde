@@ -1,0 +1,153 @@
+---
+title: "Glossary"
+date: 2026-11-24
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+This page fixes one word for each concept of Neurde. The word is the name the code uses, as the [word rules](writing.qmd#words) require.
+
+A reader who sees two words for one object thinks there are two objects. Write the word in the first column of an entry. Do not write the words in the third column.
+
+A name is a class, a config key, a module or a partition key. An entry says so when its word is only prose.
+
+Where two code names compete for one concept, this page does not choose. The concept goes in [The code disagrees with itself](#the-code-disagrees-with-itself), and the owner of the code decides the rename. Until then, write the name that the code reference of your sentence uses. A sentence about a config key uses the key. A sentence about a class uses the class.
+
+To add a term, find the code name first. Count the uses of each rival word with `rg` over `docs/`, `neurde/` and `configs/`. Add a row to the area table that fits, with the meaning in one sentence of at most 25 words. Give the path of the class or the config key in the last column. Each rival word that the code does not use goes in the third column.
+
+## Fields and populations
+
+| Term | Meaning | Do not write | Where the code names it |
+| ---- | ------- | ------------ | ----------------------- |
+| `Fields` | The object that holds every tensor of a run and passes through each solver hook, which changes its leaves in place. | state bag (the removed `NeurdeStates`) | `neurde/fields/carrier.py:Fields` |
+| `observables` | The partition of `Fields` that holds the physical fields of the cells, such as `density` and `velocity`, and the clock. A function that takes or returns those fields by name calls them `observables`. | macros, macro, macroscopic fields | `neurde/fields/constants.py:CatalogPartition`, `paint_observables`, `rest_observables` and `finalize_step_observables`. `macroscopic` stays beside `mesoscopic`, in `generation_mode` and in the `configs/sampling/*_macroscopic.yaml` presets. |
+| `equilibrium_closure` | The component that computes the equilibrium of one population from the observables, named by a model key and a config group. | equilibrium model, equilibrium function | `neurde/config/components/model.py:ModelConfig.equilibrium_closure`, `configs/equilibrium_closure/`, `neurde/equilibrium_closures/base_equilibrium.py:BaseEquilibrium` |
+| `population` | The values on the velocity set of one cell that a solver advects, such as `F` and `G`. A statistical `distribution` is a sampling block or a maximum-entropy distribution, and it is not a population. | distribution (for a population) | `neurde/kinetic/populations.py:Population`, `neurde/config/task_models.py:TrainComponentTaskConfig.population` |
+| `moment` | A sum of one population against a polynomial of the particle velocity, such as the mass `sum f`. | quantity (for a moment) | `neurde/kinetic/moments.py:Moment`, `neurde/physics_schemes/base/physics.py:BasePhysics.moments` |
+| `mass observable` | The observable that the mass population sums to, `density` for a gas and `height` for shallow water. | mass (for a name), fluid mass | `neurde/kinetic/populations.py:PopulationModel.mass_observable`, `neurde/physics_schemes/registry.py:mass_observable_names` |
+
+## Solvers and steps
+
+| Term | Meaning | Do not write | Where the code names it |
+| ---- | ------- | ------------ | ----------------------- |
+| `BaseSolver` | The object that takes one accepted step, as `LBMSolver`, `FiniteVolumeSolver` or `SurrogateSolver` does. It also owns the run around the step: the loop, the recording, the checkpoints, the walltime preemption and the tracker. | integrator, time integrator, simulator, host | `neurde/solver/base/solver.py:BaseSolver`, `solver.type` |
+| `TimeSteppingPolicy` | The object that sets the size of an accepted step and judges whether a trial becomes one. | integrator, stepper | `neurde/solver/base/protocols.py:TimeSteppingPolicy`, `FixedStep`, `FiniteVolumeTimeStepping` |
+| `TimeScheme` | The object that pairs the collision of a finite-volume solver with its transport over one trial. The trapezoid scheme collides at the half step and then moves the result once. The stage scheme solves for the stages of a Runge-Kutta tableau. | integrator, time integrator, stepper | `neurde/solver/finite_volume/timescheme/base.py:TimeScheme`, `TrapezoidScheme` |
+| `step` | One advance of the solver that its time-stepping policy accepts, taken once each time the loop of `forward` repeats. | iteration (for an accepted step) | `neurde/solver/base/solver.py:BaseSolver.forward`, `neurde/solver/base/solver.py:BaseSolver.step` |
+| `rollout` | One run of the accepted-step loop, from an initial state to a stop. | trajectory | `neurde/simulation/rollout_state.py:RolloutState`, `neurde/solver/base/rollout.py:KineticRollout`, `BaseSolver.forward` |
+| `forecast` | An evaluation window: a rollout of `pred_lengths` steps from a recorded start frame, scored against the recorded frames. | trajectory | `neurde/config/components/evaluation.py:ForecastTimesConfig`, `configs/forecast/` |
+| `run` | One invocation of an app, described by one `NeurdeRunConfig`. | case (for a run), experiment | `neurde/config/run_models.py:NeurdeRunConfig` |
+| `run_cfg` | The name of a parameter or a local that holds a `NeurdeRunConfig` or a `SolverRunConfig`. | run (for the config), cfg | `neurde/config/run_models.py:SolverRunConfig`, `neurde/config/run_models.py:NeurdeRunConfig` |
+| `finite_volume` | The finite-volume solver family, whose transport is `dugks` or `semi_lagrangian`. | DUGKS solver, FV solver | `solver.type: finite_volume`, `neurde/solver/finite_volume/solver.py:FiniteVolumeSolver`, `configs/solver/finite_volume_dugks.yaml` |
+| `trial` | One attempt at a step, which the time-stepping policy accepts or rejects. | None counted. | `neurde/solver/base/kinetic_solver.py:KineticSolver.trial` |
+| `TrialBackup` | The state of a finite-volume solver that a rejected trial restores. | snapshot (for the saved state) | `neurde/solver/finite_volume/timestepping/backup.py:TrialBackup` |
+| `solver family` | The kind of solver that steps a run, `lbm`, `finite_volume` or `surrogate`, which `solver.type` selects. | solver kind | `solver.type`, `neurde/solver/lbm/solver.py:LBMSolver`, `neurde/solver/finite_volume/solver.py:FiniteVolumeSolver`, `neurde/solver/surrogate/solver.py:SurrogateSolver`, `neurde/kinetic/populations.py:SolverFamily` (`lbm` or `finite_volume`, the two that have populations), `BasePhysics.solver_family` |
+| `frame` | The velocity and temperature at which the velocity nodes of a cell's populations sit. For the finite-volume solver they are zero velocity and the lattice temperature. | state (for a frame) | `neurde/kinetic/gauge.py:Gauge`, `Frame` in `neurde/solver/finite_volume/amr/register.py` |
+
+## Cases and configuration
+
+| Term | Meaning | Do not write | Where the code names it |
+| ---- | ------- | ------------ | ----------------------- |
+| `case` | One physics, grid and set of preset choices, written as `simulations/<group>/<id>.yaml` and chosen with `case=<group>/<id>`. | setup (for a case), experiment | `neurde/config/case_models.py:CaseConfig`, `case=` |
+| `group` | The directory of `simulations/` that holds related cases and their `initialize.py`. | benchmark | `neurde/config/case_models.py:CaseConfig.group`, `neurde/config/project.py:Project` |
+| `NeurdeRunConfig` | The config of one app invocation: the case with the task, the data, the paths, the launch and the plots. | None counted. | `neurde/config/run_models.py:NeurdeRunConfig`, and `SolverRunConfig` for a library |
+| `preset` | One YAML file of a config group under `configs/`, chosen by a `defaults:` entry or a group choice on the command line. | profile (for a sampling preset) | `neurde/config/case_models.py` (module docstring), `configs/` |
+| `recipe` | The loop, the loss and the dataloader of a train or eval task, one file under `configs/task/<task>/`. | None counted. | `recipe=<variant>`, `configs/task/<task>/` |
+| `NeurdeContext` | What a run resolved to, built once: the numeric policy, physics, units, grid, parameters, identity and initial conditions. | None counted. | `neurde/context/context.py:NeurdeContext`, `neurde/context/build.py:build_context` |
+| `Identity` | The content hashes of a run's physics, numerics, generator and runtime control, whose digest `Identity.key` names the run's data. | None counted. | `neurde/context/identity.py:Identity` |
+| `campaign` | A spec that launches many runs of one case or of related cases, as a `grid`, a `sweep` or a `scaling` campaign. | None counted. | `neurde/campaigns/`, `campaigns/` |
+
+## Grids and lattices
+
+| Term | Meaning | Do not write | Where the code names it |
+| ---- | ------- | ------------ | ----------------------- |
+| `cell` | One cell of the grid, where cell `i` of axis `a` spans `[i dx, (i + 1) dx]` from the corner of the box. | grid point | Prose only. The `SpatialGrid` docstring in `neurde/grid/grid.py` and `SpatialGrid.counts` |
+| `domain face` | One side of the domain box, `low` or `high` along an axis. | outer face | `neurde/config/common/boundary_conditions.py:FaceSpec` |
+| `boundary_conditions` | The case block that states a condition for each domain face, which `BaseBoundary` applies after the step. | BC | `neurde/config/common/boundary_conditions.py`, `neurde/solver/lbm/boundaries/base.py:BaseBoundary` |
+| `obstacle` | A body in the domain, from the `obstacles` list of the case, that the solver enforces with walls or with markers. | body (for an obstacle) | `neurde/solver/base/obstacles.py:Obstacles` |
+| `link` | One integer node of the velocity set: the displacement in whole cells that a population moves in one step. A set with non-integer nodes has no links. | lattice vector, stencil (for a link) | `neurde/lattice/lattice.py:Lattice.links`, `Lattice.integer_links`, `neurde/lattice/velocity_set.py:VelocitySet.links` |
+| `stencil` | The cells that a derivative or a reconstruction reads around a cell, with the weight of each cell. | None counted. | `neurde/calculators/stencil.py:LatticeStencil`, `neurde/solver/finite_volume/reconstruction/stencils.py` |
+| `D` | The spatial dimension of the grid: the number of its axes, 1 to 3. | mesh dimension | `neurde/grid/grid.py:SpatialGrid.D`. `neurde/units/conversion.py:ConversionFactors.dim` holds it as well. |
+
+## Physics and porous media
+
+| Term | Meaning | Do not write | Where the code names it |
+| ---- | ------- | ------------ | ----------------------- |
+| `reference` | The physical scales that define the flow a grid is derived for: length, velocity, temperature, density and height, in the case's units. | None counted. | `neurde/units/flow_reference.py:FlowReference`, `physics.parameters.reference` |
+| `porous_medium` | The case block that states the fluid fraction `eps` of each cell, as a value or as a rollout file. | None counted. | `neurde/config/components/porous_medium.py:PorousMediumConfig`, `case.porous_medium` |
+| `porosity` | The fluid fraction `eps` of a cell, 1 in open fluid and 0 in solid, which the run holds as the observable `porosity`. | void fraction | `neurde/config/components/porous_medium.py:PorousMediumConfig`, `neurde/grid/porous_medium.py:PorousMedium` |
+| `superficial variables` | The superficial density and the superficial velocity of a medium, which a case states. | stated variables | `neurde/porous/physics.py:PorousPhysics.superficial_variables`, `neurde/solver/base/kinetic_solver.py:KineticSolver.stated_observables` |
+| `pore variables` | The bulk mass and the pore velocity of a medium, which both solvers carry [@Gusev2026]. | step variables, carried variables | `neurde/porous/physics.py:PorousPhysics.pore_variables`, `neurde/solver/base/kinetic_solver.py:KineticSolver.to_pore_variables` |
+| `superficial velocity` | The flow per bulk area, which is `eps` times the velocity inside the pores, and which a case states. | Darcy velocity | `neurde/porous/physics.py:PorousPhysics.superficial_variables` |
+| `pore velocity` | The velocity of the fluid inside the pores, the superficial velocity divided by `eps`, which the solvers carry. | interstitial velocity | `neurde/porous/physics.py:PorousPhysics.pore_variables` |
+| `intrinsic density` | The mass of the fluid per fluid volume, `rho`, which is the depth `h` in shallow water. | fluid mass (for a density) | `neurde/porous/physics.py:PorousPhysics.dynamic_viscosity` names its argument `intrinsic_density`. |
+| `bulk mass` | The mass per bulk volume, `eps rho`, which the solvers carry as the mass observable. | pore mass | `neurde/porous/physics.py:PorousPhysics.pore_variables` |
+
+## Learned parts
+
+| Term | Meaning | Do not write | Where the code names it |
+| ---- | ------- | ------------ | ----------------------- |
+| `LearnedComponent` | A component whose parameters are trained, such as `LearnedEquilibrium`, `LearnedStabilizer` and `SurrogateSolver`. | trained component, neural component, ML component | `neurde/solver/base/learned.py:LearnedComponent` |
+| `LearnedEquilibrium` | The learned closure of the equilibrium of one population. | neural equilibrium | `neurde/equilibrium_closures/learned/equilibrium.py:LearnedEquilibrium` |
+| `LearnedClosure` | The config of a learned closure: its method and its renormalization. | NeurDE, neural equilibrium config | `neurde/config/components/learned_closure.py:LearnedClosure`, `closure.type: learned_equilibrium` |
+| `surrogate` | A learned solver that advances by one network evaluation for each accepted step. | emulator | `neurde/solver/surrogate/solver.py:SurrogateSolver`, `solver.type: surrogate` |
+| `simulation checkpoint` | The files that hold the state of a rollout, so that the rollout resumes from them. | restart file, snapshot | `neurde/checkpoints/simulation.py:save_simulation_checkpoint` |
+| `component checkpoint` | The weights of one learned component, saved and loaded through its `ComponentCheckpoints`. | snapshot | `neurde/checkpoints/component.py:ComponentCheckpoints`, `neurde/checkpoints/store.py:CheckpointStore` |
+| `stabilizer` | The rule that sets the scale a collision relaxes with, numeric (`NumericStabilizerConfig`) or learned (`LearnedStabilizer`). Its scale is the mesoscopic variable `stability_scale`. | stability model, stability (for the component), stabiliser | `neurde/config/common/collision.py:CollisionConfigBase.stabilizer`, `ModelConfig.stabilizer`, `neurde/config/components/stabilizer.py:StabilizerConfig`, `neurde/solver/lbm/collisions/common/base_stabilizer.py:BaseStabilizer`, `configs/collision/stabilizer/` |
+| `max_iterations` | The cap on the passes of an inner solve, in `ClosureConfig`, the entropic stabilizer and the DEQ models. The `torchdeq` keywords `f_max_iter` and `b_max_iter` keep their names because that library owns them. | max_iter, max_iters, iters | `neurde/config/finite_volume_policy_models.py:DugksFacePCConfig.max_iterations`, `configs/collision/stabilizer/entropic.yaml` |
+
+## Files and runs
+
+| Term | Meaning | Do not write | Where the code names it |
+| ---- | ------- | ------------ | ----------------------- |
+| `tier` | One resolution of a dataset under `tiers/`: `full`, or `<N>` for a coarse-grained copy. | level (for a tier) | `data_tier`, `neurde/data/coarse_graining/config.py` |
+| `ResultRecorder` | The object that decides what a rollout records: the policy, the units and the time-axis bookkeeping. | writer (for the recorder) | `neurde/io/gather/recorder.py:ResultRecorder` |
+| `simulation directory` | The directory that holds the data of one run: `paths.data_root` joined with `case.simulation_subdir`, which is `<group>/<case id>/<identity key>`. It is not the training dataset, which `NeurdeDataset` is. | dataset directory | `neurde/io/dataset/paths.py:simulation_dir`, `case.simulation_subdir` |
+| `RunResult` | The metrics of one run of an app, written to `metrics/run_result.json`. | trial result | `neurde/campaigns/common/results.py:RunResult` |
+| `snapshot` | A record of one moment, such as the figure that `render_snapshot` draws and the snapshot of a failed step. | backup (for a record) | `neurde/viz/rollout/snapshot.py:render_snapshot` |
+
+## Units
+
+| Term | Meaning | Do not write | Where the code names it |
+| ---- | ------- | ------------ | ----------------------- |
+| `ConversionFactors` | How a quantity of the case's unit system converts to lattice units, from the four characteristic scales. | scale factor, scaling factor | `neurde/units/conversion.py:ConversionFactors` |
+| `case units` | The unit system that the case is written in, which is lattice units when the case states `units: lattice`. | physical units | `neurde/context/context.py:NeurdeContext.to_case_units` |
+| `solver units` | The unit system that every model computes in, whose name is `lattice`. | None counted. | `neurde/normalization/normalize.py:SOLVER_UNITS`, `NeurdeContext.to_solver_units` |
+| `normalization_type` | The normalization that a model applies to its inputs, `none` or `batch`. | feature (for this switch), normalization mode | `neurde/normalization/normalize.py:Normalize`, `neurde/config/common/normalization.py:NormalizationType`, the `normalization` key of the run config |
+| `Numeric` | The dtype and the device of a run, with the guards `eps` and `floor` that follow from the dtype. | None counted. | `neurde/context/numeric.py:Numeric` |
+| `quantity` | One named variable of the unit table, with a unit dimension, such as `density`, `velocity` or `viscosity`. | None counted. | `neurde/units/quantities.py:CORE_QUANTITIES`, `neurde/units/table.py:Units`, `neurde/physics_schemes/base/physics.py:BasePhysics.unit_dimensions` |
+| `UnitDimension` | The exponents of mass, length, time and temperature of a quantity, which may depend on `D`. | dimension (for a spatial dimension) | `neurde/units/dimension.py:UnitDimension` |
+
+## The code disagrees with itself
+
+Each row below is a rename decision for the owner of the code. The page lists every name with its path, and it does not choose. The last column counts the uses of each word, as docs pages, `neurde/` Python files and preset files, in that order.
+
+| Concept | Names in the code | Uses | Do not write |
+| ------- | ----------------- | ---- | ------------ |
+| The advected populations of a physics | `Population` and `PopulationModel` in `neurde/kinetic/populations.py`. `population` in `neurde/config/task_models.py:TrainComponentTaskConfig.population` and in `KineticSolver.compute_equilibrium_populations`. `dists` in `neurde/fields/constants.py:CatalogPartition` and in the `input_dists` key of `models/learned_closure_mlp_g.yaml`. | population 990/3706/67, dist 79/1117/4 | species (no use in the code) |
+| The cell counts, the grid object and the step count | `SpatialGrid` in `neurde/grid/grid.py`. `grid` as the cell counts of `SpatialDiscretizationConfig.grid` and as the step count of `TemporalDiscretizationConfig.grid` in `neurde/config/common/discretization.py`. `grid` as a campaign kind in `neurde/campaigns/grid/`. | grid 558/3546/295 | mesh (for the grid) |
+| The operator that moves populations between cells | `advect` in `neurde/solver/base/kinetic_solver.py:KineticSolver.advect`. `transport` in `LBMSolver.transport`, `FiniteVolumeSolver.transport` and `neurde/solver/finite_volume/transport/`. `stream` in `neurde/solver/lbm/stream/` and in `get_stream` of `neurde/solver/lbm/stream/__init__.py`. The LBM `transport` is a `StandardStream`. | advect 36/210/1, stream 130/803/14, transport 82/394/34 | None counted. |
+| The cell size and the cell counts | `resolution` as the cell size of `SpatialDiscretizationConfig.resolution`. `spatial_resolution` as the cell counts of a dataset in `neurde/io/dataset/resolve.py`. | resolution 82/319/176 | None counted. |
+| The velocity set | `Lattice` in `neurde/lattice/lattice.py`, `get_lattice` and the `lattice` config key. `VelocitySet` in `neurde/lattice/velocity_set.py` and `get_velocity_set`. | lattice 694/4121/359, velocity set 31/222/1 | None counted. |
+| A triangle surface, a process layout and a grid | `Mesh` obstacle in `neurde/obstacles/geometry.py`. `mesh_shape` in `neurde/config/components/domain_decomposition.py`. The pages use mesh for the grid in `docs/kinetic-theory/solver-and-run.qmd`. | mesh 124/470/16 | mesh (for the grid) |
+| Unit conversion and the feature norm of model inputs | `Normalize` in `neurde/normalization/normalize.py` converts units. `NormalizationType` and `FrontEndConfig` in `neurde/config/common/normalization.py` norm model inputs. | normalization 74/174/0 | None counted. |
+| The component that is not learned, and the dtype and device policy | `numeric` in `neurde/equilibrium_closures/numeric/` and `NumericBGK`. `Numeric` in `neurde/context/numeric.py`. `eval` with no `model` in `configs/task/eval_solver.yaml`. The code uses analytic for exact reference solutions, as in `neurde/viz/rollout/snapshot.py:load_analytic_reference`. | numeric 86/1577/159, numerical 59/59/2, analytic 41/115/22 | classical |
+| What the word model names | `ModelConfig` in `neurde/config/components/model.py`. `Normalize`, which `neurde/normalization/__init__.py` calls the base of every model. `PopulationModel`. `FNOSurrogateModelConfig` in `neurde/config/components/surrogate.py`. | model 585/3253/105 | None counted. |
+| What the words scale and gauge name | `characteristic_scales` in `neurde/units/conversion.py` anchor the units. `time_scale` in `BaseCollision.time_scale` is a relaxation time. `stability_scale` is a mesoscopic variable. `gauge` is a free scale in `UnitSystem.density_gauge` (`neurde/units/system.py`) and the frame of the nodes in `Gauge` (`neurde/kinetic/gauge.py`). | scale 381/1902/108 | None counted. |
+| The relaxation time of a collision | `time_scale` in `neurde/solver/lbm/collisions/common/base_collision.py`. `tau` in `OptimalDerivationConfig.tau_target`. `viscous_time_<label>` in `neurde/fields/variables/names.py:viscous_time_key`. The docstrings of `neurde/physics_schemes/base/physics.py` say collision time and relaxation time. | tau 438/651/40, relaxation time 33/90/4, collision time 7/16/0, time scale 62/353/2 | None counted. |
+| The file of a trained component, and a quadrature weight | `weights` in `neurde/config/run_models.py:SolverRunConfig.weights` names a checkpoint file. `weights` in `neurde/lattice/lattice.py:Lattice` and `polish_weights` in `neurde/lattice/quadrature.py` are quadrature weights. | weights 204/1217/65 | None counted. |
+| An obstacle enforced by markers | `continuum_ibm` and `ContinuumIBMManager` in `neurde/ibm/manager.py`. `Obstacles.immersed` in `neurde/solver/base/obstacles.py`. The package `neurde/ibm/`. | ibm 165/364/89, immersed 45/118/3, continuum ibm 57/109/29 | None counted. |
+| The unit system, the unit table and the `units` key | `units` as the system name of `case.units`. `Units` in `neurde/units/table.py` is the table of `NeurdeContext.units`. `UnitSystem` in `neurde/units/system.py`. | units 597/2900/219, unit system 38/146/3 | None counted. |
+| The carrier | `Fields` in `neurde/fields/carrier.py`. The docstrings say carrier, and no class has that name. | carrier 92/743/0 | None counted. |
+| The unperturbed background state | `reference` in `neurde/units/flow_reference.py:FlowReference` and `reference_state` in `neurde/initialization/reference.py`. `ambient` in `neurde/initialization/ambient.py:ambient_observables` and in the comments of `neurde/config/physics/acoustic.py`. `rest` in `rest_density` and `rest_temperature` of `neurde/porous/physics.py:LBMPorousPhysics`. | reference 92/217/17, ambient 13/22/0, rest state 6/11/0, quiescent 3/6/0 | quiescent (for the state) |
+| The physics, the time scheme and the reconstruction | `scheme` in the package `neurde/physics_schemes/` and in the prose for a physics. `TimeScheme` in `neurde/solver/finite_volume/timescheme/base.py`. A reconstruction in `neurde/solver/finite_volume/reconstruction/` is also a scheme. | scheme 33/55/1 | None counted. |
+| The state of a cell | `State` in `neurde/physics_schemes/base/realizability.py` for the conserved variables. The primitive state `(rho, *u, p)` in `neurde/solver/finite_volume/boundaries/ghost_states.py`. A parameter named `state` that holds a face state (`LodiState`), in `neurde/solver/lbm/boundaries/domain/lodi.py`. | state 119/334/19 | None counted. |
+| What a frame is | `frame` as the velocity and temperature of a cell in `neurde/kinetic/gauge.py`. `frame` as a recorded step in `neurde/data/rollout/dataset.py`. `LinkFrame` in `neurde/grid/link_frame.py`. `FramePolicy` in `neurde/fields/variables/spec.py`. | frame 72/209/8 | None counted. |

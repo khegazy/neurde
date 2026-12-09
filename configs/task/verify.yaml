@@ -1,0 +1,11 @@
+# Check a case against its analytic or paper reference (python -m neurde.apps.verify, which
+# runs it by default). `protocol: spinup` rolls the case from its initial state; `hold_analytic`
+# first seeds the analytic state from the case's verify module (`seed_analytic: true` does that
+# for spinup too). `steps: null` runs the case's time grid, `gates` sets acceptance thresholds
+# by name, `quiet` silences the rollout logs.
+name: verify
+protocol: spinup
+steps: null
+seed_analytic: false
+quiet: false
+gates: {}

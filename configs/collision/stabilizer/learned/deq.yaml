@@ -1,0 +1,17 @@
+# DEQ stabilizer — deep equilibrium network with Anderson acceleration.
+#
+# Forward inputs: declare on the model's ``closure`` / ``stabilizer`` block (``models/<name>.yaml``).
+#
+# Selected via: defaults: [/collision/stabilizer/learned@stabilizer: deq]
+type: deq
+alpha_min: 1.8
+alpha_max: 2.2
+layer_widths:
+  - -1
+  - 64
+  - 32
+  - 1
+deq_max_iterations: 10
+deq_tol: 0.001
+f_solver: anderson
+b_solver: anderson

@@ -1,0 +1,82 @@
+# Mach 1.8, Re 300, a stationary no-slip isothermal cylinder of 20 cells radius at the same
+# cell (166, 150) of the same 500 x 300 grid as flow_around_objects/cylinder (LBM), the same
+# inlet / outflow faces, the wall at the freestream temperature. The LBM case runs T = 0.2 on
+# D2Q9 with a shift of 0.55; finite-volume solver has no shift and takes the dimensionless Mach and Reynolds
+# numbers, so the reference temperature is 1. One length unit is one cell, as in the LBM case:
+# the obstacle is stated in cells and the Reynolds number takes its diameter in length units, so a
+# smaller dx would change it. 24 diameters of travel at |u| = 2.13 take t = 450 (LBM: 1000
+# steps at |u| = 0.95).
+#
+# The semi-Lagrangian transport with the K3-TVD read. cfl 0.5 is the top of the range that runs
+# reliably from this impulsive start (every value from 0.1 to 0.5 completes; above it a run
+# completes or stops erratically): docs/notes/plans/semi_lagrangian_finite_volume.md, "The CFL number of the cylinder
+# case". The wall is the isothermal Grad ghost cell of the semi-Lagrangian transport.
+#
+# Run:
+#   python -m neurde.apps.simulate case=flow_around_objects/cylinder_sl launch.device=cuda
+defaults:
+  - /solver: finite_volume_semi_lagrangian_tvd
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: inlet_neuman_2d
+
+id: cylinder_sl
+group: flow_around_objects
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [500, 300]
+    length: [500, 300]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 40000
+    length: 450
+    unit: "-"
+
+solver:
+  cfl: 0.5
+
+physics:
+  parameters:
+    mach: 1.8
+    reynolds: 300
+    freestream_hold: reynolds
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      density: 1.0
+      temperature: 1.0
+  output_variables:
+    - all
+    - mach
+
+boundary_conditions:
+  x:
+    low:
+      type: inlet
+    high:
+      type: neuman
+  y:
+    low:
+      type: neuman
+    high:
+      type: neuman
+
+obstacles:
+  - kind: Cylinder
+    enforcement: link_wall
+    control_id: body
+    center: { cell: [166, 150] }
+    radius: 20
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: isothermal
+      wall_temperature: 1.0
+      reconstruction: grad

@@ -1,0 +1,362 @@
+# Neural Equilibria for Long-Term Prediction of Nonlinear Conservation Laws
+# [@LaraBenitez2025]: the compressible-flow results
+# (the Sod shock tube, subsonic and transonic, and the supersonic flow past a cylinder) and
+# their baselines, as one pipeline:
+#
+#   data -----------------------------------------------------> numerical   (the polynomial row)
+#     |
+#     +--> pretrain ------> learned_closure, learned_closure_cylinder --> learned_closure_eval,         (LB+learned closure)
+#                                                      learned_closure_cylinder_eval
+#     +--> corbetta_static --> corbetta -------> corbetta_eval               (the MLPsym+cons collision)
+#     +--> fno ------------------------------> fno_eval                      (the FNO, subsonic only)
+#
+#   python -m neurde.campaigns.grid.run experiments/neural_equilibria/pipeline.yaml \
+#       launch=<preset> paths.data_root=<root> [--dry-run | --status | --stage <name>]
+#
+# See docs/experiments/neural-equilibria.qmd for the stages, what each one writes, and what the
+# paper states that the repository does not reproduce.
+#
+# The data of a problem is one simulation of the repository's own case (Levermore G, extended F),
+# long enough for the paper's extrapolation tests: the shock tube holds 5000 steps (a forecast
+# from step 3900 reaches step 4000), the cylinder 1000. A model trains on the first 500 steps;
+# the train split is a fraction of the steps, so each problem states its own. The paper's
+# cylinder extrapolation test (trained on 150 steps) is not in the pipeline.
+
+name: neural_equilibria
+
+# Every stage reads and writes the datasets of one run: the simulations record every step,
+# compressed (what a shock tube of 5000 steps needs).
+fixed_overrides:
+  - io=hdf5_async_compression
+
+definitions:
+  # The problems: the case, and the steps its stages share (a dataset's identity names the case
+  # and its numerics, so every stage that finds the data by key states the same).
+  sod_subsonic: &sod_subsonic
+    case: sod/subsonic
+    case.discretization.temporal.grid: 5000
+  sod_transonic: &sod_transonic
+    case: sod/transonic
+    case.discretization.temporal.grid: 5000
+  cylinder: &cylinder
+    case: flow_around_objects/cylinder
+    case.discretization.temporal.grid: 1000
+
+  # What trains on a problem: the train / validation / test split of its steps (500 / 200 / the
+  # rest of the shock tube's 5000, 500 / 200 / 300 of the cylinder's 1000), and the widths of
+  # the closure's two networks (4x32 for the subsonic and cylinder cases, 4x64 for the
+  # transonic one, [@LaraBenitez2025, Table 2]).
+  split_sod: &split_sod { task.train.dataset.data_split: [0.1, 0.04, 0.86] }
+  split_cylinder: &split_cylinder { task.train.dataset.data_split: [0.5, 0.2, 0.3] }
+  width_32: &width_32
+    model.equilibrium_closure.G.method.coeff_layers: [-1, 32, 32, 32, 32]
+    model.equilibrium_closure.G.method.basis_layers: [2, 32, 32, 32, 32]
+  width_64: &width_64
+    model.equilibrium_closure.G.method.coeff_layers: [-1, 64, 64, 64, 64]
+    model.equilibrium_closure.G.method.basis_layers: [2, 64, 64, 64, 64]
+  train_sod_subsonic: &train_sod_subsonic { <<: [*sod_subsonic, *split_sod, *width_32] }
+  train_sod_transonic: &train_sod_transonic { <<: [*sod_transonic, *split_sod, *width_64] }
+  train_cylinder: &train_cylinder { <<: [*cylinder, *split_cylinder, *width_32] }
+
+  # What an evaluation states of a problem: its case and, for a model of this closure, the
+  # widths of its networks (an evaluation has no train split).
+  eval_sod_subsonic: &eval_sod_subsonic { <<: [*sod_subsonic, *width_32] }
+  eval_sod_transonic: &eval_sod_transonic { <<: [*sod_transonic, *width_64] }
+  eval_cylinder: &eval_cylinder { <<: [*cylinder, *width_32] }
+
+  # The forecasts: from the end of the training window (step 500) to the paper's last step
+  # (t = 999), and, re-initialised from the reference at the later steps of [@LaraBenitez2025, Sec. 2.4.1], 100
+  # steps further without retraining: from 2000 (where the model still matches), 2500 (where the
+  # transonic case starts to oscillate) and 3900 (the subsonic case). The cylinder trained on 150
+  # steps is tested from step 900 to the last step.
+  times_sod: &times_sod
+    - { start: [500], pred_lengths: [1, 10, 100, 200, 499] }
+    - { start: [2000], pred_lengths: [1, 10, 100] }
+    - { start: [2500], pred_lengths: [1, 10, 100] }
+    - { start: [3900], pred_lengths: [1, 10, 100] }
+  times_cylinder: &times_cylinder
+    - { start: [500], pred_lengths: [1, 10, 100, 200] }
+
+  # The learning-rate schedule of a stage: StepLR halves the rate every 100 epochs, and the
+  # repository's scheduler counts optimizer steps, so a point states 100 epochs of its stage
+  # (the train split in whole batches, the last incomplete one is dropped: 500 steps in batches
+  # of 8 are 62 per epoch, 499 pairs of a one-step stage as many; a rollout of 25 steps in
+  # batches of 1 leaves 475 starting points).
+  static_default: &static_default { scheduler.step_size: 6200 }
+  rollout_default: &rollout_default { scheduler.step_size: 47500 }
+
+  # The rollout stage of a shock tube as the authors' own configs trained it (the Sod
+  # `train.yaml` files before the Hydra composition, 2025-11-28 to 2026-06-29): the horizon grows
+  # from one step to 30 over a budget of 8000 epochs (subsonic) and 6000 (transonic), moving on
+  # early after `patience` epochs without a better validation loss, and the last horizon takes
+  # what is left (its entry is the budget less the others', 600 and 3250). Batches of 32 (500
+  # starting points: 15 steps an epoch), AdamW with a one-cycle schedule whose peak is
+  # optimizer.lr.
+  curriculum_sod_subsonic: &curriculum_sod_subsonic
+    task.train.loop.curriculum.pred_lengths: [1, 2, 3, 5, 7, 10, 15, 20, 30]
+    task.train.loop.curriculum.N_epochs: [50, 100, 250, 500, 1000, 1500, 2000, 2000, 600]
+    task.train.loop.curriculum.patience: 25
+    task.train.dataset.batch_size: 32
+    scheduler: onecycle_lr
+    optimizer.lr: 3.0e-6
+    scheduler.pct_start: 0.3
+    scheduler.div_factor: 25
+    scheduler.final_div_factor: 1000
+  curriculum_sod_transonic: &curriculum_sod_transonic
+    task.train.loop.curriculum.pred_lengths: [1, 2, 3, 5, 7, 10, 15, 20, 30]
+    task.train.loop.curriculum.N_epochs: [25, 50, 75, 150, 300, 400, 750, 1000, 3250]
+    task.train.loop.curriculum.patience: 5
+    task.train.dataset.batch_size: 32
+    scheduler: onecycle_lr
+    optimizer.lr: 1.0e-4
+    scheduler.pct_start: 0.5
+    scheduler.div_factor: 10
+    scheduler.final_div_factor: 1000
+  # The total variation term ([@LaraBenitez2025, App. E.2]) trains the shock tubes; the cylinder reports it.
+  #
+  # The scale of the term is not the recipe's 0.1. The term is a mean over space, so its weight
+  # depends on the grid, and 0.1 on the 3001 cells of a shock tube leaves it more than ten orders
+  # of magnitude below the data loss: the term is on and does nothing. The authors' code
+  # sums over space and weights it by 15 (its transonic case); the same weight in this term's
+  # units, on the same 3001 cells, is about 1e8. On the subsonic shock tube the scales 1e8 and
+  # 1e9 held the forecast finite to 1000 steps and smooth in every checkpoint of two starts,
+  # where the stage without the term failed at 150 steps or noisier; 1e7 was too weak and 1e10
+  # smoothed away accuracy (docs/notes/research/sod_instabilizer_total_variation.md). That was
+  # measured on a fixed window of 25 steps at a right density of 1.8, not on the curricula
+  # below, and the transonic scale is the authors' weight converted, not measured.
+  tvd_on: &tvd_on
+    task.train.loss.total_variation_diminishing.monitor_only: false
+    task.train.loss.total_variation_diminishing.scale: 1.0e8
+  # A term that is only reported keeps the recipe's scale. The points of a stage state the same
+  # keys, so it names it.
+  tvd_off: &tvd_off
+    task.train.loss.total_variation_diminishing.monitor_only: true
+    task.train.loss.total_variation_diminishing.scale: 0.1
+
+stages:
+  # --- The data -----------------------------------------------------------------------------
+
+  - name: data
+    task: simulate
+    axes:
+      - points: [*sod_subsonic, *sod_transonic, *cylinder]
+
+  # --- LB+learned closure ----------------------------------------------------------------------------
+
+  # The first stage: the closure of G alone, from the equilibria of the training steps taken in
+  # any order. AdamW at 1e-3 halved every 100 epochs, 500 epochs.
+  - name: pretrain
+    task: train_component
+    fixed_overrides:
+      - &learned_closure_model model=learned_closure_mlp_g
+      - &learned_closure_gelu model.equilibrium_closure.G.method.activation=gelu
+      - scheduler=step_lr
+      - task.population=G
+      - optimizer.lr=1.0e-3
+      - task.train.loop.epochs=500
+    axes:
+      - points:
+          - { <<: [*train_sod_subsonic, *static_default] }
+          - { <<: [*train_sod_transonic, *static_default] }
+          - { <<: [*train_cylinder, *static_default] }
+    after:
+      - stage: data
+        match: [case]
+
+  # The second stage: the closure inside the solver, trained through rollouts from the weights of
+  # the first. The shock tubes take the authors' curricula (`curriculum_sod_*`: a growing
+  # horizon, to 30 steps, with the total variation term of [@LaraBenitez2025, App. E.2] added to the loss); the
+  # cylinder is its own stage, with the paper's fixed Nr = 25 at 1e-4 on the StepLR schedule
+  # ([@LaraBenitez2025, App. D.4]; the paper gives no epoch count for this stage, 100 is ours) and the term
+  # reported only. The loss is the recipe's: the mean squared error of G's equilibrium over the
+  # rollout, and for the shock tubes the total variation term at the scale of `tvd_on`.
+
+  - name: learned_closure
+    task: train_solver
+    fixed_overrides:
+      - *learned_closure_model
+      - *learned_closure_gelu
+    axes:
+      - points:
+          - { <<: [*train_sod_subsonic, *curriculum_sod_subsonic, *tvd_on] }
+          - { <<: [*train_sod_transonic, *curriculum_sod_transonic, *tvd_on] }
+    after:
+      - stage: pretrain
+        match: [case]
+        link: weights.G
+
+  - name: learned_closure_cylinder
+    task: train_solver
+    fixed_overrides:
+      - *learned_closure_model
+      - *learned_closure_gelu
+      - scheduler=step_lr
+      - optimizer.lr=1.0e-4
+      - task.train.loop.curriculum.pred_lengths=[25]
+      - task.train.loop.curriculum.N_epochs=[100]
+    axes:
+      - points:
+          - { <<: [*train_cylinder, *rollout_default, *tvd_off] }
+    after:
+      - stage: pretrain
+        match: [case]
+        link: weights.G
+
+  # Forecasts of each trained solver, against the reference of the same steps.
+  - name: learned_closure_eval
+    task: eval
+    fixed_overrides: [*learned_closure_model, *learned_closure_gelu]
+    axes:
+      - points:
+          - { <<: *eval_sod_subsonic, task.eval.forecast.times: *times_sod }
+          - { <<: *eval_sod_transonic, task.eval.forecast.times: *times_sod }
+    after:
+      - stage: learned_closure
+        match: [case]
+        link: weights.solver
+
+  - name: learned_closure_cylinder_eval
+    task: eval
+    fixed_overrides: [*learned_closure_model, *learned_closure_gelu]
+    axes:
+      - points:
+          - { <<: *eval_cylinder, task.eval.forecast.times: *times_cylinder }
+    after:
+      - stage: learned_closure_cylinder
+        match: [case]
+        link: weights.solver
+
+  # --- The polynomial baseline --------------------------------------------------------------
+
+  # The numeric solver with the extended equilibrium of G in place of the Levermore closure
+  # the data was made with: the repository's own polynomial closure, not that of [@LaraBenitez2025, Eq. 53],
+  # which is wrong in the second moment (docs/experiments/neural-equilibria.qmd). The closure
+  # is part of a dataset's identity, so the run reads the data by its file.
+  - name: numerical
+    task: eval
+    fixed_overrides:
+      - ++case.equilibrium_closure.G=extended
+    axes:
+      - points:
+          - { <<: *sod_subsonic, task.eval.forecast.times: *times_sod }
+          - { <<: *sod_transonic, task.eval.forecast.times: *times_sod }
+          - { <<: *cylinder, task.eval.forecast.times: *times_cylinder }
+    after:
+      - stage: data
+        match: [case]
+        link_dataset: paths.dataset_path
+
+  # --- The MLPsym+cons collision [@Corbetta2023] -----------------------------------------
+
+  # Trained as the paper trains it: the same two stages, on the same steps, as LB+learned closure, the
+  # network predicting the post-collision populations of F and of G (scored on the populations
+  # themselves), with the case's stabilizer taken off (a learned F relaxes by itself).
+  - name: corbetta_static
+    task: train_solver
+    fixed_overrides: &corbetta
+      - model=corbetta
+      - ++case.collision.stabilizer=null
+      - scheduler=step_lr
+      - optimizer.lr=1.0e-3
+      - task.train.dataset.batch_size=8
+      - task.train.loop.curriculum.pred_lengths=[1]
+      - task.train.loop.curriculum.N_epochs=[500]
+    axes:
+      - points:
+          - { <<: [*sod_subsonic, *split_sod, *static_default] }
+          - { <<: [*sod_transonic, *split_sod, *static_default] }
+          - { <<: [*cylinder, *split_cylinder, *static_default] }
+    after:
+      - stage: data
+        match: [case]
+        link_dataset: paths.dataset_path
+
+  - name: corbetta
+    task: train_solver
+    fixed_overrides:
+      - model=corbetta
+      - ++case.collision.stabilizer=null
+      - scheduler=step_lr
+      - optimizer.lr=1.0e-4
+      - task.train.loop.curriculum.pred_lengths=[25]
+      - task.train.loop.curriculum.N_epochs=[100]
+    axes:
+      - points:
+          - { <<: [*sod_subsonic, *split_sod, *rollout_default, *tvd_off] }
+          - { <<: [*sod_transonic, *split_sod, *rollout_default, *tvd_on] }
+          - { <<: [*cylinder, *split_cylinder, *rollout_default, *tvd_off] }
+    after:
+      - stage: corbetta_static
+        match: [case]
+        link: weights.solver
+      - stage: data
+        match: [case]
+        link_dataset: paths.dataset_path
+
+  - name: corbetta_eval
+    task: eval
+    fixed_overrides:
+      - model=corbetta
+      - ++case.collision.stabilizer=null
+    axes:
+      - points:
+          - { <<: *sod_subsonic, task.eval.forecast.times: *times_sod }
+          - { <<: *sod_transonic, task.eval.forecast.times: *times_sod }
+          - { <<: *cylinder, task.eval.forecast.times: *times_cylinder }
+    after:
+      - stage: corbetta
+        match: [case]
+        link: weights.solver
+      - stage: data
+        match: [case]
+        link_dataset: paths.dataset_path
+
+  # --- The Fourier neural operator (the subsonic shock tube) ---------------------------------
+
+  # The paper's grid ([@LaraBenitez2025, Table 3]): lifting 128 or 256, (128, 3), (256, 3) or (512, 3) modes, 4 or 8
+  # layers; (rho, u, T) at one step to the next, AdamW with weight decay 1e-4 and a one-cycle
+  # rate peaking at 1e-3, gradients clipped to 1, batch 4, 500 epochs with a patience of 100,
+  # the mirrored extension of the domain (`bc_mode: reflect`).
+  - name: fno
+    task: train_surrogate
+    fixed_overrides:
+      - &fno_solver solver=surrogate
+      - &fno_surrogate surrogate=fno
+      - &fno_observables surrogate.observables=[density,velocity,temperature]
+      - &fno_channels surrogate.channels=4
+      - &fno_padding surrogate.bc_mode=reflect
+      - task.train.dataset.data_split=[0.1,0.04,0.86]
+      - optimizer.lr=1.0e-3
+      - scheduler=onecycle_lr
+      - task.train.dataset.batch_size=4
+      - gradient_clipping=static
+      - task.train.loop.epochs=500
+      - task.train.loop.patience=100
+    axes:
+      - points: [*sod_subsonic]
+      - surrogate.n_modes: [[128, 3], [256, 3], [512, 3]]
+      - surrogate.hidden_channels: [128, 256]
+      - surrogate.n_layers: [4, 8]
+    after:
+      # A surrogate's identity is not the solver's that wrote the data: it reads the rollout by
+      # its file.
+      - stage: data
+        match: [case]
+        link_dataset: paths.dataset_path
+
+  - name: fno_eval
+    task: eval
+    fixed_overrides: [*fno_solver, *fno_surrogate, *fno_observables, *fno_channels, *fno_padding]
+    axes:
+      - points:
+          - { <<: *sod_subsonic, task.eval.forecast.times: [{ start: [500], pred_lengths: [1, 10] }] }
+      - surrogate.n_modes: [[128, 3], [256, 3], [512, 3]]
+      - surrogate.hidden_channels: [128, 256]
+      - surrogate.n_layers: [4, 8]
+    after:
+      - stage: fno
+        match: [case, surrogate.n_modes, surrogate.hidden_channels, surrogate.n_layers]
+        link: weights.solver
+      - stage: data
+        match: [case]
+        link_dataset: paths.dataset_path

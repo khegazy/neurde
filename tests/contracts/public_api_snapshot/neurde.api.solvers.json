@@ -1,0 +1,3910 @@
+{
+ "BaseSolver": {
+  "abstract": [
+   "trial"
+  ],
+  "init": "(run_cfg: SolverRunConfig, *, context: NeurdeContext, process_config: ProcessConfig, obstacles: CaseObstacles, logger: NeurdeProcessLog, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None), channel_dependent: bool = False) -> None",
+  "kind": "class",
+  "methods": {
+   "acts_on_clock": "property(self) -> bool",
+   "advance": "(self, fields: Fields, *, t_end: float | None = None) -> StepResult",
+   "advance_runtime_control": "(self, fields: Fields, *, accepted_step: int) -> Fields",
+   "after_runtime_control": "(self, fields: Fields | None = None) -> None",
+   "begin_rollout": "(self, fields: Fields, control: RolloutControl) -> None",
+   "begin_step_statistics": "(self, *, log_every_n: int) -> None",
+   "checkpoint_component_states": "(self) -> dict[str, dict[str, Any]]",
+   "class_for": "classmethod(cls, solver_config: SolverConfig) -> type[BaseSolver]",
+   "convection_time_ref": "property(self) -> float | Tensor | None",
+   "declare_run_variables": "(self, *, runtime_logging: RuntimeLoggingConfig, io: IOConfig, plots: PlotsConfig) -> None",
+   "default_record_policy": "classmethod(cls, context: NeurdeContext) -> RecordPolicy",
+   "derive_time_channels": "(self, fields: Fields) -> None",
+   "enable_dd_debug": "(self, enabled: bool) -> None",
+   "ensure_rollout_time_observables": "(self, fields: Fields) -> None",
+   "enter_solver_units": "(self) -> None",
+   "file_attributes": "(self, save_config: Mapping[str, object] | None) -> dict[str, str | int | float]",
+   "file_obstacles": "(self) -> list[BaseObstacle] | None",
+   "fluid_mask": "(self) -> Tensor | None",
+   "forward": "(self, fields: Fields, pred_length: int | None = 1, *, control: RolloutControl | None = None, **kwargs: Any) -> Fields",
+   "from_run": "classmethod(cls, run_cfg: SolverRunConfig, *, context: NeurdeContext, process_config: ProcessConfig, obstacles: CaseObstacles, logger: NeurdeProcessLog, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None), plots_config: PlotsConfig | None = None) -> BaseSolver",
+   "host_runtime_control": "(self, runtime_control: RuntimeControlConfig | None) -> RuntimeControlConfig | None",
+   "kernel_compile_scope": "(self) -> AbstractContextManager[None]",
+   "learned_components": "(self) -> dict[str, LearnedComponent]",
+   "leave_solver_units": "(self) -> None",
+   "load_component_states": "(self, payload: Mapping[str, Any]) -> None",
+   "localize_component_states": "(self, slice_fn: Callable[[Tensor], Tensor]) -> None",
+   "log_built": "(self) -> None",
+   "log_tracker_metrics": "(self, metrics: dict[str, float], *, step: int | None = None) -> None",
+   "make_fields": "(self, *, dists: Mapping[str, FieldValue] | None = None, mesoscopic: Mapping[str, FieldValue] | None = None, observables: Mapping[str, FieldValue] | None = None, obstacles: Mapping[str, FieldValue] | None = None, units: str | None = None) -> Fields",
+   "merge_recording": "(self) -> tuple[dict[str, Any], dict[str, Any]]",
+   "on_rollout_finished": "(self, recorder: ResultRecorder, *, stop_reason: str, fields: Fields) -> None",
+   "open_recorder": "(self) -> ResultRecorder | None",
+   "payload_for_file": "(self, payload: RecordingPayload) -> RecordingPayload",
+   "prepare_initial_state": "(self, fields: Fields, *, resume: bool, population_corrector: Callable[..., Any] | None = None) -> Fields",
+   "reads_step": "(self) -> bool",
+   "record_step": "(self, recorder: ResultRecorder, accepted_step: int, fields: Fields, pred_length: int) -> None",
+   "recorder": "property(self) -> ResultRecorder",
+   "recording_geometry": "(self) -> RecordingGeometry",
+   "recording_geometry_changed": "(self) -> None",
+   "recording_payload": "(self, fields: Fields, *, forecast: bool = False) -> RecordingPayload",
+   "refine": "(self, fine: BaseSolver, patch: Patch) -> None",
+   "refined_run": "(self, run_cfg: R, patch: Patch) -> R",
+   "refinement_patch": "(self, config: PatchConfig, *, periodic_axes: Collection[int]) -> Patch",
+   "refresh_spatial": "(self, *, moved: bool) -> None",
+   "refuse_unmet_reads": "(self, catalog: VariableCatalog) -> None",
+   "reset_component_states": "(self) -> None",
+   "rollout_checks": "(self, fields: Fields) -> list[CheckResult]",
+   "save_interrupted_checkpoint": "(self, fields: Fields, *, save_results: bool, resume_completed_sim_steps: int, interrupted_step: int | None, pred_length: int, total_pred_length: int) -> None",
+   "start_runtime_control": "(self, fields: Fields) -> Fields",
+   "stateful_components": "(self) -> dict[str, ComponentState]",
+   "statistics_owners": "(self) -> dict[str, StatisticsOwner]",
+   "step": "(self, fields: Fields, *, t_end: float | None = None) -> StepResult",
+   "tracker_run_scalars": "(self) -> dict[str, float]",
+   "trial": "(self, fields: Fields) -> tuple[bool, Fields]",
+   "validation_checks": "(self, plan: ScaleReport) -> list[CheckResult]",
+   "whole_populations": "(self, dists: Mapping[str, Any]) -> dict[str, Any]"
+  }
+ },
+ "BlockCNNSurrogateModelConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "InputMap": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "raw",
+       "enum": [
+        "raw",
+        "center",
+        "zscore",
+        "physics"
+       ],
+       "type": "string"
+      },
+      "mean": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "OutputScale": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "input",
+       "enum": [
+        "input",
+        "physics",
+        "increment",
+        "none"
+       ],
+       "type": "string"
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "Representation": {
+     "additionalProperties": false,
+     "properties": {
+      "input": {
+       "$ref": "#/$defs/InputMap"
+      },
+      "output": {
+       "$ref": "#/$defs/OutputScale"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "block_size": {
+     "default": 4,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "channels": {
+     "type": "integer"
+    },
+    "dists": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "extrapolation_order": {
+     "default": 0,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "hidden_channels": {
+     "default": 64,
+     "type": "integer"
+    },
+    "history": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "history_input": {
+     "default": "frames",
+     "enum": [
+      "frames",
+      "differences"
+     ],
+     "type": "string"
+    },
+    "history_scale": {
+     "default": 1.0,
+     "exclusiveMinimum": 0,
+     "type": "number"
+    },
+    "kernel_size": {
+     "default": 3,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "lattice_q": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "n_dim": {
+     "type": "integer"
+    },
+    "n_layers": {
+     "default": 6,
+     "type": "integer"
+    },
+    "observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "obstacles": {
+     "items": {
+      "const": "fluid_mask",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output": {
+     "default": "residual",
+     "enum": [
+      "direct",
+      "residual",
+      "tendency"
+     ],
+     "type": "string"
+    },
+    "output_observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "physics_scale": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "representation": {
+     "$ref": "#/$defs/Representation"
+    },
+    "time_conditioning": {
+     "default": "none",
+     "enum": [
+      "none",
+      "channel",
+      "log_channel"
+     ],
+     "type": "string"
+    },
+    "time_step": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "block_cnn",
+     "default": "block_cnn",
+     "type": "string"
+    },
+    "use_periodic_bc": {
+     "default": true,
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "n_dim",
+    "channels"
+   ],
+   "type": "object"
+  }
+ },
+ "ButcherTableau": {
+  "abstract": [],
+  "init": "(A: tuple[tuple[float, ...], ...], b: tuple[float, ...], c: tuple[float, ...]) -> None",
+  "kind": "class",
+  "methods": {
+   "explicit": "property(self) -> bool",
+   "stages": "property(self) -> int",
+   "stiffly_accurate": "property(self) -> bool"
+  }
+ },
+ "CNOSurrogateModelConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "InputMap": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "raw",
+       "enum": [
+        "raw",
+        "center",
+        "zscore",
+        "physics"
+       ],
+       "type": "string"
+      },
+      "mean": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "OutputScale": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "input",
+       "enum": [
+        "input",
+        "physics",
+        "increment",
+        "none"
+       ],
+       "type": "string"
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "Representation": {
+     "additionalProperties": false,
+     "properties": {
+      "input": {
+       "$ref": "#/$defs/InputMap"
+      },
+      "output": {
+       "$ref": "#/$defs/OutputScale"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "block_size": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "channel_multiplier": {
+     "default": 16,
+     "minimum": 2,
+     "type": "integer"
+    },
+    "channels": {
+     "type": "integer"
+    },
+    "dists": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "extrapolation_order": {
+     "default": 0,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "history": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "history_input": {
+     "default": "frames",
+     "enum": [
+      "frames",
+      "differences"
+     ],
+     "type": "string"
+    },
+    "history_scale": {
+     "default": 1.0,
+     "exclusiveMinimum": 0,
+     "type": "number"
+    },
+    "lattice_q": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "n_dim": {
+     "type": "integer"
+    },
+    "n_levels": {
+     "default": 4,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "n_res": {
+     "default": 4,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "n_res_neck": {
+     "default": 4,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "obstacles": {
+     "items": {
+      "const": "fluid_mask",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output": {
+     "default": "residual",
+     "enum": [
+      "direct",
+      "residual",
+      "tendency"
+     ],
+     "type": "string"
+    },
+    "output_observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "physics_scale": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "representation": {
+     "$ref": "#/$defs/Representation"
+    },
+    "time_conditioning": {
+     "default": "none",
+     "enum": [
+      "none",
+      "channel",
+      "log_channel"
+     ],
+     "type": "string"
+    },
+    "time_step": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "cno",
+     "default": "cno",
+     "type": "string"
+    },
+    "use_bn": {
+     "default": true,
+     "type": "boolean"
+    },
+    "use_periodic_bc": {
+     "default": true,
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "n_dim",
+    "channels"
+   ],
+   "type": "object"
+  }
+ },
+ "CellMapProducer": {
+  "abstract": [],
+  "init": "()",
+  "kind": "class",
+  "methods": {
+   "cell_map_variable": "(self, *, record: bool) -> VariableSpec",
+   "publish_cell_map": "(self, fields: Fields, steps_used: Tensor) -> None"
+  }
+ },
+ "CompileLayout": {
+  "abstract": [],
+  "init": "(arm: CompileArm, compiled: list[str] = <factory>) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "ComponentState": {
+  "abstract": [],
+  "init": "(*args, **kwargs)",
+  "kind": "class",
+  "methods": {
+   "checkpoint_state": "(self) -> dict[str, Any] | None",
+   "load_checkpoint_state": "(self, raw: Mapping[str, Any]) -> None",
+   "localize_state": "(self, fn: Callable[[Tensor], Tensor]) -> None",
+   "reset_state": "(self) -> None"
+  }
+ },
+ "ConservationLedger": {
+  "abstract": [],
+  "init": "(mass0: float | None = None, momentum0: tuple[float, ...] | None = None, energy0: float | None = None, last: ConservationTotals | None = None, last_step: int = 0, samples: int = 0, violations: int = 0) -> None",
+  "kind": "class",
+  "methods": {
+   "seed_if_needed": "(self, totals: ConservationTotals) -> None",
+   "update": "(self, step: int, totals: ConservationTotals) -> None"
+  }
+ },
+ "ConservationMonitor": {
+  "abstract": [],
+  "init": "(config: ConservationMonitorConfig, mass_observable: str, dtype: dtype = torch.float64, log_every_n: int = 0, logger: NeurdeProcessLog | None = None, distributed: bool = False, ledger: ConservationLedger = <factory>) -> None",
+  "kind": "class",
+  "methods": {
+   "mass_rel_drift": "property(self) -> float | None",
+   "observe": "(self, step_idx: int, observables: Mapping[str, Tensor], *, force: bool = False, emit_log: bool = True) -> dict[str, float]",
+   "seed": "(self, observables: Mapping[str, Tensor]) -> None",
+   "should_sample": "(self, step_idx: int, *, force: bool = False) -> bool",
+   "summary_log_lines": "(self) -> list[str]",
+   "to_summary_metrics": "(self) -> dict[str, float]"
+  }
+ },
+ "ConservationTotals": {
+  "abstract": [],
+  "init": "(mass: float, momentum: tuple[float, ...], energy: float | None = None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "ConvolutionalSurrogateModelConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "InputMap": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "raw",
+       "enum": [
+        "raw",
+        "center",
+        "zscore",
+        "physics"
+       ],
+       "type": "string"
+      },
+      "mean": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "OutputScale": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "input",
+       "enum": [
+        "input",
+        "physics",
+        "increment",
+        "none"
+       ],
+       "type": "string"
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "Representation": {
+     "additionalProperties": false,
+     "properties": {
+      "input": {
+       "$ref": "#/$defs/InputMap"
+      },
+      "output": {
+       "$ref": "#/$defs/OutputScale"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "block_size": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "channels": {
+     "type": "integer"
+    },
+    "dists": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "extrapolation_order": {
+     "default": 0,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "history": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "history_input": {
+     "default": "frames",
+     "enum": [
+      "frames",
+      "differences"
+     ],
+     "type": "string"
+    },
+    "history_scale": {
+     "default": 1.0,
+     "exclusiveMinimum": 0,
+     "type": "number"
+    },
+    "lattice_q": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "n_dim": {
+     "type": "integer"
+    },
+    "observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "obstacles": {
+     "items": {
+      "const": "fluid_mask",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output": {
+     "default": "residual",
+     "enum": [
+      "direct",
+      "residual",
+      "tendency"
+     ],
+     "type": "string"
+    },
+    "output_observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "physics_scale": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "representation": {
+     "$ref": "#/$defs/Representation"
+    },
+    "time_conditioning": {
+     "default": "none",
+     "enum": [
+      "none",
+      "channel",
+      "log_channel"
+     ],
+     "type": "string"
+    },
+    "time_step": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "type": "string"
+    },
+    "use_periodic_bc": {
+     "default": true,
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "type",
+    "n_dim",
+    "channels"
+   ],
+   "type": "object"
+  }
+ },
+ "DomainEdges": {
+  "abstract": [
+   "ghost_layers"
+  ],
+  "init": "(*, kinetics: Kinetics, frames: FrameMap, grid: SpatialGrid, boundary: BoundaryState, radius: int, time: float | Tensor, dt: float | Tensor, walls: GhostWalls | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "beyond": "(self, populations: Mapping[str, Tensor], observables: Mapping[str, Tensor], axis: int) -> tuple[Ghost, Ghost]",
+   "build": "staticmethod(*, kinetics: Kinetics, frames: FrameMap, grid: SpatialGrid, boundary: BoundaryState, radius: int, time: float | Tensor, dt: float | Tensor, walls: GhostWalls | None = None) -> DomainEdges",
+   "context": "(self, axis: int, radius: int, extended_axes: Sequence[int] | None = None) -> GhostContext",
+   "extend": "(self, moments: Mapping[str, Moments], *, radius: int | None = None, axes: Sequence[int] | None = None, populations: Mapping[str, Tensor] | None = None) -> Layers",
+   "ghost_layers": "(self, bc: GhostSpec, extended: Layers, axis: int, side: str, radius: int, *, extended_axes: Sequence[int], populations: Mapping[str, Tensor] | None) -> Layers",
+   "layers": "(self, bc: GhostSpec, moments: Layers, axis: int, side: str, radius: int, *, extended_axes: Sequence[int] | None = None) -> Layers",
+   "maxwellian": "(self, state: tuple[float, ...], near: Layers) -> Layers",
+   "neighbours": "(self, observables: Mapping[str, Tensor], axis: int) -> Neighbours",
+   "periodic": "property(self) -> tuple[bool, ...]",
+   "resolve": "(self, bc: GhostSpec | NestedSpec, near: Layers, ctx: GhostContext) -> Layers",
+   "walled": "(self, observables: Mapping[str, Tensor], axis: int, beyond: Neighbours, *, periodic: bool) -> Neighbours",
+   "wrapped": "(self, moments: Layers, dim: int, radius: int) -> Layers"
+  }
+ },
+ "DugksFacePCConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "seed": {
+     "anyOf": [
+      {
+       "enum": [
+        "average",
+        "roe",
+        "muscl"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "temperature_average": {
+     "default": "sqrt",
+     "enum": [
+      "linear",
+      "sqrt"
+     ],
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "DugksReconstructionConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "limiter": {
+     "default": "van_leer",
+     "type": "string"
+    },
+    "muscl": {
+     "default": true,
+     "type": "boolean"
+    },
+    "scheme": {
+     "default": "mp5",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "DugksTransportConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "DugksFacePCConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "seed": {
+       "anyOf": [
+        {
+         "enum": [
+          "average",
+          "roe",
+          "muscl"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "temperature_average": {
+       "default": "sqrt",
+       "enum": [
+        "linear",
+        "sqrt"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "DugksReconstructionConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "limiter": {
+       "default": "van_leer",
+       "type": "string"
+      },
+      "muscl": {
+       "default": true,
+       "type": "boolean"
+      },
+      "scheme": {
+       "default": "mp5",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "face_pc": {
+     "$ref": "#/$defs/DugksFacePCConfig"
+    },
+    "reconstruction": {
+     "$ref": "#/$defs/DugksReconstructionConfig"
+    },
+    "type": {
+     "const": "dugks",
+     "default": "dugks",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "EquilibriumLookup": {
+  "abstract": [],
+  "init": "(*args, **kwargs)",
+  "kind": "class",
+  "methods": {}
+ },
+ "FNOSurrogateModelConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "InputMap": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "raw",
+       "enum": [
+        "raw",
+        "center",
+        "zscore",
+        "physics"
+       ],
+       "type": "string"
+      },
+      "mean": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "OutputScale": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "input",
+       "enum": [
+        "input",
+        "physics",
+        "increment",
+        "none"
+       ],
+       "type": "string"
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "Representation": {
+     "additionalProperties": false,
+     "properties": {
+      "input": {
+       "$ref": "#/$defs/InputMap"
+      },
+      "output": {
+       "$ref": "#/$defs/OutputScale"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "bc_mode": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "block_size": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "channels": {
+     "type": "integer"
+    },
+    "dists": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "extrapolation_order": {
+     "default": 0,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "hidden_channels": {
+     "default": 64,
+     "type": "integer"
+    },
+    "history": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "history_input": {
+     "default": "frames",
+     "enum": [
+      "frames",
+      "differences"
+     ],
+     "type": "string"
+    },
+    "history_scale": {
+     "default": 1.0,
+     "exclusiveMinimum": 0,
+     "type": "number"
+    },
+    "lattice_q": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "n_dim": {
+     "type": "integer"
+    },
+    "n_layers": {
+     "default": 4,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "n_modes": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      }
+     ],
+     "default": 32
+    },
+    "observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "obstacles": {
+     "items": {
+      "const": "fluid_mask",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output": {
+     "default": "direct",
+     "enum": [
+      "direct",
+      "residual",
+      "tendency"
+     ],
+     "type": "string"
+    },
+    "output_observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "physics_scale": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "representation": {
+     "$ref": "#/$defs/Representation"
+    },
+    "time_conditioning": {
+     "default": "none",
+     "enum": [
+      "none",
+      "channel",
+      "log_channel"
+     ],
+     "type": "string"
+    },
+    "time_step": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "fno",
+     "default": "fno",
+     "type": "string"
+    },
+    "use_periodic_bc": {
+     "default": false,
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "n_dim",
+    "channels"
+   ],
+   "type": "object"
+  }
+ },
+ "FiniteVolumeSolverConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "DugksFacePCConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "seed": {
+       "anyOf": [
+        {
+         "enum": [
+          "average",
+          "roe",
+          "muscl"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "temperature_average": {
+       "default": "sqrt",
+       "enum": [
+        "linear",
+        "sqrt"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "DugksReconstructionConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "limiter": {
+       "default": "van_leer",
+       "type": "string"
+      },
+      "muscl": {
+       "default": true,
+       "type": "boolean"
+      },
+      "scheme": {
+       "default": "mp5",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "DugksTransportConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "face_pc": {
+       "$ref": "#/$defs/DugksFacePCConfig"
+      },
+      "reconstruction": {
+       "$ref": "#/$defs/DugksReconstructionConfig"
+      },
+      "type": {
+       "const": "dugks",
+       "default": "dugks",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "SemiLagrangianTransportConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "limiter": {
+       "default": "none",
+       "enum": [
+        "none",
+        "k3_tvd"
+       ],
+       "type": "string"
+      },
+      "reconstruction": {
+       "default": "mp5",
+       "type": "string"
+      },
+      "type": {
+       "const": "semi_lagrangian",
+       "default": "semi_lagrangian",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "StageSchemeConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "accept_tol": {
+       "default": 1e-06,
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      "limit_stages": {
+       "default": true,
+       "type": "boolean"
+      },
+      "max_newton": {
+       "default": 30,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "moment_tol": {
+       "default": 1e-09,
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      "newton_tol": {
+       "default": 1e-09,
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      "tableau": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "tableau"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "cfl": {
+     "type": "number"
+    },
+    "cfl_min": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "min_dt": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "stabilizer_telemetry": {
+     "default": false,
+     "type": "boolean"
+    },
+    "stall_cfl_ratio": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "stall_steps": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "time_scheme": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/StageSchemeConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "transport": {
+     "discriminator": {
+      "mapping": {
+       "dugks": "#/$defs/DugksTransportConfig",
+       "semi_lagrangian": "#/$defs/SemiLagrangianTransportConfig"
+      },
+      "propertyName": "type"
+     },
+     "oneOf": [
+      {
+       "$ref": "#/$defs/DugksTransportConfig"
+      },
+      {
+       "$ref": "#/$defs/SemiLagrangianTransportConfig"
+      }
+     ]
+    },
+    "type": {
+     "const": "finite_volume",
+     "default": "finite_volume",
+     "type": "string"
+    },
+    "vacuum_density": {
+     "anyOf": [
+      {
+       "exclusiveMaximum": 1.0,
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "cfl"
+   ],
+   "type": "object"
+  }
+ },
+ "FrameMap": {
+  "abstract": [
+   "lift_flux",
+   "populations_from_entries",
+   "stencil_entries",
+   "stencil_moments",
+   "stencil_populations",
+   "transform_populations"
+  ],
+  "init": "(numeric: Numeric, kinetics: Kinetics, pinned_velocity_components: tuple[int, ...]) -> None",
+  "kind": "class",
+  "methods": {
+   "lift_flux": "(self, outgoing: Tensor, incoming: Tensor, nodes: tuple[Tensor, Tensor], frames: tuple[NodeFrame, NodeFrame], *, grad_contract: GradPopulationContract) -> tuple[Tensor, Tensor]",
+   "pin_unused_velocity": "(self, velocity: Tensor) -> Tensor",
+   "populations_from_entries": "(self, entries: Moments, dst: NodeFrame, like: Tensor, *, grad_contract: GradPopulationContract) -> Tensor",
+   "populations_from_moments": "(self, moments: Moments, dst: NodeFrame, like: Tensor, *, grad_contract: GradPopulationContract) -> Tensor",
+   "raw_population_moments": "(self, pops: Tensor, src: NodeFrame, *, grad_contract: GradPopulationContract) -> Moments",
+   "reframe": "(self, fields: Fields, *, old_velocity: Tensor, old_temperature: Tensor, shift: ForceShift | None) -> None",
+   "stencil_entries": "(self, pops: Tensor, src: NodeFrame, *, dim: int, grad_contract: GradPopulationContract) -> Moments",
+   "stencil_moments": "(self, nodes: Sequence[Fields], label: str, *, grad_contract: GradPopulationContract, floor: float) -> Moments",
+   "stencil_populations": "(self, nodes: Sequence[Fields], moments: Mapping[str, Moments], frame: NodeFrame) -> Sequence[Mapping[str, Tensor]]",
+   "transform_populations": "(self, pops: Tensor, src: NodeFrame, dst: NodeFrame, *, grad_contract: GradPopulationContract) -> Tensor",
+   "transform_to_new_frame": "(self, fields: Fields, *, old_velocity: Tensor, old_temperature: Tensor) -> None"
+  }
+ },
+ "InputMap": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "kind": {
+     "default": "raw",
+     "enum": [
+      "raw",
+      "center",
+      "zscore",
+      "physics"
+     ],
+     "type": "string"
+    },
+    "mean": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "std": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "InterpolationKernelConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "degree": {
+     "default": 1,
+     "maximum": 5,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "family": {
+     "default": "lagrange",
+     "enum": [
+      "lagrange",
+      "bspline"
+     ],
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "KineticSolver": {
+  "abstract": [
+   "advect",
+   "collide",
+   "compile_core",
+   "compute_equilibrium_populations"
+  ],
+  "init": "(run_cfg: SolverRunConfig, *, context: NeurdeContext, process_config: ProcessConfig, obstacles: CaseObstacles, logger: NeurdeProcessLog, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
+  "kind": "class",
+  "methods": {
+   "advect": "(self, fields: Fields) -> Fields",
+   "after_seed": "(self, fields: Fields, *, settled: bool = False) -> None",
+   "assert_equilibrium_label": "(self, label: str, *, context: str) -> None",
+   "collide": "(self, fields: Fields) -> Fields",
+   "compile_core": "(self) -> CompileLayout",
+   "compute_equilibrium_populations": "(self, fields: Fields) -> Fields",
+   "compute_observables": "(self, fields: Fields) -> PartitionView",
+   "convection_time_ref": "property(self) -> float | Tensor | None",
+   "declare_run_variables": "(self, *, runtime_logging: RuntimeLoggingConfig, io: IOConfig, plots: PlotsConfig) -> None",
+   "derive_time_channels": "(self, fields: Fields) -> None",
+   "dist_labels": "property(self) -> tuple[str, ...]",
+   "enter_solver_units": "(self) -> None",
+   "equilibrium_at_cells": "(self, label: str, observables: Mapping[str, Tensor], cells: CellSet, *, like: Fields | None = None, region: str | None = 'bulk', seed: str | None = None, windowed: bool = False, given: Collection[str] = (), key: Hashable | None = None, context: str) -> Tensor",
+   "equilibrium_at_observables": "(self, label: str, observables: Mapping[str, Tensor], *, fields: Fields | None = None, warm_start: str | LambdaWarmStart | None = None, context: str) -> Tensor",
+   "equilibrium_dist_key": "(self, label: str) -> str",
+   "field_catalog": "property(self) -> VariableCatalog",
+   "finalize_step_observables": "(self, fields: Fields) -> None",
+   "initialize_from_primitives": "(self, observables: Mapping[str, Tensor], mesoscopic: Mapping[str, Tensor] | None = None) -> Fields",
+   "is_observable_only_ic": "(self, fields: Fields, resume_simulation: bool) -> bool",
+   "leave_solver_units": "(self) -> None",
+   "matched_moments": "(self, parts: Sequence[Tensor], *, start: Fields) -> list[Tensor]",
+   "merge_derived_observables": "(self, fields: Fields) -> None",
+   "needs_rollout_initial_observables": "(self) -> bool",
+   "post_advect_observables_ready": "(self, fields: Fields) -> bool",
+   "prepare_initial_state": "(self, fields: Fields, *, resume: bool, population_corrector: Callable[..., Any] | None = None) -> Fields",
+   "reads_step": "(self) -> bool",
+   "record_level": "(self, recorder: ResultRecorder, accepted_step: int, fields: Fields, pred_length: int) -> None",
+   "record_step": "(self, recorder: ResultRecorder, accepted_step: int, fields: Fields, pred_length: int) -> None",
+   "recorded": "(self, fields: Fields) -> Fields",
+   "recording_payload": "(self, fields: Fields, *, forecast: bool = False) -> RecordingPayload",
+   "refresh_spatial": "(self, *, moved: bool) -> None",
+   "rollout_snapshot_observable_keys": "(self, fields: Fields) -> list[str]",
+   "seed_populations_from_observables": "(self, fields: Fields, *, population_corrector: Callable[..., Any] | None = None, settle: bool = True) -> Fields",
+   "setup_equilibriums": "(self, equilibrium_configs: Mapping[str, ClosureConfig], site: CheckpointSite, *, lattices: Mapping[str, Lattice] | None = None) -> EquilibriumSet",
+   "setup_physics": "(self, physics_config: PhysicsConfig, *, lattice: Lattice) -> None",
+   "single_step_collide_advect": "(self, fields: Fields) -> Fields",
+   "stated_observables": "(self, observables: Mapping[str, Tensor]) -> Mapping[str, Tensor]",
+   "stateful_components": "(self) -> dict[str, ComponentState]",
+   "statistics_owners": "(self) -> dict[str, StatisticsOwner]",
+   "to_pore_variables": "(self, fields: Fields) -> None",
+   "trial": "(self, fields: Fields) -> tuple[bool, Fields]",
+   "unobserved": "(self) -> Generator[None]",
+   "validate_lattice": "(self) -> None"
+  }
+ },
+ "KineticTransformerSurrogateModelConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "InputMap": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "raw",
+       "enum": [
+        "raw",
+        "center",
+        "zscore",
+        "physics"
+       ],
+       "type": "string"
+      },
+      "mean": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "OutputScale": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "input",
+       "enum": [
+        "input",
+        "physics",
+        "increment",
+        "none"
+       ],
+       "type": "string"
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "Representation": {
+     "additionalProperties": false,
+     "properties": {
+      "input": {
+       "$ref": "#/$defs/InputMap"
+      },
+      "output": {
+       "$ref": "#/$defs/OutputScale"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "block_size": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "channels": {
+     "type": "integer"
+    },
+    "d_model": {
+     "default": 128,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "dists": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "extrapolation_order": {
+     "default": 0,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "history": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "history_input": {
+     "default": "frames",
+     "enum": [
+      "frames",
+      "differences"
+     ],
+     "type": "string"
+    },
+    "history_scale": {
+     "default": 1.0,
+     "exclusiveMinimum": 0,
+     "type": "number"
+    },
+    "key_dim": {
+     "default": 32,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "lattice_q": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "n_dim": {
+     "type": "integer"
+    },
+    "n_heads": {
+     "default": 4,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "n_layers": {
+     "default": 4,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "n_position_harmonics": {
+     "default": 16,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "obstacles": {
+     "items": {
+      "const": "fluid_mask",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output": {
+     "const": "direct",
+     "default": "direct",
+     "type": "string"
+    },
+    "output_observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "physics_scale": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "representation": {
+     "$ref": "#/$defs/Representation"
+    },
+    "time_conditioning": {
+     "default": "none",
+     "enum": [
+      "none",
+      "channel",
+      "log_channel"
+     ],
+     "type": "string"
+    },
+    "time_step": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "kinetic_transformer",
+     "default": "kinetic_transformer",
+     "type": "string"
+    },
+    "use_periodic_bc": {
+     "const": true,
+     "default": true,
+     "type": "boolean"
+    },
+    "window_radius": {
+     "default": 5,
+     "minimum": 1,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "n_dim",
+    "channels"
+   ],
+   "type": "object"
+  }
+ },
+ "Kinetics": {
+  "abstract": [],
+  "init": "(*, numeric: Numeric, physics: FiniteVolumePhysics[Any], lattice_map: PopulationLatticeMap, gauge: Gauge, equilibria: EquilibriumLookup) -> None",
+  "kind": "class",
+  "methods": {
+   "Cv": "property(self) -> float",
+   "by_label": "(self, f: Tensor, g: Tensor) -> dict[str, Tensor]",
+   "cell_equilibria_for_collide": "(self, fields: Fields) -> dict[str, Tensor]",
+   "conserved_from_pops": "(self, fields: Fields, *, shift: ForceShift | None = None, frame: NodeFrame | None = None) -> None",
+   "equilibrium_populations": "(self, observables: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "fluid_observables": "(self, observables: Mapping[str, Tensor]) -> Mapping[str, Tensor]",
+   "frame_observables": "property(self) -> tuple[str, str, str]",
+   "frame_of": "(self, velocity: Tensor, temperature: Tensor, *, floor: float | None = None) -> NodeFrame",
+   "gas_constant": "property(self) -> float",
+   "get_frame_temperature": "(self, observables: Mapping[str, Tensor]) -> Tensor",
+   "get_temperature_from_pressure": "(self, pressure: Tensor, mass: Tensor) -> Tensor",
+   "lattice_for": "(self, contract: GradPopulationContract) -> Lattice",
+   "observable_probe": "(self, dists: Mapping[str, Tensor], *, velocity: Tensor, temperature: Tensor, shift: ForceShift | None = None, porosity: Tensor | None = None) -> Fields",
+   "observables_from_populations": "(self, populations: Mapping[str, Tensor], velocities_f: Tensor, zeroth_part: float | None = None, porosity: Tensor | None = None) -> dict[str, Tensor]",
+   "peculiar_velocities": "(self, u: Tensor, T: Tensor, *, contract: GradPopulationContract = <GradPopulationContract.F: 'f'>) -> Tensor",
+   "population_sources": "(self, momentum: SourceT | None, energy: SourceT | None) -> dict[str, SourceT]",
+   "population_velocities": "(self, u: Tensor, T: Tensor) -> dict[str, Tensor]",
+   "pressure": "(self, observables: MutableMapping[str, Tensor]) -> None",
+   "relative_velocities": "(self, u: Tensor, T: Tensor, *, contract: GradPopulationContract = <GradPopulationContract.F: 'f'>) -> Tensor",
+   "thermodynamics": "property(self) -> GasThermodynamics",
+   "unit_prandtl": "property(self) -> bool",
+   "zeroth_sources": "(self, rates: Mapping[str, Tensor], populations: Mapping[str, Tensor]) -> dict[str, Tensor]"
+  }
+ },
+ "LBMSolver": {
+  "abstract": [],
+  "init": "(run_cfg: SolverRunConfig, *, context: NeurdeContext, process_config: ProcessConfig, obstacles: CaseObstacles, logger: NeurdeProcessLog, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
+  "kind": "class",
+  "methods": {
+   "advect": "(self, fields: Fields) -> Fields",
+   "after_runtime_control": "(self, fields: Fields | None = None) -> None",
+   "after_seed": "(self, fields: Fields, *, settled: bool = False) -> None",
+   "begin_rollout": "(self, fields: Fields, control: RolloutControl) -> None",
+   "build_rest_offset": "(self, fields: Fields) -> dict[str, Tensor]",
+   "cell_map_overlays": "(self) -> list[BoundaryOverlay] | None",
+   "collide": "(self, fields: Fields) -> Fields",
+   "compile_core": "(self) -> CompileLayout",
+   "compute_equilibrium_populations": "(self, fields: Fields) -> Fields",
+   "declare_units": "(self) -> None",
+   "enable_dd_debug": "(self, enabled: bool) -> None",
+   "ensure_rest_offset": "(self, fields: Fields) -> None",
+   "ensure_rollout_time_observables": "(self, fields: Fields) -> None",
+   "fluid_mask": "(self) -> Tensor | None",
+   "learned_components": "(self) -> dict[str, LearnedComponent]",
+   "make_fields": "(self, *, dists: Mapping[str, FieldValue] | None = None, mesoscopic: Mapping[str, FieldValue] | None = None, observables: Mapping[str, FieldValue] | None = None, obstacles: Mapping[str, FieldValue] | None = None, units: str | None = None) -> Fields",
+   "needs_rollout_initial_observables": "(self) -> bool",
+   "partials": "(self, field: Tensor) -> Partials",
+   "populations_equilibrium": "(self, fields: Fields) -> Tensor | None",
+   "prepare_initial_state": "(self, fields: Fields, *, resume: bool, population_corrector: Callable[..., Any] | None = None) -> Fields",
+   "recording_geometry": "(self) -> RecordingGeometry",
+   "refine": "(self, fine: BaseSolver, patch: Patch) -> None",
+   "refined_run": "(self, run_cfg: R, patch: Patch) -> R",
+   "refinement_patch": "(self, config: PatchConfig, *, periodic_axes: Collection[int]) -> Patch",
+   "refresh_spatial": "(self, *, moved: bool) -> None",
+   "refuse_unmet_reads": "(self, catalog: VariableCatalog) -> None",
+   "rest_observables": "(self, fields: Fields) -> dict[str, Tensor]",
+   "rollout_record_step_metrics": "(self, *, accepted_step: int, fields: Fields) -> None",
+   "rollout_snapshot_suffix": "(self, *, accepted_step: int, t: float, fields: Fields) -> str",
+   "setup_collision": "(self, collision_config: CollisionConfigBase | None, stabilizer: BaseStabilizer[Any]) -> BaseCollision[Any]",
+   "setup_eddy": "(self, eddy_config: EddyConfig | None) -> BaseEddyClosure | None",
+   "setup_effective_viscosity": "(self, config: EffectiveViscosityConfig | None, site: CheckpointSite) -> EffectiveViscosity[Any] | None",
+   "setup_learned_collisions": "(self, configs: Mapping[str, LearnedCollisionConfig], site: CheckpointSite) -> ModuleDict",
+   "setup_shock": "(self, shock_config: ShockConfig | None) -> ShockViscosity | None",
+   "setup_stabilizer": "(self, stabilizer_config: StabilizerConfig | None, site: CheckpointSite) -> BaseStabilizer[Any]",
+   "setup_transport": "(self, transport_config: LBMSolverConfig | None) -> StandardStream",
+   "single_step_collide_advect": "(self, fields: Fields) -> Fields",
+   "solver_variables": "classmethod(cls, physics_cls: type[BasePhysics[Any]], components: int) -> tuple[VariableSpec, ...]",
+   "stateful_components": "(self) -> dict[str, ComponentState]",
+   "statistics_owners": "(self) -> dict[str, StatisticsOwner]",
+   "store_populations_shifted": "(self) -> None",
+   "sync_bulk_mask_from_boundaries": "(self, fields: Fields) -> None",
+   "thermal_label": "(self) -> str | None",
+   "validation_checks": "(self, plan: ScaleReport) -> list[CheckResult]",
+   "whole_populations": "(self, dists: Mapping[str, Any]) -> dict[str, Any]"
+  }
+ },
+ "LBMSolverConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "InterpolationKernelConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "degree": {
+       "default": 1,
+       "maximum": 5,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "family": {
+       "default": "lagrange",
+       "enum": [
+        "lagrange",
+        "bspline"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "gather": {
+     "default": "sequential",
+     "enum": [
+      "vectorized",
+      "sequential"
+     ],
+     "type": "string"
+    },
+    "interpolation": {
+     "$ref": "#/$defs/InterpolationKernelConfig"
+    },
+    "shifted_populations": {
+     "anyOf": [
+      {
+       "const": true,
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "lbm",
+     "default": "lbm",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "LIMITER_CLASSES": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "LearnedComponent": {
+  "abstract": [],
+  "init": "(*, context: NeurdeContext, normalization_type: NormalizationType = 'none', channel_dependent: bool = False, logger: NeurdeProcessLog | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "apply_precision": "(self, policy: PrecisionPolicy, *, logger: NeurdeProcessLog) -> bool",
+   "arm_network": "(self, policy: PrecisionPolicy) -> None",
+   "compile_core": "(self) -> CompileLayout",
+   "needs_fit": "property(self) -> bool",
+   "network_autocast": "(self) -> autocast"
+  }
+ },
+ "MetricKinds": {
+  "abstract": [],
+  "init": "(means: tuple[str, ...] = (), maxima: frozenset[str] = frozenset(), peaks: frozenset[str] = frozenset(), totals: frozenset[str] = frozenset(), fractions: frozenset[str] = frozenset(), on_console: bool = True, empty_means: Mapping[str, float] = <factory>) -> None",
+  "kind": "class",
+  "methods": {
+   "format_item": "(self, key: str, value: float) -> str"
+  }
+ },
+ "MetricsAccumulator": {
+  "abstract": [],
+  "init": "(kinds: MetricKinds, steps: int = 0, _sums: dict[str, float] = <factory>, _maxes: dict[str, float] = <factory>, _window: MetricsAccumulator | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "across_ranks": "classmethod(cls, per_rank: Sequence[MetricsAccumulator]) -> MetricsAccumulator",
+   "format_console_lines": "(self, name: str) -> list[str]",
+   "format_summary_lines": "(self, name: str) -> list[str]",
+   "merge": "(self, other: MetricsAccumulator) -> None",
+   "reset_window": "(self) -> None",
+   "summary_scalars": "(self) -> dict[str, float]",
+   "update": "(self, sample: StepSample) -> None",
+   "window": "property(self) -> MetricsAccumulator",
+   "window_stats": "(self) -> dict[str, float]",
+   "window_tracker_scalars": "(self, prefix: str, name: str) -> dict[str, float]"
+  }
+ },
+ "ModelConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "ClosureConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "input_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "$ref": "#/$defs/DistRef"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_observables": {
+       "anyOf": [
+        {
+         "items": {
+          "$ref": "#/$defs/DistRef"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "output_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "$ref": "#/$defs/DistRef"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "LearnedCollisionConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "activation": {
+       "default": "relu",
+       "enum": [
+        "relu",
+        "gelu",
+        "tanh",
+        "selu"
+       ],
+       "type": "string"
+      },
+      "bias": {
+       "default": true,
+       "type": "boolean"
+      },
+      "correct": {
+       "default": true,
+       "type": "boolean"
+      },
+      "hidden": {
+       "default": [
+        50,
+        50,
+        50
+       ],
+       "items": {
+        "type": "integer"
+       },
+       "minItems": 1,
+       "type": "array"
+      },
+      "softmax": {
+       "default": false,
+       "type": "boolean"
+      },
+      "symmetrize": {
+       "default": true,
+       "type": "boolean"
+      }
+     },
+     "type": "object"
+    },
+    "StabilizerConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "collision": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "$ref": "#/$defs/LearnedCollisionConfig"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "equilibrium_closure": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "$ref": "#/$defs/ClosureConfigBase"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "stabilizer": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/StabilizerConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "NetworkSurrogate": {
+  "abstract": [],
+  "init": "(run_cfg: SolverRunConfig, **kwargs: Any) -> None",
+  "kind": "class",
+  "methods": {
+   "append_obstacles": "(self, features: Tensor, fields: Fields) -> Tensor",
+   "build_network": "(self, *, in_channels: int, out_channels: int) -> Module",
+   "courant": "(self, fields: Fields, *, batch: int) -> Tensor",
+   "crop_output": "(self, output: Tensor, height: int, width: int) -> Tensor",
+   "ensure_rollout_time_observables": "(self, fields: Fields) -> None",
+   "horizon_step": "(self, fields: Fields) -> tuple[Tensor, Tensor] | None",
+   "network_forward_flops": "(self, grid: tuple[int, ...]) -> int",
+   "network_input_dtype": "property(self) -> dtype",
+   "pad_input": "(self, features: Tensor) -> Tensor",
+   "predict": "(self, fields: Fields) -> Fields",
+   "step_interval": "(self, fields: Fields, *, batch: int) -> Tensor",
+   "to": "(self, *args: Any, **kwargs: Any) -> Self",
+   "trial": "(self, fields: Fields) -> tuple[bool, Fields]",
+   "window": "(self, fields: Fields) -> list[Tensor]",
+   "window_features": "(self, frames: list[Tensor]) -> Tensor"
+  }
+ },
+ "NetworkSurrogateModelConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "InputMap": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "raw",
+       "enum": [
+        "raw",
+        "center",
+        "zscore",
+        "physics"
+       ],
+       "type": "string"
+      },
+      "mean": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "OutputScale": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "input",
+       "enum": [
+        "input",
+        "physics",
+        "increment",
+        "none"
+       ],
+       "type": "string"
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "Representation": {
+     "additionalProperties": false,
+     "properties": {
+      "input": {
+       "$ref": "#/$defs/InputMap"
+      },
+      "output": {
+       "$ref": "#/$defs/OutputScale"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "block_size": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "channels": {
+     "type": "integer"
+    },
+    "dists": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "extrapolation_order": {
+     "default": 0,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "history": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "history_input": {
+     "default": "frames",
+     "enum": [
+      "frames",
+      "differences"
+     ],
+     "type": "string"
+    },
+    "history_scale": {
+     "default": 1.0,
+     "exclusiveMinimum": 0,
+     "type": "number"
+    },
+    "lattice_q": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "n_dim": {
+     "type": "integer"
+    },
+    "observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "obstacles": {
+     "items": {
+      "const": "fluid_mask",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output": {
+     "default": "residual",
+     "enum": [
+      "direct",
+      "residual",
+      "tendency"
+     ],
+     "type": "string"
+    },
+    "output_observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "physics_scale": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "representation": {
+     "$ref": "#/$defs/Representation"
+    },
+    "time_conditioning": {
+     "default": "none",
+     "enum": [
+      "none",
+      "channel",
+      "log_channel"
+     ],
+     "type": "string"
+    },
+    "time_step": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "n_dim",
+    "channels"
+   ],
+   "type": "object"
+  }
+ },
+ "NodeFrame": {
+  "abstract": [],
+  "init": "(velocity: Tensor, temperature: Tensor) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "OutputScale": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "kind": {
+     "default": "input",
+     "enum": [
+      "input",
+      "physics",
+      "increment",
+      "none"
+     ],
+     "type": "string"
+    },
+    "std": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "PendingSample": {
+  "abstract": [],
+  "init": "(kind: type[StepSample], values: Tensor, host: Mapping[str, float]) -> None",
+  "kind": "class",
+  "methods": {
+   "resolve": "(self, values: Sequence[float]) -> StepSample"
+  }
+ },
+ "PopulationLatticeMap": {
+  "abstract": [],
+  "init": "(primary: Lattice, by_contract: Mapping[GradPopulationContract, Lattice]) -> None",
+  "kind": "class",
+  "methods": {
+   "for_contract": "(self, contract: GradPopulationContract) -> Lattice",
+   "from_contracts": "classmethod(cls, primary: Lattice, by_contract: Mapping[GradPopulationContract, Lattice]) -> PopulationLatticeMap",
+   "is_single": "property(self) -> bool",
+   "single": "classmethod(cls, lattice: Lattice) -> PopulationLatticeMap"
+  }
+ },
+ "Profile": {
+  "abstract": [],
+  "init": "(mean: Tensor, slope: Tensor, curvature: Tensor | None = None, higher: tuple[Tensor, ...] = (), step: Step | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "at": "(self, x: Tensor | float) -> Tensor",
+   "averaged_with": "(self, other: Profile) -> Profile",
+   "integral": "(self, lo: Tensor | float, hi: Tensor | float) -> Tensor",
+   "mirrored": "(self) -> Profile",
+   "scaled": "(self, factor: Tensor | float) -> Profile"
+  }
+ },
+ "RECONSTRUCTIONS": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "Reconstruction": {
+  "abstract": [
+   "profile"
+  ],
+  "init": "(name: str, radius: int) -> None",
+  "kind": "class",
+  "methods": {
+   "check": "(self, cells: Sequence[Tensor]) -> None",
+   "flagged_profile": "(self, cells: Sequence[Tensor], flag: Tensor | None) -> Profile",
+   "profile": "(self, cells: Sequence[Tensor]) -> Profile"
+  }
+ },
+ "Representation": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "InputMap": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "raw",
+       "enum": [
+        "raw",
+        "center",
+        "zscore",
+        "physics"
+       ],
+       "type": "string"
+      },
+      "mean": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "OutputScale": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "input",
+       "enum": [
+        "input",
+        "physics",
+        "increment",
+        "none"
+       ],
+       "type": "string"
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "input": {
+     "$ref": "#/$defs/InputMap"
+    },
+    "output": {
+     "$ref": "#/$defs/OutputScale"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "RolloutControl": {
+  "abstract": [],
+  "init": "(pred_length: int | None = 1, record_forecast: bool = False, record_forecast_every: int = 1, record_forecast_steps: list[int] = <factory>, record_policy: RecordPolicy = <factory>, save_results: bool = False, save_config: dict[str, Any] | None = None, save_dir: str = '', output_path: str | None = None, output_device: str | device | None = None, resume_simulation: bool = False, resume_completed_sim_steps: int = 0, rollout_total_pred_length: int | None = None, cell_map_figures: CellMapFigureSink | None = None, population_corrector: InitialPopulationCorrector | Callable[..., Any] | None = None, experiment_tracker: ExperimentTracker | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "effective_pred_length": "(self) -> int",
+   "from_forward_kwargs": "classmethod(cls, *, pred_length: int | None = 1, record_forecast: bool = False, record_forecast_every: int = 1, record_forecast_steps: list[int] | None = None, record_observables: list[str] | None = None, record_mesoscopic: list[str] | None = None, record_forcing: list[str] | None = None, record_obstacles: list[str] | None = None, record_boundary: list[str] | None = None, save_results: bool = False, save_config: dict[str, Any] | None = None, save_dir: str = '', output_path: str | None = None, output_device: str | device | None = None, resume_simulation: bool = False, resume_completed_sim_steps: int = 0, rollout_total_pred_length: int | None = None, population_corrector: InitialPopulationCorrector | Callable[..., Any] | None = None, experiment_tracker: ExperimentTracker | None = None) -> RolloutControl",
+   "recording_device": "(self, compute_device: device) -> device"
+  }
+ },
+ "RolloutEntry": {
+  "abstract": [],
+  "init": "(*args, **kwargs)",
+  "kind": "class",
+  "methods": {
+   "session": "(self, solver: BaseSolver, fields: Fields, control: RolloutControl) -> AbstractContextManager[tuple[RolloutState, Fields]]"
+  }
+ },
+ "SOLVER_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "SOLVER_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "SURROGATE_MODEL_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "SURROGATE_MODEL_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "SemiLagrangianTransportConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "limiter": {
+     "default": "none",
+     "enum": [
+      "none",
+      "k3_tvd"
+     ],
+     "type": "string"
+    },
+    "reconstruction": {
+     "default": "mp5",
+     "type": "string"
+    },
+    "type": {
+     "const": "semi_lagrangian",
+     "default": "semi_lagrangian",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "SimulationStatistics": {
+  "abstract": [],
+  "init": "(log_every_n: int = 50, _acc: dict[str, MetricsAccumulator] = <factory>, _pending: list[tuple[str, PendingSample]] = <factory>, noted: list[tuple[str, StepSample]] = <factory>) -> None",
+  "kind": "class",
+  "methods": {
+   "across_ranks": "classmethod(cls, per_rank: Sequence[SimulationStatistics]) -> SimulationStatistics",
+   "components": "(self, *, console_only: bool = False) -> list[str]",
+   "console_components": "(self) -> list[str]",
+   "flush": "(self) -> None",
+   "format_summary_lines": "(self, component: str) -> list[str]",
+   "logged_components": "(self) -> list[str]",
+   "merge": "(self, other: SimulationStatistics) -> None",
+   "record": "(self, component: str, sample: StepSample | PendingSample) -> None",
+   "reset_window": "(self) -> None",
+   "settle": "(self) -> None",
+   "to_log_lines": "(self, component: str) -> list[str]",
+   "to_summary_dict": "(self) -> dict[str, dict[str, float]]",
+   "to_tracker_metrics": "(self, *, prefix: str = 'sim_stats') -> dict[str, float]"
+  }
+ },
+ "SlopeLimiter": {
+  "abstract": [],
+  "init": "()",
+  "kind": "class",
+  "methods": {
+   "limit": "(self, a: Tensor, b: Tensor) -> Tensor"
+  }
+ },
+ "SolverConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "SolverConfigBase": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "SolverRuntime": {
+  "abstract": [],
+  "init": "(conservation_monitor: ConservationMonitor | None = None, suppress_rollout_logs: bool = False, dd_stage_sync_debug: bool = False, output_address: str | None = None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "StageSchemeConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "accept_tol": {
+     "default": 1e-06,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "limit_stages": {
+     "default": true,
+     "type": "boolean"
+    },
+    "max_newton": {
+     "default": 30,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "moment_tol": {
+     "default": 1e-09,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "newton_tol": {
+     "default": 1e-09,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "tableau": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "tableau"
+   ],
+   "type": "object"
+  }
+ },
+ "StandardStream": {
+  "abstract": [],
+  "init": "(config: LBMSolverConfig, lattice: Lattice, dist_labels: Sequence[str], numeric: Numeric) -> None",
+  "kind": "class",
+  "methods": {
+   "batch_indices": "(self, batch_size: int, grid: tuple[int, ...]) -> Tensor",
+   "calculate_stream_indices": "(self, steps: Tensor | None = None) -> tuple[Tensor, ...]",
+   "check_gather_bounds": "(self, src: Tensor, tap: StreamTap, label: str) -> None",
+   "confine": "(self, fluid: Tensor) -> None",
+   "dd_tables": "(self, batch_size: int, domain_decomposition: DomainDecomposition) -> tuple[Tensor, tuple[Tensor, ...]]",
+   "forward": "(self, fields: Fields) -> Fields",
+   "initialize_streaming": "(self, spatial_grid: Sequence[int]) -> None",
+   "interpolate_lattice_shift": "(self, fields: Fields) -> None",
+   "lagrange_pulls": "(self, degree: int, steps: Tensor, fraction: Tensor, room: tuple[Tensor, Tensor] | None, where: Tensor) -> list[LinkPull]",
+   "line_room": "(self) -> tuple[Tensor, Tensor] | None",
+   "link_coefficients": "(self, populations: Tensor) -> Tensor",
+   "link_pulls": "(self) -> list[LinkPull]",
+   "map_tables": "(self, update: Callable[[Tensor], Tensor]) -> None",
+   "pull": "(self, field: Tensor) -> Tensor",
+   "shift_spatial_indices_minus": "property(self) -> tuple[Tensor, ...] | None",
+   "spectral_prefilter": "(self) -> Tensor",
+   "spline_cells": "(self, kernel: BSplineKernel, steps: Tensor, fraction: Tensor, room: tuple[Tensor, Tensor] | None) -> Tensor",
+   "weighted_pull": "(self, src: Tensor, taps: list[StreamTap], dd_indices: tuple[Tensor, Tensor] | None = None) -> Tensor"
+  }
+ },
+ "StatisticsOwner": {
+  "abstract": [],
+  "init": "(*args, **kwargs)",
+  "kind": "class",
+  "methods": {}
+ },
+ "Step": {
+  "abstract": [],
+  "init": "(where: Tensor, centre: Tensor, jump: Tensor, position: Tensor, steepness: float) -> None",
+  "kind": "class",
+  "methods": {
+   "at": "(self, x: Tensor | float) -> Tensor",
+   "integral": "(self, lo: Tensor | float, hi: Tensor | float) -> Tensor",
+   "mirrored": "(self) -> Step"
+  }
+ },
+ "StepResult": {
+  "abstract": [],
+  "init": "(accepted: bool, fields: Fields, dt: float, rejects: int = 0, stop_reason: str | None = None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "StepSample": {
+  "abstract": [],
+  "init": "() -> None",
+  "kind": "class",
+  "methods": {
+   "pending": "classmethod(cls, values: Tensor, **host: float) -> PendingSample",
+   "tracker_scalars": "(self) -> dict[str, float]"
+  }
+ },
+ "SurrogateModelConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "SurrogateModelConfigBase": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "block_size": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "history": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "time_step": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "SurrogateSolver": {
+  "abstract": [],
+  "init": "(run_cfg: SolverRunConfig, *, context: NeurdeContext, process_config: ProcessConfig, obstacles: CaseObstacles, logger: NeurdeProcessLog, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None), channel_dependent: bool = False) -> None",
+  "kind": "class",
+  "methods": {
+   "bind_observable_physics": "(self, physics_config: PhysicsConfig, lattice_config: LatticeConfig) -> None",
+   "class_for": "classmethod(cls, solver_config: SolverConfig) -> type[BaseSolver]",
+   "compile_core": "(self) -> CompileLayout",
+   "ensure_rollout_time_observables": "(self, fields: Fields) -> None",
+   "host_runtime_control": "(self, runtime_control: RuntimeControlConfig | None) -> RuntimeControlConfig | None",
+   "log_parameter_count": "(self, title: str, network: Module) -> None",
+   "make_fields": "(self, *, dists: Mapping[str, FieldValue] | None = None, mesoscopic: Mapping[str, FieldValue] | None = None, observables: Mapping[str, FieldValue] | None = None, obstacles: Mapping[str, FieldValue] | None = None, units: str | None = None) -> Fields",
+   "model_config_of": "classmethod(cls, run_cfg: SolverRunConfig) -> dict[str, Any]",
+   "partials": "(self, field: Tensor) -> Partials",
+   "predict": "(self, fields: Fields) -> Fields",
+   "recording_geometry": "(self) -> RecordingGeometry",
+   "recording_payload": "(self, fields: Fields, *, forecast: bool = False) -> RecordingPayload",
+   "refresh_spatial": "(self, *, moved: bool) -> None",
+   "trial": "(self, fields: Fields) -> tuple[bool, Fields]"
+  }
+ },
+ "SurrogateSolverConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "SurrogateModelConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "block_size": {
+       "default": 1,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "history": {
+       "default": 1,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "time_step": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "model": {
+     "$ref": "#/$defs/SurrogateModelConfigBase"
+    },
+    "type": {
+     "const": "surrogate",
+     "default": "surrogate",
+     "type": "string"
+    }
+   },
+   "required": [
+    "model"
+   ],
+   "type": "object"
+  }
+ },
+ "TABLEAUX": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "TransformerSurrogateModelConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "InputMap": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "raw",
+       "enum": [
+        "raw",
+        "center",
+        "zscore",
+        "physics"
+       ],
+       "type": "string"
+      },
+      "mean": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "OutputScale": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "input",
+       "enum": [
+        "input",
+        "physics",
+        "increment",
+        "none"
+       ],
+       "type": "string"
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "Representation": {
+     "additionalProperties": false,
+     "properties": {
+      "input": {
+       "$ref": "#/$defs/InputMap"
+      },
+      "output": {
+       "$ref": "#/$defs/OutputScale"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "block_size": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "channels": {
+     "type": "integer"
+    },
+    "d_model": {
+     "default": 128,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "dists": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "extrapolation_order": {
+     "default": 0,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "history": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "history_input": {
+     "default": "frames",
+     "enum": [
+      "frames",
+      "differences"
+     ],
+     "type": "string"
+    },
+    "history_scale": {
+     "default": 1.0,
+     "exclusiveMinimum": 0,
+     "type": "number"
+    },
+    "lattice_q": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "n_dim": {
+     "type": "integer"
+    },
+    "n_heads": {
+     "default": 4,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "n_layers": {
+     "default": 4,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "n_position_harmonics": {
+     "default": 16,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "obstacles": {
+     "items": {
+      "const": "fluid_mask",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output": {
+     "default": "residual",
+     "enum": [
+      "direct",
+      "residual",
+      "tendency"
+     ],
+     "type": "string"
+    },
+    "output_observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "physics_scale": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "representation": {
+     "$ref": "#/$defs/Representation"
+    },
+    "time_conditioning": {
+     "default": "none",
+     "enum": [
+      "none",
+      "channel",
+      "log_channel"
+     ],
+     "type": "string"
+    },
+    "time_step": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "type": "string"
+    },
+    "use_periodic_bc": {
+     "const": true,
+     "default": true,
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "type",
+    "n_dim",
+    "channels"
+   ],
+   "type": "object"
+  }
+ },
+ "TransportConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "UNetSurrogateModelConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "InputMap": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "raw",
+       "enum": [
+        "raw",
+        "center",
+        "zscore",
+        "physics"
+       ],
+       "type": "string"
+      },
+      "mean": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "OutputScale": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "input",
+       "enum": [
+        "input",
+        "physics",
+        "increment",
+        "none"
+       ],
+       "type": "string"
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "Representation": {
+     "additionalProperties": false,
+     "properties": {
+      "input": {
+       "$ref": "#/$defs/InputMap"
+      },
+      "output": {
+       "$ref": "#/$defs/OutputScale"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "block_size": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "channels": {
+     "type": "integer"
+    },
+    "dists": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "extrapolation_order": {
+     "default": 0,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "hidden_channels": {
+     "default": 32,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "history": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "history_input": {
+     "default": "frames",
+     "enum": [
+      "frames",
+      "differences"
+     ],
+     "type": "string"
+    },
+    "history_scale": {
+     "default": 1.0,
+     "exclusiveMinimum": 0,
+     "type": "number"
+    },
+    "lattice_q": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "n_dim": {
+     "type": "integer"
+    },
+    "n_levels": {
+     "default": 3,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "n_res_blocks": {
+     "default": 2,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "norm_groups": {
+     "default": 8,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "obstacles": {
+     "items": {
+      "const": "fluid_mask",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output": {
+     "default": "residual",
+     "enum": [
+      "direct",
+      "residual",
+      "tendency"
+     ],
+     "type": "string"
+    },
+    "output_observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "physics_scale": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "representation": {
+     "$ref": "#/$defs/Representation"
+    },
+    "time_conditioning": {
+     "default": "none",
+     "enum": [
+      "none",
+      "channel",
+      "log_channel"
+     ],
+     "type": "string"
+    },
+    "time_step": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "unet",
+     "default": "unet",
+     "type": "string"
+    },
+    "use_periodic_bc": {
+     "default": true,
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "n_dim",
+    "channels"
+   ],
+   "type": "object"
+  }
+ },
+ "VanillaTransformerSurrogateModelConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "InputMap": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "raw",
+       "enum": [
+        "raw",
+        "center",
+        "zscore",
+        "physics"
+       ],
+       "type": "string"
+      },
+      "mean": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "OutputScale": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "default": "input",
+       "enum": [
+        "input",
+        "physics",
+        "increment",
+        "none"
+       ],
+       "type": "string"
+      },
+      "std": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "Representation": {
+     "additionalProperties": false,
+     "properties": {
+      "input": {
+       "$ref": "#/$defs/InputMap"
+      },
+      "output": {
+       "$ref": "#/$defs/OutputScale"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "block_size": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "channels": {
+     "type": "integer"
+    },
+    "d_model": {
+     "default": 128,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "dists": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "extrapolation_order": {
+     "default": 0,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "history": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "history_input": {
+     "default": "frames",
+     "enum": [
+      "frames",
+      "differences"
+     ],
+     "type": "string"
+    },
+    "history_scale": {
+     "default": 1.0,
+     "exclusiveMinimum": 0,
+     "type": "number"
+    },
+    "lattice_q": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "n_dim": {
+     "type": "integer"
+    },
+    "n_heads": {
+     "default": 4,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "n_layers": {
+     "default": 4,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "n_position_harmonics": {
+     "default": 16,
+     "minimum": 0,
+     "type": "integer"
+    },
+    "observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "obstacles": {
+     "items": {
+      "const": "fluid_mask",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output": {
+     "default": "residual",
+     "enum": [
+      "direct",
+      "residual",
+      "tendency"
+     ],
+     "type": "string"
+    },
+    "output_observables": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "physics_scale": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "representation": {
+     "$ref": "#/$defs/Representation"
+    },
+    "time_conditioning": {
+     "default": "none",
+     "enum": [
+      "none",
+      "channel",
+      "log_channel"
+     ],
+     "type": "string"
+    },
+    "time_step": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "transformer",
+     "default": "transformer",
+     "type": "string"
+    },
+    "use_periodic_bc": {
+     "const": true,
+     "default": true,
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "n_dim",
+    "channels"
+   ],
+   "type": "object"
+  }
+ },
+ "build_reconstruction": {
+  "kind": "function",
+  "signature": "(name: str) -> Reconstruction"
+ },
+ "get_solver_class": {
+  "kind": "function",
+  "signature": "(solver_config: SolverConfig) -> type[BaseSolver]"
+ },
+ "get_surrogate_model_class": {
+  "kind": "function",
+  "signature": "(name: str) -> type[SurrogateSolver]"
+ },
+ "register_limiter": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[T], T]"
+ },
+ "register_reconstruction": {
+  "kind": "function",
+  "signature": "(name: str, reconstruction: R) -> R"
+ },
+ "register_solver": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[type[TSolver]], type[TSolver]]"
+ },
+ "register_surrogate_model": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[type[TSurrogateModel]], type[TSurrogateModel]]"
+ },
+ "register_tableau": {
+  "kind": "function",
+  "signature": "(name: str, tableau: ButcherTableau) -> ButcherTableau"
+ },
+ "resolve_tableau": {
+  "kind": "function",
+  "signature": "(name_or_tableau: str | ButcherTableau) -> ButcherTableau"
+ },
+ "rk_step": {
+  "kind": "function",
+  "signature": "(y0: Tensor, rhs: RhsFn, dt: float, tableau: str | ButcherTableau = ButcherTableau(A=((0.0, 0.0, 0.0, 0.0), (0.5, 0.0, 0.0, 0.0), (0.0, 0.5, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)), b=(0.16666666666666666, 0.3333333333333333, 0.3333333333333333, 0.16666666666666666), c=(0.0, 0.5, 0.5, 1.0))) -> Tensor"
+ }
+}

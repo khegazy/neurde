@@ -1,0 +1,5 @@
+/* A menu longer than the window scrolls instead of running off the page. */
+.dropdown-menu {
+  max-height: calc(100vh - 5rem);
+  overflow-y: auto;
+}

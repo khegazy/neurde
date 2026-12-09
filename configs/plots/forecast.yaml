@@ -1,0 +1,17 @@
+# Forecast evaluation plots — heatmaps, line-outs, and a comparison video per forecast
+# file (rendered from the paired file by the visualize pipeline).
+backend: matplotlib
+output:
+  format: png # png | jpg | svg | pdf
+  dpi: 150 # raster formats; a figure is laid out at 100 px per inch
+error_log_scale: true # the pointwise and the forecast figures draw log10|error|
+forecast:
+  heatmap: true
+  # line_out:
+  #   - axis: 1
+  #     index: 130
+  # pred_lengths: [1, 5, 10, 25, 50, 100]
+video:
+  enabled: true
+  fps: 30
+  duration_s: 30.0 # repeat frames to last about this long; null = one frame per horizon

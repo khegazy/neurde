@@ -1,0 +1,163 @@
+---
+title: "Subgrid closures"
+date: 2026-11-15
+---
+
+A grid that does not resolve everything the flow does needs a closure for what it leaves out.
+Neurde has three closures. Each one raises the viscous time that a population relaxes with.
+So the collision (the lattice step's or the finite-volume step's) carries the raised time without
+knowing which closure it is:
+
+$$
+\tau_{\rm eff} = \tau + \frac{\nu_t}{\theta} + \frac{\mu^*}{p} + (J - 1)\,\tau
+$$
+
+| Closure        | Closes                                                                                                                                             | Authored as                                                    | Adds                                                                                                                          |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **eddy**       | the filtered equations: the eddies the grid does not resolve ([subgrid-scale closures](../lattice-boltzmann/eddy-viscosity.qmd))                   | `case.subgrid.eddy`                                            | $\nu_t/\theta$, an eddy viscosity over the variance $\theta$ of the nodes [@Malaspinas2012, Sec. 5.2] |
+| **effective**  | the volume-averaged equations of a medium whose grains the grid does not resolve ([homogenized media](../lattice-boltzmann/homogenized-media.qmd)) | `case.subgrid.effective`                                       | $(J-1)\tau$ for the ratio $J = \nu_e/\nu$ of the cell                                                                         |
+| **shock**      | a shock the scheme cannot carry ([shock viscosity](#shock-viscosity))                                                                              | `case.subgrid.shock` (`pressure_sensor`, `ducros_sensor`)      | $\mu^*/p$, a sensor's viscosity over the pressure of the gas                                                                  |
+
+They are the `subgrid` block of the case (`SubgridConfig`,
+`neurde/config/components/subgrid.py`). A case states any of them or none.
+
+```bash
+python -m neurde.apps.simulate case=<group>/<case> \
+  +subgrid/eddy@case.subgrid.eddy=wale ++case.subgrid.eddy.constant=0.5 \
+  ++case.subgrid.effective='{type: bruggeman, exponent: 0.5}' \
+  ++case.porous_medium='{value: 0.6}'
+
+python -m neurde.apps.simulate case=sod/default \
+  +subgrid/shock@case.subgrid.shock=pressure_sensor
+```
+
+## What each step takes
+
+|                                                           | Lattice step                                                                 | Finite-volume step (finite-volume solver)                                     |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `smagorinsky`                                             | yes: the strain is read from the stress the populations hold off equilibrium | refused: it has no such stress                                |
+| `wale`, `vreman`, `sigma`, `dynamic_gradient_smagorinsky` | yes                                                                          | yes                                                           |
+| `bruggeman`                                               | yes                                                                          | yes, with the viscous force of the medium (`PorousViscosity`) |
+| `tau_net` (learned)                                       | yes                                                                          | refused: it is a closure of the lattice's relaxation time     |
+| `pressure_sensor`, `ducros_sensor`                        | yes, with any collision                                                      | yes                                                           |
+
+Every eddy closure other than Smagorinsky reads the resolved velocity gradient, so each
+needs the same domain. The code states the refusals once
+(`require_isothermal_population` and `require_periodic_stencil`, in
+`neurde/config/components/subgrid.py`). The message names its subject, `eddy: wale` or
+`collision: sigma`, because the hybrid stress of the `sigma` collision asks the same.
+The conditions are:
+
+- The physics is one isothermal population (its `subgrid_eddy_viscosity` flag, which
+  `weakly_compressible_isothermal_fluids` alone sets). The term $-2\rho\theta\tau S$ is the stress of that
+  population only.
+- The domain is periodic, has no obstacles and is not decomposed. The gradient is a central
+  difference with a periodic wrap.
+- The `sigma` operator is zero for a flow in two dimensions, so it needs three.
+
+A shock viscosity divides by the pressure of a gas, so the physics must record an absolute
+pressure (`PressureConvention.ABSOLUTE`). It also reads the neighbours of a cell, so the lattice step refuses a
+decomposed domain. An effective viscosity needs the `porosity` of
+`case.porous_medium`. On the finite-volume step, it also needs the isothermal fluid that carries pore
+variables.
+
+## Shock viscosity
+
+The literature calls this method artificial viscosity. A sensor is a field computed from the observables around a cell. It is large at a discontinuity and near
+zero in smooth flow. Where the sensor fires, Neurde adds a viscosity $\mu^*$ to the physical one, so a
+cell relaxes at $\tau + \mu^*/p$. Where the sensor is zero, the cell is as it was. Here $p = \rho R T$ is the
+pressure of the gas, which the physics records (see "Three things called
+pressure" in [`docs/units/pressure-convention.qmd`](../units/pressure-convention.qmd#three-things-called-pressure)).
+The papers write both sensors for a gas. A physics that records no absolute pressure (acoustic, MHD,
+shallow water, the isothermal fluid) refuses the sensors at build.
+
+- `pressure_sensor`: $\mu^* = \rho\, s_c\, |\sum_a \delta p_a|/3$ with
+  $\delta p_a = (p_- - 2p + p_+)/(p_- + 2p + p_+)$ along each axis. This is the sensor
+  [@Lerogeron2025, Eqs. A5--A6], after the pressure switch [@Jameson1981]. Its coefficient $s_c$ is a diffusion number $\nu\,\Delta t/\Delta x^2$.
+- `ducros_sensor`: $\mu^* = \rho\, C_\beta\, |\sum_j \partial^r_j \vartheta|\, H(-\vartheta)\,
+  \vartheta^2/(\vartheta^2 + a\,\omega^2)$ with $\vartheta = \nabla\cdot u$ the dilatation and $\omega$ the vorticity
+  [@Jain2024, Eqs. 15--16]. The switch is from [@Ducros1999]. The term of the paper is a bulk viscosity. Neurde adds it to
+  the one viscosity that BGK has, shear included.
+
+Both formulas are in cell units. The code multiplies the pressure sensor by $\Delta x^2/\Delta t$.
+It multiplies the Ducros sensor by $\Delta x^{r+2}$, with $r$ the order of the derivative.
+
+On the lattice step, every population that relaxes at the viscous time of the physics takes the
+added time. For a gas that is its two populations, and the heat flux then keeps its Prandtl share.
+A population with a time of its own, such as the resistivity of a magnetic field,
+does not take it. A sensor raises a viscosity.
+The finite-volume step adds the time to the one viscous time that its populations share, as it does for the
+other closures. Both steps read the neighbours of a cell, and use the value of the cell itself past an open face.
+So the lattice step does not run on a decomposed domain.
+
+## How they compose
+
+The three add. None reads the result of another, except Smagorinsky. Smagorinsky solves for the strain
+against the viscosity that the closures before it left.
+
+- **Lattice step.** `solver/lbm/subgrid/time_scale_closure.py` is the contract. Each closure
+  takes the time scale that the one before it left and returns the time scale that the collision
+  relaxes by. `SubgridClosures.time_scale`
+  (`solver/lbm/subgrid/closures.py`, the `subgrid` member of the solver) fixes the order. First comes the effective
+  viscosity (for the mass population). Then come the eddy closure, the shock viscosity (for the
+  populations that relax at the viscous time of the physics) and the boundary floor. The collision reads
+  the result as its time scale, whichever collision it is. A stabilizer such as the entropic
+  scale acts on top of it.
+- **Finite-volume step.** `AddedViscosity.time` (`solver/finite_volume/subgrid/added.py`) sums the
+  closures that a run states, cell by cell, from the observables of the cells. The sum has $(J-1)\tau$ of the physics,
+  $\nu_t/\theta$ over the variance of the nodes, and $\mu^*/p$. A face relaxes at
+  the mean of the added times of its two cells.
+
+## Where the code is
+
+| Part                                                                        | Where                                                                                                                                                            |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The math: operators, the dynamic constant, the sensors, the Bruggeman ratio | `neurde/subgrid/` (`eddy`, `shock`, `sensors`, `effective`)                                                                                                       |
+| The choice by config type                                                   | `eddy_viscosity_of`, `dynamic_eddy_viscosity` in the same package. `get_shock_viscosity` looks a sensor up by its `type` in `SHOCK_VISCOSITY_REGISTRY`           |
+| The config and the shared refusals                                          | `neurde/config/components/subgrid.py`                                                                                                                             |
+| Lattice-step closures                                                       | `neurde/solver/lbm/subgrid/` (`eddy/`, `effective_viscosity/` and `shock.py`. The solver holds them as `solver.subgrid`, in `closures.py`)                        |
+| Finite-volume closures                                                      | `neurde/solver/finite_volume/subgrid/` (`added.py`, `porous.py`)                                                                                                           |
+| Presets                                                                     | `configs/subgrid/eddy/`, `configs/subgrid/shock/`                                                                                                                |
+
+The two steps pass the same functions their own units. The lattice step passes the unit cell spacing
+and its velocity from the populations. The finite-volume step passes its cell spacings and the
+velocity of its cells. So a model has one definition. The same flow on cells ten times
+smaller, with a viscosity ten times smaller, takes the same steps (`tests/subgrid/`,
+`tests/solver/finite_volume/subgrid/`).
+
+The identity of the run (`neurde/context/identity.py`) hashes the eddy closure, the effective
+viscosity and the shock viscosity under its physics. So two runs that differ in any of
+them are not the same data.
+
+## Adding a closure
+
+A plugin adds a gradient operator, an eddy closure class, an effective viscosity or a sensor.
+[Subgrid closures in Python](../api/subgrid.qmd#extend-it) gives one recipe for each kind.
+The steps below are for a closure that joins the repository.
+
+1. Write what the closure computes in `neurde/subgrid/`. A gradient operator is a function of
+   the velocity gradient and the numeric. The cell spacing enters through $\nu_t = (C\,\Delta)^2 D$,
+   so the function does not take it. A sensor takes the cell spacings and the step.
+2. State its config in `neurde/config/components/subgrid.py`. If the closure differences the velocity
+   or needs one isothermal population, call the two refusals there. Do not write a third.
+3. The lattice step registers an eddy class with `register_eddy_closure`. A sensor needs no step
+   class. `ShockViscosity` (lattice) and `AddedViscosity` (finite volume) both call
+   the registered sensor.
+4. Test the closure against a closed form (a solid rotation, a uniform flow) and against the cell-scaling
+   property of `tests/subgrid/`. Then mutate the dispatch once, to see a test fail.
+
+## An eddy closure of a plugin
+
+A plugin registers an eddy closure under a name, in the way that
+[Subgrid closures in Python](../api/subgrid.qmd#extend-it) shows. A case states the name as
+`case.subgrid.eddy.type`, and the solver looks it up in the registry when it builds the
+closure. The solver refuses a name that nobody registered, and its error lists the registered names.
+
+A gradient operator is a frequency $D(g)$ of the velocity gradient. Both steps take it, with the
+constant `C` of the case, so $\nu_t = (C\,\Delta)^2 D$. A closure that needs more than the gradient
+is a class, and only the lattice step takes it.
+
+The block of the case has the fields `type` and `constant`. A closure that needs other fields
+has no place in it yet.
+
+Each closure page cites its own closure.

@@ -1,0 +1,40 @@
+# Tiny compressible-MHD smoke case on the finite-volume solver (32x32, 40 steps, periodic).
+#
+# Fast, deterministic CPU fixture, not a physics demo: the compressible Orszag-Tang vortex
+# at 0.9 lattice speeds on D2Q16 (face-flux transport, fixed gauge); fields must stay
+# finite.
+#
+# Run: python -m neurde.apps.simulate case=testing/minimal_compressible_mhd_finite_volume
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_mhd
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: periodic_2d
+
+id: minimal_compressible_mhd_finite_volume
+group: testing
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [32, 32]
+    length: [1.0, 1.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 40
+    length: 1.446
+    unit: "-"
+
+physics:
+  parameters:
+    relaxation_excess: 0.02
+
+solver:
+  cfl: 0.25
+
+initial_conditions:
+  cfl: 0.9

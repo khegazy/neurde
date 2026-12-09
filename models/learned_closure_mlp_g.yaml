@@ -1,0 +1,11 @@
+# The G closure of the compressible fluids, an MLP on density, velocity and
+# temperature. Chosen with model=learned_closure_mlp_g.
+defaults:
+  - /equilibrium_closure/learned@equilibrium_closure.G: mlp_exponential_compressible
+equilibrium_closure:
+  G:
+    input_dists: []
+    input_observables:
+      - density
+      - velocity
+      - temperature

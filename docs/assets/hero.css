@@ -1,0 +1,43 @@
+/* The hero of the front page: a canvas that the WebGPU demo of fluid-logo.js draws on, over
+   the logo. The logo stays when the demo cannot run, and shows before its first frame. */
+
+.hero {
+  margin: 0 0 1.5rem;
+}
+
+#hero-container {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: #13161a; /* the background of logo.svg, until the first frame */
+}
+
+/* The logo has the size and place that the demo gives it: 94 % of the height, centred. */
+.hero-logo {
+  position: absolute;
+  top: 3%;
+  left: 50%;
+  height: 94%;
+  width: auto;
+  transform: translateX(-50%);
+}
+
+#fluid-canvas {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The caption describes the flow, so it goes when the demo is off. */
+.hero:has(#hero-container.no-webgpu) figcaption {
+  display: none;
+}
+
+.hero figcaption {
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+  opacity: 0.7;
+}

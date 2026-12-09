@@ -1,0 +1,66 @@
+# Flow around a cylinder — synthetic learned closure G pretrain (no rollout HDF5).
+#
+# Random macroscopic fields + numeric Levermore targets for G-equilibrium learning.
+# ``recipe=synthetic`` streams the samples instead of reading a rollout. Observable draw ranges
+# live in ``configs/sampling/compressible_macroscopic.yaml`` (merged at compose time). Switch to ``compressible_macroscopic_random_gamma`` for per-sample gamma.
+#
+# Phase 1 — synthetic pretrain:
+#   python -m neurde.apps.train \
+#     case=flow_around_objects/cylinder_synthetic_pretrain model=learned_closure_mlp_g \
+#     task=train_component recipe=synthetic task.population=G launch.device=cuda
+#
+# Randomized gamma (optional):
+#   ... sampling=compressible_macroscopic_random_gamma \
+#       +model.equilibrium_closure.G.input_observables=[density,velocity,temperature,specific_heat_ratio]
+#
+# Phase 2 — rollout finetune on real cylinder data:
+#   python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component \
+#     task.population=G \
+#     weights.G=outputs/flow_around_objects/cylinder/train_component/job_...
+
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /sampling: compressible_macroscopic
+  - /forecast: short
+  # Contract/staging only — synthetic learned closure pretrain does not stream a domain;
+  # periodic matches other no-preferred-boundary boxes (TGV/HIT), not the
+  # cylinder Inlet+Neuman rollout case.
+  - /boundary_conditions: periodic_2d
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: cylinder_synthetic_pretrain
+group: flow_around_objects
+features: [shocks]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 500
+      - 300
+    resolution: 1
+  temporal:
+    grid: 1000
+    resolution: 1
+# lattice.shifts: stable window at this Mach, with no population clamp: docs/notes/research/lattice_shift_dissipation.md
+lattice:
+  shifts:
+    - 0.55
+    - 0.0
+  use_static_weights: false
+physics:
+  parameters:
+    reynolds: 300
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    mach: 1.8
+    reference:
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach

@@ -1,0 +1,10 @@
+# A curriculum out to 2500-step rollouts (long trajectories, e.g. Taylor-Green).
+defaults:
+  - default
+  - _self_
+loop:
+  curriculum:
+    type: explicit
+    patience: 3
+    pred_lengths: [1, 2, 5, 10, 25, 50, 75, 100, 1000, 1500, 2000, 2500]
+    N_epochs: [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 20, 20]

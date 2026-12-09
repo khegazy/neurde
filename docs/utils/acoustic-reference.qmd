@@ -1,0 +1,342 @@
+---
+title: "Exact acoustic reference"
+date: 2026-10-06
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+The [Acoustic media](../kinetic-theory/acoustic.qmd) page describes the media of the acoustic physics and compares runs with this reference.
+
+`neurde.reference.acoustic` computes the **exact** pressure field of point sources in a
+layered half-space. The half-space has an optional wall, a top layer that holds the sources and an optional
+plane interface over an infinite bottom layer. The module steps nothing in space or time, so it has no
+grid dispersion, no sponge reflection and no periodic image. A layer can be lossy (the
+Kelvin–Voigt medium that a BGK lattice relaxes into). The module is the oracle for what a
+physics, a boundary or a learned closure must reproduce, beside the
+[Case verification](verification.qmd) gates.
+
+## The problem
+
+In a medium of density $\rho(z)$ and sound speed $c(z)$ the field $p$ obeys
+
+$$
+p_{tt} - c^2 \rho\, \nabla\!\cdot\!\left(\rho^{-1} \nabla p\right) = S,
+$$
+
+and an emitter of node weights $w_n$ at $\mathbf{x}_n$ makes
+
+$$
+S = \Delta x^2 \sum_n w_n\, \delta(\mathbf{x} - \mathbf{x}_n)
+\times
+\begin{cases}
+\dot q(t) & \text{monopole} \\
+-\mathbf{d}\cdot\nabla\, q(t) & \text{dipole.}
+\end{cases}
+$$
+
+A lattice source adds $w_n q(t)$ per node and step. So $w_n$ is the source field at the node
+(its Gaussian profile times its amplitude), and the node stands for a cell of area
+$\Delta x^2$. In a homogeneous medium $p$ is the density perturbation of the acoustic physics,
+$\partial_{tt}\rho - c_s^2 \nabla^2 \rho = \partial_t q - \nabla\!\cdot\! F$ [@Xiao2025, Eq. 21]. Where the medium changes, a mass-rate source acts on the pressure as $c^2 \dot q$,
+and the factor goes in the weights.
+
+## Lossy layers
+
+A layer can carry a longitudinal viscosity $\eta$ (`Layer.longitudinal_viscosity`). The layer is then
+the **Kelvin–Voigt** medium [@Xia2022, Eqs. 33--36]:
+
+$$
+p_{tt} - c^2 \rho\, \nabla\!\cdot\!\left(\rho^{-1} \nabla p\right)
+  - \eta \rho\, \nabla\!\cdot\!\left(\rho^{-1} \nabla p_t\right) = S .
+$$
+
+At a frequency it is the acoustic problem with the complex squared speed
+$c_\mathrm{eff}^2 = c^2 - i\omega\eta$. Then $k_z = \sqrt{\omega^2/c_\mathrm{eff}^2 - k_x^2}$, and the
+Green's function carries $c_\mathrm{eff}^2$ in place of $c^2$. Its quality factor is
+$Q(\omega) = c^2/(\omega\eta)$. A BGK lattice of relaxation time $\tau$ has $\eta = 2\nu = 2c^2(\tau -
+\tfrac12)\,\Delta t$. The longitudinal viscosity of D2Q9 is $2\nu$, measured on the physics in
+`tests/physics_schemes/acoustic/test_attenuation.py`. This gives the paper's
+$Q = 1/(4\pi f_m \Delta t\,(\tau - \tfrac12))$, independent of $c$. `Layer.relaxing(c, rho, tau,
+dt)` builds that layer. $\tau = 1.0$ and $0.6$ at 25 Hz and 0.5 ms give the paper's $Q = 12.73$ and
+$63.66$.
+
+The **stress** $P = c_\mathrm{eff}^2\rho'$ carries across an interface between lossy layers,
+together with the normal velocity, $\rho^{-1}\partial_z P$. The
+pressure $p = c^2\rho'$ that the physics reports does not carry across. The two differ by the factor
+$g = c_\mathrm{eff}^2/c^2 = 1 - i\omega\eta/c^2 = 1 - i/Q$ in each layer. That factor is the same on both sides
+exactly when the layers share a quality factor. The reflection coefficient is the lossless
+one with the complex $k_z$. The transmitted pressure is $(1 + R)\,g_t/g_b$ times the arriving
+one. Dropping the factor $g_t/g_b$ raises the error of the physics against the reference at the
+paper's layers. For a point source the error goes from 4.1 % to 6.3 %. For the transmitted
+pulse of a plane wave it goes from 2.1 % to 3.9 %. A probe that is not part of the repository measured these four errors on 2026-10-11. `tests/physics_schemes/acoustic/test_interface.py` holds the point-source error below 0.06 with the factor.
+
+## The method
+
+This is the **reflectivity method** of seismology ([@Fuchs1971] and [@Kennett1983])
+for a scalar medium. Transform in time ($e^{-i\omega t}$) and along the interface
+($e^{i k_x x}$). The field then depends on the depth through
+
+$$
+\partial_z^2 \hat p + k_z^2 \hat p = -\frac{\hat S}{c^2}\,\delta(z - z_0),
+\qquad k_z = \sqrt{(\omega/c)^2 - k_x^2},\; \operatorname{Im} k_z \ge 0,
+$$
+
+whose outgoing solution in a layer is $\hat p = \frac{i}{2 k_z c^2} \hat S\, e^{i k_z |z - z_0|}$.
+A dipole's $-\mathbf{d}\cdot\nabla$ becomes $-i(\pm k_z d_z + k_x d_x)$ on the down- and
+up-going waves. Across the interface, continuity of $p$ and of $\rho^{-1}\partial_z p$ gives
+
+$$
+R = \frac{\rho_b k_{z,t} - \rho_t k_{z,b}}{\rho_b k_{z,t} + \rho_t k_{z,b}}, \qquad T = 1 + R,
+$$
+
+which at normal incidence is $R = (Z_b - Z_t)/(Z_b + Z_t)$ with $Z = \rho c$
+(`normal_incidence_coefficients`). This is the link-wise interface scattering [@Xia2022], which the exact interface tests for a heterogeneous physics. A wall of reflection coefficient $R_w$ and the interface
+trap the sources' waves between them. Summing every reverberation is a geometric series,
+
+$$
+a = \frac{R_w\,(u + R\, E\, d)}{1 - R_w R\, E^2}, \qquad E = e^{i k_z (z_i - z_w)},
+$$
+
+Here $u$ is the sources' up-going waves arriving at the wall, and $d$ is their down-going waves
+arriving at the interface. The field is the inverse transform over $k_x$ (an FFT) and a sum over
+$\omega$.
+
+Two guards keep the transforms from wrapping. A **complex frequency**
+$\omega + i\epsilon$, $\epsilon = \ln(1/\mathrm{tol})/T$, removes the periodicity of the discrete
+time transform. The solver multiplies the result back by $e^{\epsilon t}$. The lateral period is at
+least the span plus $c_{\max} T$, so no image of a source arrives within the run. If you give the period
+instead, the sources become periodic. A row of emitters across the period is exactly a **plane wave**, and
+a one-dimensional problem.
+
+## Using it
+
+```python
+import torch
+from neurde.api.reference import Emitter, Interface, Layer, LayeredHalfSpace, solve
+
+medium = LayeredHalfSpace(
+    top=Layer(sound_speed=0.5, density=1.0),
+    interface=Interface(depth=60.0, bottom=Layer(sound_speed=0.4, density=2.5)),
+)
+source = Emitter(depth=nodes_z, lateral=nodes_x, weight=profile, waveform=q)
+field = solve(
+    medium, [source], shape=(128, 128), dx=1.0, dt=1.0, steps=400,
+    frame_steps=[100, 200], receivers=[(30, 64), (90, 64)],
+)
+field.wavefields   # (frames, depth, lateral)
+field.receivers    # (steps, receivers)
+```
+
+Depth is the axis along which the medium changes. It increases away from the wall. Map it to
+whichever lattice axis carries the layering. `waveform` is a function of a tensor of times
+(`t = n dt`, the source of step $n$ acting at time $n$). It is zero before $t = 0$. A Ricker
+wavelet delayed by $1.5/f$ starts from a $10^{-8}$ jump. The module reproduces it as well as a wavelet
+delayed by $2.5/f$ ($4\times10^{-11}$ and $7\times10^{-12}$ in a plane wave).
+
+## What it is checked against
+
+The agreements below entered the page on 2026-10-11, the date of the commit that added them. `tests/reference/acoustic/test_layered.py` runs the checks.
+
+None of the answers in the table is a second numerical solver (`tests/reference/acoustic/test_layered.py`):
+
+| Check | Answer | Agreement |
+| --- | --- | --- |
+| Monopole and dipole in free space | the time-domain 2-D Green's function $H(ct - r)/(2\pi c\sqrt{c^2t^2 - r^2})$, which $r = (r/c)\cosh s$ turns into the smooth integral $\frac{1}{2\pi c^2}\int_0^{\operatorname{acosh}(ct/r)} S(t - \tfrac{r}{c}\cosh s)\,ds$. A dipole is $-(\mathbf{d}\cdot\hat r)\,\partial_r p$ | $2\times10^{-7}$ of the strongest receiver |
+| Plane pulse on an interface | $R$ and $T$ from the impedances, $p = (w\,\Delta x / 2c)\,Q(t - L/c)$ | $10^{-11}$ |
+| Plane pulse between a wall and an interface | the images of the source in two parallel mirrors | $2\times10^{-11}$ |
+| Wall | the image source, with $R_w$ (and the dipole's normal component reversed), at any angle | $10^{-15}$ |
+| Interface to a half-space of $\rho_b/\rho_t = 10^{\pm 9}$ | a wall of $R = \pm 1$, at any angle | $10^{-9}$ |
+| Interface between identical layers | free space, everywhere, including the bottom | $10^{-15}$ |
+| Plane pulse in a Kelvin–Voigt layer, and across an interface of two | the product of the source spectrum and $e^{ik|z - z_0|}$ with the complex $k = \omega/c_\mathrm{eff}$, the stress-continuous $R$ and $T$, evaluated by an FFT | $10^{-6}$ |
+| The decay of a Kelvin–Voigt layer | $\exp(-\omega\,\Delta z/(2cQ))$ with $Q$ of Eq. 36, $\tau = 0.6$ | $2\times10^{-3}$ |
+
+Mutating the solver in each of these ways makes at least one of the checks fail:
+
+- the sign of the interface reflection
+- the up-going sign of the dipole
+- the coefficient of the wall
+- the $c^2$ of the Green's function
+- the transmission factor
+
+The first four mutations make four to seven checks fail. These mutations also make at least one check fail:
+
+- the sign of the viscosity
+- the real $c^2$ in the Green's function of a lossy layer
+- a lossless bottom layer
+- a missing factor 2 in `Layer.relaxing`
+
+At its own depth, a point source has the field of a source band-limited along the lateral axis
+(the FFT is on the lattice). It differs from the continuum point source there by $10^{-3}$.
+The checks above keep their receivers away from the depth of the source. A cloud of nodes shows
+none of this difference. A width-1.5 Gaussian cloud agrees with the sum of the exact fields of its nodes to
+$2\times10^{-7}$ at its own depth (`test_a_cloud_of_nodes_is_the_sum_of_the_fields_of_its_points`).
+
+## The acoustic physics against it
+
+`tests/physics_schemes/acoustic/test_exact_field.py` drives the acoustic physics with a Gaussian
+monopole (width 2) and a Ricker wavelet in a periodic box. It compares $\rho'(t)$ at four
+receivers with the exact field of the same source on the same nodes, before the first
+periodic image arrives. The numbers entered the page on 2026-10-11, the date of the commit that added them:
+
+| Points per wavelength | Gain (physics / exact) | Relative $L^2$ error |
+| --- | --- | --- |
+| 19 | – | 3.3 – 5.9 % |
+| 29 | 1.005 | 1.5 % |
+| 38 | – | 0.6 – 0.8 % |
+
+The gain is 1: the physics injects its source in full. A solver without the half-step source
+terms [@Xiao2025, Eqs. 17--18] delivers $(2\tau - 1)/(2\tau)$ of the source, which is 1/51 at $\tau = 0.51$. The error
+falls with the square of the resolution, as lattice dispersion and viscosity do. Record $i$ of a
+rollout is the field after $i + 1$ steps, so the test takes the reference at that clock
+(`RECORD_OFFSET` in `neurde.reference.acoustic`). The best fit is the source acting
+at its own time, within 0.1 step. The error is 0.9 % at 29 points per wavelength. A source a half step early or late gives
+8.8 % and 6.3 %. That result needed the half-step terms at the level that they describe
+(`docs/kinetic-theory/forcing.qmd`). With the terms of the previous step, the source arrived
+$1/(2\tau)$ steps late. The best fit was then a whole step from the clock of the record.
+
+## Where the BGK scheme and a scalar Kelvin–Voigt field differ
+
+The physics is a Navier–Stokes fluid, and the reference is a scalar wave equation. Their quality
+factors agree. That is the relation [@Xia2022, Eq. 36], which derives the map from the Navier–Stokes
+equations: $\tau_\nu = (\tfrac43\nu + \nu_B)/c_0^2$ with BGK's bulk viscosity
+$\nu_B = \tfrac23\nu$. So the longitudinal viscosity is $2\nu$, the $\eta$ above. Two
+things that the equations differ in show where waves meet a source or an interface. The paper
+itself says of its complex media that LBM and FDM differ. Its reason: "LBM is based on the
+Navier–Stokes equations, whereas FDM is a discrete solver for the wave equations". This section
+measures how much. A probe that is not part of the repository measured its numbers on 2026-10-11. The price of the stress-split collision dates from 2026-10-14.
+
+**A mass source also drives the viscous stress.** With $\partial_t\rho + \nabla\!\cdot\!j = q$
+and no momentum source, the density obeys
+$\rho_{tt} - c^2\nabla^2\rho - \eta\nabla^2\rho_t = q_t - \eta\nabla^2 q$
+[@Viggen2013a, Eqs. 22--24]. The same source finds the last term a negligible quadrupole in a gas, where
+$\mu/p_0 \sim 10^{-10}$ s. At $Q = 12$–$64$ it is not negligible. The drive of the reference is $q_t$ alone.
+Per Fourier mode the physics matches the first form to 0.05–0.7 % at $\tau = 0.8$ (the coefficient of the term
+is about $0.20\,k^2$ against $\eta = 0.200$). On shell the extra term is a delay of
+$\eta/c^2 = 2(\tau - \tfrac12)$ steps (0.6 at $\tau = 0.8$). `viscous_monopole`
+(`neurde.reference.acoustic`) is the pair of emitters that gives the reference the same drive as the
+physics. With it, the homogeneous field at $\tau = 0.8$ is 0.32, 0.37 and 0.37 % from the
+physics at steps 250, 400 and 600. The best source delay is 0.0. The plain drive gives 4–6 %.
+
+**Shear viscosity at an interface.** BGK's shear viscosity $\nu$ damps the shear boundary layer
+that an interface generates. The scalar reference has none. Take a plane wave at angle $\theta$
+onto the $n = 1 \to 2$ interface. The two layers have equal $\tau$, so the exact $R$ is real at
+normal incidence. The frequency is 25 Hz, with 46 cells per wavelength. A linear model of the physics gives the ratio. The model is built from the real
+interface tables and validated to $10^{-6}$ against one real step. The ratio $|R_\mathrm{lattice} /
+R_\mathrm{exact}|$ is
+
+| $\theta$ | 0° | 20° | 40° | 60° | 70° |
+| --- | --- | --- | --- | --- | --- |
+| $\tau = 0.505$ | 1.000 | 0.959 | 0.987 | 0.988 | – |
+| $\tau = 0.8$ | 0.998 | 0.975 | 0.925 | 0.874 | 0.874 |
+| $\tau = 1.0$ | 0.998 | 0.979 | 0.893 | 0.810 | 0.801 |
+
+With the shear stress nearly inviscid ($\tau_s = 0.505$) and the bulk stress carrying the
+attenuation, the same interface rule gives these ratios. The longitudinal $\eta$ is the same, and the lattice wavenumber stays within 0.2 % of the
+exact one. The ratios are 0.982, 0.982, 0.983, 0.986 at 20, 40, 60, 70° for
+$\tau = 0.8$, and 0.989, 0.983, 0.983, 0.983 for $\tau = 1.0$. So the interface rule is good to
+1.5–2 %. The deficit is the physics of the fluid, which grows with the loss and the angle. The
+BGK scheme of the paper has the deficit too, and a scalar finite-difference field does not. The near-normal
+interface and the homogeneous field do not show it. A stress-split collision removes it (for tau 1.0 the 60° ratio goes from 0.81 to 0.98).
+The price is a phase error 2.6 times larger at the wavelength of the source, which doubles the error of the layered
+snapshot. The stress-split collision is not part of the physics (`docs/notes/research/stress_split_mrt_for_the_acoustic_layers.md`).
+
+## A finite-difference oracle for media with no exact field
+
+An LBM paper judges its scheme against a finite-difference solution of the same Kelvin–Voigt
+medium on the same grid [@Xia2022]. The dispersion of the two cancels, which is why its 0.45 %
+is not comparable to an error against the exact field. `neurde.reference.acoustic.fdtd` is that
+solver, for a medium of constant density and any $c(\mathbf x)$, $\eta(\mathbf x)$. This page checks it against the
+exact field before it stands in for the exact field where none exists (an inclined
+interface, a gridded model). It takes the same `Emitter`, so the two solve one problem:
+
+```python
+from neurde.api.reference import fdtd
+
+speed, viscosity = medium.rasterize((128, 128))   # or any (depth, lateral) arrays
+field = fdtd(
+    speed, viscosity, source, steps=400, frame_steps=[100, 200], sponge=30, device="cuda"
+)
+field.pressure   # (frames, depth, lateral): the p the lattice physics records
+field.stress     # the continuous P = p + (eta / c^2) p_t
+```
+
+`stable_substeps` gives the substeps that `fdtd` uses by default. Pass `substeps` to compare two runs
+on the same substeps. The paper's layers sit on the edge between four and five.
+
+It solves the total stress $P = c^2 \rho' + \eta \rho'_t$, which is continuous across
+an interface (the exact reference's own). The solver uses a leapfrog step, a five-point Laplacian and a
+viscous term lagged by one step:
+
+$$P_{tt} = c^2 \nabla^2 P + \eta \nabla^2 P_t + w\,(\dot Q + \tau_r \ddot Q), \qquad \tau_r = \eta / c^2,$$
+
+This holds because $\rho'_{tt} = \nabla^2 P + w q'$ and $P = (c^2 + \eta\,\partial_t)\rho'$. The source is the exact
+reference's emitter (its weights carry the $c^2$ of its layer), and autograd differentiates it. The
+pressure that the lattice physics records is $p = c^2 \rho'$. It follows from $\tau_r p_t + p = P$, and
+the solver integrates it alongside, exactly for a $P$ linear over a step. The stability of the lagged step is
+$a + 2b \le 4$ for $a = h^2 c^2 k^2$, $b = h \eta k^2$ at $k^2 = 8/\Delta x^2$. The solver
+divides $\Delta t$ into the fewest substeps that hold it at half that. The edges are zero walls
+behind an optional quadratic sponge.
+
+The checks below entered the page on 2026-10-11, the date of the commit that added them:
+
+| Check (`tests/reference/acoustic/test_fdtd.py`) | Result |
+|---|---|
+| Lossless, 46 cells per wavelength, step 330 | 2.0 % of the field's peak: the dispersion of a second-order scheme |
+| The same wave at 23 cells per wavelength, half the time | 7.3 %: 3.6 times, the order |
+| Kelvin–Voigt $\tau = 0.8$ ($Q = 21$), step 330 | 0.9 %, while the lossless field is 47 % away |
+| Layered $n = 1$ over 2, $\tau = 1.0$ over $0.6$, step 200 | 0.32 % |
+| The same layered wave in SI (0.5 m, 0.5 ms, m/s, m²/s, Hz) | the lattice field times $\Delta x^2/\Delta t$ to $10^{-10}$ |
+
+Errors use the measure of the paper: the largest difference over the largest exact value. Writing the
+SI check found that the speeds of the layers had come out in single precision after rasterization.
+That gave a relative $3 \times 10^{-8}$, which made the two unit systems differ. The speeds are double now.
+
+## Automatic overlay in `visualize`
+
+Two Xia cases are a `LayeredHalfSpace`:
+
+- `xia-homogeneous` has one layer at the lattice's own sound speed.
+- `xia-layered` has one flat interface along the first grid axis.
+
+For these cases, `simulations/acoustic/reference.py` re-reads the YAML of the case the way
+`neurde.reference.group.riemann_cases` does for a Riemann overlay. It builds the
+matching `Layer`s and `Emitter`s (`neurde.reference.acoustic.sources`, the same Ricker
+wavelet and Gaussian profile that a lattice source injects). It then samples `solve` at the
+physical clock of the rollout. `neurde.viz.rollout.snapshot.render_snapshot` draws the overlay
+automatically as the `[prediction, target, difference]` triptych
+(`neurde.viz.figures.build.comparison.comparison_figure`) in place of the plain heatmap
+grid. It is the 2-D counterpart of the 1-D line overlay that Sod and the other Riemann cases get.
+`show_reference=False` or an explicit `fields=` skips the overlay.
+
+The reference returns the `density` channel of the physics directly. The exact field is the
+pressure $p = c(x)^2 \rho'(x)$. The reference divides it by the $c^2$ of the local layer.
+It adds the $\rho_0$ of that layer back before it returns the field. This resolves the limit below for
+these two cases. The overlay does not cover these cases, and the reference returns no overlay for them, silently:
+
+- `xia-marmousi` (a medium read from files, `AcousticFieldMedium`).
+- A dipping interface.
+- A medium laid along the second axis.
+- More than one interface (`solve` covers at most one).
+
+## Limits
+
+- One interface at most (two layers and a wall). More layers need the recursive propagator of the
+  reflectivity method. Smooth and random media need a different method.
+- Linear acoustics: no mean flow, no nonlinear amplitude.
+- A wall is an ideal plane of fixed reflection coefficient. `tests/support/reflection.py` measures the own
+  reflection of the domain faces, and you can now compare it with the exact field of
+  the same source.
+- The exact field has the pressure $p$ of the medium. The $\rho'$ of a layered medium is $p/c^2$ of the
+  local layer. The `visualize` overlay above uses this to compare with the `density` of the physics
+  directly (`simulations/acoustic/reference.py`). A medium read from files
+  (`xia-marmousi`) has no overlay yet. It would need `neurde.reference.acoustic.fdtd` driven by
+  the same rasterized sound-speed field.

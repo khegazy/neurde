@@ -1,0 +1,40 @@
+# Rollouts through ADIOS2 (BP5) instead of HDF5. The engine writes asynchronously itself, so
+# there is no async HDF5 writer; no compression, no VTKHDF sidecar.
+defaults:
+  - /io/async_drain@async_drain
+
+# hdf5 or adios2.
+backend: adios2
+parallel_hdf5: false
+save_every_n: 1
+save_burst: 1
+save_results: true
+record_equilibria: true
+record_populations: true
+dd_stage_sync_debug: false
+use_fill_value: true
+# false: the engine writes asynchronously itself (AsyncWrite below); the background HDF5
+# writer is not used.
+async_writer: false
+compression: null
+blosc2_cname: null
+compression_level: null
+compression_shuffle: true
+# No VTKHDF view: that is written into an HDF5 rollout.
+viz:
+  vtkhdf_sidecar: false
+
+# The engine's own settings.
+adios2:
+  # Hand CUDA tensors to the engine from device memory instead of copying them to the host
+  # first.
+  use_gpu_put: false
+  # The ADIOS2 engine.
+  engine: BP5
+  # deferred: Put returns at once and the data is read at the end of the step; sync: Put
+  # completes before it returns (to debug or to reuse a buffer).
+  put_mode: deferred
+  # Passed to the engine as strings.
+  parameters:
+    Profile: "Off"
+    AsyncWrite: "true"

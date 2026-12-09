@@ -1,0 +1,13 @@
+# Entropic multi-relaxation (KBC) collision in the frame of the lattice: the deviatoric
+# stress relaxes at the physics' rate, everything else at a rate the entropy sets per cell
+# and step ([@Karlin2014; @Bosch2015]). The
+# viscosity is BGK's; the stabilizer is the collision's (stability_scale, 2 is BGK):
+# pair it with collision/stabilizer@case.collision.stabilizer=kbc (a leading + on a case
+# that ships no stabilizer). Needs a positive equilibrium: use it with the entropic
+# closure. A single isothermal population; a Guo force is taken against the equilibrium
+# of the populations' own moments (see docs/kinetic-theory/forcing.qmd). See kbc_central
+# for the Galilean invariant stress.
+#
+# Selected via: collision@case.collision=kbc
+type: KBC
+basis: hermite

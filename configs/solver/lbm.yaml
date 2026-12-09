@@ -1,0 +1,20 @@
+# Default LBM solver (Lattice Boltzmann + streaming BC path).
+#
+# gather:
+#   (domain decomposition only: a single rank pulls through one flat table)
+#   sequential  — per-q pull gather (lower VRAM peak; default)
+#   vectorized  — full-Q advanced index
+# Override e.g.: solver.gather=vectorized
+#
+# interpolation: how a fractional ``lattice.shifts`` is interpolated before the integer
+#   gather. family lagrange, degree 1-5: degree 1 is linear (the shifted-lattice
+#   standard); degree 3 is cubic and dissipates and disperses a wave far less.
+#   family bspline, degree 3 or 5: a cardinal spline, more accurate than the Lagrange
+#   kernel of its degree but with a filter of 40 or 60 taps per axis. Override e.g.:
+#   solver.interpolation.degree=3
+#   solver.interpolation.family=bspline solver.interpolation.degree=5
+type: lbm
+gather: sequential
+interpolation:
+  family: lagrange
+  degree: 1

@@ -1,0 +1,24 @@
+# ViT lambda learned closure with exponential renormalization.
+#
+# Spatial lambda(x) via patch transformer; velocity-space basis via MLP on lattice velocities.
+# Forward inputs: declare on the model's ``closure`` / ``stabilizer`` block (``models/<name>.yaml``).
+#
+# Selected via: /equilibrium_closure/learned@equilibrium_closure.G: vit_lambda
+type: learned_equilibrium
+renormalization: exponential
+method:
+  type: vit_lambda
+  activation: gelu
+  basis_layers:
+    - 2
+    - 64
+    - 128
+    - 128
+    - 64
+  patch_size: 4
+  embed_dim: 128
+  depth: 4
+  num_heads: 4
+  mlp_dim: 256
+  dropout: 0.1
+  pad_to_patch_multiple: true

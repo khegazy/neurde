@@ -1,0 +1,76 @@
+---
+title: "Weakly Compressible Fluids"
+date: 2026-06-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page describes the `weakly_compressible_isothermal_fluids` physics: its lattice choices and its finite-volume `finite_volume` population model.
+Read it to run weakly compressible cases on the finite-volume solver and to see what differs from the ideal gas.
+The populations, observables and parameters that every physics shares are on the [Physics](physics.qmd) page.
+
+# Lattice (`lattice`)
+
+| Field                | Role                                                                          |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `type`               | `D2Q9` or `D3Q27`                                                             |
+| `shifts`             | Optional list of shifts, one for each dimension. Default: zeros.              |
+| `use_static_weights` | Boolean. It selects static lattice weights where applicable. Default `false`. |
+
+# finite-volume solver (`solver: finite_volume`)
+
+The physics declares a `finite_volume` population model beside its `lbm` one, so the real
+`FiniteVolumeSolver` steps it [@Guo2013]. The table
+lists what differs from the ideal gas that the solver was written for:
+
+|                                                                                                     | `compressible_fluids`                                     | `weakly_compressible_isothermal_fluids`                                                                                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| populations                                                                                         | `ft`, `gt` (mass, energy)                                 | `ft` only                                                                                                                                                                                                                                       |
+| equilibrium                                                                                         | the Grad expansion of the Maxwellian of the cell          | $\rho W_i\,[1 + c_i{\cdot}u/\theta + (c_i{\cdot}u)^2/2\theta^2 - \lvert u\rvert^2/2\theta]$ in the `polynomial` component [@Guo2013, Eq. 25]                                                                                                    |
+| observables from populations                                                                        | The moments, then $T$ from the energy.                    | The closure of the physics for density and momentum: $u = j/\rho$, $T = \theta_0$.                                                                                                                                                              |
+| lattice                                                                                             | Hermite order 4 (`D2Q16`)                                 | Hermite order 3 (`D2Q9`, `D3Q27`)                                                                                                                                                                                                               |
+| body force (`forcing_term`)                                                                         | yes                                                       | Yes. A box at rest gains $a t$ of velocity at every time centering and keeps its mass to roundoff. The nodes of the source relative to the fluid are $c_i - u$. |
+| energy sources                                                                                      | yes                                                       | Refused. The physics has no energy population.                                                                                                                                                                                                  |
+| continuum IBM obstacle                                                                              | yes                                                       | Momentum only. Any `ibm.thermal` mode other than `none` is refused, because no energy population exists (`tests/solver/finite_volume/test_continuum_ibm_physics.py`).                                                                                    |
+
+`testing/finite_volume_weakly_compressible_2d` is a 32×32 periodic box with the Taylor–Green shear
+mode of `minimal_weakly` at $\mathrm{Re} = 10$ ($\mathrm{Ma} = 0.1$, CFL 0.15):
+
+```bash
+python -m neurde.apps.simulate case=testing/finite_volume_weakly_compressible_2d
+```
+
+The amplitude of the mode decays as $e^{-2\nu k^2 t}$. Here $\nu$ is the lattice viscosity of the physics and
+$k = 2\pi/L$. The case as shipped stops at $t = 7.5$ (50 steps). The rates below come from the same case run to
+$t = 120$ (`case.discretization.temporal.length=120` and `case.discretization.temporal.grid=800`).
+
+Between $t = 60$ and $120$, the measured rate of the step is 3.6 % above the viscous
+rate with `solver.transport.reconstruction.scheme=van_leer`. It is 2.2 % above the viscous rate with unlimited
+central slopes (`CentralSlope` in `neurde/utils/limiters.py`, which no config names). The default scheme `mp5` gives 1.0 %. The limiter
+clips at every extremum of a smooth mode.
+
+_Provenance._ Date: 2026-10-11, the commit that introduced the rates. Setup: the case `testing/finite_volume_weakly_compressible_2d` run to $t = 120$. Measured by a probe that is not part of the repository: the rates. A rerun on 2026-11-24 gave 3.6 %, 2.2 % and 1.0 %.
+
+The step conserves mass to the last bit. The collision coefficients sum to one exactly, and so do
+the lattice weights (see [Exact quadrature weights](lattice.qmd#exact-quadrature-weights)).
+
+One step agrees with a direct transcription of the step of the paper to
+$4\times10^{-9}$ in the populations. One step changes the populations by $10^{-4}$.
+The difference is how a node with $c_n = 0$ picks its side of a face.
+
+_Provenance._ Date: 2026-10-11, the commit that introduced the agreement. Setup: one step of the same case. Measured by a probe that is not part of the repository and not kept: the difference from a transcription of the step of the paper.
+
+The nodes on the lattice ask two things of the rest of the step, because the equilibrium depends on the
+velocity:
+
+- Every site that builds an equilibrium from observables passes the velocity. The solver refuses a caller without one. It does not serve the state at rest.
+- The solver does not use the cell-equilibrium cache, which holds a stamp of density and temperature (`cell_equilibria_for_collide`).

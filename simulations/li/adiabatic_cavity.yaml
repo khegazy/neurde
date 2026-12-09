@@ -1,0 +1,117 @@
+# [@Li2026, Sec. 5.3] — Neumann cavity (adapted, closed box).
+#
+# WARNING: Dual-pop D2Q9 F+G port — not paper scalar CD.
+#
+# Fully closed cavity (no Inlet): left wall is isothermal Grad (Dirichlet T),
+# bottom/right/top are adiabatic Boxes. IC is cold (T0); left wall is hot
+# (T_left) so temperature actually evolves. Avoids density-Dirichlet mass
+# pumping that an open Inlet causes in a closed compressible cavity.
+#
+# Run:
+#   python -m neurde.apps.simulate case=li/adiabatic_cavity
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: adiabatic_cavity
+group: li
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [100, 80]
+    resolution: 1
+  temporal:
+    grid: 5000
+    resolution: 1
+
+lattice:
+  shifts: [0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 0.0
+    kinematic_viscosity: 0.08
+    freestream_hold: viscosity
+    specific_heat_ratio: 1.4
+    prandtl: 1.0
+    reference:
+      length: 72
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+
+initial_conditions:
+  density: 1.0
+  temperature: 0.2
+
+# No domain faces — all four sides are solid Boxes (Li cavity topology).
+boundary_conditions: {}
+
+obstacles:
+  - kind: Box
+    enforcement: link_wall
+    low:
+      - 0
+      - 0
+    high:
+      - 3
+      - 79
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: isothermal
+      wall_temperature: 0.26
+      interior: fixed_equilibrium
+  - kind: Box
+    enforcement: link_wall
+    low:
+      - 4
+      - 0
+    high:
+      - 99
+      - 3
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: adiabatic
+      interior: fixed_equilibrium
+      reconstruction: halfway
+  - kind: Box
+    enforcement: link_wall
+    low:
+      - 96
+      - 4
+    high:
+      - 99
+      - 75
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: adiabatic
+      interior: fixed_equilibrium
+      reconstruction: halfway
+  - kind: Box
+    enforcement: link_wall
+    low:
+      - 4
+      - 76
+    high:
+      - 99
+      - 79
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: adiabatic
+      interior: fixed_equilibrium
+      reconstruction: halfway

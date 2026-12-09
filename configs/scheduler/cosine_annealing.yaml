@@ -1,0 +1,8 @@
+# Torch CosineAnnealingLR preset. Override T_max for longer runs.
+type: CosineAnnealingLR
+
+# Optimizer steps from the peak rate to eta_min (every scheduler here steps once per
+# optimizer step, not per epoch).
+T_max: 100
+# The rate it ends at.
+eta_min: 0.0

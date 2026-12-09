@@ -1,0 +1,229 @@
+---
+title: "Neurde Configuration: Finite-Volume Cases"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page is the block reference for a finite-volume case. It covers the solver, transport and vacuum settings, solid obstacles, the initial state and how the solver is built.
+It is a separate page because only a case on the finite-volume solver needs these settings. Neurde Configuration describes [the solver block](index.qmd#the-solver-block) for every solver family. The sibling pages are [Training and evaluation](training.qmd), [Case blocks](case-blocks.qmd), [Launch, IO and run directories](run.qmd) and [Plots and visualization](plots.qmd).
+
+## Finite-volume specifics
+
+Finite-volume solver benchmarks live as
+`simulations/<benchmark>/default.yaml` with `case=<benchmark>/default`. Other finite-volume cases of a benchmark have names of their own, such as `sod/finite_volume_3d`.
+
+### The finite-volume solver config surfaces (solver vs preset vs transport)
+
+Finite-volume wiring uses two different config surfaces. They compose together. They are
+not interchangeable:
+
+| Surface | Example | Location | What it selects |
+| ------- | ------- | -------- | ---------------- |
+| **Solver preset** | `defaults: [/solver: finite_volume_dugks]` or `[/solver: finite_volume_semi_lagrangian]` | `configs/solver/finite_volume_{dugks,semi_lagrangian,semi_lagrangian_tvd}.yaml` | `case.solver.type = "finite_volume"` (see `docs/finite-volume/solver.qmd`), CFL, the `transport` block (its `type` and the knobs of that transport) and diagnostics. A `solver:` block of the case overrides what differs for it |
+| **Case transport** | inline `physics.parameters` on the case YAML | `simulations/sod/default.yaml` | Per-benchmark fluid: `specific_heat_ratio`, `dynamic_viscosity`, `prandtl`, optional `population_lattices` |
+
+Hydra merges the preset and the inline block onto the composed `case.solver`. Transport scalars
+live on `physics.parameters`
+(preset defaults from `configs/physics/compressible_fluids.yaml`). Solver
+policy overrides stay on `case.solver`. Grid and `t_end` stay on
+`case.discretization`. Boundary conditions stay on `case.boundary_conditions` (a `/boundary_conditions:` preset can supply them).
+
+A viscosity or diffusivity that a case authors (`reynolds`, `kinematic_viscosity`, `dynamic_viscosity`,
+`magnetic_resistivity`, `prandtl_m`, `magnetic_reynolds`) must be positive. Compose refuses zero and
+negative values, on both solvers, and a tiny positive one such as `1e-30` is legal. The run keeps the relaxation time that a collision reads at `t >= eps dt`. Here `eps` is the roundoff of the run. On the lattice, where `dt = 1`, the floor is `tau >= 1/2 + eps`, and on the finite-volume solver it is relative to the step. That floor
+catches only a value that a control track drives or one derived from the grid (`nu = U L / Re`). The
+startup report or the rollout says so with a `viscous time` row.
+
+```yaml
+defaults:
+  - /solver: finite_volume_dugks   # → preset merged into case.solver
+  - /physics: compressible_fluids
+  ...
+physics:
+  parameters:
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 1.0e-05
+solver:
+  cfl: 0.15
+  transport:
+    reconstruction:
+      scheme: mp5
+```
+
+The solver holds every population on the nodes of the lattice. A gas or a layer of water on those nodes is at home where its temperature is near the lattice's reference temperature. The temperature is `T` for a gas and `g h / 2` for water. The reference temperature is one for the shipped sets.
+A case that wants it states its pressure (`g`) on that scale
+([the gas on the lattice nodes](../finite-volume/solver.qmd#gas-on-the-lattice-nodes)).
+
+`solver.transport` is a tagged union on `type` that chooses how the populations move between
+cells. Each variant carries its own knobs and refuses the other's.
+
+- `type: dugks` (the default) is the finite-volume DUGKS (`reconstruction:`, then the flux
+  divergence).
+- `type: semi_lagrangian` carries across each face, with the nodes that move toward it, the
+  integral of the K3 reconstruction over what they sweep. This keeps every conserved quantity of a periodic box, or of a box closed by walls, to roundoff with no repair. An open face lets them cross.
+  It goes through the realizability limiter of the physics (`BasePhysics.realizability()`, the compressible
+  gas and `compressible_mhd`) where the physics has one. The code is in `neurde/solver/finite_volume/transport/flux_read.py`, and `solver.cfl` can exceed 1. A limiter that blends toward the Rusanov flux falls back to several Rusanov steps where one leaves a cell out of the set.
+
+The knobs of `semi_lagrangian` are `reconstruction:` and `limiter:`.
+
+- `reconstruction:` is the profile of the donor cell that the flux integrates. It is one of these:
+  - `mp<K>`, odd `K >= 5` (`mp5`, the default, `mp7`, ...). It is the polynomial through `K` cells, with its values at the faces held by the monotonicity-preserving constraint. It reads `K // 2` cells beyond each side.
+  - `teno<K>`, TENO of any order `K >= 5` (`teno5`, `teno6`, ...). It is the polynomial of degree `K - 1` through `K` cells, which reads `K // 2` cells beyond each side. `teno5thinc`, `teno6thinc` and `teno8thinc` add a tanh step (THINC) in the cells whose density or pressure holds a discontinuity, found once per cell. They read the same cells.
+  - `parabolic3`, the K3 parabola.
+  - A limited slope: `van_leer`, `minmod`, `mc`, ...
+- `limiter: none | k3_tvd` (for `parabolic3` only). The K3-TVD function of the paper's Eq. (52) keeps a shock from ringing. It follows the zeroth moment alone (a shear wave of uniform density decays at 1.8 times the viscous rate with it,
+  1.01 without it). A difference of the zeroth moment below the roundoff of its sum counts as zero. The function takes the value 1 in a uniform part of the field. Without that rule the consistent initialization did not converge on this limiter, and a mirrored tube started 1.3e-4 off its image.
+The `reconstruction:` block of the DUGKS transport has three keys:
+
+- `muscl` (on or off).
+- `scheme` (the reconstruction of the populations, with the same names as the semi-Lagrangian `reconstruction`, default
+  `mp5`, while the choice of the paper is `van_leer`).
+- `limiter` (the slope limiter of the staged
+  sources).
+
+`/solver: finite_volume_semi_lagrangian_tvd` states `parabolic3`, which the K3-TVD limiter needs.
+Past a domain face, the stencil of a face reads the ghost cells of its boundary condition.
+The boundary conditions are `outflow`, `reflective`, `fixed_state`, `fixed_strip`, `split` and `moving_mach_shock`. Past a wall, it reads
+the ghost of the wall. The solver rebuilds this ghost into populations from the raw moments of the cell at the face.
+The transport takes staged sources (a `forcing_term`, the own bed and rotation of the physics). The step stages them at its start, so the transport takes `force_centering: explicit` only.
+The midpoint and the trapezoid corrector belong to the face-flux transport, and the semi-Lagrangian transport refuses them.
+It takes no IBM obstacles. It takes stationary no-slip wall obstacles as ghost cells.
+`/solver: finite_volume_semi_lagrangian` is the preset (CFL 0.5, no limiter), and `/solver: finite_volume_semi_lagrangian_tvd` is the one with the limiter of the paper. See
+[the plan](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/semi_lagrangian_finite_volume.md) and `simulations/testing/finite_volume_sl_periodic.yaml`.
+
+```yaml
+defaults:
+  - /solver: finite_volume_semi_lagrangian
+solver:
+  transport:
+    reconstruction: mp7
+```
+
+`solver.vacuum_density` (a float in $(0, 1)$, default unset) is the density, in units of the run's
+reference density, below which a region is a vacuum. A cell whose whole $3^D$ box is below it
+relaxes in at most one crossing time of the cell instead of $\mu / p$. That time is unbounded where
+the pressure vanishes. The option conserves mass, momentum and energy, and it changes nothing in a run with
+no such cell (`neurde.solver.finite_volume.collision.collision.Vacuum`, [the vacuum](../finite-volume/solver.qmd#what-the-solver-cannot-do)).
+
+```yaml
+solver:
+  vacuum_density: 1.0e-4
+```
+
+`solver.time_scheme` (default unset, which is the trapezoid scheme) selects how the step pairs the collision with
+the transport. `{tableau: lobatto_iiic_2}` or `{tableau: radau_iia_2}` selects the stage scheme, which is stable at a
+CFL number above 1 and costs far more per step. `newton_tol`, `accept_tol`, `max_newton` and `moment_tol` bound the
+stage solve. `limit_stages` (default true) solves a trial that the plain solve cannot finish
+again, with each stage but the last as one limited flux. The scheme needs the semi-Lagrangian transport and a gas
+([the stage scheme](../finite-volume/solver.qmd#the-method-in-one-paragraph)).
+
+```yaml
+solver:
+  time_scheme:
+    tableau: radau_iia_2
+```
+
+### Solid obstacles on the finite-volume solver
+
+A finite-volume step has no links. The solver therefore reads an `obstacles:` entry with `enforcement: link_wall` as
+a set of solid cells whose faces to the fluid are walls. The DUGKS face pass reads the
+reflection of the fluid cell about each of them. The obstacle is the same one that a case writes for the LBM, so
+one obstacle entry serves both solvers. For the method and the measurements, see
+[the Walls section of the finite-volume page](../finite-volume/walls.qmd#walls-solid-obstacles-on-the-face-flux-transport).
+
+```yaml
+obstacles:
+  - kind: Cylinder
+    enforcement: link_wall
+    control_id: body
+    center: [0.5, 0.25]      # lengths in the case's units, not cells
+    radius: 0.12
+    wall:
+      type: solid_wall
+      reconstruction: grad   # halfway: the bounce-back of the populations, adiabatic only
+      thermal: isothermal    # or adiabatic (default)
+      wall_temperature: 1.2  # required with isothermal
+```
+
+- **Stated, taken:** `solid_wall` of `momentum: stationary_noslip` (default) or `free_slip`,
+  `geometry: halfway`, and `thermal: adiabatic | isothermal`. An obstacle states `free_slip` only with
+  `reconstruction: halfway`, so it is adiabatic.
+- **Refused at build**, with a message that names the field:
+
+  - Bouzidi geometry.
+  - Robin walls.
+  - An obstacle moved by a translation (`wall_velocity`: drive its centre or a corner with a track
+    instead).
+  - The Ladd correction.
+  - An isothermal wall with the halfway reconstruction.
+  - Domain decomposition.
+
+  A wall obstacle on the semi-Lagrangian transport is
+  no slip (it refuses a free-slip wall, see [the plan](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/semi_lagrangian_finite_volume.md#walls)).
+- **A wall can move** when a runtime-control track drives the obstacle, as it does on the LBM. The
+  wall takes the velocity of the driven value (the change over the step). The solver drops the cells the obstacle
+  covers, and the cells it uncovers take the state of their neighbours. The face passes the gas that the wall sweeps. Only a
+  no-slip wall with `reconstruction: grad` can move. A resume puts the obstacle back where the
+  checkpoint had it.
+
+  ```yaml
+  obstacles:
+    - kind: Box
+      enforcement: link_wall
+      control_id: piston
+      low: [0.0, 0.0]
+      high: [0.1, 0.25]
+      wall: { type: solid_wall, reconstruction: grad }
+  runtime_control:
+    tracks:
+      face: { type: linear, time: physical_time, t0: 0, t1: 0.5, y0: 0.1, y1: 0.25 }
+    bindings:
+      - { track: face, target: geometry.piston.params.high.x }
+  ```
+
+  A piston at $u_p$ in a quiet gas gives the Rankine-Hugoniot state behind its shock to
+  $0.2$ to $1\,\%$. When the piston withdraws, it gives the isentropic state ([measurements](../finite-volume/walls.qmd#moving-walls)). A wall covers at most a
+  cell a step. The solver refuses a track that moves a face further than that in one step.
+- The geometry is a staircase (first order in a curved obstacle), and the solver does not resolve a solid one cell thick.
+  The solver returns solid cells to a rest state after every step and masks them from the
+  time-stepping policy and the CFL. The recorded rollout carries them as `geometry/masks`.
+- For a viscous obstacle without a wall law use `enforcement: continuum_ibm`
+  ([Forcing and IBM](../tutorials/forcing-and-ibm.qmd)).
+
+### Key differences from LBM
+
+| Aspect | LBM | finite-volume solver |
+| ------ | --- | ---- |
+| Solver | `case.solver.type = "lbm"` (default) | `case.solver.type = "finite_volume"` via `defaults: [/solver: finite_volume_dugks]` (or another `finite_volume_*` preset) on the case |
+| Discretization | Integer grid counts (`grid: [512, 512]`) | Physical lengths and adaptive dt (`type: provided`, `type: adaptive`) |
+| Boundary conditions | Face-first `type` per `x`/`y`/`z` slot (and nested `absorbing` for LBM) | Same YAML, translated to `{axis: [low, high]}` at compose |
+| IO | `hdf5_async` | `finite_volume_hdf5` (adaptive time slots, expandable axis, zstd compression) |
+| Initial conditions | `initialize(solver, ctx)` returning `neurde.fields.Fields` | the same `initialize(solver, ctx)`, which calls `paint_observables(solver, ctx, observables)` when the state is a function of the cell centres |
+| Training | Full pipeline (learned_closure → stabilizer → solver) | Simulate-only for now |
+
+### The finite-volume solver initial conditions
+
+The ``simulations/<benchmark>/initialize.py`` of each group registers an ``@initializer`` for the case ids it serves. Runtime dispatch routes on ``ctx.case_id``. A state that is a function of the cell centres (``x``, and ``y`` and ``z``: ``solver.context.grid.cell_centers``) returns the observables by name. ``paint_observables`` does the rest. It handles the layout and the domain boundary, while the rollout seeds the populations.
+
+Tests and drivers load the module through ``load_initialize(load_group_module(case_group("<benchmark>/default"), "initialize"))``.
+
+The recipe of an initializer, with the `initializer` decorator and a painter that calls
+`paint_observables`, is in [Initial states in Python](../api/initialization.qmd#extend-it).
+
+### Solver construction
+
+`build_solver(cfg)` (`FiniteVolumeSolver.from_run`)
+reads the transport policy from `cfg.case.solver`, the grid from `cfg.case.discretization`, and
+the IO from `cfg.io` (`fold_case_blocks` has already merged the case
+overrides). It constructs the solver
+directly from the composed `NeurdeRunConfig`.

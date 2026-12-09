@@ -1,0 +1,24 @@
+# MLP stabilizer on the departure moments of the populations (``departure_moments``).
+#
+# The inputs are the size and shape (skewness, kurtosis, ...) of each cell's departure
+# from equilibrium: the terms the entropy balance's expansion near equilibrium is made
+# of, ``alpha = 2 - m3 rms / 3 + ...``. No spatial mixing: ``alpha`` is a function of the
+# cell's own populations. Declare the inputs on the model's ``stabilizer`` block (``models/<name>.yaml``)::
+#
+#   input_dists:
+#     - type: departure_moments
+#       variations: [rms, m3, m4, m5]
+#   input_observables: []
+#
+# (the stabilizer task loads ``Feq``, which the calculator reads).
+#
+# Selected via: defaults: [/collision/stabilizer/learned@stabilizer: mlp_departure]
+type: mlp
+layer_widths:
+  - -1
+  - 64
+  - 64
+  - 64
+  - 1
+alpha_min: 1.0
+alpha_max: 3.0

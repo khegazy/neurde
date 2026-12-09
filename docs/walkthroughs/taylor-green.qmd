@@ -1,0 +1,443 @@
+---
+title: "Taylor–Green decay: four collisions against the viscous law"
+date: 2026-11-27
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A vortex in a periodic box loses its energy to viscosity, and the Navier–Stokes equations give the decay rate in closed form.
+This page runs that decay with the lattice-Boltzmann solver of Neurde under four collisions: BGK, entropic BGK, MRT and KBC.
+It compares the measured decay rate with the closed form for the viscosity that the unit system derives from a Reynolds and a Mach number.
+It shows two features of Neurde. One case runs under another collision when you change one config block. The unit system turns Re and Ma into lattice numbers.
+You run nothing. The site runs the cells when it builds, and a test runs them too.
+
+## What you will see
+
+- The first figure (@fig-decay) shows the amplitude of the vortex against time for the four collisions and the closed form. A menu switches to the kinetic energy and to the deviation from the closed form.
+- The second figure (@fig-reynolds) gives the error of the Reynolds number that each collision measures from its own decay, at two stated Reynolds numbers.
+- The third figure (@fig-field) shows the vorticity of the run on the grid. A slider moves it through eleven times.
+
+Every figure is interactive. Hover for values and drag to zoom.
+
+## Step 1: set up the page
+
+The first cell loads the packages and sets the look of every figure on the page once.
+Plotly draws the figures. The site theme is dark, so the template is `plotly_dark` on a transparent background.
+A later figure needs no layout code for the colors, the background or the margins.
+
+```{python}
+#| label: setup
+import time
+
+import numpy as np
+import plotly.graph_objects as go
+import plotly.io as pio
+import torch
+
+import neurde
+from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
+from neurde.api.closures import PolynomialClosure
+from neurde.api.collisions import (
+    BGKCollision,
+    EntropicBGKCollision,
+    EntropicStabilizerConfig,
+    KBCCollision,
+    KBCStabilizerConfig,
+    MRTCollision,
+)
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    WeaklyCompressibleParameters,
+    WeaklyCompressiblePhysicsConfig,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import LBMSolverConfig
+
+# One look for every figure of the page: the dark template of the site theme on a
+# transparent background, so that a figure sits on the page.
+pio.templates["neurde"] = go.layout.Template(
+    layout={
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "margin": {"l": 55, "r": 20, "t": 95, "b": 45},
+        "title": {"x": 0.0, "xanchor": "left", "y": 0.97, "yanchor": "top"},
+    }
+)
+pio.templates.default = "plotly_dark+neurde"
+```
+
+## Step 2: state the case and read its lattice numbers
+
+The vortex is the one [@Taylor1923] on a periodic box of 32 by 32 cells.
+Its velocity is `u = -U cos(kx) sin(ky)` and `v = U sin(kx) cos(ky)`, with `k = 2 pi / L` for a box of side `L`.
+Taylor's analytic solution decays under viscosity. Its amplitude falls as `exp(-2 nu k^2 t)`.
+The kinetic energy falls twice as fast, as `exp(-4 nu k^2 t)`. The cells below check both laws against the run.
+
+The case states no viscosity. It states a Reynolds number of 40 and a Mach number of 0.1.
+The unit system turns them into lattice numbers (see [Units reference](../units/index.qmd)).
+The speed is `U = Ma c_s`, where the sound speed of the lattice is `c_s = sqrt(theta)` with `theta = 1/3` on D2Q9.
+The viscosity is `nu = U L / Re`, and the BGK time scale is `tau = 1/2 + nu / theta`.
+The Reynolds length `L` is the first length of the box, which is 32 cells here.
+The case below states the box in Python alone, as [Using Neurde from Python](../tutorials/library.qmd) does.
+The function `case` takes the collision as its first argument. That block is the only one that changes between the runs.
+
+```{python}
+#| label: case
+MACH = 0.1
+REYNOLDS = 40.0
+CELLS = 32
+STEPS = 300
+
+
+def case(collision, reynolds=REYNOLDS, cells=CELLS, steps=STEPS):
+    return SolverRunConfig(
+        case=CaseConfig(
+            id="taylor_green_walkthrough",
+            group=None,
+            units="lattice",
+            discretization=DiscretizationConfig(
+                spatial=SpatialDiscretizationConfig(grid=[cells, cells], resolution=1),
+                temporal=TemporalDiscretizationConfig(grid=steps, resolution=1),
+            ),
+            physics=WeaklyCompressiblePhysicsConfig(
+                parameters=WeaklyCompressibleParameters(reynolds=reynolds, mach=MACH)
+            ),
+            lattice=LatticeConfig(type="D2Q9"),
+            solver=LBMSolverConfig(),
+            collision=collision,
+            equilibrium_closure={"F": PolynomialClosure()},
+            boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=["x", "y"])),
+        )
+    )
+
+
+run_cfg = case(BGKCollision())
+solver = neurde.build_solver(
+    run_cfg,
+    logger=NeurdeProcessLog.null("taylor_green"),
+    process_config=single_process_config(device="cpu"),
+)
+numbers = solver.context.physics_parameters
+theta = float(numbers.temperature)
+speed = float(numbers.mach) * theta**0.5
+nu = float(numbers.resolve_kinematic_viscosity(torch.tensor(float(CELLS), dtype=torch.float64)))
+print(f"c_s {theta**0.5:.5f}, U {speed:.5f}, nu {nu:.5f}, tau {0.5 + nu / theta:.5f}")
+print(f"closed form: nu = U L / Re = {speed * CELLS / REYNOLDS:.5f}")
+print(f"decay rate of the amplitude 2 nu k^2 = {2 * nu * (2 * np.pi / CELLS) ** 2:.6f} per step")
+```
+
+The unit system gives a lattice speed of 0.0577 and a viscosity of 0.04619. The time scale `tau` is 0.63856.
+The closed-form decay rate of the amplitude is 0.003561 per step.
+
+## Step 3: run the vortex under four collisions
+
+The next cell paints the vortex and steps it for 300 steps under one collision.
+The painted density carries the pressure of the vortex, `-U^2 / (4 theta) (cos 2kx + cos 2ky)`.
+A single call with `record_forecast=True` returns the whole trajectory of the velocity, one frame for each step.
+The cell projects each frame on the shape of the vortex to get its amplitude. It fits the decay rate to the logarithm of that amplitude.
+
+```{python}
+#| label: run
+def run_vortex(collision, reynolds=REYNOLDS, cells=CELLS, steps=STEPS):
+    run_cfg = case(collision, reynolds, cells, steps)
+    solver = neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("taylor_green"),
+        process_config=single_process_config(device="cpu"),
+    )
+    numbers = solver.context.physics_parameters
+    theta = float(numbers.temperature)
+    speed = float(numbers.mach) * theta**0.5
+    nu = float(numbers.resolve_kinematic_viscosity(torch.tensor(float(cells), dtype=torch.float64)))
+    k = float(2 * np.pi / cells)
+
+    def vortex(x, y):
+        x, y = torch.meshgrid(x, y, indexing="ij")
+        velocity = torch.stack(
+            [-speed * torch.cos(k * x) * torch.sin(k * y), speed * torch.sin(k * x) * torch.cos(k * y)],
+            dim=-1,
+        )
+        density = 1 - speed**2 / (4 * theta) * (torch.cos(2 * k * x) + torch.cos(2 * k * y))
+        return {"density": density, "velocity": velocity, "temperature": theta}
+
+    state = initial_state(solver, run_cfg, vortex)
+    painted = state.observables["velocity"][0].clone()
+    started = time.perf_counter()
+    with torch.no_grad():
+        state = solver(state, pred_length=steps, save_results=False, record_forecast=True)
+    seconds = time.perf_counter() - started
+    velocity = torch.cat([painted[:, None], state.observables["velocity"][0]], dim=1)
+    centers = torch.arange(cells, dtype=torch.float64) + 0.5
+    x, y = torch.meshgrid(centers, centers, indexing="ij")
+    shape = torch.stack([-torch.cos(k * x) * torch.sin(k * y), torch.sin(k * x) * torch.cos(k * y)])
+    amplitude = ((velocity * shape[:, None]).sum((0, 2, 3)) / (shape**2).sum() / speed).numpy()
+    energy = (velocity**2).sum(0).mean((1, 2)).numpy()
+    scale = state.mesoscopic.get("stability_scale")
+    steps_axis = np.arange(steps + 1)
+    return {
+        "reynolds": reynolds,
+        "cells": cells,
+        "steps": steps,
+        "speed": speed,
+        "nu": nu,
+        "k": k,
+        "tau": float(state.mesoscopic["time_scale"]),
+        "exact": 2 * nu * k**2,
+        "rate": float(-np.polyfit(steps_axis, np.log(amplitude), 1)[0]),
+        "time": steps_axis,
+        "amplitude": amplitude,
+        "energy": energy / energy[0],
+        "velocity": velocity.numpy(),
+        "scale": None if scale is None else (scale.min().item(), scale.max().item()),
+        "seconds": seconds,
+    }
+
+
+COLLISIONS = {
+    "BGK": BGKCollision(),
+    "entropic BGK": EntropicBGKCollision(stabilizer=EntropicStabilizerConfig(input_dists=["F", "Feq"])),
+    "MRT": MRTCollision(basis="central_hermite"),
+    "KBC": KBCCollision(basis="hermite", stabilizer=KBCStabilizerConfig()),
+}
+results = {name: run_vortex(collision) for name, collision in COLLISIONS.items()}
+for name, result in results.items():
+    error = result["rate"] / result["exact"] - 1
+    print(f"{name:13s} {result['rate']:.6f} per step, closed form {result['exact']:.6f}, error {error:+.3%}, {result['seconds']:.2f} s")
+low, high = results["entropic BGK"]["scale"]
+print(f"entropic alpha stays between {low:.3f} and {high:.3f}")
+```
+
+Each collision is one block, such as `MRTCollision(basis="central_hermite")`, and nothing else in the case changes.
+A composed case holds the same blocks as presets in `configs/collision/`.
+All four runs have the same `tau` of 0.63856, so they share one viscosity.
+The entropic BGK collision reads the `alpha` that its stabilizer sets. Its `alpha` stays between 1.982 and 2.017, near the value 2 of plain BGK.
+The four decay rates lie within 0.13% of the closed form.
+
+```{python}
+#| label: fig-decay
+#| fig-cap: "The amplitude of the Taylor–Green vortex under four collisions and the closed form."
+#| fig-alt: "Line chart of the vortex amplitude against the step number. The four collisions and the closed-form exponential lie on one falling curve from 1 to 0.34. A menu switches the view to the kinetic energy and to the deviation from the closed form in percent."
+closed = results["BGK"]
+views = {
+    "amplitude": [("closed form", np.exp(-closed["exact"] * closed["time"]))]
+    + [(name, result["amplitude"]) for name, result in results.items()],
+    "kinetic energy": [("closed form", np.exp(-2 * closed["exact"] * closed["time"]))]
+    + [(name, result["energy"]) for name, result in results.items()],
+    "deviation from the closed form (%)": [
+        (name, 100 * (result["amplitude"] / np.exp(-closed["exact"] * result["time"]) - 1))
+        for name, result in results.items()
+    ],
+}
+for name, values in views["deviation from the closed form (%)"]:
+    print(f"{name:13s} deviation {values[1]:+.2f}% at step 1, {values[11]:+.2f}% at step 11, {values[-1]:+.2f}% at step {closed['steps']}")
+squares = max(np.abs(result["energy"] - result["amplitude"] ** 2).max() for result in results.values())
+print(f"largest gap between the energy and the squared amplitude: {squares:.1e}")
+fig_decay = go.Figure()
+for view, lines in views.items():
+    for name, values in lines:
+        fig_decay.add_scatter(
+            x=closed["time"],
+            y=np.round(values, 6),
+            mode="lines",
+            name=name,
+            legendgroup=name,
+            visible=view == "amplitude",
+            line={"dash": "dash", "color": "white"} if name == "closed form" else {},
+        )
+sizes = [len(lines) for lines in views.values()]
+buttons = []
+for index, view in enumerate(views):
+    visible = [i == index for i, size in enumerate(sizes) for _ in range(size)]
+    buttons.append(
+        {"label": view, "method": "update", "args": [{"visible": visible}, {"yaxis.title.text": view, "yaxis.autorange": True}]}
+    )
+fig_decay.update_layout(
+    title="Decay of the Taylor–Green vortex, 32 by 32 cells, Re = 40, Ma = 0.1",
+    xaxis_title="step",
+    yaxis_title="amplitude",
+    height=440,
+    updatemenus=[{"buttons": buttons, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+)
+fig_decay
+```
+
+The four curves lie on the closed form. Pick the deviation view to see what is left.
+All four runs fall 0.93% below the closed form at step 1 and settle near -0.6% by step 11. Then the deviation shrinks slowly toward zero.
+Pick the energy view for the second closed form. The kinetic energy equals the square of the amplitude to 1e-5.
+
+## Step 4: measure the Reynolds number from the decay
+
+The decay rate gives a viscosity, `nu = rate / (2 k^2)`, and the viscosity gives a Reynolds number, `Re = U L / nu`.
+That number equals the stated one when the run follows the closed form. The next cell runs the same four collisions at a Reynolds number of 400, where `tau` is 0.51386.
+It then computes the relative error of the measured Reynolds number at both Reynolds numbers.
+Every error is below 0.17%, and the order of the collisions is the same at both numbers.
+
+```{python}
+#| label: reynolds
+results_400 = {name: run_vortex(collision, reynolds=400.0) for name, collision in COLLISIONS.items()}
+by_reynolds = {REYNOLDS: results, 400.0: results_400}
+
+
+def reynolds_error(result):
+    measured = result["speed"] * result["cells"] / (result["rate"] / (2 * result["k"] ** 2))
+    return measured / result["reynolds"] - 1
+
+
+for reynolds, group in by_reynolds.items():
+    errors = {name: reynolds_error(result) for name, result in group.items()}
+    print(f"Re {reynolds:5.0f}, tau {next(iter(group.values()))['tau']:.5f}: " + ", ".join(f"{name} {error:+.3%}" for name, error in errors.items()))
+```
+
+```{python}
+#| label: fig-reynolds
+#| fig-cap: "The error of the Reynolds number that each collision measures from its decay."
+#| fig-alt: "Grouped bar chart of the relative error of the measured Reynolds number in percent for four collisions at the stated Reynolds numbers 40 and 400. Every bar is below one percent."
+fig_reynolds = go.Figure()
+for reynolds, group in by_reynolds.items():
+    fig_reynolds.add_bar(
+        x=list(group),
+        y=[100 * reynolds_error(result) for result in group.values()],
+        name=f"Re = {reynolds:.0f}",
+        text=[f"{100 * reynolds_error(result):+.2f}%" for result in group.values()],
+    )
+fig_reynolds.update_layout(
+    title="Error of the Reynolds number measured from the decay",
+    yaxis_title="relative error (%)",
+    barmode="group",
+    height=380,
+)
+fig_reynolds
+```
+
+## Step 5: look at the vorticity
+
+The last figure shows the field behind the numbers. The vorticity of the vortex is `omega = 2 U k cos(kx) cos(ky) exp(-2 nu k^2 t)`.
+The cell computes the vorticity of the BGK run by central differences at eleven times, one every 30 steps.
+It also computes the closed-form field on the same cells with the same central differences. It prints the largest gap as a share of the peak.
+
+```{python}
+#| label: fig-field
+#| fig-cap: "The vorticity of the BGK run at eleven times."
+#| fig-alt: "Heat map of the vorticity on a 32 by 32 grid, with a time slider. Four vortices of alternating sign sit in the box. Their color fades toward white as the time grows."
+bgk = results["BGK"]
+cells, k, speed = bgk["cells"], bgk["k"], bgk["speed"]
+centers = np.arange(cells) + 0.5
+xx, yy = np.meshgrid(centers, centers, indexing="ij")
+
+
+def vorticity(velocity):
+    dv_dx = (np.roll(velocity[1], -1, axis=0) - np.roll(velocity[1], 1, axis=0)) / 2
+    du_dy = (np.roll(velocity[0], -1, axis=1) - np.roll(velocity[0], 1, axis=1)) / 2
+    return dv_dx - du_dy
+
+
+def closed_vorticity(step):
+    return 2 * speed * np.sin(k) * np.cos(k * xx) * np.cos(k * yy) * np.exp(-bgk["exact"] * step)
+
+
+marks = list(range(0, bgk["steps"] + 1, 30))
+fields = {step: vorticity(bgk["velocity"][:, step]) for step in marks}
+gaps = [np.abs(fields[step] - closed_vorticity(step)).max() / closed_vorticity(0).max() for step in marks]
+print(f"{len(marks)} frames, the largest gap to the closed form is {max(gaps):.3%} of the peak")
+print(f"peak vorticity {fields[0].max():.5f} at step 0 and {fields[marks[-1]].max():.5f} at step {marks[-1]}")
+
+
+def heat(step):
+    return go.Heatmap(
+        x=centers,
+        y=centers,
+        z=np.round(fields[step].T, 7),
+        zmin=-fields[0].max(),
+        zmax=fields[0].max(),
+        colorscale="RdBu",
+        colorbar={"title": "vorticity"},
+    )
+
+
+fig_field = go.Figure(data=[heat(marks[0])])
+fig_field.frames = [go.Frame(name=str(step), data=[heat(step)]) for step in marks]
+fig_field.update_layout(
+    title="Vorticity of the BGK run",
+    xaxis_title="x (cells)",
+    yaxis={"title": "y (cells)", "scaleanchor": "x"},
+    height=520,
+    sliders=[
+        {
+            "active": 0,
+            "currentvalue": {"prefix": "step = "},
+            "pad": {"t": 40},
+            "steps": [
+                {
+                    "label": str(step),
+                    "method": "animate",
+                    "args": [[str(step)], {"mode": "immediate", "frame": {"duration": 0, "redraw": True}}],
+                }
+                for step in marks
+            ],
+        }
+    ],
+)
+fig_field
+```
+
+Drag the slider. The four cells keep their places and their signs, and only their strength falls.
+The closed-form field differs from the run by 0.39% of the peak at most.
+The peak falls from 0.02231 to 0.00764, which is 34% of its start. The amplitude of the run falls to the same 34%.
+
+## What to look for
+
+- **The decay rate.** Every collision recovers the closed form. At a Reynolds number of 40 the error of the rate is 0.049% (entropic BGK), 0.063% (BGK), 0.105% (KBC) and 0.127% (MRT).
+- **The Reynolds number.** The measured number sits above the stated one by at most 0.17% at both 40 and 400. The order of the four collisions does not change between them.
+- **The stabilizer.** The entropic BGK collision keeps `alpha` between 1.982 and 2.017. Its decay rate is the closest to the closed form, and BGK is next.
+- **The start.** All four runs lose 0.93% of their amplitude against the closed form in step 1. They settle near -0.6% by step 11.
+- **The energy.** The kinetic energy equals the square of the amplitude, so one closed form gives both.
+
+## Try it
+
+The cell below runs BGK and MRT on 16, 32 and 64 cells at the same Reynolds and Mach numbers.
+The number of steps grows with the cell count, so that every run covers the same fall of the amplitude.
+To try the other change, set `REYNOLDS` in the case cell and run the page again.
+The error of the decay rate against the closed form is the number to watch.
+
+```{python}
+#| label: refine
+refined = {}
+for cells in (16, 32, 64):
+    steps = STEPS * cells // CELLS
+    for name in ("BGK", "MRT"):
+        result = results[name] if cells == CELLS else run_vortex(COLLISIONS[name], cells=cells, steps=steps)
+        refined[name, cells] = result
+        error = result["rate"] / result["exact"] - 1
+        print(f"{name:3s} {cells:3d} cells, {steps:3d} steps, tau {result['tau']:.4f}: amplitude {result['amplitude'][-1]:.4f}, error {error:+.3%}, {result['seconds']:.2f} s")
+```
+
+The error of MRT falls from 0.166% to 0.127% and then to 0.090% as the cells double. The error of BGK grows from 0.018% to 0.063% and then to 0.071%.
+All six errors stay below 0.2%. The trend of the error with the cell count differs between the two collisions.
+
+## Where this lives in Neurde
+
+- [Collisions and stabilizers in Python](../api/collisions.qmd) lists the four collision configs, the stabilizers and the registries.
+- [Collisions](../lattice-boltzmann/collisions.qmd) explains what each collision relaxes.
+- [Units reference](../units/index.qmd) derives the viscosity and `tau` from the Reynolds and Mach numbers.
+- [Physics config in Python](../api/physics.qmd) lists `WeaklyCompressibleParameters`.
+- [Using Neurde from Python](../tutorials/library.qmd) builds and steps a run without Hydra.

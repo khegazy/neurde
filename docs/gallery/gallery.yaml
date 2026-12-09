@@ -1,0 +1,238 @@
+# The record of how each picture of the gallery page (index.qmd) was made.
+#
+# A run is a simulation, and a render is one image and one video that
+# scripts/gallery_render.py makes from a run. The runs were made on one NVIDIA RTX 5090 with
+# the commands below. A rollout is 0.5 to 37 GB, so the rollouts are deleted after the renders
+# and are not in the repository. Only the pictures and this record are.
+#
+# Every run records lean:
+#   io=hdf5_async_compression io.record_populations=false io.record_equilibria=false
+# and is started with
+#   python -m neurde.apps.simulate case=<case> launch.device=cuda paths.data_root=<dir> <recording> <overrides>
+# The key `compiled` says whether the run used `launch.compile`. The physics agrees between the
+# two to the roundoff of float64 (1e-14 over 200 steps, measured on orszag_tang_dugks).
+#
+# A render is
+#   python scripts/gallery_render.py <rollout.h5> --out <dir> --name <id> <args>
+# with the arguments listed under `args`. The still of a render is the frame at the fraction
+# of the run that `still` gives.
+commit: 20558cf3a
+note: >-
+  The runs were made from commit 20558cf3a plus the later commits that change only the case
+  files of acoustic/double_slit and compressible_mhd/orszag_tang_vortex and add the renderer.
+runs:
+  cylinder:
+    case: flow_around_objects/cylinder
+    overrides: [case.discretization.temporal.grid=2000, io.save_every_n=4]
+    grid: [500, 300]
+    steps: 2000
+    compiled: false
+  cylinder_sl:
+    case: flow_around_objects/cylinder_sl
+    overrides: [io.save_every_n=2]
+    grid: [500, 300]
+    steps: 4139
+    compiled: true
+  cylinder_dugks:
+    case: flow_around_objects/cylinder_dugks
+    overrides: [io.save_every_n=40]
+    grid: [500, 300]
+    steps: 4733
+    compiled: true
+    note: Stopped with SIGTERM at t = 101 of the horizon t = 450, 22 percent of the run. The run takes 5 hours.
+  cylinder_ma2:
+    case: ibm/cylinder_ma2
+    overrides: [io.save_every_n=10]
+    grid: [1600, 1600]
+    steps: 3000
+    compiled: false
+  blast:
+    case: compressible_mhd/blast_wave
+    overrides: [io.save_every_n=4]
+    grid: [256, 256]
+    steps: 2150
+    compiled: false
+  orszag_tang:
+    case: compressible_mhd/orszag_tang_vortex
+    overrides:
+      - collision=regularized
+      - case.discretization.spatial.grid=[256,256]
+      - case.discretization.temporal.grid=3400
+      - io.save_every_n=7
+    grid: [256, 256]
+    steps: 3400
+    compiled: false
+  orszag_tang_dugks:
+    case: compressible_mhd/orszag_tang_dugks
+    overrides: [io.save_every_n=2]
+    grid: [256, 256]
+    steps: 3457
+    compiled: false
+  orszag_tang_sl:
+    case: compressible_mhd/orszag_tang_sl
+    overrides: [io.save_every_n=2]
+    grid: [256, 256]
+    steps: 1729
+    compiled: false
+  slit:
+    case: acoustic/double_slit
+    overrides: [io.save_every_n=1]
+    grid: [300, 600]
+    steps: 500
+    compiled: true
+  dipole:
+    case: acoustic/rotating_dipole
+    overrides: [io.save_every_n=3]
+    grid: [700, 700]
+    steps: 1500
+    compiled: true
+  quad:
+    case: acoustic/at_quadrupole
+    overrides: [io.save_every_n=5]
+    grid: [700, 700]
+    steps: 1500
+    compiled: true
+  chirp:
+    case: acoustic/chirp_dipole
+    overrides: [io.save_every_n=2]
+    grid: [400, 400]
+    steps: 1500
+    compiled: true
+  line:
+    case: acoustic/line_source
+    overrides: [io.save_every_n=8]
+    grid: [1000, 300]
+    steps: 2000
+    compiled: true
+  shear:
+    case: doubly_periodic/shear_layer
+    overrides: [io.save_every_n=40]
+    grid: [512, 512]
+    steps: 20000
+    compiled: false
+  osc:
+    case: flow_around_objects/cylinder_oscillating
+    overrides: [io.save_every_n=50]
+    grid: [700, 280]
+    steps: 30000
+    compiled: false
+  kolmo:
+    case: kolmogorov/Re-50k_Ma-1en1
+    overrides: [io.save_every_n=25]
+    grid: [256, 256]
+    steps: 5000
+    compiled: false
+  expand:
+    case: ibm/cylinder_expand
+    overrides: [io.save_every_n=2]
+    grid: [200, 200]
+    steps: 500
+    compiled: false
+  tgv128:
+    case: taylor_green_vortex/Re-1600_Ma-1en1_3d
+    overrides:
+      - case.discretization.spatial.grid=[128,128,128]
+      - case.discretization.temporal.grid=9000
+      - case.physics.parameters.reynolds=1600
+      - io.save_every_n=30
+    grid: [128, 128, 128]
+    steps: 9000
+    compiled: true
+  sod:
+    case: sod/lbm_1d
+    overrides: [io.save_every_n=10]
+    grid: [3001]
+    steps: 1000
+    compiled: true
+renders:
+  - id: cylinder_lbm
+    run: cylinder
+    args: --view schlieren:density --png 1.0 --video --width 1100
+    still: 1.0
+  - id: cylinder_sl
+    run: cylinder_sl
+    args: --view schlieren:density --png 1.0 --video --width 1000
+    still: 1.0
+  - id: cylinder_dugks
+    run: cylinder_dugks
+    args: --view schlieren:density --png 1.0 --video --width 1000
+    still: 1.0
+  - id: cylinder_mach_sonic
+    run: cylinder
+    args: --view "field:mach@inferno#0,2^1" --line-color black --png 0.9 --video --width 1000
+    still: 0.9
+  - id: cylinder_divergence
+    run: cylinder
+    args: --view divergence --png 0.9 --video --width 1000
+    still: 0.9
+  - id: cylinder_ma2
+    run: cylinder_ma2
+    args: --view "field:mach@inferno#0,2^1" --view divergence --crop 0,1000,400,1200 --line-color black --png 1.0 --video --width 700
+    still: 1.0
+  - id: blast_wave
+    run: blast
+    args: --view field:density --view schlieren:density --layout 1x2 --until 0.8 --png 1.0 --video --width 640
+    still: 1.0
+  - id: orszag_tang
+    run: orszag_tang
+    args: --view field:density --png 0.6 --video --width 800
+    still: 0.6
+  - id: orszag_tang_dugks
+    run: orszag_tang_dugks
+    args: --view field:density --png 0.6 --video --width 800
+    still: 0.6
+  - id: orszag_tang_sl
+    run: orszag_tang_sl
+    args: --view field:density --png 0.6 --video --width 800
+    still: 0.6
+  - id: double_slit
+    run: slit
+    args: --view field:pressure@RdBu_r --until 0.6 --crop 0,300,0,450 --png 0.9 --video --width 600
+    still: 0.9
+  - id: rotating_dipole
+    run: dipole
+    args: --view field:pressure@RdBu_r --until 0.45 --png 1.0 --video --width 800
+    still: 1.0
+  - id: acoustic_quadrupole
+    run: quad
+    args: --view field:pressure@RdBu_r --until 0.38 --png 1.0 --video --width 700
+    still: 1.0
+  - id: chirp_dipole
+    run: chirp
+    args: --view field:pressure@RdBu_r --until 0.22 --png 1.0 --video --width 700
+    still: 1.0
+  - id: line_source
+    run: line
+    args: --view field:pressure@RdBu_r --until 0.5 --png 1.0 --video --width 1000
+    still: 1.0
+  - id: shear_layer
+    run: shear
+    args: --view vorticity --png 0.5 --video --width 900
+    still: 0.5
+  - id: shear_layer_q
+    run: shear
+    args: --view q --png 0.6 --video --width 900
+    still: 0.6
+  - id: cylinder_heaving
+    run: osc
+    args: --view vorticity --crop 0,668,0,280 --png 0.9 --video --width 1200
+    still: 0.9
+  - id: kolmogorov
+    run: kolmo
+    args: --view vorticity --png 0.6 --video --width 800
+    still: 0.6
+  - id: cylinder_expand
+    run: expand
+    args: --view field:pressure@RdBu_r --png 0.5 --video --width 800
+    still: 0.5
+  - id: taylor_green_3d
+    run: tgv128
+    args: >-
+      two steps. python scripts/gallery_q3d.py <rollout.h5> --out <q3d>, then
+      pvbatch --force-offscreen-rendering scripts/gallery_pvbatch.py <q3d> <frames> --last-frame 200,
+      then ffmpeg -framerate 30 -i <frames>/f%05d.png -vf scale=1024:1024 -c:v libx264 -pix_fmt yuv420p -crf 20
+    still: frame 150
+  - id: sod
+    run: sod
+    args: the stock plot, python -m neurde.apps.visualize <rollout.h5> "++rollout_plots.rollout.fields=[density,velocity,pressure]" ++rollout_plots.rollout.mode=snapshot "++rollout_plots.rollout.time_indices=[-1]"
+    still: 1.0

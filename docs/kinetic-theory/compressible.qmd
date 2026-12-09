@@ -1,0 +1,524 @@
+---
+title: "Compressible Fluids"
+date: 2026-06-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+  - name: Antonio Lara Benitez
+---
+
+This page describes the `compressible_fluids` physics on the lattice and on the finite-volume solver.
+It covers the moments of the populations, the conservation of the collision and the cost of the Newton solve.
+It also covers forcing and shocklets, the convective time axis and the Prandtl number on both solvers.
+The last sections cover the two moments that the lattice cannot carry, the frames of the viscosity and the override of the convection velocity.
+The isothermal `mhd` physics is on [Magnetohydrodynamics](mhd.qmd). The `compressible_mhd` physics is on [Compressible MHD](compressible-mhd.qmd).
+
+# Lattice (`lattice`)
+
+| Field                | Role                                                            |
+| -------------------- | --------------------------------------------------------------- |
+| `type`               | `D1Q3`, `D2Q9` or `D3Q27`                                       |
+| `shifts`             | Optional per-dimension shift list. Defaults to zeros if omitted |
+| `use_static_weights` | Boolean for static lattice weights where applicable             |
+
+## Moments of the populations
+
+`F` carries density and momentum, $\sum_i F_i=\rho$ and
+$\sum_i F_i\boldsymbol{c}_i=\rho\boldsymbol{u}$. `G` carries energy, and its
+zeroth moment is **twice** the energy density,
+
+$$
+\sum_i G_i = 2\rho E ,
+$$
+
+with $E$ the specific total energy. The factor of 2 is a convention of the whole
+`G` family, not a stray constant. The Maxwellian heat flux is
+$2\rho H\boldsymbol{u}$. The Levermore targets for
+`G` are $[2E,\,2\boldsymbol{u}H]$ per unit density
+(`neurde/equilibrium_closures/numeric/levermore.py`). Also,
+`finalize_step_observables` recovers $E=\tfrac12\sum_i G_i/\rho$. The physics declares it
+as `Moment("energy_density", Term("G", 0, 0.5))` (the `lbm` model of `CompressibleFluids`). The
+half is therefore written where the moment is, and `physics.moments(dists)["energy_density"]` is
+$\rho E$. A recorded `G`
+therefore does not satisfy $\sum_i G_i=\rho\,E_{\text{recorded}}$. The energy
+dimension of its unit label (`energy_density`, see
+[Units](../utils/units.qmd#population-units-are-physics-derived)) does not change,
+since a dimensionless factor is not a unit.
+`test_compressible_energy_temperature_pressure_chain` pins the chain from `G` to
+`specific_energy`.
+
+The `gt` population of the DUGKS solver is not on this convention. Its energy is
+$\rho E=\sum_i \tfrac12|\boldsymbol{v}_i|^2 f_i+\sum_j g_j$ with no factor of 2
+[@Kallikounis2022, Eq. 8]. The physics declares it as
+`Moment("energy_density", Term("ft", 2, 0.5), Term("gt", 0))`
+(the `finite_volume` model of `CompressibleFluids`, which also names its populations `ft`, `gt` and
+equilibria `feq`, `geq`). The collision
+conserves only that sum, not its two parts. The total-energy population
+$h_i=\tfrac12|\boldsymbol{v}_i|^2 f_i+g_i$ therefore has the same role as the LBM's $G$ (up to
+the factor 2), and $\rho E=\sum_i h_i$ is one zeroth moment.
+Where the LBM doubling comes from is not established. The citation of the physics
+[@Saadat2019] covers the relaxation times, not the moment convention. Changing the convention to
+$\sum_i G_i=\rho E$ would move these items:
+
+- the equilibrium targets of the Levermore closure,
+- the heat flux,
+- the $q$ correction,
+- every trained learned closure $G$ checkpoint,
+- every recorded $G$ array.
+
+It would also break agreement with existing baselines by construction. The change is not worth making without a reason
+stronger than tidiness.
+
+## Total energy is conserved by the collision
+
+In a closed periodic box the collision conserves $\sum_i F_i$, $\sum_i F_i\boldsymbol{c}_i$ and
+$\sum_i G_i$ to rounding, step after step (`tests/solver/lbm/test_conservation.py`). It does so also
+where the temperature varies and through the entropic stabilizer, which only changes the
+relaxation rate. For that, the $G$ equilibrium must reproduce $2\rho E$ exactly. A BGK step
+changes $\sum_i G_i$ by $(\sum_i G^{\mathrm{eq}}_i - \sum_i G_i)/\tau$, so every step creates or destroys
+whatever the equilibrium misses in its zeroth moment.
+
+A probe that is not part of the repository measured the drifts of this section. The commit of 2026-10-11 recorded them.
+
+The Levermore equilibrium comes from a Newton solve. The solve stops when the residual of every moment is
+below `atol` (`1e-6`, the default of `LevermoreClosure.atol`), so the equilibrium missed by up to that
+much. A uniform state has zero residual (the solve is exact there) and lost nothing, which hid
+the miss. A state at rest with $T = 0.2 + 0.02\sin y$ gained $7.6 \times 10^{-5}$ in $\sum_i G_i = 384$
+per step. The compressible conservation test case gained $9.4 \times 10^{-7}$ over 8 steps. A
+closed box with a temperature gradient gained $1.1 \times 10^{-4}$ per step. The drift scaled with
+the tolerance (7.6e-5, 1.1e-7, 6e-9, 5e-11 per step at `atol` = 1e-6, 1e-8, 1e-10, 1e-12).
+`maxent_newton_solve` now solves the zeroth moment exactly after the iteration. Its multiplier
+enters as $f = \exp(\log w + \lambda_0 + \boldsymbol{\lambda}\cdot\boldsymbol{c})$, so the exact $\lambda_0$
+is a logarithm, not an iteration. The first moments (the heat flux of $G$) stay accurate to `atol`.
+This does not matter, because the collision conserves only the zeroth moment. The drift is now $10^{-15}$ per step at
+`atol = 1e-6`. The change moves a rollout by what the missing moment had added. That is $10^{-5}$ of
+a state after 60 steps on the shipped Levermore cases, largest on the shock tube `sod/lbm_1d`
+at $5 \times 10^{-5}$.
+
+### Cost of the Newton solve
+
+A probe that is not part of the repository measured the numbers of this subsection. The commit of 2026-10-13 recorded them.
+
+A cell's Newton iterations depend on no other cell's, and most cells need one. Warm-started from
+the last step's multipliers, 65% of a cylinder's cells are done after one iteration. So are 58% of a scramjet's and 96% of a shock
+tube's. After three iterations, 98% of the first two are done.
+`maxent_newton_solve` reads the device after
+the first iteration of a solve of at least 16384 cells. Once under half of the cells being
+iterated remain unfinished, it sets the others aside and goes on with the rest (`compact_fraction`,
+`compact_min_cells`). The answer is the same cell by cell. Below that size a solve costs its
+launches and its device read (0.59 ms at 2.5k cells, 0.62 at 15k, 1.56 at 150k). Dropping
+cells gains nothing. The cylinder at 500 x 300 is 4.07 against 4.12 ms per step. At a million
+cells the solve is bound by its cells. The real app takes 36.8 to 31.9 ms per step on a
+shock tube of 1M cells. It takes 93.4 to 82.5 ms on a 1500 x 900 cylinder (one run each, compiled,
+RTX 5090, fp64). The FLOP counters of `NewtonStats` sum over the cells that an iteration
+computed.
+
+## Mechanical forcing and shocklets
+
+For a compressible fluid, a momentum force alone does not fully specify the
+thermodynamics. The continuum source terms are
+
+$$
+\partial_t(\rho\boldsymbol{u}) + \cdots = \boldsymbol{F},
+\qquad
+\partial_t(\rho E) + \cdots =
+\boldsymbol{u}_{*}\!\cdot\!\boldsymbol{F} + Q,
+$$
+
+where `Q` selects the heating or cooling policy and
+$\boldsymbol{u}_{*}$ is the consistently time-centred velocity. In Neurde, `F`
+carries density and momentum, and `G` satisfies
+$\sum_i G_i=2\rho E$. A future thermal application must recover the required
+momentum, energy, and higher force moments. Their exact allocation across
+Neurde's `F` and `G` updates requires a Neurde-specific derivation.
+
+The shared `forcing_term` interface can represent `momentum` and `energy`
+sources. Thermal-compressible **LBM** forcing is **not enabled yet**: the Guo
+isothermal applicator refuses Li–Shan-class moments. **DUGKS** ships
+a Wu population source with the stress term, including IBM thermal
+staging (see
+[DUGKS compressible forcing](dugks-compressible-forcing.qmd) and
+[Immersed boundary](immersed-boundary.qmd)).
+Here `energy` means the complete conservative source
+$\boldsymbol{u}_{*}\!\cdot\!\boldsymbol{F}+Q$, not `Q` alone.
+The current isothermal population source follows [@Guo2002a].
+Applying that source only to `F` would leave `G` unsourced, omit mechanical work
+from the total-energy update, and impose an unvalidated thermal policy.
+One analysis [@Li2023] shows
+that a thermal-compressible LBM force also needs third-order force information.
+Without it, the heat flux is erroneous.
+
+A special force does not insert shocklets. Large-scale forcing sustains the
+turbulence, and nonlinear compressions steepen into local weak shocks.
+One scheme [@Petersen2010]
+separately controls solenoidal and dilatational injection. Its stationary
+thermal policy sets the internal-energy source to cancel mechanical work, so
+the forcing acts on momentum and the net total-energy source is zero. Another study [@Wang2017] reports solenoidally forced turbulence
+at turbulent Mach numbers 0.5--1.
+
+Conventional linear forcing can also produce turbulent-Mach oscillations and
+temporarily stronger shocklets [@Watanabe2021]. Forcing does not by
+itself make a discretization shock-capable. A further study [@Johnsen2010]
+assesses the turbulence-versus-shock dissipation tradeoff of high-resolution methods
+for compressible turbulence with shock waves.
+
+### Decaying compressible turbulence
+
+The thermal-compressible LBM has no forcing. A decaying run needs none.
+`homogeneous_isotropic_turbulence/compressible_decay_{2d,3d}` start from the fourth
+initial condition of [@Samtaney2001, Sec. II.C]. The velocity is solenoidal and has the
+spectrum $E(k) = A k^4 \exp(-2k^2/k_0^2)$. The density, pressure and temperature are
+uniform. The `mach` of the case is the turbulent Mach number
+$\sqrt{\langle u_i u_i\rangle}/c$ of the paper. The populations start on the
+equilibrium. The paper finds that the initial thermodynamic fluctuations change the
+decay by less than 5 percent below a turbulent Mach number of 0.5.
+
+On D2Q9 the energy-and-flux closure of `G` (`levermore`) has a band of waves of a few cells at low
+viscosity. The entropic stabilizer holds it at a finite amplitude, and the dilatation then holds those waves and no turbulence
+at box Reynolds numbers above $2\times10^4$. The cases use the product-form closure of `G`
+(`extended`), which has no such band. With it the run stays finite to a turbulent Mach number of 0.4 at a base temperature of
+0.2, and to 0.3 at 0.25 only at a high viscosity. A cold and fast cell is where it diverges. The entropic BGK with its stabilizer is
+the only collision that completes every run of the window.
+[the note on the window](https://github.com/khegazy/kinet/blob/main/docs/notes/research/compressible_hit_stability_window.md).
+
+# Convective time axis (`time_convection`)
+
+Every rollout records two clocks (see
+[Time channels](../units/time-channels.qmd)): `time`, the physical elapsed time, and
+`time_convection`, the dimensionless convective time
+
+$$
+t_\mathrm{conv}(n) \;=\; \frac{n}{N_\mathrm{ref}},
+\qquad
+N_\mathrm{ref} \;=\; \frac{\max_i N_i}{u_\mathrm{conv}},
+$$
+
+where
+
+- $n$ is the accepted-step count,
+- $N_i$ are the grid extents in cells (the formula uses the **longest** axis),
+- $u_\mathrm{conv}$ is the convection velocity in lattice units (cells per step).
+
+Hence $N_\mathrm{ref}$ is a number of time steps
+and $t_\mathrm{conv}$ counts elapsed domain crossings.
+
+## Default convection velocity: the reference sound speed
+
+Unlike the athermal physics, compressible fluids derive **no** characteristic
+flow velocity. `mach` is optional, the shock benchmarks (Sod, Lax, …) have no
+single advective speed, and nothing in
+`update_spatial_variables` produces a `velocity_init`. The default is
+therefore the ideal-gas reference sound speed at the lattice's temperature
+anchor:
+
+$$
+u_\mathrm{conv} \;=\; c_\mathrm{ref} \;=\; \sqrt{\gamma\,R_\mathrm{specific}\,T_\mathrm{ref}},
+$$
+
+with $\gamma =$ `specific_heat_ratio` and $R_\mathrm{specific}$ resolved by the
+usual precedence (`R_specific` > `molar_mass` > `fluid` > air). The reference
+temperature is the lattice anchor converted to physical units,
+
+$$
+T_{\mathrm{ref},p} \;=\; \theta_0\,C_T,
+\qquad
+\theta_0 = \texttt{lattice.reference\_temperature},
+$$
+
+so the resolver returns a genuine physical speed (m/s under SI). In the
+**lattice** frame the compressible anchoring pins $R_\mathrm{lat} = 1$ via
+$C_T = T_{\mathrm{ref},p}/\theta_0$ ([@Frapolli2020, Sec. 2.1] convention), which
+collapses the same expression to
+
+$$
+c_\mathrm{ref}^{\,l} \;=\; \sqrt{\gamma\,\theta_0},
+\qquad
+N_\mathrm{ref} \;=\; \frac{\max_i N_i}{\sqrt{\gamma\,\theta_0}}.
+$$
+
+One unit of $t_\mathrm{conv}$ is thus one acoustic transit of the longest axis.
+It is the natural non-dimensional clock for a Riemann problem, where the wave fan
+reaches the boundary near $t_\mathrm{conv} \approx 1$ at any resolution. For
+D2Q9 ($\theta_0 = 1/3$) with $\gamma = 1.4$ this gives
+$c_\mathrm{ref}^{\,l} = 0.683$ cells/step.
+
+This replaces the previous definition. That definition was a bare cell count
+($N_\mathrm{ref} = N_y$, no velocity at all), despite a comment that claimed it was
+"based on grid size and velocity". The _Time channels_ section of
+[`docs/units/time-channels.qmd`](../units/time-channels.qmd) documents the two-clock convention.
+
+## Cases that do define a flow speed
+
+A case's `parameters_calculator` can write a `velocity_init`. The supersonic cylinder does so
+and sets the far-field inlet speed
+$u_\infty = \mathrm{Ma}\,c_{s,\mathrm{init}}$. When a case writes one, that flow speed
+takes precedence over $c_\mathrm{ref}$ automatically and gives inlet-crossing
+(advective) time with no config change:
+
+$$
+u_\mathrm{conv} \;=\; u_\mathrm{init} \;=\; \mathrm{Ma}\,c_{s,\mathrm{init}}.
+$$
+
+## The Prandtl number in the lattice Boltzmann step
+
+The energy population relaxes at the thermal rate $\omega_1 = 1/\tau_G$, with
+$\tau_G = \tfrac12 + (\tau_F-\tfrac12)/\mathrm{Pr}$ (the momentum time $\tau_F$ is the one the mass
+collision applied, `momentum_time_scale`). It relaxes toward a quasi-equilibrium $g^*$ that differs from
+$g^{eq}$ by the viscous work of the stress, $q^*-q^{eq} = 2\,\boldsymbol{u}\cdot(\Pi-\Pi^{eq})$ (the 2 is
+`G`'s doubled energy, [@Saadat2021, Eq. 2]):
+
+$$
+G' = G + \omega_1 (G^{eq}-G) + (\omega-\omega_1)(G^{eq}-g^*),
+\qquad \omega = 1/\tau_F .
+$$
+
+Neurde collides `G` at $\omega$ like `F`, so a collision's own treatment of the populations applies to
+it. Neurde adds $(\omega-\omega_1)(G - g^*)$ afterwards. Of that, only the part in the heat flux changes the
+transport. `LatticeCorrections.heat_flux_excess` (`neurde/physics_schemes/compressible_fluids/corrections.py`, the `corrections` member of the physics) is that part: the population
+$W(T)\,\boldsymbol{c}\cdot(\boldsymbol{\varsigma}-(q^*-q^{eq}))/T$ for the flux
+$\boldsymbol{\varsigma}=\sum_i \boldsymbol{c}_i(G_i-G_i^{eq})$. Neurde builds the correction on the nodes of the lattice, not on
+the shifted velocities. This way it carries a flux and no mass on a shifted lattice.
+
+The two halves do different jobs. $\varsigma$ makes the conductivity $\kappa = C_p(\tau_G-\tfrac12)\,p$
+[@Saadat2021, Eq. 95] and so the Prandtl number. $q^*-q^{eq}$ keeps the viscous heating, $(1/\omega-\tfrac12)\,
+\boldsymbol{u}\cdot Z$ [@Saadat2021, Eq. 85], independent of it. Until 2026-10-20 the correction held only the
+second, with the wrong sign. The first was missing. Heat conduction relaxed at $\omega$ whatever
+the Prandtl number was. `tests/physics_schemes/compressible_fluids/test_collisions.py` checks three things for every collision
+that runs on the physics:
+
+- The flux moment of one collide matches these expressions.
+- The entropy mode of an isobaric temperature wave decays at a rate proportional to $1/\mathrm{Pr}$.
+- The shape of the viscous heating of a shear wave does not move with $\mathrm{Pr}$.
+
+## Two moments the lattice cannot carry
+
+The D1Q3, D2Q9 and D3Q27 nodes are $\{-1,0,1\}$ per axis, so two moments of the Maxwellian are out of
+their reach. The collision restores each moment by extending an equilibrium, not by another closure.
+
+### The third-moment anomaly of `F`
+
+$c^3 = c$ on every node, so the diagonal third moment of any population is its momentum. No
+equilibrium on the lattice carries the Maxwellian's $3p\,v_a + \rho v_a^3$. It is off by
+$\tilde Q_{aaa} = \rho v_a(1-3RT) - \rho v_a^3$ [@Saadat2021, Eq. 27]. Here $v = u - s$ is the velocity in the
+lattice frame, the one the nodes are integers in. The momentum equation is then right only at
+$T = 1/3$ and $u \to 0$. A diagonal shear wave decays at $1 + (1-3T)/(2T)$ times the viscosity of an axial
+one (twice, at the $T = 0.2$ of the supersonic cases). An entropy wave along a flow of speed 0.2
+decays 28 % too fast.
+
+`LatticeCorrections.anomaly_compensation` extends the diagonal pressure of `F`'s equilibrium by
+$(\tau-\tfrac12)\,\partial_a \tilde Q_{aaa}/\rho$ [@Saadat2021b, Eq. 32] and [@Saadat2021, Eqs. 28-31]. The
+extension is a population of second moment $\delta_{ab}$ on one diagonal entry and nothing else (the second Hermite
+polynomial of the axis), relaxed by $\omega$. Here $\tau$ is the time the mass collision applied. The energy
+flux carries the matching half, $q^*-q^{eq} = 2\,\boldsymbol{u}\cdot(\Pi-\Pi^{eq}+\tfrac12\nabla\!\cdot\!\tilde Q)$
+[@Saadat2021, Eq. 46], so the viscous heating follows the extended stress.
+
+The derivative is the central difference. The original formulation [@Saadat2021] takes it first-order upwind in $u$ for supersonic
+flow, on a standard lattice. On the shifted lattice, the upwind form stopped the Mach-1.8 immersed-boundary cylinder (step 34) and the scramjet (step 81). It also stopped the Mach 1.2 and 1.4 of the same obstacle. The central difference runs both to
+1000 steps. It keeps the cylinder's shift window at 0.3 to 0.6 (upwind: 0.4 to 0.58). The stagnation density is the same
+(to 0.2 %), and no oscillation appears upstream of the stagnation point.
+
+A probe that is not part of the repository measured the 28 % and the cylinder and scramjet runs of this subsection. The commit of 2026-10-20 recorded them.
+
+### The flux-tensor defect of `G`
+
+The heat flux $G$ relaxes sets the conductivity, and it is the divergence of
+$R_{ab} = \sum_i c_{ia}c_{ib}G^{eq}_i$ [@Saadat2021, Eq. 78]. The gas's value is $(H + u^2/2)P + p\,uu$, which is
+$2pC_pT$ on the diagonal at rest (the 2 is `G`'s doubled energy). The default closure is the maximum-entropy
+one that fixes the energy and its flux [@Tran2022, Eqs. 9 and 12]. The supersonic cases use it because it
+stays positive. It leaves $R_{xx} = 2pC_vT$, so the thermal diffusivity is $\nu/(\gamma\,\mathrm{Pr})$ at rest
+instead of $\nu/\mathrm{Pr}$. In a moving gas the diffusivity falls with the speed (a quarter of its value at rest at
+$u = 0.2$, negative at 0.3, at $T = 0.2$). The closure [@Tran2022, Eq. 4] states the conductivity as exact. It
+tests only a Sod tube and a cylinder's pressure and stand-off, which do not depend on it.
+
+`LatticeCorrections.energy_flux_defect` is what the equilibrium lacks, $\Delta R_{ab} = R_{ab} - \sum_i c_{ia} c_{ib}G^{eq}_i$ (lab-frame links, $2\rho(RT)^2\delta_{ab}$ at rest). Neurde measures it from the equilibrium itself, so
+that a learned `G` receives the same compensation and one that carries $R$ has none. The heat flux $G$ relaxes
+carries $-(\tau_G-\tfrac12)\,\partial_a\Delta R_{ab}$ more. `energy_flux_compensation` adds the population of
+that flux, $-(1-1/2\tau_G)\,W(T)\,\boldsymbol{c}\cdot\nabla\!\cdot\!\Delta R/T$, after the collision. It is built on the nodes, like
+`heat_flux_excess`, so it has no mass on a shifted lattice. The difference is central. A heat flux is
+diffusive, so this adds conduction with a positive coefficient and needs no upwinding. It vanishes on the
+grid-scale checkerboard, so it never drives the mode below.
+
+A periodic 32 x 4 box ($\nu = (\tau - \tfrac12)T_0$, BGK, the entropy mode through
+$d\rho/\rho - dp/(\gamma p)$) gives the following decay rate over $k^2$. The target is $\nu/\mathrm{Pr}$:
+
+| case                          | without | with   | target |
+| ----------------------------- | ------- | ------ | ------ |
+| $\gamma$ 1.4, Pr 0.71         | 0.1058  | 0.1483 | 0.1479 |
+| $\gamma$ 5/3, Pr 0.5          | 0.1260  | 0.2107 | 0.2100 |
+| $\gamma$ 2, Pr 1 ($T = 0.35$) | 0.0527  | 0.1045 | 0.1050 |
+| $T = 0.2$, Pr 0.71, $u = 0.2$ | 0.0101  | 0.0851 | 0.0845 |
+| $T = 0.2$, Pr 0.71, $u = 0.3$ | -0.0038 | 0.0850 | 0.0845 |
+
+A probe that is not part of the repository measured the table. The commit of 2026-10-20 recorded it.
+`tests/physics_schemes/compressible_fluids/test_collisions.py` repeats the first three rows of the `with` column within 3 %.
+It holds the last two rows to 2 % of the rate at rest.
+
+### Equilibria that carry $R$, and the cell-scale waves of the default
+
+The product form of the energy population [@Saadat2021, Eqs. 36-38] (`extended` on `G`) carries every moment of
+the nodes up to $R$ in closed form. `tests/equilibrium_closures/test_energy_flux_tensor.py` checks it
+against the operator $O_a = v_a + RT\,\partial_{v_a}$ by automatic differentiation. Its populations change sign where
+the gas is cold and fast. This is why the supersonic cases use the positive maximum-entropy closure [@Tran2022].
+A maximum-entropy closure with $R$ also fixed (six multipliers in 2-D) is positive where it is realizable. It
+conducts exactly, with no defect left for the physics to compensate. It was tried and dropped. It is unstable in a moving
+gas and unrealizable where the gas is cold and fast
+([the issue](https://github.com/khegazy/kinet/blob/main/docs/notes/research/levermore_g_bulk_instability.md#the-r-carrying-closure-in-a-flow-and-why-it-was-dropped)).
+
+[The cell-scale note](https://github.com/khegazy/kinet/blob/main/docs/notes/research/levermore_g_bulk_instability.md) holds the numbers of the next paragraphs, except the two eigenvalues of the checkerboard. It characterized them on 2026-10-21 for D2Q9 (`compressible_fluids`, float64) and closed on 2026-10-22.
+
+The default's omission of $R$ costs more than conduction. Linearized about a gas at rest, the one-step operator
+of the energy-and-flux closure has a band of propagating waves at $k\Delta x$ 2.1 to 2.9. The band grows by up to 1.2 per
+step at low viscosity, at every $T$ from 0.2 to 0.5. This holds in an obstacle-free box, and the explicit $R$ compensation does not touch the band.
+The closures that carry $R$ have, at rest, every
+eigenvalue on the unit circle up to a critical temperature. None grows below it. These closures are the product form and the maximum-entropy one tried above. In a flow the critical temperature
+falls with the lattice-frame speed $u - s$. Along the flow, for $\gamma = 1.4$, it is 0.465 at rest, 0.309 at $v = 0.2$ and 0.171 at
+$v = 0.4$. The 2-D edge is lower at small $v$. The positive closure has no stable temperature beyond
+$v \approx 0.3$. For the product form at $\omega \to 2$ the rest value in $D$ dimensions is
+
+$$
+T_c = 1 - \frac{1}{\sqrt{1 + C_v / D}} = 1 - \sqrt{1 - T^*},
+$$
+
+This value is exact for $D = 1$ and fitted to five digits for $D = 2$, 3. It is 0.3333 for D2Q9 at $\gamma = 1.4$, 0.1835 at $\gamma = 2$, and 0.2615
+for D3Q27 at $\gamma = 1.4$. Above it a real pair leaves the circle at $k = (\pi, k_y)$. The earlier statement here that the
+product form is valid below $0.85\,T^*$ came from the checkerboard $(\pi, \pi)$ alone. The first mode to leave the circle is
+elsewhere on that line, and $T_c$ is lower. [The issue](https://github.com/khegazy/kinet/blob/main/docs/notes/research/levermore_g_bulk_instability.md) holds:
+
+- the default's band,
+- the closed form,
+- its D = 1 proof,
+- the dependence on viscosity,
+- the other lattices,
+- the shifted-lattice map.
+
+The exact-$R$ checkerboard (4 x 4 periodic box) has one real eigenvalue above 1 at $(\pi, \pi)$ for
+$T \gtrsim 0.87\,T^*$. The eigenvalue is 1.10 at $\gamma = 2$, $T = 0.30$ and 1.42 at $\gamma = 1.4$, $T = 0.5$. A probe that is not part of the repository measured both on 2026-10-20. The mode is momentum-free and carried by
+density and energy. It is a separate, later edge than $T_c$.
+
+The checks above have limits. Every number above is on an unshifted periodic box. Only the running cases
+test the shifted lattice (the cylinder, the scramjet). The checks compare no cylinder result to a reference.
+At $v = 0.4$, $T = 0.2$ the freestream `F` equilibrium has a negative population ($-0.02$), with or without
+these extensions.
+
+## The Prandtl number in the finite-volume step
+
+The LBM relaxes the energy population at its own time, $\tau_G = \tfrac12 + (\tau_F-\tfrac12)/\mathrm{Pr}$
+[@Saadat2019, Eqs. 40-41]. The DUGKS solver gets the same Prandtl number from the same relation,
+`CompressibleFluids.thermal_time`: $\mu = \tau_1\rho T$, $\kappa = \tau_2\rho C_p T$,
+$\mathrm{Pr} = \tau_1/\tau_2$ [@Kallikounis2024, Eqs. 84-87]. The heat flux therefore relaxes at $\tau_2 = \tau_1/\mathrm{Pr}$.
+
+The paper's kinetic model relaxes $f$ toward a quasi-equilibrium that keeps the heat flux,
+$\Omega_f = (f^{eq}-f)/\tau_1 + (1/\tau_1 - 1/\tau_2)(f^*-f^{eq})$, with
+$f^* - f^{eq} = W\,Q\!:\!(\mathbf{e}\mathbf{e}\mathbf{e} - 3T\,\mathbf{e}I)/6T^3$ and
+$g^* - g^{eq} = W\,\boldsymbol\varsigma\!\cdot\!\mathbf{e}/T$ [@Kallikounis2024, Eqs. 88-91]
+(`neurde/kinetic/equilibria.py`). Here $Q = \sum \mathbf{e}\mathbf{e}\mathbf{e}f$ is the centred
+third moment and $\boldsymbol\varsigma = \sum \mathbf{e}\,g$ is the energy flux of the internal degrees
+of freedom. The excess is a linear projector $P$ of the population onto its heat flux (it has no
+density, momentum or energy), so
+$\Omega_f = -\tfrac{1}{\tau_1}(1-P)(f-f^{eq}) - \tfrac{1}{\tau_2}P(f-f^{eq})$.
+
+The paper discretizes it by a Strang split: half a step of $(1/\tau_1 - 1/\tau_2)(f^*-f^{eq})$ before
+and after the usual update [@Kallikounis2024, Eq. 110]. The split multiplies the heat flux of a step by
+$(1+\kappa)^2(1-x)/(1+x)$, $x = \delta t/2\tau_1$, $\kappa = (1-\mathrm{Pr})x$. That factor exceeds one in
+magnitude once $\delta t \gtrsim 4.4\,\tau_1$ at $\mathrm{Pr}=0.71$ ($3.6\,\tau_1$ at 0.5). Measured
+in a box with a heat flux and nothing else, a step at $x \approx 21$ multiplies the heat flux by 95. A probe that is not part of the repository made that measurement, and the commit of 2026-10-11 recorded it. The
+shelf's strong-shock, Leblanc and corrected-Sod tests, and `double_rarefaction`, fail on negative
+populations or a collapsing CFL step. The CFL number chooses the DUGKS time step, not
+$\tau$, and the cases that need $\mathrm{Pr}$ most are those with $\delta t \gg \tau$.
+
+The solver therefore treats the two shares of the collision with the trapezoid of their own
+time. This is the implicit solve of the same kinetic model. With $a(\tau) = (2\tau-\delta t)/(2\tau+\delta t)$,
+the tilde populations [@Kallikounis2024, Eqs. 92-93] take $a(\tau_1)$ on $(1-P)(\tilde f - f^{eq})$ and $a(\tau_2)$ on
+$P\tilde f$. The bar-plus [@Kallikounis2022, Eq. 46] takes the same split. A step then multiplies the heat flux by the
+trapezoid factor $(1-y)/(1+y)$, $y=\delta t/2\tau_2$, whatever $\delta t/\tau$ is
+(`tests/solver/finite_volume/test_prandtl.py`). At $\mathrm{Pr}=1$ the two times are one, and
+the split adds nothing.
+
+## Frames
+
+`R_specific` is physical during the construction pass
+(`resolve_specific_gas_constant` returns the physical value, and no normalization
+context is bound yet) and equals $1$ in the lattice frame. The equation-of-state temperature hook
+runs before the resolver and has already refreshed
+$C_T$. The physical $c_\mathrm{ref}$ is the solver's
+`convection_velocity_ref`. The entry to the lattice frame divides it by
+$C_u = C_x/C_t$, so `time_convection` is identical in every unit system.
+
+The transport input `dynamic_viscosity` is a **true dynamic viscosity**
+$\mu_p$ (dimensions $m\,L^{2-D}/t$). The case authors it in the config's unit system, and Neurde
+divides it by the conversion factor registered under its own name,
+$C_\mu = C_\rho C_x^2 / C_t$. The relaxation time is then
+
+$$
+\tau_F = \frac{1}{2} +
+\frac{\mu_l}{\max(\rho_l R_{\mathrm{lat}} T_l,\ \varepsilon)} ,
+$$
+
+This is Eq. 40 [@Saadat2019] with the lattice gas constant written out, so the
+relation holds for any $R$. Under the equation-of-state-derived temperature
+scale $R_\mathrm{lat} = 1$, and this is the paper's equation verbatim. The
+denominator temperature is the _isothermal_ $RT$, **never** the adiabatic
+$\gamma R T$. A spurious $\gamma$ rescales the recovered viscosity by exactly
+$\gamma$. The field name matters. $\mu$ and $\nu = \mu/\rho$ differ by the
+density scale. A config that says only "viscosity" is therefore ambiguous in a way that
+produces a plausible wrong answer and no error.
+
+The viscous part, $\tau_F - \tfrac12 = \mu_l / p_l$, is the `viscous_time` of the physics.
+It is the BGK viscous time that a finite-volume step uses, with no half.
+An LBM step is one unit long, and its collision time carries half of it. The DUGKS solver's
+$\tau = \mu/p$ [@Kallikounis2024, Eq. 84]
+reads it, so both solvers relax with the constant dynamic $\mu$, however a case authored its
+viscosity. A case that authors a kinematic viscosity or a Reynolds number gets the constant-$\mu$
+fluid that matches at the reference state.
+
+Writing $\mu = \rho\nu$, the density cancels, and the relation reads
+$\tau_F - \tfrac{1}{2} = \nu_l / (R_\mathrm{lat} T_l)$. This is the athermal
+$\tau = \tfrac{1}{2} + \nu/\theta_0$ with $\theta_0 \to R_\mathrm{lat}T_l$
+[@Krueger2017, Eq. 4.17]. A case authors exactly one of `dynamic_viscosity`, `kinematic_viscosity` and
+`reynolds` (with `mach`). Compose refuses a case that authors two of them, because each is another
+statement of the one viscosity. A Reynolds number closes through
+`apply_freestream_closure` with `freestream_hold: reynolds`. That closure sets
+`kinematic_viscosity` $= u_\infty L/\mathrm{Re}$ and
+`dynamic_viscosity` $= \rho_\mathrm{ref}\,\nu$
+(`neurde/physics_schemes/base/freestream.py`). `freestream_hold: viscosity` derives
+$\mathrm{Re}$ from `kinematic_viscosity` instead. A kinematic viscosity with no closure
+gives $\mu = \rho_\mathrm{ref}\,\nu$ the same way
+(`CompressibleFluidsPhysicsParameters.from_case_parameters`). $\rho_\mathrm{ref}$ is
+`reference.density` in the case's units, which makes the relation exact in any unit
+system. It is one when the case states none, as in the lattice-frame cases.
+`kinematic_viscosity_lattice` is the case's $\nu_l$ when it states one and `None`
+otherwise. The collision relaxes by $\mu$ whatever `kinematic_viscosity_lattice` is.
+
+The Reynolds-to-viscosity derivation happens in the freestream closure, on the
+case's numbers. Under `units: lattice` the length is a count of grid cells and the
+speed is the lattice speed, so no conversion factor enters. Pairing a cell count with a
+physical speed would be off by exactly $C_x$. See
+[Normalization — the relations the bracket evaluates](../utils/normalization.qmd#the-relations-the-bracket-evaluates).
+
+## Overriding
+
+Set `convection_velocity` to a number (in physical units) or to the name of a
+variable. Neurde searches `parameters` → `initial_conditions` →
+`boundary_conditions` for the name, and the name can be a dotted path:
+
+```yaml
+physics:
+  parameters:
+    convection_velocity: velocity_init # advective (inlet) crossings
+    # convection_velocity: 340.0            # a physical speed, e.g. m/s
+    # convection_velocity: initial_conditions.velocity
+```
+
+An unknown name raises, listing the available keys. A non-positive speed
+raises. A lattice-frame reference above $\sqrt{3}$ emits a warning. The bound is the largest link
+speed, so no lattice velocity can exceed it. The warning is the
+signature of a physical value that skipped normalization (a literal `340.0`
+under a lattice unit system would trip exactly this).

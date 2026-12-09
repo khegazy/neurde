@@ -1,0 +1,21 @@
+# Long forecast — extended horizons up to 1500 steps.
+#
+# Used by cases with long simulation runs (taylor_green, doubly_periodic)
+# where multi-period dynamics need large prediction windows.
+# HDF5 field keys live on the case ``forecast`` block.
+#
+# Selected via: defaults: [/forecast: long]
+times:
+  - start:
+      - 0
+      - 1000
+      - 2000
+    pred_lengths:
+      - 10
+      - 25
+      - 50
+      - 100
+      - 250
+      - 500
+      - 1000
+      - 1500

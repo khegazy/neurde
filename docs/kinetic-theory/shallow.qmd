@@ -1,0 +1,666 @@
+---
+title: "Shallow Water"
+date: 2026-06-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+  - name: Antonio Lara Benitez
+---
+
+This page describes the `shallow_water` physics on the lattice and on the finite-volume solver.
+It covers the shifted-equilibrium model, the pressure split, bulk viscosity and bed topography. It also covers walls, open faces, the stability envelope,
+mechanical forcing, the finite-volume model and rotation. The page ends with the convective time axis.
+The populations, observables and parameters that every physics shares are on the [Physics](physics.qmd) page.
+
+# Lattice (`lattice`)
+
+| Field                | Role                                                            |
+| -------------------- | --------------------------------------------------------------- |
+| `type`               | `D1Q3` or `D2Q9`                                                |
+| `shifts`             | Optional per-dimension shift list. Defaults to zeros if omitted |
+| `use_static_weights` | Boolean for static lattice weights where applicable             |
+
+# Model: the shifted-equilibrium LBM
+
+Shallow water runs the D2Q9 model [@Hosseini2025]. The model
+replaced the equilibrium [@Zhou2002] that carried the whole pressure $g h^2/2$ in the
+populations. It uses the isothermal lattice equilibrium plus a force. The force applies the pressure that the
+equilibrium leaves out, through a _shifted equilibrium_. A
+correction $\Phi$ makes the viscous stress Galilean invariant.
+
+The model runs on one or two horizontal axes: D2Q9, or D1Q3 for a channel. The
+equilibrium is a product of one three-node factor per axis. So it stands on any lattice
+that is the tensor product of $\{-1, 0, 1\}$. A depth-averaged physics with a third
+axis is refused (`lattice.D > 2`). The reference bulk viscosity depends on the
+dimension, $\eta_0/\nu = (D+2)/D - d\ln P_0/d\ln h$. So `bulk_viscosity_ratio` means
+$\eta/\nu$ of the dimension that the run has. $\eta_0/\nu$ is 1 (Case A) and 0 (Case B) in two
+dimensions, and 2 and 1 in one. In one dimension this is the longitudinal viscosity $2\nu(1-1/D)+\eta$ of a
+2-D flow that does not vary along $y$ ($\nu+\eta$). So a gravity wave decays alike in the
+channel and in that flow (`tests/physics_schemes/shallow_water/test_one_dimension.py`).
+
+## Equations
+
+In lattice units ($\delta t = \delta x = 1$, $\theta_0 = 1/3$ the lattice reference
+temperature, $\boldsymbol c_i \in \{-1,0,1\}^2$), with
+
+$$
+\Psi(c;\xi,\zeta)=1-c^2+\tfrac12\left[(3c^2-2)\,\zeta+c\,\xi\right],
+\qquad
+f_i[h,\boldsymbol\xi,\boldsymbol\zeta]=h\,\Psi(c_{ix};\xi_x,\zeta_x)\,\Psi(c_{iy};\xi_y,\zeta_y),
+$$
+
+whose moments are $\sum_i f_i=h$, $\sum_i\boldsymbol c_if_i=h\boldsymbol\xi$,
+$\sum_i c_{ix}^2f_i=h\zeta_x$ and $\sum_i c_{ix}c_{iy}f_i=h\xi_x\xi_y$, one step is
+
+$$
+\begin{aligned}
+h &= \sum_i f_i,
+&\quad h\boldsymbol u &= \sum_i\boldsymbol c_if_i+\tfrac12\boldsymbol F,\\
+f_i^\mathrm{eq}&=f_i\!\left[h,\boldsymbol u,\tfrac{P_0}{h}+\boldsymbol u^2\right],
+&\quad f_i^{*}&=f_i\!\left[h,\;\boldsymbol u+\tfrac{\boldsymbol F}{h},\;\tfrac{P_0}{h}+\left(\boldsymbol u+\tfrac{\boldsymbol F}{h}\right)^{\!2}+\tfrac{\boldsymbol\Phi}{h}\right],\\
+f_i' &= f_i+\tfrac1\tau\left(f_i^\mathrm{eq}-f_i\right)+\left(1-\tfrac1{2\tau}\right)\left(f_i^{*}-f_i^\mathrm{eq}\right),
+&\quad \nu&=\left(\tau-\tfrac12\right)\frac{P_0}{h},
+\end{aligned}
+$$
+
+followed by streaming [@Hosseini2025, Eqs. 14--15, 22--27, 35, 48, 50]. The stored
+populations are the paper's $\bar f$. The force is $\boldsymbol F=-\nabla(P-P_0)-gh\nabla z_b$
+with $P=g h^2/2$. The first term is [@Hosseini2025, Eq. 25], and the second is the bed slope of
+Eqs. 5--6 [@Hosseini2025, Eqs. 5--6]. One collision delivers exactly $\sum_i\boldsymbol c_i(f_i'-f_i)=\boldsymbol F$
+and $\sum_i(f_i'-f_i)=0$ per cell
+(`test_one_collision_delivers_exactly_the_pressure_force`).
+
+The isotropic lattice gradient
+$\partial_a\psi=\theta_0^{-1}\sum_iw_ic_{ia}\psi(\boldsymbol x+\boldsymbol c_i)$
+differentiates the force and the bed slope [@Hosseini2025, Eqs. 51, 53]. The code is `LatticeStencil.gradient` in
+`neurde/physics_schemes/shallow_water/shifted.py`. The correction $\Phi$ is **not** differentiated with it. It takes the
+five-point axis-aligned difference $\tfrac34(f_{+1}-f_{-1})-\tfrac18(f_{+2}-f_{-2})$
+(`LatticeStencil.axis_derivative`), for the reason in
+[Accuracy of the viscous correction](#accuracy-of-the-viscous-correction).
+
+## Pressure split: Case A and Case B
+
+`physics.parameters.pressure_split` picks $P_0$ [@Hosseini2025, Eqs. 28--29]:
+
+| `pressure_split`            | $P_0$        | $\tau$                            | Force $-\nabla(P-P_0)$      | Shear viscosity $\nu$ |
+| --------------------------- | ------------ | --------------------------------- | --------------------------- | --------------------- |
+| `lattice` (Case A, default) | $\theta_0 h$ | $\tfrac12+\nu/\theta_0$, constant | $-\nabla(gh^2/2-\theta_0h)$ | as authored           |
+| `hydrostatic` (Case B)      | $P=gh^2/2$   | $\tfrac12+2\nu/(gh)$, per cell    | zero                        | as authored           |
+
+Both recover the full pressure $g h^2/2$ and the celerity $\sqrt{gh}$ (a standing wave
+crosses zero at $\pi/(2ck)$ to 1 %, `test_a_gravity_wave_travels_at_the_celerity`).
+Case B holds $\nu$ constant by relaxing per cell, which is why `time_scale` is a field
+there.
+
+## Bulk viscosity
+
+The viscous stress the model recovers is [@Hosseini2025, Eq. A30]
+
+$$
+\boldsymbol T=\tau P_0\left(\nabla\boldsymbol u+\nabla\boldsymbol u^\top-\tfrac2D\nabla\!\cdot\!\boldsymbol u\,\mathbf I\right)+h\eta\,\nabla\!\cdot\!\boldsymbol u\,\mathbf I,
+\qquad h\nu=\tau P_0 ,
+$$
+
+with $\eta_0=\nu\left[(D+2)/D-\partial\ln P_0/\partial\ln h\right]$ the bulk viscosity that the
+reference pressure gives without a correction [@Hosseini2025, Eq. 36]. In two dimensions, $\eta_0=\nu$ for Case A and $0$ for
+Case B. `physics.parameters.bulk_viscosity_ratio` $=\eta/\nu$ states another bulk viscosity.
+The second term of $\Phi$ [@Hosseini2025, Eq. 26], $-P_0(\eta/\nu-\eta_0/\nu)\nabla\!\cdot\!\boldsymbol u$,
+is then added. The physics does not compute it when the ratio is left unstated. A one-dimensional
+gravity wave decays at $(\nu+\eta)k^2/2$ and a shear wave at $\nu k^2$
+(`test_a_gravity_wave_is_damped_by_the_shear_and_the_bulk_viscosity`,
+`test_an_oblique_shear_wave_decays_at_the_viscosity`).
+
+## Accuracy of the viscous correction
+
+For Case B, $\Phi$ cancels a term of size $3(\theta_0-gh/2)\approx0.94$ (at $c=0.2$)
+against a viscosity of $\nu=0.009$. So an $O(k^2)$ error in how it is differentiated is
+amplified by $(1-3\theta)/\theta\approx47$ ($\theta=P_0/h$). With the lattice gradient of
+the model [@Hosseini2025], the damping was off by 45 % at 32 cells per wavelength. It was off by up to 150 % for
+waves across the grid. The tests of the paper run at $\theta$ near $\theta_0$, where the
+amplification is small.
+
+The mechanism comes from the exact linearized step: a $9\times9$ matrix per wavenumber, built
+from the physics' own kernels. A probe that is not part of the repository reproduces the
+damping that the solver measured, to the digits measured. The mechanism has these parts:
+
+- The BGK step's own viscous operator is the second difference of its streaming,
+  $2(1-\cos k)=k^2(1-k^2/12)$, not $\sin^2k=k^2(1-k^2/3)$.
+- $\Phi$ is a derivative times the streaming's centred difference $\sin k$. The two cancel
+  only to $O(k^4)$ when that derivative is $2\tan(k/2)=k+k^3/12+O(k^5)$. The lattice
+  gradient is $\sin k=k-k^3/6$ on an axis. The mismatch is a quarter of
+  $(1-3\theta)/\theta\;k^2$, independent of $\tau$, of $\nu$, and of the bulk ratio.
+- Off the axes the lattice gradient also mixes in $k_y$, which the streaming's does not. A
+  scan of the symbol $k_a(1+\alpha k_a^2+\beta k_b^2)$ found $\alpha=1/12,\;\beta=0$ the
+  exact choice, to 0.2 %. This holds for both the sound and the shear mode in every direction, among
+  $\beta\in[-1/6,\,1/4]$. So the derivative is axis-aligned.
+  $\tfrac34(f_{+1}-f_{-1})-\tfrac18(f_{+2}-f_{-2})$ is its five-point form
+  ($k+k^3/12-13k^5/240$).
+
+Damping over the exact $\nu k^2$ (shear) or $(\nu+\eta)k^2/2$ (sound), Case B,
+before $\to$ after:
+
+| $\nu,\;c$  | cells per wavelength, mode | sound             | shear             |
+| ---------- | -------------------------- | ----------------- | ----------------- |
+| 0.009, 0.2 | 32, along an axis          | 1.447 $\to$ 1.001 | 0.999             |
+|            | 32, diagonal $(1,1)$       | 1.376 $\to$ 1.004 | 1.371 $\to$ 0.999 |
+|            | 32, $(2,1)$                | 2.378 $\to$ 1.041 | 1.585 $\to$ 1.005 |
+|            | 64, $(2,1)$                | 1.352 $\to$ 1.002 | 1.149 $\to$ 0.999 |
+| 0.045, 0.6 | 32, $(2,2)$                | 1.128 $\to$ 1.050 | 1.076 $\to$ 0.998 |
+
+With a stated bulk ratio of 0, 1 or 3, the sound damping is within 0.3 % of
+$(\nu+\eta)k^2/2$ at 64 cells. Case A is unchanged unless it states a bulk ratio (its $\Phi$
+is the cubic term alone for $\theta=\theta_0$). With a bulk ratio, Case A changes by under 1 %. What is left in
+Case B is the equilibrium's own dispersion (frequency within 0.15 % at 32 cells). The force stencil of Case A is the paper's.
+Its sound speed at $c=0.2$, $\tau=0.6$ and 32 cells per
+wavelength is 3.3 % fast along an axis, 6.4 % on the diagonal and 15 % at $(2,1)$. The
+axis-aligned $2\tan(k/2)$ derivative of $\Phi$, used as the force gradient, brings those to
+$-0.2$, $+0.8$ and $+1.4$ %. But it is unstable from $c=1.0$ (growth up to 26 % per step at
+oblique short waves, where the paper's is stable to 1.1). An isotropic
+Richardson-extrapolated gradient brought only the axis to $-1$ % and the diagonal to
+$-1.8$ %. Neither is adopted. A choice that depends on $c$ was not tried.
+
+_Provenance._ Date: 2026-10-05, the commit that introduced the table. Setup: Case B on the settings of the table. Measured by a probe that is not part of the repository: the damping and the sound speeds.
+
+## Bed topography
+
+A case gives the bed as the observable `bed_height` ($z_b$, a length, not recorded) next to
+`height` (the depth $h$ over it). `simulations/shallow_water/bump.yaml` and `init_bump` are
+the example. Still water over a bump ($h+z_b$ constant) is second-order balanced for both
+splits, as in [@Hosseini2025, Sec. III.B]. Doubling the resolution cuts the spurious speed
+and the drift in depth by about four (`test_still_water_over_a_bed_is_second_order_balanced`).
+
+## Startup
+
+The stored populations satisfy $h\boldsymbol u=\sum_i\boldsymbol c_if_i+\tfrac12\boldsymbol F$. So a
+fresh run seeds $f_i=f_i^\mathrm{eq}-\tfrac12(f_i^*-f_i^\mathrm{eq})$
+(`write_sources`, from the physics' `population_source`). A resume and a replay already carry it.
+`finalize_step_observables` recovers the stated velocity
+(`test_a_fresh_seed_reports_the_stated_velocity`).
+
+## Walls
+
+A wall is an obstacle of `solid_wall` cells (`momentum: stationary_noslip | free_slip`,
+`geometry: halfway`, `reconstruction: halfway`, an active interior, standing still). The
+grid stays periodic. A closed basin is four wall obstacles on the rim. An island is a
+cylinder or a box.
+
+The populations reflect at the links of the wall, as for any physics (no-slip bounce-back, or the
+mirror reflection of [boundary-conditions](../lattice-boltzmann/obstacle-walls.qmd#free-slip-momentum)).
+The force $-\nabla(P-P_0)$, the bed slope, $\Phi$ and the velocity divergence take differences of
+$h$, $z_b$ and $\boldsymbol u$ over the cells around a fluid cell. A solid cell holds nothing
+that the fluid has. So every read that crosses a wall takes the **mirror image** of the fluid about
+it (`neurde.utils.differences.mirrored`). The wall is halfway to the first solid cell. The cell $k$ cells past the
+wall is the fluid cell $k-1$ cells before it, for the one-cell reads of the gradient and the
+two-cell reads of $\Phi$. The depth, the bed and the pressure are even about the wall. A
+velocity component along the axis that it is read along is odd (nothing crosses a wall).
+The model differences a velocity component only along its own axis ($\Phi$ is
+$\partial_a$ of $h u_a(\dots)$). So the slip of the wall never enters a stencil: free-slip and
+no-slip differ in the populations alone. A grid with no wall reads exactly as before.
+
+The carrier holds the masks of the obstacles from the moment it is made. The reason is that the seed of the
+populations (the $F/2$ shift, above) differences the fields before the first step.
+
+Measured, D2Q9, $\nu=0.01$, `testing/minimal_swe`:
+
+| Check                                                                                                                                           | Result                                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Box of $L=22$ cells between two walls against the periodic standing wave of $2L$ cells (the walls are its symmetry planes), 60 steps, free-slip | agree to $2\times10^{-15}$ in $h$ and $u$ (the test pins no-slip too, to $10^{-13}$)            |
+| Seiche in a closed four-wall free-slip box, half period against the inviscid $L/c_0$ at $L=22, 46, 94$, $\mathrm{Re}=1000$                      | $0.9990,\ 0.9998,\ 1.0000$. The periodic lattice's own dispersion is $0.9990,\ 0.9998,\ 0.9999$ |
+| Mass of the closed box                                                                                                                          | conserved to $6\times10^{-14}$ over 470 steps                                                   |
+| Uniform flow $U=0.02$ along two free-slip walls, 100 steps                                                                                      | stays uniform to $4\times10^{-17}$                                                              |
+| The same along no-slip walls                                                                                                                    | the row next to the wall is $1.3\times10^{-2}$ below $U$                                        |
+| Staircase cylinder ($R=6$) in a channel, $\mathrm{Re}=500$, 400 steps, both wall types                                                          | stable, mass to $3\times10^{-15}$                                                               |
+
+**Limits.** The model mirrors a flat wall exactly. A curved obstacle is a staircase. The cells do
+not define a normal at a step or a corner. There the unknown channel takes its bounce-back
+partner, which is no-slip. About half of the diagonal links of a staircase cylinder are mirrored
+(0.47, 0.48, 0.54 at $R=6, 12, 24$). So a free-slip cylinder is a hybrid of the two, closer to
+no-slip as the steps dominate. It is not an inviscid curved wall. Obstacles must not move.
+The solver refuses to drive one. The wall is D2Q9. A depth at or below the floor next
+to a wall (a wet/dry front) is not validated.
+
+## Open faces
+
+An axis does not have to be periodic. The streaming and the gathers of the calculators clamp at an open
+face, so the force does the same. A read past the grid repeats the face cell
+(`neurde.utils.differences.displaced`, `LatticeStencil.periodic_axes`), which holds the state that the condition of the face set. On a
+face the lattice gradient of a ramp is therefore half its slope (one-sided). The five-point
+derivative of $\Phi$ and of the divergence reads, past an open face, the quadratic through the three
+cells at the face (`displaced(..., degree=2)`, `OPEN_FACE_GHOST_DEGREE`). So it is exact on a
+quadratic there. With the face cell repeated, it was off by order one at the face cell, whatever the
+grid. It gave 0.88 of the slope on a smooth field. Now it is off by $3\times10^{-4}$ at 128 cells, second order.
+The force keeps the repeated cell on purpose. A ghost of degree 1 to 3 on the lattice gradient reflected a wave 30-40 % more on the lattice split.
+This held with the face cell, or with the interior cells alone.
+Nothing that reflects less was derived. A wall on
+the rim of an open axis is not read from the far face (the solid mask clamps too). The
+physics tells the stencil which axes wrap in `require_domain`. The stencil is bound once
+with the lattice. The grid is refreshed at every rollout and must not rebuild the stencil.
+
+The convective and Riemann faces rebuild a face from an equilibrium. They hold back the
+half step of the pressure remainder there, as every cell does (see the boundary-conditions page).
+Without the hold-back, the pulse tests reflected about 11-13 % (convective) and 3.3-3.8 % (Riemann).
+With it, they reflected 8.6-9.5 % and 2.3-3.0 %. The tables below are from before and are not re-measured. With the
+quadratic ghost of the five-point derivative, the hydrostatic split reflects 1.8 % (convective, at 96 and 144 cells) and 0.5-1.3 % (Riemann). Before, it reflected 9.5 % and 2.3 %.
+This is the split where the quadratic ghost is the only read past the
+face. The lattice split, where the force dominates, does not move.
+
+The faces are the shared `Inlet`, `PressureOutlet`, `ConvectiveOutflow` and
+`RiemannOutflow`, written for the own mass of the physics: the **depth** here. An inlet prescribes the
+reference `height` and the freestream speed $\mathrm{Fr}\sqrt{g h}$. It is driven on `height` (a
+track that drives `density` is refused). An outlet states `mass:` in its face (the depth here,
+the density of every other physics). It states no `pressure:`, because shallow water has no unit for it. The
+convective and Riemann faces advect the depth and the velocity out. None prescribes a
+temperature. The temperature of the isothermal physics is one constant per sample, not a field with a face.
+
+| Check                                                                                                                                                                      | Result                                                                                                                                                                           |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Uniform flow, inlet to outlet (prescribed depth or Riemann), depth 1 and 2, 200 steps                                                                                      | exact to $10^{-14}$                                                                                                                                                              |
+| The same between two free-slip walls (the corners where walls meet faces included)                                                                                         | exact to $5\times10^{-15}$                                                                                                                                                       |
+| Steady subcritical flow over a Gaussian bump ($\mathrm{Fr}=0.1$, bump 5 % of the depth) against Bernoulli's $h + z + q^2/(2 g h^2) = \mathrm{const}$, at 32, 64, 128 cells | $3.6\times10^{-3},\ 1.06\times10^{-3},\ 2.8\times10^{-4}$: second order. The same at $\nu=0.02$ and $0.05$, and the same numbers (to 0.5 %) with the Riemann face for the outlet |
+
+**A pulse leaving.** A Gaussian pulse of depth $2\times10^{-2}$ and width 4 cells leaves a
+box of 96 cells through its two faces, $\nu = 0.01$. The reference is the same pulse in a periodic domain
+five times as long (nothing returns to the window in the steps run). The
+reflected fraction is the largest departure of the box from the reference, over half the pulse's amplitude. It is read once the two
+reflections are clear of the faces and of one another:
+
+| Face                                                                      | Reflected             |
+| ------------------------------------------------------------------------- | --------------------- |
+| `neuman` (zero gradient, refused)                                         | 34 %                  |
+| `pressure_outlet` (fixed depth)                                           | 88 %                  |
+| `convective_outflow`, `speed: local` ($\max(u_n, 0)$, about 0 for a wave) | 34 %                  |
+| `convective_outflow`, fixed speed 0.2, $\sqrt{g h} = 0.447$, 0.8, 100     | 18 %, 11 %, 6 %, 10 % |
+| `riemann_outflow` (no speed to state)                                     | **3.3 %**             |
+
+The prescribed-depth outlet is for a steady subcritical flow, where it is exact (above). It
+holds the depth and so reflects a wave, as a pressure outlet does in acoustics. The convective
+face carries a wave out only if it is told the speed of the wave. That is `speed: fixed` with `speed_value:
+`$\sqrt{g h}$, plus the speed of the flow in a through-flow. The default `local` speed is the speed of the flow and
+does not carry the wave out. What the face advects is the depth and the velocity separately.
+
+**The Riemann outflow.** At an outflow face with outward normal speed $u_n$, the two waves
+of shallow water are the Riemann invariants $u_n \pm 2\sqrt{g h}$ (Stoker 1957, §10.8). They
+travel at $u_n \pm \sqrt{g h}$. The face does three things. It advances the outgoing invariant with the implicit upwind
+step of the convective face at its own local speed $u_n + \sqrt{g h}$. It holds the incoming
+invariant at its value in the exterior state. This is $u_n - 2\sqrt{g h}$ of the `velocity` and `mass` that the face
+states. A quiet exterior is `velocity: 0`. It reads the normal velocity and the depth off the
+pair. The velocity along the face is advected out at $\max(u_n, 0)$. The populations
+are rebuilt from the equilibrium of these observables. That gives a subcritical outflow the one
+condition that it needs. So a steady flow is exact where the face of an unstated depth would drift,
+and no wave speed is stated by hand. The physics owns the pair: `get_riemann_invariant`,
+`get_mass_from_riemann_invariant` and `get_wave_speed` of the `RiemannInvariants` capability, which a
+physics without it refuses at build. The table gives the reflected fraction, as above:
+
+| Case (both faces Riemann, quiet exterior unless stated)                                                              | Reflected                       | The convective face at $\sqrt{g h}$ |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------- |
+| $\nu = 0.003$, $0.01$, $0.05$                                                                                        | 3.8 %, 3.3 %, 1.7 %             | 12.5 %, 11 %, 6 %                   |
+| Pulse of depth $0.02$, $0.1$, $0.2$, $-0.1$                                                                          | 3.3 %, 3.8 %, 4.1 %, $-3.5$ %   | 11 %, 11 %, 11 %, $-12$ %           |
+| `pressure_split: hydrostatic`, depth $0.005$, $0.02$, $0.08$                                                         | 3.3 %, 3.2 %, 3.7 %             | 13 %, 13 %, 14 %                    |
+| A flow of $0.1$, $0.3$, $0.6$ of the celerity out through it (inlet on the other face, exterior `velocity` the flow) | 3.6 %, 3.8 %, 2.2 %             | 12 %, 10 %, (not run)               |
+| Plane-wave packet along the normal (wavelength 16 cells, width 8)                                                    | 6.7 %                           | 11 %                                |
+| The same packet at 21, 29, 44, 63 degrees to the face normal                                                         | 2.7 %, 2.2 %, 6.6 %, **19.9 %** | 3 %, 5 %, 5 %, 14 %                 |
+
+All runs are stable at every amplitude, viscosity, flow and pressure split that was run. The mean depth
+left in the box is a tenth of the convective face's ($-5\times10^{-6}$ against $+2.5\times10^{-4}$ of the
+pulse's mass). The Riemann outflow is not better everywhere. Near grazing incidence (63 degrees) it reflects more
+than the convective face (20 % against 14 %). Adding the transverse terms of the equation of the
+invariant ($u_t \partial_t (u_n + 2c) + c\,\partial_t u_t$ on the face, in a scratch
+patch) moved it from 19.9 % to 19.7 %. So the term is not the cause and is not in the code.
+The measurement uses one packet per angle, not a scan. The wavelength changes the figure too. The
+rest is the own imperfection of the face. The face advects its observables one cell and resets its populations
+to the equilibrium of the observables, not to what a characteristic delivers.
+
+_Provenance._ Date: 2026-10-18 for the faces, 2026-10-19 for the 63-degree packet and 2026-11-09 for the quadratic ghost. Setup: the cases that the text gives. Measured by a probe that is not part of the repository: the checks and the reflected fractions. `tests/physics_schemes/shallow_water/test_open_faces.py` bounds the reflected fractions.
+
+## What is refused
+
+The physics supports single-rank, zero-shift D2Q9, with stationary halfway `solid_wall` obstacles and only the
+`Inlet`, `PressureOutlet`, `ConvectiveOutflow` and `RiemannOutflow` faces (`open_state`). Each of these raises `NotImplementedError` at
+build (`ShallowWater.require_domain`, `update_spatial_variables`):
+
+- A decomposed grid.
+- A lattice shift.
+- Any other face.
+- A thin wall.
+- A `fixed_equilibrium` volume or interior.
+- An interpolated (`bouzidi`) or `grad` wall.
+- A moving obstacle.
+
+The open items
+are in
+[shifted_equilibrium_shallow_water_followups](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/shifted_equilibrium_shallow_water_followups.md).
+
+## The stability envelope
+
+The celerity $c=\sqrt{gh}$ in cells per step is **not** limited by the lattice sound speed
+$\sqrt{\theta_0}=0.577$. Two kinds of evidence exist, and they disagree where it matters.
+
+**Linear stability (the evidence the limits are built on).** About a uniform flow
+$(u_0,0)$, the one-step map is linear for a small perturbation. Its largest eigenvalue
+modulus over every mode of a $24\times24$ periodic box is the growth per step. Each mode is a $9\times9$ matrix, built from
+the physics' own kernels. A probe that is not part of the repository computes it. The growth
+reproduces the nonlinear thresholds below. The first column of each pair is the largest
+value found stable. The second is the smallest value found unstable:
+
+|                                                                                                  | Case A (`lattice`) | Case B (`hydrostatic`) |
+| ------------------------------------------------------------------------------------------------ | ------------------ | ---------------------- |
+| $c$ at rest, $\tau=0.505$                                                                        | 1.1 / 1.15         | 0.45 / 0.5             |
+| $\tau=0.51$                                                                                      |                    | 0.45 / 0.5             |
+| $\tau=0.52$                                                                                      | 1.1 / 1.2          | 0.62 / 0.65            |
+| $\tau=0.55$                                                                                      |                    | 0.75 / 0.8             |
+| $\tau=0.6$                                                                                       | 1.1 / 1.2          | 0.82 / 0.85            |
+| $\tau=0.7$                                                                                       |                    | 0.85 / 0.9             |
+| $\tau=0.8$                                                                                       |                    | 0.95 / 1.0             |
+| $\tau=0.95$                                                                                      | 1.15 / 1.2         | 1.0 / 1.05             |
+| $u$ at $c=0.2$ and $0.6$ ($0.3$ grows at $\tau=0.6$ and $0.95$), every $\tau$ from 0.505 to 0.95 | 0.25 / 0.3         |                        |
+| $u$ at $\tau=0.505$                                                                              |                    | below 0.01             |
+| $\tau=0.52$                                                                                      |                    | 0.02 / 0.03            |
+| $\tau=0.55$                                                                                      |                    | 0.05 / 0.1             |
+| $\tau=0.6$, $c\le0.75$                                                                           |                    | 0.1 and more           |
+| $\tau=0.95$, $c=0.4$                                                                             |                    | 0.2 and more           |
+
+Case A's boundary does not move with $\tau$. Case B's celerity limit does, strongly. At
+$\nu$ small beside $\theta_0$, the cancellation of $\Phi$ against the viscosity
+([Accuracy of the viscous correction](#accuracy-of-the-viscous-correction)) leaves little
+room. The instability is short-wave and oblique (modes $(1,7)$ and $(7,1)$ of 24).
+Case B has two flow-speed limits. The first is $|u|<gh/2$: 0.03 stable and 0.05 unstable at $c=0.2$,
+and 0.12 and 0.15 at $c=0.4$. There $\Psi(-1)=\tfrac12(\zeta-\xi)$ with
+$\zeta=gh/2+u^2$ goes negative. But $u=0.12$ at $c=0.4$ has the same negative
+population as the unstable $u=0.05$ at $c=0.2$, so this is a correlation. The second is
+$|u|<\tau-\tfrac12$: 0.02 / 0.03 at 0.52, and 0.05 / 0.1 at 0.55. A flow also takes its speed
+off the celerity: $(\tau,c,u)=(0.6,0.75,0.1)$ and $(0.95,0.8,0.1)$ held, while
+$(0.6,0.8,0.1)$, $(0.95,0.9,0.1)$ and $(0.95,0.8,0.2)$ grew. For Case A, $c=1.0$ held
+$u=0.3$.
+
+The limits in the code are these, a notch under what held:
+
+|               | `max_stable_celerity(split, tau, speed)`                                                                                          | `max_stable_speed(split, c, tau)`  |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `lattice`     | 1.0                                                                                                                               | 0.2                                |
+| `hydrostatic` | 0.4 for $\tau<0.52$, then 0.55, 0.7, 0.75, 0.8, 0.9, 1.0 from $\tau=0.52,\,0.55,\,0.6,\,0.7,\,0.8,\,0.95$, minus $\lvert u\rvert$ | $\min(gh/2,\;\tau-\tfrac12,\;0.1)$ |
+
+The warning of the physics (with $\tau$ at the largest depth for Case B) and the grid optimizer
+use them. They are measurements at the tested $\tau$, $c$ and $u$, not a proof. The
+instabilities are short-wave and grow from rounding noise. So run a case near a limit
+on its own grid. The measurements do not cover the grid size, a non-uniform base state or $\tau>1$.
+
+**Noise runs (what an earlier version used).** The noise is white noise of $10^{-3}$ on a uniform
+state. "Stable" means every step accepted and the rms not grown tenfold. The runs use $\tau=0.6$
+(the dam break also $0.52$), on periodic $48^2$ to $256\times4$ grids:
+
+|                                                           | Zhou (replaced)     | Case A              | Case B                  |
+| --------------------------------------------------------- | ------------------- | ------------------- | ----------------------- |
+| noise on a uniform state, largest stable $c$              | 0.6 (0.8 fails)     | 1.2 (1.3 fails)     | 0.8 at rest (0.9 fails) |
+| dam break $1\to0.5$, 3000 steps, largest stable $c$       | 0.85 (0.9 fails)    | 1.35 (1.4 fails)    | 0.9 (0.92 fails)        |
+| dam-break plateau depth and speed vs the Riemann solution | 0.1 % to $c=0.85$   | 0.3 % to $c=1.5$    | 0.1 % to $c=0.85$       |
+| shear-wave decay$/\nu k^2$ at $u=0,\,0.1,\,0.2$           | 1.000, 0.970, 0.880 | 1.000, 1.000, 1.000 | 1.000, 1.000 (to 0.1)   |
+
+The rms criterion misses slow growth. Case A at $c=1.2$ passed it, yet grows at
+$3\times10^{-4}$ to $6\times10^{-3}$ per step ($\tau=0.52$ to $0.95$), which a longer run
+shows. The dam break at 1.35 does not show it. The depth falls from 1 within a few dozen
+steps, so no uniform state at that celerity lasts. The linear boundary, 1.1 to 1.2, is why
+the limit is 1.0. The same criterion is the source of the earlier flow-speed constant 0.3
+for Case A (the boundary is 0.25 to 0.3). It is also the source of 0.7 for Case B at every $\tau$, which was
+past the boundary at $\tau=0.52$ ($0.65$ grows) and well under it at $\tau=0.95$.
+
+The old warning at $c\ge\sqrt{\theta_0}$ was about right for Zhou. A wave faster than one
+cell per step is possible in Case A. The reason is that the force reaches a cell from its neighbours
+as well as the streaming.
+
+_Provenance._ Date: 2026-10-05, the commit that introduced both tables. Setup: the settings that the text gives. Measured by a probe that is not part of the repository: the thresholds and the noise runs. `tests/physics_schemes/shallow_water/test_shifted.py` checks the limits of the code.
+
+## Flat-bottom mechanical forcing
+
+Status: the single-rank, flat-bottom, periodic D2Q9 slice described
+below is wired. Tests pin the literal D2Q9 source/equilibrium formulas and exact uniform
+acceleration at `tau=0.8`.
+
+The supported shallow-water slice uses the same dimension-independent linear
+law as the weak-fluid and mechanical-MHD applications, but with water-column
+height $h$ as the momentum carrier. It returns the conservative discharge
+source
+
+$$
+\boldsymbol{F}_h=hA
+(\boldsymbol{u}-\overline{\boldsymbol{u}}_h),
+\qquad
+\overline{\boldsymbol{u}}_h=
+\frac{\sum h\boldsymbol{u}}{\sum h}.
+$$
+
+The height-weighted mean subtraction gives
+$\sum\boldsymbol{F}_h=\boldsymbol{0}$. The LBM application uses the
+half-source discharge relation
+
+$$
+h\boldsymbol{u}=\sum_i f_i\boldsymbol{c}_i
++\frac{\boldsymbol{F}_h}{2}
+$$
+
+for one unit lattice step, and applies the source to the populations with the
+Guo forcing [@Guo2002a].
+
+This height-carrier linear law is Neurde's extension. Two papers [@Raizer2013; @Zhou2002]
+support the shallow-water carrier and LBM source application described above.
+They do not propose this particular linear law or establish that it maintains
+shallow-water turbulence.
+
+```yaml
+physics:
+  type: shallow_water
+  forcing_term:
+    type: linear
+    rate: 0.01
+```
+
+Current support is intentionally limited to:
+
+- Single-rank, two-dimensional D2Q9 BGK.
+- The product-form `swe` equilibrium.
+- A flat bottom (the forcing path was validated on one, and the model itself has a bed, above).
+- A zero-shift lattice.
+- `units: lattice`.
+- `units: lattice` and `normalization: none`.
+- A fully periodic obstacle-free domain.
+
+Positivity clipping must be disabled. This forcing path does not validate wet/dry fronts,
+nonperiodic boundaries and forced runs over a bed.
+The external force is added through the Guo source above, beside the
+model's own force $\boldsymbol F$ of the Model section. Both are exact at uniform depth,
+where the force of the model is zero.
+
+Sources and their roles. One paper [@Raizer2013] compares body-force
+treatments, including the Guo source and half-force discharge correction.
+Another [@Zhou2002] provides the underlying D2Q9 shallow-water model.
+A third [@Guo2002a] provides the applied population-source rule.
+
+The comparison paper [@Raizer2013] first formulates the two-dimensional D2Q9 model, but its
+numerical comparison uses a one-dimensional D1Q3 steady flow-over-a-bump
+benchmark. It therefore supports the source formulation and the discharge
+correction. It is not evidence that the new two-dimensional implementation of Neurde
+is validated.
+
+# The finite-volume DUGKS (`solver: finite_volume`)
+
+The physics also declares a `finite_volume` population model, so the DUGKS of
+[the finite-volume docs](../finite-volume/solver.qmd) steps it. It has one population, held on the
+Gauss-Hermite `D2Q16`, with the temperature
+
+$$
+T = \frac{g h}{2}, \qquad R = 1,
+$$
+
+so the kinetic pressure $\rho R T$ with $\rho \to h$ is the hydrostatic $g h^2 / 2$ (`get_frame_temperature`
+and `gas_constant` on the physics). The whole pressure lives in the equilibrium, which is Case B
+of [Pressure split](#pressure-split-case-a-and-case-b). `pressure_split: hydrostatic` is the only
+split that a finite-volume step takes. The reason is that the Case A of the LBM leaves $P - P_0$ to a force that the step has no
+place for. The other split is refused at validation. There is no half-force convention to seed. The recorded `temperature` of a finite-volume run is the $g h / 2$, not the placeholder of the LBM.
+
+`simulations/shallow_water/finite_volume_wave.yaml` and `finite_volume_dam.yaml` are the cases.
+`tests/physics_schemes/shallow_water/test_finite_volume.py` pins them (CPU, fp64), on the face-flux transport and on the
+semi-Lagrangian one (`~case.solver.transport` and `++case.solver.transport={type: semi_lagrangian}`). Every number below holds on both
+unless it says otherwise. The wave crosses zero at 0.9984 $ck$. The dam break has the plateau 1.23669 and the
+mean error $4.6\times10^{-3}$. The lake at rest has $\lvert u\rvert = 1.1\times10^{-4}$ and $\lvert h + z_b - 1\rvert = 7\times10^{-4}$ against the
+face-flux step's $1.1\times10^{-4}$ and $6\times10^{-4}$. The measurements are:
+
+| What                                                                                                                                                                   | Measured                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| a 1 % standing wave, $L = 64$, $g = 0.2$, $h = 1$ ($\nu = 0.02$)                                                                                                       | zero crossing at $\omega = 0.9984\, c k$, $c = \sqrt{g h}$                                                                                                                                                               |
+| the same wave in a current $u = 0.1$                                                                                                                                   | phase $k u t$ to 2 %                                                                                                                                                                        |
+| dam break $h = 1.5 \to 1$, 128 cells, $t = 30$                                                                                                                         | plateau $h_m = 1.2367$ (Stoker 1.2368), mean $\lvert h - h_\text{exact}\rvert = 4.6\times10^{-3}$, depth in $[0.9989, 1.5003]$. At 256 cells and $t = 60$ the plateau is $1.23679$ and the mean error $3.0\times10^{-3}$ |
+| mass                                                                                                                                                                   | the box's, to roundoff (4e-16 in the dam break)                                                                                                                                                                          |
+| written in SI, with a temperature scale $L^2/t^2$ (stated with the length and time scales: the run is refused without it, since a depth has no gas constant to pin it) | the same steps on the same numbers as the lattice run, and the case's units read back                                                                                                                                    |
+
+The bed is the own source of the physics (`BasePhysics.physical_source`). It is a `MomentSource`. The bed is its
+force, $-g h \nabla z_b$, a function of the state and of a gradient that the physics does not own. The
+rotation is its acceleration response. The LBM adds it to its force through its lattice
+stencil. The finite-volume step stages it as a source of its population with the central
+difference of `neurde.utils.differences`. The test is a flat surface over `shallow_water/finite_volume_bump` (a Gaussian
+bed of 0.2 in a depth of 1, $g = 0.04$, 64 cells). The test bounds $\lvert u \rvert < 2\times10^{-4}$
+and $\lvert h + z_b - 1 \rvert < 1.5\times10^{-3}$ at $t = 40$. The measured residuals are $1.1\times10^{-4}$
+(0.05 % of the celerity) and $6\times10^{-4}$. On the same
+bump the hydrostatic split of the LBM has $2\times10^{-4}$ and $3\times10^{-3}$, and its lattice split has
+$2\times10^{-3}$ and $3\times10^{-2}$. The balance is not exact (no hydrostatic reconstruction of the face).
+The residual does not shrink monotonically with the grid (32, 64, 128 cells at the same bump:
+$\lvert u \rvert$ $2.3$, $1.1$, $1.6\times10^{-4}$), so it is a size, not an order. A flat depth over
+the same bed accelerates to $7.5\times10^{-3}$ in a time of 10, which the source does not let a lake do.
+
+_Provenance._ Date: 2026-10-29, the commits that introduced the numbers. Setup: `finite_volume_wave`, `finite_volume_dam` and `finite_volume_bump` on a CPU in fp64. Measured by a probe that is not part of the repository: the table and the numbers above. `tests/physics_schemes/shallow_water/test_finite_volume.py` pins them to its tolerances.
+
+## Rotation (`coriolis`)
+
+`physics.parameters.coriolis` is the inertial frequency $f$ (1 / time) of an f-plane. The own
+momentum source of the physics is $-f\,h\,\hat z\times\boldsymbol u = f h\,(u_y, -u_x)$ (its acceleration response is
+`ShallowWaterPhysicsParameters.coriolis_response`, added to the bed's force by `physical_source`). It has two horizontal components only, so a channel is refused. Both solvers
+take it:
+
+- The lattice Boltzmann step adds it to the force of the shifted equilibrium. It takes the half step of
+  the velocity that it is read at implicitly, $\boldsymbol u = \boldsymbol w + \tfrac f2 (u_y, -u_x)$ with $\boldsymbol w$ the momentum over
+  the depth so far. So $\boldsymbol u = (w_x + f w_y/2,\; w_y - f w_x/2)/(1 + f^2/4)$. This is the trapezoid rule of a
+  rotation, which keeps the speed.
+- The finite-volume step stages it as a source of its population at the start of the step. It recovers
+  the velocity of the cell at which the half step is taken. The transformed populations are
+  $\phi - \tfrac{\delta t}{2}(\Omega + S)$. Their momentum is short of the physical one by $\tfrac{\delta t}{2}\rho\,a(\boldsymbol u)$. So
+  $\boldsymbol u = \tilde{\boldsymbol u} + \tfrac{\delta t}{2}\,a(\boldsymbol u)$ is solved where it stands. This is the
+  same solve as the half step of the LBM (`solve_response`, `ForceShift.turn`). Two fixed-point iterations
+  left $4\times10^{-7}$ of the current after 100 time units and a speed drift of the same size. The
+  solve keeps the speed to roundoff. A source that does not depend on the state (a constant
+  force, the bed) needs no solve. With the half step staged at the start instead, the recovered
+  velocity lags by $(\delta t/2)(a^{n+1} - a^n)$. The collision turns that into a rate of $O(f^2\delta t)$ when
+  $\tau \lesssim \delta t$. The speed of a turning current grew by $1.7\times10^{-2}$ in 100 time units
+  (`explicit`). It decayed by $8\times10^{-3}$ under `midpoint`, `trapezoid` and the corrector alike. The
+  sign followed the viscosity ($+1.0\times10^{-2}$, $-5\times10^{-3}$, $-1.35\times10^{-2}$ at
+  $\nu = 0.002$, $0.02$, $0.2$ over 60). The staging must be the start of the step (`explicit`, the default). The
+  transformation puts the source at $t^n$ in the update and at $t^{n+1}$ in the offset, which is the trapezoid
+  rule. A `midpoint` staging mixes a third time into it.
+
+| What                                                                                                                             | LBM                                      | Finite volume                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------- |
+| inertial oscillation, $f = 0.05$, a current of 0.01, speed after 100                                                             | $10^{-14}$ off (200 steps)               | $2\times10^{-14}$ off                                               |
+| the same, $\lvert \boldsymbol u - \boldsymbol u_\text{exact}\rvert / u_0$                                                        | $2\times10^{-3}$ ($f^2/12$ of the angle) | $4\times10^{-5}$                                                    |
+| speed drift in 60, $\nu = 0.002$, $0.02$, $0.2$                                                                                  |                                          | $3\times10^{-14}$, $2\times10^{-14}$, $6\times10^{-14}$             |
+| speed drift in 60 at the CFL 0.3, 0.15, 0.075                                                                                    |                                          | $2\times10^{-14}$, $2\times10^{-14}$, $-5\times10^{-14}$ (roundoff) |
+| geostrophic jet $h = 1 + 0.05 \sin ky$, $u = -(g/f)Ak\cos ky$: $\lvert h - h_0\rvert/A$, $\lvert u - u_0\rvert/u_0$ at $t = 100$ | $8.0\times10^{-3}$, $9.1\times10^{-3}$   | $7.9\times10^{-3}$, $8.9\times10^{-3}$                              |
+| the same at $t = 300$                                                                                                            | $2.4\times10^{-2}$, $2.6\times10^{-2}$   | $2.4\times10^{-2}$, $2.6\times10^{-2}$                              |
+
+The deviation of the jet is its viscous decay, which the solvers share to three digits.
+The semi-Lagrangian transport takes the rotation as the face-flux one does ($4.0\times10^{-5}$ and $2\times10^{-14}$ for the inertial
+oscillation, $7.9\times10^{-3}$ and $8.9\times10^{-3}$ for the jet at $t = 100$). The same staging and the same recovery
+(`ForceShift.turn`) serve both.
+
+_Provenance._ Date: 2026-10-29, the commits that introduced the numbers. Setup: `finite_volume_inertial`, `finite_volume_jet`, `lbm_inertial` and `lbm_jet`. Measured by a probe that is not part of the repository: the drifts and the table. `tests/physics_schemes/shallow_water/test_rotation.py` bounds the errors. A rerun on 2026-11-25 gave the speed drifts of the finite-volume rows.
+
+The finite-volume path does not support a `fixed_state`, `inlet`, `fixed_strip` or `moving_mach_shock` face yet. Each states a pressure that a depth does not
+have. The solver refuses these faces. It does not refuse the periodic, reflective and outflow faces.
+
+# Convective time axis (`time_convection`)
+
+Every rollout records two clocks (see
+[Time channels](../units/time-channels.qmd)): `time`, the physical elapsed time, and
+`time_convection`, the dimensionless convective time
+
+$$
+t_\mathrm{conv}(n) \;=\; \frac{n}{N_\mathrm{ref}},
+\qquad
+N_\mathrm{ref} \;=\; \frac{\max_i N_i}{u_\mathrm{conv}},
+$$
+
+where $n$ is the accepted-step count. $N_i$ are the grid extents in cells (the
+**longest** axis is used). $u_\mathrm{conv}$ is the convection velocity in
+lattice units (cells per step). So $N_\mathrm{ref}$ is a number of time steps
+and $t_\mathrm{conv}$ counts elapsed domain crossings.
+
+## Default convection velocity: the Froude-scaled flow speed
+
+Shallow water derives its flow velocity from the gravity-wave celerity, so
+that derived speed is the default:
+
+$$
+c \;=\; \sqrt{g\,h_0},
+\qquad
+u_\mathrm{conv} \;=\; u_\mathrm{init} \;=\; \mathrm{Fr}\;c \;=\; \mathrm{Fr}\sqrt{g\,h_0},
+$$
+
+with $g =$ `gravity`, $h_0 =$ `initial_conditions.height`, and
+$\mathrm{Fr} =$ `Fr` the Froude number. Hence
+
+$$
+N_\mathrm{ref} \;=\; \frac{\max_i N_i}{\mathrm{Fr}\sqrt{g\,h_0}},
+$$
+
+so one unit of $t_\mathrm{conv}$ is one advective traverse of the domain by the
+mean current.
+
+The precedence inside the physics has three cases:
+
+- A user-supplied `velocity_init` is honoured verbatim.
+- Otherwise $\mathrm{Fr}\,c$ is recomputed on every derive.
+- If neither `Fr` nor a user value is given, `velocity_init` falls back to
+  $1$ (a bare cell-per-step rate). Then $N_\mathrm{ref} = \max_i N_i$.
+
+If a case has no `velocity_init` at all, the convection reference falls back to
+the celerity $c$ itself. These are gravity-wave crossings instead of advective ones.
+This is the more informative axis for a dam break or a wave-dominated case.
+
+## Frames
+
+`gravity` and `viscosity` are normalized in place, each by the conversion factor
+registered under its _own_ name: $g / C_g$ with $C_g = C_x/C_t^2$, and
+$\nu / C_\nu$ with $C_\nu = C_x^2/C_t$. The `viscosity` of this physics is the
+KINEMATIC one. The initial height stays physical (the
+canonical IC seam). The celerity is formed from a local lattice copy of the
+height. As a result $c$ and $u_\mathrm{init}$ evaluate **physically**
+($\sqrt{g_p h_{0,p}}$) during the construction pass and in the **lattice
+frame** during each `forward()`. The resolver runs on the construction pass, so
+it stores a physical `convection_velocity_ref` directly (no $C_u$ factor
+needed). The entry to the lattice frame divides it into the lattice frame, where $N_\mathrm{ref}$ is formed. This makes `time_convection`
+identical in every unit system.
+
+## Overriding
+
+Set `convection_velocity` to a number (in physical units) or to the name of a
+variable, searched in `parameters` → `initial_conditions` →
+`boundary_conditions`, with dotted paths allowed:
+
+```yaml
+physics:
+  parameters:
+    convection_velocity: celerity # gravity-wave crossings
+    # convection_velocity: velocity_init    # the default, named explicitly
+    # convection_velocity: initial_conditions.inflow_speed
+```
+
+An unknown name raises, listing the available keys. A non-positive speed
+raises. A lattice-frame reference above $\sqrt{3}$, the largest link
+speed, emits a warning. No lattice velocity can exceed that speed, so the warning is the
+signature of a physical value that skipped normalization. Shallow water also
+warns independently when the reference velocity exceeds `max_stable_speed`
+([The stability envelope](#the-stability-envelope)). That limit is $0.2$ for the `lattice` split.

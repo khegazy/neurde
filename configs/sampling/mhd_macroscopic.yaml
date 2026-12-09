@@ -1,0 +1,17 @@
+# Synthetic pretraining sampling — MHD, macroscopic mode.
+#
+# Samples density, velocity, magnetic_field for MHD learned closure pretraining.
+# Used with the `mhd_f` and `mhd_g` closures as reference equilibria.
+#
+# Selected via: defaults: [sampling: mhd_macroscopic]
+generation_mode: macroscopic
+density:
+  distribution: uniform
+  low: 0.8
+  high: 3.5
+velocity:
+  distribution: uniform
+  max: 1.0
+magnetic_field:
+  distribution: uniform
+  max: 1.0

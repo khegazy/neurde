@@ -1,0 +1,65 @@
+# HDF5 rollouts through the async writer, uncompressed, recording the populations and the
+# equilibria. The root default (`io: hdf5_async`).
+defaults:
+  - /io/async_drain@async_drain
+
+# hdf5 or adios2.
+backend: hdf5
+# true: all ranks write one file collectively (needs mpi4py and an MPI-enabled HDF5); false:
+# one file per rank.
+parallel_hdf5: false
+# Record every n-th step.
+save_every_n: 1
+# How many consecutive steps are recorded at each save: the burst ending on every
+# save_every_n-th step. 1 records single steps; a run thinned for stabilizer training or a
+# solver rollout of k steps needs bursts of 2 or k + 1. At most save_every_n.
+save_burst: 1
+# Write the rollout file.
+save_results: true
+# Also record the equilibrium populations (Feq, Geq): half of what a lattice rollout writes.
+# false leaves them out, and training rebuilds them from the observables.
+record_equilibria: true
+# Record the populations themselves (F, G, ...): the kinetic state solver training reads.
+# Off saves disk and loses it.
+record_populations: true
+# uint8 on states.diagnostics; max_iterations / max_iterations should be <= 255.
+record_cell_maps: false
+# Debug: synchronize the CUDA device between the stages of the LBM stream step.
+dd_stage_sync_debug: false
+# An unwritten chunk reads as NaN instead of 0, at the cost of eager chunk allocation on
+# some HDF5 builds.
+use_fill_value: true
+# Write from a background thread through a queue of snapshots (HDF5 only).
+async_writer: true
+# Size the queue as this fraction of host memory (basis below) over a snapshot's size; null
+# or 0: use async_queue_depth.
+async_queue_memory_fraction: 0.70
+# available or total memory.
+async_queue_memory_basis: available
+# Snapshots in the queue (at least 2) when the fraction above is not set; -1: 4.
+async_queue_depth: -1
+# Seconds a step blocks on a full queue before it checks for a shutdown request or an
+# exhausted walltime, and tries again.
+async_put_timeout_s: 30
+# null (none), gzip or blosc2; blosc2 takes the blosc2_* keys.
+compression: null
+# The blosc2 codec; null: zstd.
+blosc2_cname: null
+# The level of the codec, 0 to 9; null: 4 for gzip, 1 for blosc2 (0 stores blosc2 data
+# uncompressed).
+compression_level: null
+# Byte-shuffle before gzip or blosc2.
+compression_shuffle: true
+# Write a ParaView VTKHDF view (a /VTKHDF tree of virtual datasets) into the rollout file
+# when it is finished.
+viz:
+  vtkhdf_sidecar: true
+
+# Adios2 Vars
+# Used only by the adios2 backend (io=adios2); see adios2.yaml.
+adios2:
+  use_gpu_put: true
+  engine: BP5
+  put_mode: deferred
+  parameters:
+    Profile: "Off"

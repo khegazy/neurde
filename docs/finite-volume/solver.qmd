@@ -1,0 +1,257 @@
+---
+title: "The finite-volume solver"
+date: 2026-10-09
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+Neurde's `finite_volume` solver holds the populations of each cell on the nodes of a quadrature velocity set, the lattice.
+It moves them with one of two transports. The `dugks` transport is a discrete unified gas-kinetic scheme (DUGKS) [@Guo2013].
+Its collide, half-step face update and flux follow the equations of [@Kallikounis2022; @Kallikounis2024].
+The `semi_lagrangian` transport integrates the characteristics of the nodes over each face.
+This page states what the implementation does, where it departs from the papers
+and why, and what the solver cannot do. The `FiniteVolumeSolver` class docstring
+(`neurde/solver/finite_volume/solver.py`) gives the code-level layout and hooks.
+
+Three parts of the solver have their own pages:
+
+- [Reconstruction](reconstruction.qmd): the profile of a cell, the schemes and their measurements.
+- [Walls](walls.qmd): solid obstacles on the face-flux transport, moving walls included.
+- [Adaptive mesh refinement](amr.qmd): a refined patch with time subcycling and a flux register.
+
+## The method in one paragraph
+
+A cell holds the populations $f_i$ (mass, momentum and energy through the velocity
+set) and $g_i$ (the non-translational internal energy). They sit on the nodes $c_i$ of the lattice,
+whatever the velocity and the temperature of the cell. Every cell and every face shares those nodes.
+The DUGKS half step reconstructs the interface state of each face from the two
+cells, with a MUSCL slope [@Kallikounis2022, Eq. 47]. It samples the bar populations
+there. It then assembles the flux of each population into each cell [@Kallikounis2022, Eq. 52].
+After the update, the observables of a cell are the moments of its populations.
+
+Through a step, the populations carry one name per state, after the symbols of the paper [@Kallikounis2022].
+The names are `tilde`, `collided`, `bar_plus`, `bar`, `raw` and `advected`.
+The field docstrings of `StepScratch` (`neurde/solver/finite_volume/step/step_scratch.py`) give the
+paper symbol and the equation of each state. The `Kinetics` member holds the velocity set of
+each population and the equilibria. It also recovers the observables from a set of populations.
+
+The `time_scheme` member (`neurde/solver/finite_volume/timescheme/`) pairs the collision with the transport.
+The trapezoid scheme is the step of the papers, and both transports use it. It is the default.
+
+The trapezoid step has an eigenvalue above 1 on the non-equilibrium modes that the shift rotates, and the
+eigenvalue grows with the CFL number. A step of several cells therefore needs another scheme. The stage scheme
+(`solver.time_scheme`, `StageSchemeConfig`) integrates the collision along the characteristic with a fully
+implicit Runge-Kutta tableau: `lobatto_iiic_2` or `radau_iia_2`. Each stage shifts the populations by a part of
+the step and relaxes them. The stages couple through one nonlinear system, which a Newton iteration solves with
+GMRES. The last stage is one flux. The realizability limiter of the physics limits it once for each axis. The step then
+conserves mass, momentum and energy to roundoff on a periodic box. A stage solve that does not converge refuses the
+trial. A stage that the nodes cannot represent refuses it too. The CFL number then halves, as for any refusal. A step costs one to two orders of magnitude more than a trapezoid step, in one dimension on a CPU.
+
+```yaml
+solver:
+  cfl: 2.0
+  transport: {type: semi_lagrangian, reconstruction: parabolic3}
+  time_scheme: {tableau: radau_iia_2}
+```
+
+The scheme refuses what it was not tested on. It refuses when the solver is built or when the first step starts.
+It refuses the face-flux transport, walls, forcing and refined patches. It refuses a physics that is not a gas with
+its energy. At a Prandtl number below 1 the heat flux relaxes at its own time, as it does in the trapezoid collision. Its third moment is taken about the mean velocity of each stage. Each stage relaxes at the viscous time of its own pressure, $\mu / p$. A time that the start state sets for every stage leaves an error of the first order in the step. A density jump of two orders of magnitude makes the first step refuse a CFL number above about 1.7, where the
+trapezoid step does not. A stage is not a state of the gas. The first stage of a Radau IIA-2 step holds a
+backward shift of the collision rate of the dense neighbour. That rate is large, and the shift can take the
+energy of the dilute cell beside the jump below zero. No solve then exists in the states that the nodes
+represent. Lobatto IIIC-2 has a larger backward coefficient and refuses sooner. A solve that cannot reach its
+root gives up after three iterations that crawl. The refusal halves the CFL number, and the next steps recover it.
+
+When the plain solve cannot finish a trial, the scheme solves it again with the stages written as limited fluxes. Each stage
+but the last becomes one flux that the realizability limiter of the physics limits once per axis, as the last stage
+already is. The form conserves, because the rate has no density, momentum or energy and the limiter changes only
+fluxes that two cells share. A step that the plain solve finishes does not change. On a density jump of 333 at CFL 2,
+Lobatto IIIC-2 takes 21 steps and refuses 2 trials with the limited stages. Without them it takes 59 steps and refuses 15. Radau IIA-2 gains nothing. The limiter makes the residual jump where it acts, so the second solve can fail. The scheme then refuses the trial as before. The key `limit_stages` of `solver.time_scheme` turns the second solve off.
+
+## Where each part of the papers lives
+
+DUGKS [@Guo2013] is the finite-volume time integration of the solver. It supplies the collide, the half-step face sampler,
+the flux divergence and the CFL trial loop. [@Kallikounis2022; @Kallikounis2024] give the equations by number.
+The semi-Lagrangian original is [@Dorschner2018b].
+
+| Piece                                                                                   | Where                                                                                                  | Side  |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----- |
+| Half-step face sampler [@Kallikounis2022, Eqs. 44-48]: stencil, MUSCL slopes, predictor | `transport/dugks/face_pass/{stencil,muscl,predictor}.py`                                               | DUGKS |
+| Flux [@Kallikounis2022, Eq. 52]                                                         | `transport/dugks/face_pass/finalize.py`                                                                | DUGKS |
+| The trapezoid collide [@Kallikounis2022, Eqs. 39, 42-43]                                | `solver/finite_volume/collision/{collision,relaxation}.py`                                             | DUGKS |
+| The CFL trial loop                                                                      | `solver/finite_volume/timestepping/policy.py`                                                          | DUGKS |
+| _Neurde's own:_ KFVS flux at faces whose sample is not physical                         | `transport/dugks/face_pass/split_flux.py`                                                              | DUGKS |
+| _Neurde's own:_ slope support gate                                                      | `transport/dugks/face_pass/muscl.py`                                                                   | DUGKS |
+
+## What the face pass returns
+
+The face pass (`neurde/solver/finite_volume/transport/dugks/face_pass/`) samples the bar populations of each face on the lattice nodes.
+Their moments are physical wherever the two cells of the face are.
+
+- A face whose sample has no physical moments takes a first-order flux. The moments are not physical when an observable
+  is not finite, the density is not positive, or the temperature is on the positivity floor.
+  The flux is a kinetic flux-vector splitting (KFVS) of the bar-plus populations of the two cells.
+  Let $v_i$ be the lattice nodes and $f^L_i$, $f^R_i$ the bar-plus populations of the left and right cell.
+  The flux of every raw moment $\phi$ that the population carries is the half-range sum
+  $$
+  F[\phi] = \sum_{v_{i,n} > 0} v_{i,n}\,\phi(v_i)\,f^L_i
+            + \sum_{v_{i,n} < 0} v_{i,n}\,\phi(v_i)\,f^R_i
+  $$
+  Sources: [@Pullin1980; @Deshpande1986; @Mandal1994] and, on a
+  non-equilibrium population, [@Chou1997]. $F$ is one set of numbers for both cells, so the flux is conservative.
+  Fluxes are signed, so a negative entry needs no repair. The flux uses the cell-centre populations and no slope.
+- A stencil cell whose bulk velocity lies outside the velocity support of the lattice,
+  $|u_{\mathrm{cell}}| > c_{\max}\sqrt{\theta}$, gives no MUSCL slope
+  (`slope_support_mask`). The reconstruction at that face is the centre
+  value. The papers give this role to their slope limiter.
+
+The solver refuses a trial (`bad_state_mask`) when a cell has one of these:
+
+- Non-finite observables.
+- A non-positive density or temperature.
+- A temperature on the floor.
+- Observables of overflow scale.
+
+A refusal halves the CFL number, and the solver retries the step from the
+checkpoint. A negative population is **not** a refusal. The Grad expansion of a Maxwellian
+has negative lobes where the temperature lies far from the lattice temperature.
+The papers ran with the negatives.
+
+## Reconstruction
+
+Both transports read a cell through its profile, and the default scheme of both is `mp5`.
+The schemes, their orders and their measurements are on [the reconstruction page](reconstruction.qmd).
+
+## Beyond the papers, and why
+
+| Mechanism                            | Where                  | Status                                                                                                                                                       |
+| ------------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Kinetic split flux at a bad face     | `unbridged_face_fluxes` | not in the papers, which do not say what a face with a non-physical sample does. The KFVS flux [@Pullin1980; @Deshpande1986; @Chou1997] closes it on the lattice nodes |
+| Slope support gate                   | `slope_support_mask`   | the papers' limiter, with the bound that the velocity set itself sets                                                                                        |
+
+## Gas and water on the lattice nodes {#gas-on-the-lattice-nodes}
+
+The solver holds every population on the nodes of the lattice. So the flux of a face carries the populations
+themselves. The weakly compressible fluid, `compressible_fluids`, `compressible_mhd` and `shallow_water` all hold on them.
+A gas or a layer of water asks the following of the rest of the step:
+
+- **The equilibrium is the Grad expansion of the Maxwellian of the observables of the cell** (the `grad` closure,
+  `neurde/equilibrium_closures/numeric/grad.py`). The function `maxwellian_raw_moments` of
+  `neurde/kinetic/polynomials/hermite/basis.py` gives the raw moments of the Maxwellian. Through the moments that the contract keeps
+  ($K = 3$ for $f$, 2 for $g$), the expansion equals the Maxwellian
+  exactly. The moments are $\rho$, $\rho\mathbf{u}$, the pressure tensor $\rho(\mathbf{u}\mathbf{u} + T I)$, the third moment,
+  and, with $g$ ($\sum g^{eq} = (C_v - D/2)\rho T$, carried with the gas), the energy flux $(E + p)\mathbf{u}$
+  of the two together. The observables recovered from the pair are the ones that it was made at
+  (`tests/equilibrium_closures/numeric/test_grad.py`). Shallow water has the
+  same with the temperature $T = gh/2$, the whole hydrostatic pressure.
+- **The heat flux is the one about the fluid.** The quasi-equilibrium excess [@Kallikounis2024]
+  ($f^* - f^{eq}$, $g^* - g^{eq}$) carries the centred third moment $\sum (c - u)^3 f$ and the centred flux
+  $\sum (c - u) g$. These are not raw moments of the populations about the origin of the lattice.
+  The code takes them about the velocity of the cell
+  (`prandtl_heat_flux_part(..., about=u)`). Without it, a gas at $\mathrm{Pr} \neq 1$ relaxes the third
+  moment of its own equilibrium. The Sod tube at $\mathrm{Pr} = 0.71$, 600 cells, is 1.6 % off in density without it and 0.14 % with it.
+- **The realizability limiter blends fluxes.** The populations of a blended cell are the blend of the fluxes.
+  In the tube of a hot and a cold gas (a hundredth of the temperature of the lattice), the limiter is active.
+  The tube keeps its mass and its energy to roundoff over 300 steps.
+- **The viscosity is $\mu/p$.** A gas relaxes at the pressure of its own equilibrium, not at the
+  variance of the nodes. So a shear wave decays at $\nu k^2$ in a gas moving at any speed and at any temperature.
+  The decay is 1.0015 to 1.0035 of $\nu k^2$ at $u = 0$ and $0.3$, $T$
+  from 0.6 to 1.4, on both transports (`tests/solver/finite_volume/test_shear_decay.py`). A physics that
+  relaxes over the variance of the nodes (`compressible_mhd`) decays at $\nu k^2 (1 - u^2/\theta)$ instead.
+
+The CFL step divides the cell width by the speed of the fastest node, $2.33\sqrt\theta$ for the D2Q16 set.
+
+## Walls: solid obstacles on the face-flux transport
+
+The face pass reads the reflection of a fluid cell in place of a solid cell.
+The reflection, the moving wall and the measurements are on [the walls page](walls.qmd).
+
+## Adaptive mesh refinement
+
+The solver steps a refined patch with the coarse level that it sits in.
+The method is on [the adaptive mesh refinement page](amr.qmd), and
+[Running a refined case](amr.qmd#running-a-refined-case) describes a run.
+
+## What the solver cannot do
+
+**The nodes resolve one temperature.** The nodes are the Gauss-Hermite set of variance $\theta$ (one for the shipped
+sets). They resolve a Maxwellian of variance $T$ where $T$ is near that variance. A cold gas falls between the
+nodes, and a hot gas has a Grad expansion with large negative lobes. So strong shocks and large temperature ranges lie outside the range of the solver.
+The table gives the mean density error over the mean density, against the exact solution, for the Sod tube
+(`sod/default`, 200 cells, gas $\gamma = 1.4$, $\mathrm{Pr} = 0.71$). Scale the pressure so that the left gas has
+$T_L$. Scale the end time so that the waves are the same.
+
+| $T_L$ (units of $\theta$) | 0.15       | 0.3       | 0.5       | 1         | 2        | 4        |
+| ------------------------- | ---------- | --------- | --------- | --------- | -------- | -------- |
+| range of $T$ at the end   | 0.017–0.17 | 0.21–0.35 | 0.36–0.58 | 0.71–1.15 | 1.03–3.2 | 0.69–7.5 |
+| mean density error        | 1.4e-2     | 4.4e-3    | 3.5e-3    | 3.2e-3    | 1.6e-2   | 6.7e-2   |
+
+So a case states its pressure (a layer's gravity) on the scale of $\theta$.
+`sod/default` has $T_L = 0.15$, and the overrides
+`case.initial_conditions.left.pressure=1.0 case.initial_conditions.right.pressure=0.1 case.discretization.temporal.length=0.0775`
+give the same wave pattern at $T_L = 1$. Shallow water at $g = 2$ for a depth of one has $T = 1$. The dam break of
+`shallow_water/finite_volume_dam` is Stoker's solution, and the surface wave of `finite_volume_wave` has the celerity of the wave.
+Both hold at $g = 2$ and at the times that scale gives them.
+A run whose gas leaves the window is accurate to less, and says so.
+After each accepted step, the rollout checks the
+temperature of the fluid cells against `TEMPERATURE_WINDOW` of
+`neurde/equilibrium_closures/numeric/grad.py`. The window is 0.2 to 1.5 of $\theta$, the range over which the tube above is accurate.
+It warns once, `fixed-gauge temperature WARN`, with the range it saw. It is a warning in every
+validation mode but `off`, never a stop.
+
+**A vacuum is collisionless at $\tau = \mu / p$.** With a constant $\mu$, the relaxation time grows
+without bound as $p \to 0$. The gas of the vacuum of the double rarefaction is free-streaming
+beams that the 4-node, order-3 closure cannot hold. Its cells heat about 10 % a step and cut the step 8
+to 10 times.
+That is the model, not a defect (the vacuum of the BGK gas at $\mu = 10^{-3}$ is wider than the
+Euler one). The scatter of $T$ between neighbouring cells is a numerical artefact, which
+more velocity nodes did not remove (D2Q49). `solver.vacuum_density` $\varepsilon$ is a tolerance on
+that scatter. A cell whose whole $3^D$ box has $\rho < \varepsilon \rho_{\mathrm{ref}}$ relaxes in at most one crossing time of the cell,
+$\min(\Delta x) / \max_i |v_i|$. The reference density
+is the unit density of the solver. This holds in the cells and in the faces. This is the speed that the CFL step takes
+(`VACUUM_RELAXATION_CROSSINGS`, `FiniteVolumeCollision.relax_vacuum`). The
+collision conserves mass, momentum and energy, so every conserved total of a run is the
+uncapped run's to $10^{-14}$. What the cap changes is the internal state of cells that hold at most
+$\varepsilon$ of the mass. A cap on one cell alone engages on the one-cell
+undershoot at the foot of the expansion of Leblanc and makes that run 2 % worse, so the box is what keeps a run without a vacuum unchanged. Where the gas is
+rarefied for real (a hypersonic wake), the cap is wrong physics below $\varepsilon$. The wave-particle
+and micro-macro schemes would hold that gas instead
+([`collisionless_vacuum_and_multiscale_kinetics.md`](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/collisionless_vacuum_and_multiscale_kinetics.md)).
+
+## Configuration
+
+One preset, `configs/solver/finite_volume_dugks.yaml` (`defaults: [/solver: finite_volume_dugks]`), holds:
+
+- The CFL number.
+- The MUSCL reconstruction (`muscl`, the slope `limiter`, and the `scheme` of the
+  populations, [Reconstruction](reconstruction.qmd)).
+- The telemetry switch.
+
+The `solver:` block of a case
+overrides what differs for it. The abort controls
+(`cfl_min`, `min_dt`, `stall_cfl_ratio`, `stall_steps`) are on the same block, and none of them is a tuned number.
+`cfl_min` defaults to the machine epsilon of the dtype ($2.2\times10^{-16}$ in double, $1.2\times10^{-7}$ in single precision). The CFL number is the fraction of a cell that the fastest signal crosses in a step. Below $\varepsilon$, a step moves information by less than roundoff relative to the cell.
+Every refusal halves the CFL number, so $n$ refusals in a row take it from $\mathrm{CFL}_0$ to $\mathrm{CFL}_0 2^{-n}$. The run stops after $\lceil\log_2(\mathrm{CFL}_0/\varepsilon)\rceil$ of them (50 for $0.2$ in double, 21 in single). A separate limit on consecutive refusals would say the same thing.
+`min_dt` is by default the own floor of the clock. A step must advance the clock, which in floating point fails when $\Delta t < \varepsilon t$. So a refused step below $\varepsilon\max(t, \Delta t_0)$ ends the run. Here $\Delta t_0$ is the first step proposed, which stands in for $t$ while the clock is at zero. An explicit `min_dt` is an absolute floor in the time unit of the solver.
+`stall_cfl_ratio` ($10^{-3}$) and `stall_steps` (1000) are patience. The CFL number creeps by 1.05 at each accepted step and halves at a refusal. So it recovers only while the refusals are under $\ln 1.05/(\ln 1.05 + \ln 2) = 6.6$ percent of the trials. `stall_steps` is about seven times the $\ln(10^3)/\ln 1.05 = 142$ accepted steps that it takes to creep from $10^{-3}$ of the base back to it.
+`vacuum_density` (off by default, `1.0e-4` on `double_rarefaction/default`) is the
+tolerance below which a vacuum relaxes at its crossing time ([the vacuum](#what-the-solver-cannot-do)).
+
+## Further sources
+
+Sources for topics that this page touches:
+
+- Adaptive mesh refinement: [@Berger1984; @Berger1989; @MacNeice2000; @Fryxell2000; @Lohner1987].
+- Grid refinement for lattice Boltzmann: [@Filippova1998; @Dupuis2003; @Rohde2006].
+- Positivity of density and pressure under kinetic fluxes: [@Perthame1990; @Estivalezes1996].
+- The double rarefaction problem and why Godunov-type fluxes fail on it: [@Einfeldt1991].

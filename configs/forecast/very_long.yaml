@@ -1,0 +1,7 @@
+# Very long forecast: horizons up to 2499 steps from step 0, and up to 1250 from step 1249.
+# A case overrides `times` with its own.
+times:
+  - start: [0]
+    pred_lengths: [1, 5, 10, 25, 50, 100, 250, 500, 625, 750, 1000, 1250, 1500, 1875, 2000, 2499]
+  - start: [1249]
+    pred_lengths: [1, 5, 10, 25, 50, 100, 250, 500, 625, 750, 1000, 1250]

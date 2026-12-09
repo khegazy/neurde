@@ -1,0 +1,13 @@
+# The finite-volume solver with the semi-Lagrangian transport and the K3-TVD limiter of
+# [@Reyhanian2023, Eq. 52], on the corrections of the reconstruction: no ringing at a
+# shock. It follows the slopes of the zeroth moment of each population alone, so a flow
+# of uniform density (a shear wave) is read at first order where the
+# density differs by noise: see docs/notes/plans/realizability_edges.md.
+# defaults: [/solver: finite_volume_semi_lagrangian_tvd]
+type: finite_volume
+cfl: 0.5
+transport:
+  type: semi_lagrangian
+  reconstruction: parabolic3
+  limiter: k3_tvd
+stabilizer_telemetry: false

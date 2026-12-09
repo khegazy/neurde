@@ -1,0 +1,15 @@
+# Compressible fluids physics — Navier-Stokes with energy equation.
+#
+# Selected via: defaults: [physics: compressible_fluids]
+# Cases must set parameters.specific_heat_ratio. Prefer freestream drivers
+# (mach, reynolds, prandtl, freestream_hold) and let the case system-parameters
+# calculator resolve viscosity; author dynamic_viscosity only for Riemann /
+# hold-viscosity setups. parameters.reference holds freestream
+# density/temperature. Riemann / profile paint lives under case
+# initial_conditions.
+type: compressible_fluids
+parameters:
+  prandtl: 0.71
+  freestream_hold: reynolds
+  reference:
+    density: 1.0

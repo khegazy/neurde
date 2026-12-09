@@ -1,0 +1,52 @@
+# Sod shock tube — subsonic regime.
+#
+# Compressible_fluids with entropic_BGK, piecewise stabilizer, and a learned
+# G-population learned closure. F uses the extended numeric closure.
+#
+# Run: python -m neurde.apps.simulate case=sod/subsonic
+
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+  - /boundary_conditions: open_ends
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: subsonic
+group: sod
+features: [shocks]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 3001
+      - 5
+    resolution: 1
+  temporal:
+    grid: 1000
+    resolution: 1
+lattice:
+  shifts:
+    - 0.057
+    - 0.0
+  use_static_weights: false
+physics:
+  parameters:
+    dimension: 1
+    prandtl: 0.71
+    dynamic_viscosity: 0.025
+    specific_heat_ratio: 2
+collision:
+  stabilizer:
+    scales:
+      - 2.0
+      - 1.905
+      - 1.851
+initial_conditions:
+  interface: 0.5
+  left: { density: 0.5, temperature: 0.2 }
+  right: { density: 1.8, temperature: 0.025 }

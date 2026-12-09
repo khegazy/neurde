@@ -1,0 +1,719 @@
+---
+title: "LBM Obstacle Walls"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page documents the solids inside the LBM domain: the `obstacles` block, the link-wall policies, the solid interior and moving obstacles.
+It is a separate page because a reader who puts a body in the flow does not need the faces of the box.
+It is split from [LBM boundary conditions](boundary-conditions.qmd), which gives the architecture and the order of one step.
+The faces of the domain are in [LBM domain boundaries](domain-boundaries.qmd).
+
+## Configuration
+
+### Immersed solid
+
+A cylinder as a link wall:
+
+```yaml
+obstacles:
+  - kind: Cylinder
+    enforcement: link_wall
+    center: { cell: [166, 150] }
+    radius: 20
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      # geometry: halfway     # the default; bouzidi gives curved-wall link fractions
+      interior: fixed_equilibrium  # active is the default
+```
+
+#### Lengths are in the case's length units
+
+A case states an obstacle in its own length units, like the grid it sits on. This holds for `center`, `radius`, the `low` / `high` corners of a `Box` and the `position` / `start` / `end` of a `RigidWall`. It also holds for the `translate` and `scale` of a `Mesh`. The
+`scale` of a `Mesh` is the length that one asset unit measures, and its `translate`
+shifts the origin of the asset ([Mesh obstacles](meshes.qmd)). The
+loader divides each by the cell size (`discretization.spatial.resolution`, in the same
+units). Under `units: lattice` with a cell of 1, the numbers are cell counts, as
+they always were. In an SI case with a cell of 0.01 m, a radius of `0.12` is 12
+cells. A position is a distance from the corner of the box, so the centre of the cell
+at index `i` is at `(i + 1/2) * resolution`. Corners and wall positions are whole
+cells. The loader rounds them to the nearest, so `0.3 / 0.1 = 2.9999999999999996`
+still names cell 3. The alarm regions of the runtime control state their places the
+same way ([Runtime control](../utils/runtime-control.qmd)).
+
+The same holds for what runtime control drives on an obstacle (a pose, a `radius`, a
+corner, a velocity). The track is in the case's units and the solver converts it, so
+the value recorded under `obstacles/` is the track's own number. The discretization of
+the obstacle stays in cells, and its size does not. The IBM `marker_spacing`,
+`projection_distance` and `blanked_shrink` are numbers of cells. The thermodynamic
+values of a body are in the case's units too, like the `physics.parameters` of the case.
+The solver converts them when it builds the obstacle:
+
+| Value | Dimension | Converted from |
+|-------|-----------|----------------|
+| `wall:` `wall_temperature`, `temperature`, `equilibrium_temperature` | temperature | the case's temperature unit |
+| `wall:` `density`, `velocity` | density, velocity | the case's units |
+| `wall:` `wall_flux` | temperature times speed (`-D dT/dn = F`) | K m/s in SI |
+| `wall:` `reaction_rate` | speed (`F = k_r (T_eq - T)`) | m/s in SI |
+| `ibm:` `wall_temperature` | temperature | K in SI |
+| `ibm:` `wall_temperature_gradient` | temperature per length (`Q_B = dT/dn`) | K/m in SI |
+| `ibm:` `angular_velocity` | rate | rad/s in SI |
+| `type: robin` face: `wall_flux`, `reaction_rate`, `equilibrium_temperature` | temperature times speed, speed, temperature | K m/s, m/s and K in SI |
+| `wall_velocity` of a plate that a case hook states (`ContinuumIBMObstacle.stated_wall_velocity`, the link wall of `thermal_couette_link_wall`) | velocity | m/s in SI |
+
+Under `units: lattice` every factor is 1, so the numbers are the same as before. The
+`ibm:` `wall_temperature_gradient` is the normal gradient that the ghost-node fill sets
+(`T_GN = T_IP - 2 h Q_B`, [Continuum IBM](continuum-ibm.qmd)), and not a heat flux with a
+conductivity in it. The `wall_flux` of a wall block and of a `Robin` face are fluxes of
+temperature (`-D dT/dn = F`). The `Robin` face converts its two values when it reads the
+solver (`Robin.refresh_from_solver`), with the quantities of the link wall. A hook that
+sets the velocity of a plate states it in the case's units and the solver converts it
+when it builds the plate.
+
+`WallConditionConfig` is the whole vocabulary of a `wall:` block. Compose rejects
+unknown keys:
+
+| Key | Values | Default |
+|-----|--------|---------|
+| `type` | `solid_wall`, `link_bounce_back`, `fixed_equilibrium` | `solid_wall` (`link_bounce_back` for `RigidWall`, `fixed_equilibrium` for `FixedEquilibriumRegion`) |
+| `momentum` | `stationary_noslip`, `free_slip` | `stationary_noslip` |
+| `thermal` | `none`, `isothermal`, `adiabatic`, `robin` | the physics' value: `isothermal` with an energy population `G`, `none` without. The solver build refuses any other value without `G` |
+| `geometry` | `halfway`, `bouzidi` | `halfway` |
+| `interpolation_degree` | `1`, `2`, `3` (`bouzidi` only) | `1` |
+| `reconstruction` | `halfway` | `halfway` |
+| `interior` | `active`, `fixed_equilibrium` | `active` |
+| `wall_temperature`, `temperature`, `density`, `velocity` | numbers (`velocity` also a list) | unset (falls back to the IC, then the physics reference) |
+| `magnetic` | `conducting`, `insulating` | none. Required when the run has a magnetic population. Refused when it has none |
+| `wall_field` | list of numbers (insulating) | zeros |
+| `wall_flux` | number, K m/s in SI (adiabatic) | `0` |
+| `reaction_rate`, `equilibrium_temperature` | numbers, m/s and K in SI (robin, with `reaction_rate` required) | unset |
+| `apply_ladd_correction` | bool (a `free_slip` wall refuses it) | `false` |
+
+`geometry` is the link placement (`halfway | bouzidi`). `reconstruction` is the
+population rule, which is `halfway`. There is no `closure` key, because the closure
+follows `reconstruction`.
+
+A halfway isothermal wall holds no `wall_temperature` on `G`. A wall that moves is not available on the LBM ([Moving obstacles](#moving-obstacles)).
+`interior: fixed_equilibrium` resets the unphysical solid volume only after
+the link wall consumes the streamed outgoing populations. Other volumetric
+materials can leave the interior `active`. Permeability requires a
+separate material/interface policy and not an impermeable `solid_wall`.
+
+The supported `obstacles[].kind` values for `enforcement: link_wall` are `Cylinder`,
+`Sphere`, `Box`, `Airfoil`, `RigidWall`, `FixedEquilibriumRegion`, `Mesh` and `Mask`. The Pydantic
+model rejects unknown wall options.
+
+### Airfoil (NACA section)
+
+`Airfoil` is the analytic 4-digit or 5-digit NACA section [@Ladson1996], scaled to `chord` cells,
+pitched by `angle_of_attack_deg` about the point `pitch_pivot` chords behind the leading edge
+(a quarter chord by default), and rasterized to the cells whose centres lie inside the outline. The designation
+`naca` is a string, because YAML drops the leading zero of `0012`. A suffix as in `0012-64` selects the modified
+thickness distribution. `leading_edge` is a position, so `{cell: [i, j]}` and lengths from the corner of the
+box both work. A column or a row of the section with fewer than `min_section_cells` solid cells is cleared, so the
+trailing edge never has a sliver one cell thick.
+
+`thickness` replaces the thickness digits of `naca` with any ratio of the chord, so `naca: "0012"` with
+`thickness: 0.1325` is a section 13.25 percent thick. A design changes it by `apply_params` or a runtime
+control. Example cases: `flow_around_objects/naca0012` (Mach 1.5, chord Reynolds number 1e4) and
+`flow_around_objects/naca0012_laminar` (Mach 0.1, chord Reynolds number 100, steady).
+
+```yaml
+obstacles:
+  - kind: Airfoil
+    enforcement: link_wall
+    naca: "2412"
+    chord: 150
+    leading_edge: [100.5, 300.0]
+    angle_of_attack_deg: 4.0
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      thermal: isothermal
+      wall_temperature: 0.2
+      reconstruction: halfway
+```
+
+The walls are halfway bounce-back on the mask unless the wall states `geometry: bouzidi`. Then each link
+takes the distance to the polygon of the section, so a change of the thickness by a fraction of a cell moves the wall
+by that fraction. `continuum_ibm` refuses an `Airfoil`. The Reynolds number of a case with `freestream_hold: reynolds`
+is based on the chord. On a decomposed grid, the mask is built on the whole grid and cut to the brick of each rank,
+so the cleanup of thin columns sees whole columns.
+
+### Mesh (stationary Trimesh solid)
+
+`Mesh` voxelizes a watertight triangle asset (prefer **GLB/GLTF**) onto the
+lattice mask. Wall physics stays on the nested `wall:` block. [Mesh Obstacles](meshes.qmd)
+gives the full description, the config table, and **programmatic mesh creation** with
+Trimesh.
+
+Example case: `flow_around_objects/cylinder_mesh`.
+
+```yaml
+obstacles:
+  - kind: Mesh
+    enforcement: link_wall
+    path: assets/cylinder_prism.glb
+    translate: [166, 150, 0]
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      interior: fixed_equilibrium
+```
+
+### Mask (solid cells of a recorded rollout)
+
+`Mask` takes its solid cells from the `geometry/masks` of a rollout file, the geometry that the run starts with. The file has either backend (HDF5 `.h5` or ADIOS2 `.bp`), and the grouped rollout reader reads it. It is for a geometry that is data and not shapes. One case is a packed channel whose obstacles differ from one rollout to the next. Another is the cells that another solver marked as covered. `mask` names the classification
+(`solid` by default, or `fluid`, `blanked`). `invert` swaps it. The file's mask must
+have the case's spatial grid. For a coarser case, coarse-grain the file first (`neurde.apps.coarse_grain`). A `Mask` is
+stationary. The wall sits halfway along each link from a fluid cell to a solid one, so a
+disk is a staircase of its cells.
+
+```yaml
+obstacles:
+  - kind: Mask
+    enforcement: link_wall
+    path: /global/cfs/cdirs/m1516/neurde-porosity/trajectories/seed_0500.h5
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+```
+
+## Obstacle-wall geometry
+
+Fluid-solid links come from integer `lattice.links`, which define the
+streaming topology. They do not come from the shifted continuum velocities
+in `lattice.velocities`. For each link, `BoundaryLinkSet` stores:
+
+- The outgoing fluid-to-solid channel \(q\).
+- Its opposite channel \(\bar q\).
+- Flattened fluid and solid endpoint indices.
+- A discrete link normal.
+- Optionally `link_fraction`, the sub-grid wall distance \(q_w \in (0, 1]\)
+  along the link, as a fraction of the link length measured from the fluid
+  node. It is unset under `geometry: halfway`, where every link counts as
+  mid-link (\(q_w = 1/2\)). `WallManager.setup` fills it when `geometry: bouzidi` (see
+  [Interpolated bounce-back](#interpolated-bounce-back-bouzidi)).
+
+### Stationary no-slip momentum
+
+The default `F` policy is pure halfway bounce-back:
+
+\[
+F_{\bar q}(\boldsymbol{x}_f,t+\Delta t)
+  = F_q^\star(\boldsymbol{x}_f,t),
+\]
+
+Here the policy recovers the post-collision outgoing value from the solid endpoint
+after the full-domain stream.
+
+This policy is correct for an unshifted, inversion-symmetric stencil. On a
+shifted stencil, pairing integer-opposite channels makes the wall stationary in
+the stencil frame. It is not stationary in the lab frame (a wall moving at the shift [@Hosseini2019b]).
+[Walls on a shifted lattice](#walls-on-a-shifted-lattice) gives the measurements.
+
+### Free-slip momentum
+
+`momentum: free_slip` is a wall with no shear. The normal velocity reverses and the tangential
+velocity stays. It is a halfway mirror reflection (`geometry: halfway`, `reconstruction: halfway`, no
+Ladd correction) on D2Q9, for an obstacle that stands still.
+
+A fluid node next to the wall lacks the populations that would have come out of it, the
+unknown channels. No-slip hands the unknown $i$ the population that the node sent along $-c_i$.
+Reflection about a wall with normal $\boldsymbol n$ (into the solid) hands it the mirror
+image of what the node sent. The mirror image is the same channel with the normal component reversed
+and the tangential component kept, as in a specular reflection. On a halfway link, take the population that the mirror image sent. It is the one that the node's neighbour along the wall lost into the solid cell in front of this node. So each diagonal unknown takes the population of the node beside
+it: two neighbours swap the sources that bounce-back gives them. That is a permutation of the
+unknowns, so it conserves mass exactly. It is also second order, because it carries the tangential
+structure of the populations along with the reflection. Reflecting each node's own
+population instead is first order, since it shifts that structure by a cell. It also does not
+preserve a flow that varies along the wall (a seiche along a wall grows a cross flow with it).
+
+The pair needs both nodes fluid and both cells in front of them solid in this wall. At a
+corner, a step or a one-cell tip there is no pair, and the unknown takes its bounce-back
+partner. So a staircase obstacle is only partly mirrored (about half of a cylinder's diagonal
+links), and a curved free-slip wall is a hybrid. A straight wall is exact. The [shallow water](../kinetic-theory/shallow.qmd#walls) page reports the measurement. It uses a box against the periodic standing wave whose symmetry planes are its walls, and a uniform flow along the wall.
+`tests/solver/lbm/boundaries/walls/conditions/test_free_slip.py` pins the
+mapping and the exact mass conservation at steps and corners.
+
+### Walls on a shifted lattice
+
+The domain [`wall` face](domain-boundaries.qmd#wall-wall) (halfway bounce-back) refuses a shifted lattice. A box of two `wall` faces holding a gas at rest drifts at $u = 0.28$ to $0.30$ for a shift of 0.3.
+An obstacle with a halfway link wall allows a shifted lattice. The wall is not stationary in the lab frame, and a gas at rest beside it does not stay at rest. The following measurements state the limit.
+
+A `lattice.shifts` of a fraction of a cell displaces every population by that fraction
+before the integer stream. It does so by interpolation (a weighted sum of whole-cell shifts of the field). That mixes a cell with its neighbours. Beside a wall, the plain sum would read
+the solid cell on the other side and give it a share. The solid, an unbounded reservoir at its own density, would feed the fluid at
+$s \rho_\mathrm{solid}$ per row per step. So the solver takes the shift inside the fluid (`shifted_within`, `interpolation.py`).
+A tap moves a
+population only between two fluid cells, and the share a tap would send into a solid
+cell stays where it was. So every fluid cell's weights still sum to one, and the box keeps
+its mass to round-off, for any kernel and any shift. `LBMSolver.sync_bulk_mask_from_boundaries`
+tells the stream the fluid cells (in place, so an obstacle that moves does
+not make the compiled step see a new tensor).
+
+The mass is exact, and the wall is not stationary. A shifted stencil is not reflection-symmetric, so bounce-back is a wall
+that moves at $-s$ in the lab frame. The flux out of the fluid at the shift stage is not what the solid hands
+back. No local rule at the shift stage removes the problem (a ghost and a frozen stage both blow up). The measurements (D2Q9, `compressible_fluids`, float64) are:
+
+| Case | Result |
+|---|---|
+| gas at rest beside a stationary cylinder, spurious $\lvert u\rvert$ at shift 0.05 | 0.0116 |
+| gas at rest beside a stationary cylinder, spurious $\lvert u\rvert$ at shift 0.55 | 0.068 |
+| closed box at rest between two flat walls, shift 0.3 across them, step 150 | $\rho = 1.27$ and $0.56$ at the two walls |
+| closed box at rest between two flat walls, shift 0.3 along them | $u = 0.16$ along the walls |
+
+A piston at 0.2 cell per step on a lattice shifted by 0.3 gives the Rankine-Hugoniot plateau within 0.6 % in density and
+2.5 % in velocity. The retreating one gives it within 2.3 % and 6.5 %.
+A case that needs a quiet gas beside a wall uses an unshifted lattice.
+
+With a shift across the plates, the interpolation adds a viscosity
+$s(1 - s)/2$ per step to every population along the shifted axis
+([lattice shift dissipation](https://github.com/khegazy/kinet/blob/main/docs/notes/research/lattice_shift_dissipation.md)). So a viscous flow
+there is the flow of $\nu + s(1-s)/2$.
+
+### Interpolated bounce-back (Bouzidi)
+
+`geometry: bouzidi` replaces the mid-link assumption with the true sub-grid wall
+distance. For each fluid→solid link, `WallManager.setup` computes
+\(q_w \in (0, 1]\), the fraction of the link from the fluid node
+\(\boldsymbol{x}_f\) to the wall. It stores it as `link_fraction`
+(`BouzidiContext.fractions_for` in `walls/bouzidi.py`). The solver does not name a
+shape. Each obstacle states where a link meets its wall in `BaseObstacle.link_fractions`,
+and `neurde/obstacles/crossing.py` holds the kernels that the obstacles share:
+
+- `Cylinder` and `Sphere`: the first root of the link–circle / link–sphere
+  intersection (`ball_crossing`). A finite cylinder also has end caps. A link meets a cap
+  where it reaches the plane of the cap inside the disk, and the first of that crossing and the
+  lateral root is the wall.
+- `Mesh`: the first ray–triangle hit of the link on the surface mesh. The mask comes
+  from the voxelized mesh, but its triangles place the wall.
+- `Airfoil`: the first crossing of the link with an edge of the section's polygon
+  (`polygon_crossing`), and with an end cap when the span is finite. The end caps use the same
+  rule as the finite cylinder (`extrusion_fractions`).
+- `Box`: \(q_w = 1/2\).
+
+A link whose fluid node lies inside the solid is a cell that the mask cleanup cleared,
+and it gets \(q_w = 1/2\). A link that meets no surface gets \(1/2\) too. An obstacle
+that has no wall to cut (a `RigidWall`, a `Mask`) with `geometry: bouzidi` raises
+`TypeError`. A new obstacle gets Bouzidi by implementing `link_fractions`.
+Let \(\tilde F\) be the post-collision populations,
+read from the streamed array at the
+solid endpoint and at the upstream node \(\boldsymbol{x}_f - \boldsymbol{e}_q\).
+After the full-domain stream,
+`bouzidi_link_post_stream` sets the unknown incoming population from the
+Bouzidi linear interpolation [@Bouzidi2001]:
+
+\[
+F_{\bar q}(\boldsymbol{x}_f) =
+\begin{cases}
+2 q_w \tilde F_q(\boldsymbol{x}_f)
+  + (1 - 2 q_w)\,\tilde F_q(\boldsymbol{x}_f - \boldsymbol{e}_q),
+  & q_w < \tfrac12,\\[4pt]
+\dfrac{1}{2 q_w}\,\tilde F_q(\boldsymbol{x}_f)
+  + \left(1 - \dfrac{1}{2 q_w}\right)\tilde F_{\bar q}(\boldsymbol{x}_f),
+  & q_w \ge \tfrac12.
+\end{cases}
+\]
+
+Both branches reduce to halfway bounce-back at \(q_w = 1/2\). The \(q_w < 1/2\)
+branch needs the second fluid node \(\boldsymbol{x}_f - \boldsymbol{e}_q\), which
+under domain decomposition can live in the neighbouring rank. The halo
+exchange supplies it. `validate_bouzidi_halo_widths` therefore requires
+`halo_width` to be at least the largest integer stencil component on every
+sharded axis. There is no halfway fallback at brick edges. When
+an obstacle moves, `WallManager.refresh_bouzidi_fractions` recomputes `q_w` each time a control moves it.
+
+#### Higher-degree interpolation
+
+Follow the population that arrives at $\boldsymbol{x}_f$ one step after it reflects
+at the wall (at $q_w$ along the link) back along its characteristic. It left the
+point $1 - q_w$ from the wall, a distance $d = 1 - 2 q_w$ (in cells, along the link)
+from $\boldsymbol{x}_f$. Number the nodes behind $\boldsymbol{x}_f$ along the link
+$k = 1, 2, \dots$ ($k = 0$ is $\boldsymbol{x}_f$), and let $L_k$ be the Lagrange basis
+of the nodes $0 \dots p$:
+
+- $q_w < \tfrac12$: the point lies among the nodes the outgoing population was at, so
+  the wall reads the arrival there, $F_{\bar q}(\boldsymbol{x}_f) = \sum_{k=0}^{p} L_k(d)\,
+  \tilde F_q(\boldsymbol{x}_f - k\boldsymbol{e}_q)$.
+- $q_w \ge \tfrac12$: the point lies between $\boldsymbol{x}_f$ and the wall, outside
+  the nodes. The population that reflected from $\boldsymbol{x}_f$ itself,
+  $\tilde F_q(\boldsymbol{x}_f)$, is the incoming one at $d$ from the unknown. So the
+  polynomial through the unknown and the incoming populations at
+  $k = 1 \dots p$ is solved for it: $F_{\bar q}(\boldsymbol{x}_f) = \big(\tilde
+  F_q(\boldsymbol{x}_f) - \sum_{k=1}^{p} L_k(d)\,F_{\bar q}(\boldsymbol{x}_f -
+  k\boldsymbol{e}_q)\big) / L_0(d)$.
+
+$p = 1$ is the pair of formulas above. $p = 2$ is the Bouzidi quadratic form
+[@Bouzidi2001], which another paper [@Lallemand2003] writes out. `interpolation_degree`
+(`1` to `3`) selects $p$. The weights are `LagrangeKernel.masked_weights`, the kernel that
+the semi-Lagrangian transport and the fractional streams interpolate with. A node
+behind $\boldsymbol{x}_f$ that is solid (a wall in a gap thinner than the stencil)
+takes no part. The rest interpolate at the degree they leave. With none left, the
+link is halfway bounce-back. The stencil reaches $p$ cells behind the fluid node, so
+domain decomposition, which has no such halo, supports only $p = 1$.
+
+A wall of degree $p$ recovers the arrival exactly for populations along the link that
+are polynomials of degree $p$. It is not exact for degree $p + 1$. `test_link_operators.py`
+covers both facts with random polynomials, both branches, 2-D and 3-D.
+
+What it buys is less than that suggests. The table gives the signed relative error of the centreline velocity. The case is Poiseuille flow between two flat walls
+a fraction $q_w$ of a cell off the grid (D2Q9, BGK, Guo forcing, 12 fluid rows,
+`tests/support/poiseuille.py`):
+
+| $\tau$ | wall | halfway | $p=1$ | $p=2$ |
+|---|---|---|---|---|
+| 0.7 | $q_w = 0.25$ | $+8.4\%$ | $+0.28\%$ | $-0.10\%$ |
+| 0.7 | $q_w = 0.75$ | $-8.4\%$ | $-1.05\%$ | $-0.09\%$ |
+| 1.0 | $q_w = 0.25$ | $+9.2\%$ | $+1.6\%$ | $+1.2\%$ |
+| 1.0 | $q_w = 0.75$ | $-7.7\%$ | $+0.05\%$ | $+1.0\%$ |
+| 1.8 | $q_w = 0.25$ | $+15\%$ | $+8.7\%$ | $+8.3\%$ |
+| 1.8 | $q_w = 0.75$ | $-2.7\%$ | $+6.0\%$ | $+7.0\%$ |
+
+Every degree converges at second order ($p = 1, 2, 3$ all $1.9$ to $2.2$ from 6 to 24
+rows). The case $p = 3$ is indistinguishable from $p = 2$ on a parabolic profile (its populations
+are quadratic in the distance to the wall up to $u^2$). Every degree is halfway
+bounce-back at $q_w = \tfrac12$. The wall position that the
+BGK collision gives the flow dominates the error. That position depends on $\tau$ and not on the interpolation.
+The error grows with $\tau$ and changes sign at a $q_w$ that depends on $\tau$ and on the degree.
+A higher degree moves the zero. It helps at low $\tau$ and for $q_w < \tfrac12$, and not
+at $\tau \approx 1$ for $q_w > \tfrac12$. This is the viscosity dependence of
+link-interpolated walls, which multi-reflection and two-relaxation-time schemes were
+built to remove [@Ginzburg2003]. Neither scheme is here, so the default stays
+$p = 1$.
+
+The same formula applies to the energy populations `G` for the halfway
+reconstruction of an isothermal wall. Adiabatic and Robin walls use the Li
+M-scheme on Bouzidi links (`robin_m_scheme_link_post_stream`
+[@Li2026, Sec. 4.2.2, Eqs. 25--29]). The flux increment goes into an auxiliary
+mid-link population interpolated from \(\tilde G_q(\boldsymbol{x}_f)\) and
+\(\tilde G_q(\boldsymbol{x}_f - \boldsymbol{e}_q)\). The incoming
+population follows from it and \(\tilde G_{\bar q}(\boldsymbol{x}_f)\). At
+\(q_w = 1/2\) this is halfway bounce-back plus the flux increment.
+A Bouzidi wall is `reconstruction: halfway`.
+
+Neurde does not implement fullway bounce-back, where the wall passes through the fluid node,
+on purpose. It places the wall less accurately than
+halfway or Bouzidi, so it would only serve as a comparison or teaching case.
+
+### Isothermal thermal wall
+
+For a two-population physics with `thermal: isothermal`, `reconstruction: halfway` applies pure halfway bounce-back to `G`.
+It does **not** impose \(T_w\) through populations, so the wall holds no `wall_temperature`.
+
+### Magnetic wall (`magnetic: conducting | insulating`)
+
+A physics with a vector magnetic population (`mhd`, `Gmag`) has no energy
+population for `thermal` to act on. Its walls act on the magnetic field. Each component of `Gmag` obeys a scalar advection-diffusion equation. So a halfway link bounces it back as a diffusing scalar's wall does [@Dellar2002]. The two walls below are the two limits of the Shercliff wall condition [@Yahia2022]:
+
+- **`conducting`**: zero normal gradient, \(\partial_n B = 0\). The population
+  bounces back unchanged, \(g_{\bar q} = g_q\), so no flux crosses the wall and
+  the fluid conserves its magnetic flux.
+- **`insulating`**: the field is the one outside, \(B = B_w\)
+  (`wall_field`, zero by default). So the case must name an applied field for it
+  to be the steady state. The population bounces back reversed with the
+  wall's share, \(g_{\bar q} = 2 w_q B_w - g_q\), and flux leaves through it.
+
+There is no default. An obstacle in a run with a magnetic population must say
+which wall it is, and a run without one refuses the key. Both are halfway-link walls.
+Bouzidi geometry, a thin `link_bounce_back` wall, a continuum IBM obstacle and a decomposed
+domain are refused. `F` takes its usual no-slip wall. An obstacle held at
+`interior: fixed_equilibrium` (or one that moves and uncovers cells) resets `Gmag`
+to its equilibrium of the field there. For the cells that a moving obstacle uncovers, that field is the field of the cells that give them their gas.
+
+On a slab between two walls, the lowest mode decays at \(\eta(\pi/L)^2\). Its profile is a
+\(\sin\) for insulating walls and a \(\cos\) for conducting
+ones. The tests measure the decay to 0.5 %, with the width \(L\) the number of fluid rows and
+the walls sitting halfway to the solid rows. The tests also check that a conducting wall keeps the
+flux that an insulating one drains.
+
+### Robin face and thermal walls (`Robin`, `thermal: adiabatic | robin`)
+
+This section covers two-population physics with an energy population `G`. A run without one (weakly
+compressible, acoustic, shallow water, MHD) has no wall temperature or heat flux to set.
+It takes `thermal: none` (the unwritten default). It refuses the other values and a
+`Robin` face at build:
+
+- **`thermal: adiabatic`** — bounce-back plus a flux
+  increment [@Li2026, Sec. 4.2.2]. The default `wall_flux: 0` gives zero normal heat flux (Neumann).
+  Config: `geometry: halfway | bouzidi` (same key as momentum walls).
+- **`thermal: robin`** — bounce-back plus
+  \(F = k_r (T_{\mathrm{eq}} - T)\), the flux into the fluid. Li's schematic for the
+  surface-reaction test has \(-D\,\partial C/\partial n = k_r (C_{\mathrm{eq}} - C)\) with \(n\) pointing into the fluid. So a wall hotter than \(T_{\mathrm{eq}}\) takes heat out.
+  The link temperatures are in the lattice frame. `wall_flux`, `reaction_rate` and
+  `equilibrium_temperature` are in the case's units.
+  It requires `reaction_rate`, which compose checks. It also requires `equilibrium_temperature`
+  (or `wall_temperature`, or the IC temperature), which the solver build checks.
+  Bouzidi geometry uses the Li M-scheme [@Li2026] for flux placement when \(q \neq 1/2\).
+- **`type: robin` on a domain face** — the same physics on the unknown channels of a face
+  node. The face takes `wall_flux` (K m/s in SI), or `reaction_rate` (m/s) with `equilibrium_temperature` (K), and `face_distance`
+  $d \in (0, 1]$, the surface's distance from the face node. It acts on `G` only, so pair it with a
+  momentum condition for `F`.
+
+Halfway isothermal `G` is pure bounce-back and does **not** impose \(T_w\)
+through populations.
+
+**The closure** [@Li2026, Sec. 4.2.2, Eqs. 25--29] imposes the flux at the mid-link point $M$, half a
+cell from the surface. It rebuilds the unknown from that point. Here $\alpha'$ is the opposite channel,
+$A$ is the first fluid node, $E$ is the next one in and $h_{\mathrm{rel}}$ denotes the **post-collision**
+populations:
+
+\[
+h_{\mathrm{rel},\alpha'}(M) = (\tfrac12 - d)\, h_{\mathrm{rel},\alpha'}(E)
+  + (\tfrac12 + d)\, h_{\mathrm{rel},\alpha'}(A),
+\qquad
+h_\alpha(A) = \frac{(d - \tfrac12)\, h_{\mathrm{rel},\alpha}(A) + h_{\mathrm{rel},\alpha'}(M)
+  + \Delta h_{\mathrm{flux},\alpha}}{d + \tfrac12}.
+\]
+
+At $d = \tfrac12$ this is bounce-back of the population that left $A$, plus the increment.
+A domain face runs after the stream, when the outgoing population of $A$ in `G` is what
+arrived from $E$. The face therefore reads `G_collided`, and it raises without it, as the [pressure outlet](domain-boundaries.qmd#pressure-outlet-pressureoutlet) used to. The link walls read the post-stream arrays, where the
+population that entered the solid neighbour is $h_{\mathrm{rel}}(A)$. They were right in that.
+
+**Flux.** Li's $\Delta h_{\mathrm{flux}} = F\,\Delta t/\Delta x$ (Eq. 23) is the flux through
+one face element per bounce-back event. The paper notes that D2Q9 has more than one.
+At a flat D2Q9 face three channels are unknown, so adding the increment to each delivered
+$3F$. The solver now splits the increment of a face node over its unknown channels in proportion to
+the lattice weights, $w_\alpha / \sum w$ ($6 w_\alpha$ on D2Q9). A wall node splits it
+over its links the same way (`flux_shares`, `link_flux_shares`). A node at a corner with two
+links delivers the same $F$. A curved wall delivers $F$ per exposed fluid node, which is the face
+element that Li's physics assumes, and not the true area of the surface.
+
+| delivered flux $/F$ (steady diffusion into a strip, $\tau = 0.8$, far end at $C = 0$) | $d = 0.25$ | $0.5$ | $0.75$ | $1.0$ |
+| --- | --- | --- | --- | --- |
+| increment to every channel, post-stream arrays (the face before) | 1.125 | 1.125 | 1.125 | 1.125 |
+| increment to every channel, post-collision arrays | 3.00 | 3.00 | 3.00 | 3.00 |
+| increment shared by weights, post-collision arrays (now) | 1.000 | 1.000 | 1.000 | 1.000 |
+
+The first row is two errors that nearly cancel (three times the flux, and a partner one cell
+too deep). On the real solver, take a closed box of halfway walls with one adiabatic wall told to
+deliver $F$. It gained $2.95\,F$ per wall node and step (the two corner nodes have two links).
+It now gains $1.00\,F$, for `geometry: halfway` and `bouzidi` alike (flat walls, $q = \tfrac12$).
+
+**Temperature, not energy.** `wall_flux` and `reaction_rate` state a flux of *temperature*, $F$
+in $-D\,\partial T/\partial n = F$ (`reaction_rate` is a speed, in the case's units). The
+Damköhler number of `li/robin_da4p8` assumes this ($k_r = \mathrm{Da}\,\alpha/W$). The populations
+that the closure rewrites hold energy, and $\sum_q G_q = 2\rho E$ with $E = C_v T + |u|^2/2$.
+So a flux $F$ of temperature is a flux $\rho C_v F$ of energy. The increment that enters the
+unknown channels is $2\rho C_v F$ in all (`CompressibleFluids.energy_population_per_temperature_flux`,
+with $\rho$ the density of the fluid node, $2 C_v = 5$ for $\gamma = 1.4$, $R = 1$). Before, the closure added $F$
+as it stood, a factor of $2\rho C_v$ too small for a temperature.
+
+**Which temperature a reaction reads.** The solver computes the observables at a boundary's turn
+from the post-stream populations. It does so before the condition has closed the unknown channels. So at a
+wall node they lack the populations that came from the solid. On a closed box at 0.26 the
+wall-adjacent nodes read 0.2535 (the corners 0.2479) against 0.2597 after the step. A reaction
+$k_r (T_{\mathrm{eq}} - T)$ built on that read a temperature too low by 2%. The offset is a constant
+$0.006$, which moves the temperature at which the wall is in equilibrium from $T_{\mathrm{eq}}$
+to $T_{\mathrm{eq}} + 0.006$ (and 13% off the flux at $T - T_{\mathrm{eq}} = 0.06$). The face and
+the walls now read the density and temperature of the post-collision populations, which
+collision preserves (`CompressibleFluids.get_collided_density_and_temperature`).
+
+On the real solver, take a closed box (24 by 16, halfway walls) at 0.26 whose top wall is `thermal:
+robin` with $k_r = 2 \times 10^{-3}$ and $T_{\mathrm{eq}} = 0.2$. Its mean temperature falls by
+$k_r (T_{\mathrm{eq}} - T_{\mathrm{link}}) / H$ per step ($H = 14$ fluid rows) to 0.1% over 40
+steps. It was 14% short with the observables' temperature, and a fifth of it without
+$2\rho C_v$. At low Biot number ($k_r = 2 \times 10^{-4}$) the box relaxes at $0.977\,k_r / H$
+over 2000 steps, as the first mode of a layer with a Robin wall predicts ($1 - \mathrm{Bi}/3$ at
+$\mathrm{Bi} = k_r H / D \approx 0.07$). The rate fits $D = 0.040$, against $\nu/\mathrm{Pr} = 0.035$ and
+$\gamma\nu/\mathrm{Pr} = 0.049$, because a closed box is neither isobaric nor isochoric. `li/robin_da4p8`, the shipped
+case with a Robin wall (it is `li/adiabatic_cavity` otherwise), now takes heat out over
+80 steps. The sum of `G` is 0.263 below the adiabatic cavity's. Before
+this correction it was 0.150 above it (the shares, the sign and the temperature moved it). The other shipped cases with
+thermal link walls (`li/adiabatic_cavity`, `ibm/thermal_couette_link_wall`) carry no flux and
+are bit-identical.
+
+**Conservation.** A bump of mass 1 near a zero-flux face at $d = \tfrac12$ must keep it. The
+closure that read the post-stream arrays gave 1.021 after 6000 steps ($\tau = 0.8$). The
+partner was one cell too deep, so the closure replaced the population that left $A$ by a copy of one
+from $E$. Reading the post-collision arrays gives exactly 1.000 at $d = \tfrac12$. At other
+$d$ the mass of the strip moves by $O(1 - 2d)$ in every interpolated closure. The surface
+holds mass between the node and itself, so no source causes the change.
+
+**Stability.** The analysis is the same linear analysis as for the [pressure outlet](domain-boundaries.qmd#pressure-outlet-pressureoutlet). It uses a passive scalar at rest,
+D2Q9, transverse wavenumber $\theta$, and the unknowns of the zero-flux face as a fixed linear
+map. The flux term is affine and does not move the eigenvalues. Here $\tau$ is the relaxation
+time of `G`:
+
+| largest $\lvert\lambda\rvert$ | $\tau = 0.501$ | $0.51$ | $0.55$ | $0.6$ |
+| --- | --- | --- | --- | --- |
+| $d = 0.1$, the face before / Li's M scheme | 1.0125 / 1.1654 | 1.0000 / 1.1302 | 1.0000 / 1.0035 | 1.0000 / 1.0000 |
+| $d = 0.25$ | 1.0031 / 1.0690 | 1.0000 / 1.0373 | 1.0000 / 1.0000 | 1.0000 / 1.0000 |
+| $d = 0.5$ | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 1.0000 / 1.0000 |
+| $d = 0.75$ | 1.0001 / 1.0081 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 1.0000 / 1.0000 |
+| $d = 1.0$ | 1.0031 / 1.0142 | 1.0000 / 1.0000 | 1.0000 / 1.0000 | 1.0000 / 1.0000 |
+
+Li's M scheme is neutral at every $d$ tried (0.05 to 1) from $\tau = 0.6$, from $\tau = 0.55$
+for $d \ge 0.25$, and at every $\tau$ for $d = \tfrac12$. Below that, it grows a grid-scale mode along the face for $d < \tfrac12$ (the
+unknown is *extrapolated* from $E$ and $M$, with a negative weight on $h_{\mathrm{rel},\alpha}(A)$).
+It also grows one, very weakly, for $d \to 1$ at $\tau = 0.501$. That is the price of the flux being exact.
+The scheme is **worse than the face before** at small $d$ and $\tau \lesssim 0.52$. Li's zero-flux
+bounce-back (Eqs. 21–22) is neutral at every point of the table (at most 1.0013, at
+$d = 0.05$, $\tau = 0.501$), but its flux term is not. With the shared increment added as it
+stands, it delivers $[1 + (\tfrac12 - d)/(\tau - \tfrac12)]^{-1} F$ for $d < \tfrac12$ (a
+fit that held at $\tau = 0.6, 0.8, 1.2$ and $d = 0.05$ to $0.45$). That wants the
+relaxation time of `G` in the closure. Neurde does not adopt this. See
+[the plan note](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/thermal_robin_face_and_link_walls.md). Link walls with
+$q < \tfrac12$ use the same M scheme and have the same low-$\tau$ edge. The analysis does not cover them with
+the wall's own geometry.
+
+The model is a passive scalar, not the coupled energy equation. It does not cover the face's effect on `F`.
+Only the model's flux, conservation and stability numbers above come from measurements.
+Measured on 2026-10-11 by a probe that is not part of the repository. No run exercises the Robin *face* end to
+end on the real solver yet. No shipped case authors one, and the face leaves `F` to another condition.
+
+### Solid-interior policy
+
+A volumetric `solid_wall` can select:
+
+- `interior: active` retains the full-domain collide/stream values inside the mask.
+- `interior: fixed_equilibrium` overwrites the masked volume with fixed equilibrium
+  populations, after all momentum and thermal link policies.
+
+The solver requires this order:
+
+1. Collide and stream over the full tensor.
+2. Recover the outgoing fluid populations from their temporary solid
+   endpoints and apply the link wall.
+3. Reset the solid volume.
+4. Recompute the observables and the equilibria.
+
+Resetting before the link condition destroys the outgoing populations
+that bounce-back or reconstruction needs. Resetting afterward prevents a
+compression pulse from propagating through the active solid volume and
+re-entering the wake.
+
+The fixed state defaults to the configured initial density and temperature,
+zero velocity, and `wall_temperature` when the case provides it. Those scalars are
+in the physical frame (from the YAML or the initial conditions). The manager maps them into the lattice frame at apply
+time the same way as `Inlet` does. The manager's existing equilibrium provider evaluates the equilibria.
+
+### Thin rigid wall
+
+`RigidWall` is a zero-thickness wall between lattice nodes. It has no solid
+interior mask. The wall exchanges the populations that cross it from either side
+into their integer-opposite channels. Its default policy is
+`link_bounce_back`.
+
+### Fixed-equilibrium region
+
+`FixedEquilibriumRegion` is the volume-reset behavior (a `Cylinder` whose wall is
+`type: fixed_equilibrium`). After streaming, the region overwrites every masked cell
+with prescribed macroscopic values and their
+equilibrium populations. It is useful as a fixed acoustic region or reservoir,
+but it is **not** an impermeable physical wall when used alone. The
+`solid_wall` interior policy differs, because it first applies the physical
+fluid-solid link condition and only then uses the reset as interior hygiene.
+
+The solver solves every equilibrium that an obstacle asks for on the cells it concerns, not on the
+grid (`BaseEquilibrium.at_cells`). These cells are:
+
+- The region's interior.
+- The cells a moving obstacle uncovers (their equilibria).
+- The ghost cells of a hybrid thermal IBM fill. Those keep a warm start of their own, `hybrid_thermal`.
+
+A closure whose value in a cell depends on
+that cell's observables only declares `cell_local = True`. These are the Levermore, isothermal Levermore,
+extended, entropic, polynomial (fluid and shallow water) and both MHD
+closures. Any other closure (a convolutional or batch-normalized network) is still solved on
+the grid, and only the asked-for cells update its warm start. The `bulk` region of the warm start
+keeps the multipliers of a Levermore closure on the cells. It did so when the solver solved
+the whole grid. A vector population (`Gmag`, `(B, 2, Q)`)
+is read and written with its leading axes folded into one.
+
+A wall reads and writes the populations of all its links at once. It uses their
+positions in the population field (`BoundaryLinkSet.offsets`, and `.reach` for the
+nodes behind a fluid node that a wall that interpolates reads). The wall derives the positions from the link set once,
+because they are the same every step and finding them costs device syncs.
+
+## Solid-interior values
+
+Volumetric solid nodes still participate in each full-domain collide and stream.
+With `interior: fixed_equilibrium`, the solver sanitizes their populations after the
+link condition and before it computes the canonical post-step observables.
+They remain outside the physical fluid domain. Consequently:
+
+- Density and velocity that the solver stores inside a cylinder must not be read as
+  solid physics.
+- Gather writes self-contained `geometry/masks/{fluid,solid,blanked}` plus
+  styled `geometry/overlays/` layers (domain faces and solid policies), the geometry
+  that the run starts with. An obstacle that moves adds `geometry/history`, the masks of
+  each saved frame whose masks changed, and the viz draws each frame with its own
+  (`GeometryHistory.at(slot)`), so the overlay and the blanked cells follow the obstacle.
+  Offline viz/video **requires** those masks and composites the overlays. It does
+  not rehydrate case YAML.
+- Training losses and diagnostics must use `WallManager.fluid_mask`.
+
+Masking does not repair a non-conservative boundary condition. It only excludes
+undefined solid-interior values from presentation or loss evaluation.
+
+## Moving obstacles
+
+The LBM moves an obstacle by a `runtime_control` binding (`obstacles.<id>.pose.center`, `pose.velocity` or `geometry.<id>.params`)
+only when its wall has `apply_ladd_correction: true`. A halfway wall has no wall velocity, and Ladd's correction [@Ladd1994]
+delivers about a seventh of it at the temperatures a gas runs at. `WallManager.require_movable` raises the refusal.
+The finite-volume solver moves walls ([Moving walls](../finite-volume/walls.qmd#moving-walls)).
+Three items are not built, and the project tracks them separately:
+
+- Contact and lubrication treatment between obstacles
+  ([ALD impermeable particles](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/ald_impermeable_particles.md)).
+- The corrected momentum-exchange force and torque on an obstacle
+  ([@Lorenz2009; @Chen2013], with the notes on
+  [Lorenz](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/mea_lorenz_2009.md) and
+  [Chen](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/mea_chen_2013.md)).
+- Bulk shear without Couette walls ([Lees–Edwards](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/lees_edwards_shear.md)).
+
+## Known limitations
+
+- **Volumetric link extraction** uses local `torch.roll`. An obstacle that
+  straddles a rank boundary can miss cross-rank fluid–solid links unless the
+  mask/halo treatment is extended.
+- **RigidWall** coordinates are presently absolute. Domain-decomposition
+  localization currently adjusts cylinder centers but does not remap thin-wall
+  `position`/`start`/`end` into rank-local coordinates.
+- **Robin / adiabatic** on Bouzidi geometry respect
+  domain-decomposition halos the same way as momentum link boundary conditions.
+- **Mesh** solids are stationary (no per-step remeshing or pose updates). Every LBM obstacle is stationary ([Moving obstacles](#moving-obstacles)).
+  The asset must be watertight for volume voxelization.
+- **Fullway bounce-back** is absent on purpose (see
+  [Interpolated bounce-back](#interpolated-bounce-back-bouzidi)).
+  **Continuum IBM** ships separately
+  ([Immersed boundary](../kinetic-theory/immersed-boundary.qmd)).
+
+## Validation
+
+The targeted tests are under:
+
+- `tests/solver/lbm/boundaries/walls/test_links.py`: opposite directions, link extraction and thin-wall links.
+- `tests/solver/lbm/boundaries/walls/test_link_operators.py`: halfway bounce-back, Bouzidi interpolation, the flux
+  increment and Ladd's correction, one link at a time.
+- `tests/solver/lbm/boundaries/walls/test_manager.py`: the default policy, the Bouzidi degree, the interior reset
+  after the link condition, and how the manager follows a moving obstacle.
+- `tests/solver/lbm/boundaries/walls/test_interpolated_bounce_back.py`, `test_interpolated_wall_poiseuille.py`: the Bouzidi interpolation and the Poiseuille table above.
+- `tests/solver/lbm/boundaries/walls/conditions/test_free_slip.py`, `test_magnetic.py`, `test_thermal.py`: the free-slip pairing, the magnetic walls and the adiabatic and Robin walls.
+- `tests/solver/lbm/boundaries/domain/test_robin.py`: the Robin face.
+- `tests/ibm/test_fixed_region.py`: the fixed-equilibrium region writes its state and the solver's equilibrium of
+  it, and it stays differentiable.
+- `tests/obstacles/test_mesh_assets.py` and `tests/obstacles/test_obstacle_geometry.py`: the mesh path, the
+  voxelization and the 2D collapse.
+- `tests/io/rollout/test_geometry_metadata.py`: the geometry group of the HDF5 file, with the hash of the asset.
+
+Future wall implementations must also demonstrate:
+
+1. Closed-domain mass conservation from the discrete population update.
+2. Zero wall-normal flux and correct halfway-wall velocity.
+3. Agreement across equivalent shifted reference frames.
+4. Planar Couette/Poiseuille convergence before curved-obstacle validation.
+5. Positivity and stability at the intended Mach and temperature range.

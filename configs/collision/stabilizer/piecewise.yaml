@@ -1,0 +1,17 @@
+# Piecewise stabilizer — numeric, piecewise alpha correction for compressible flows.
+#
+# Selected via: collision/stabilizer@case.collision.stabilizer=piecewise, which swaps it
+# into a case that ships a stabilizer (an entropic_BGK one). A case that ships none takes
+# it added with a leading +, and needs the entropic_BGK collision: BGK and MRT refuse it.
+type: piecewise
+input_dists:
+  - F
+  - Feq
+tolerances:
+  - 0.01
+  - 0.1
+  - 1.0
+scales:
+  - 2.0
+  - 1.905
+  - 1.481

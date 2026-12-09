@@ -1,0 +1,209 @@
+---
+title: "The finite-volume solver: walls on the face-flux transport"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page describes how the `finite_volume` solver treats a solid obstacle, moving walls included.
+It also gives what the tests measured. It is a separate page because walls have their own reflection, tests and measurements.
+The solver page is [The finite-volume solver](solver.qmd).
+The other pages split from it are [reconstruction](reconstruction.qmd) and
+[adaptive mesh refinement](amr.qmd).
+
+## Walls: solid obstacles on the face-flux transport
+
+A finite-volume step has no links to bounce back along. So a solid body is a set of cells
+whose faces to the fluid are walls. The face pass needs of a wall the cell past
+it. The solver reads `obstacles:` entries with `enforcement: link_wall`, `wall.type: solid_wall` and
+`wall.reconstruction: grad` or `halfway` (the same obstacle a case writes for the LBM) as solid
+cells. The face pass of each axis reads the **reflection** of the fluid cell about the face.
+It reads it in place of the solid cells next to the fluid. The reflection is in
+`neurde/solver/finite_volume/boundaries/walls.py`. The reflection has these parts:
+
+- The density of the fluid cell and the velocity $2 u_w - u$ ($= -u$ for a wall at rest), so that
+  the face has the velocity of the wall.
+- The temperature of the fluid cell (adiabatic), or $2 T_w - T$ (isothermal), so that the
+  face has $T_w$. For a gas hotter than the wall, the code replaces that image by $T_w^2/T$. The
+  replacement has the same value and slope at $T = T_w$ and is positive for any $T$. The image reaches zero at $2 T_w$, and
+  the density factor $\rho\sqrt{T/T_g}$ below diverges there.
+- The populations of the ghost, by the Grad wall reconstruction (`reconstruct_ghost_populations`). Every moment is the one that a reversal of all velocities
+  about the face makes of the moment of the node. That is $(-1)^n$ times the $n$-th moment, so the heat flux changes
+  sign. The reversal is about the own velocity of the wall when it moves (below). The reconstruction keeps the moments up to
+  the third order for `f` and the second for `g`. It keeps the second for both with an isothermal
+  wall. A wall at its own temperature absorbs the heat flux that the gas brings and does not
+  reflect it. The equilibrium part is the one of the ghost state, and
+  the zeroth moment of the energy population scales with the $\rho T$ of the ghost. For an adiabatic
+  wall, this is the mirror image of the cell. It is the populations of the opposite nodes that
+  `reconstruction: halfway` takes directly. The two give the same decay to four digits. An
+  isothermal wall takes `grad` (a bounce-back keeps the temperature of the gas). It gives the
+  ghost the density $\rho \sqrt{T / T_{ghost}}$, which sends back the mass flux that it receives
+  from a gas at rest. That ghost is not a mirror, so the stencil of the face is not symmetric and
+  its flux alone lets mass through. **The solver removes the mass flux of an isothermal wall face.**
+  It removes it from the flux of the fluid side. It removes the momentum and the energy that the mass flux carries too. An adiabatic wall needs none of that: its
+  stencil is symmetric and nothing crosses.
+- A **free-slip** wall (`momentum: free_slip`, which an obstacle states only with
+  `reconstruction: halfway`, so it is adiabatic) is the specular reflection. The reflection reverses only the normal
+  velocity. Each node takes the population of the node whose abscissa has only its
+  normal component reversed. The tangential neighbours that a reflected node reads are those of
+  its own side. A bounce-back swaps them, but a particle that keeps its tangential velocity
+  keeps its side.
+- As many layers as the face reads past the wall. A reconstruction of radius $r$ reads
+  $r + 1$ cells of the solid side of a face. That is two for a limited slope, and $K // 2 + 1$ for `mp<K>` and `teno<K>`, so three for `mp5` and `teno5`. Layer $k$ reflects the $k$-th fluid layer, or the nearer one where that is solid. A
+  cell that two faces claim takes the nearer, and the low side of two equal. After every step, the solver returns the solid cells to a rest state
+  (mean fluid density and temperature, no velocity). So the time-stepping policy and the CFL do not
+  see them.
+
+It is the finite-volume analog of the halfway link wall. It is a staircase wall at the cell face,
+first order in the geometry of a curved obstacle. It is not in the finite-volume papers, which
+use obstacle-fitted meshes or a ghost-cell immersed boundary with image-point interpolation.
+
+The measurements date from 2026-10-20 and 2026-10-21, the commits that introduced them. They are from `tests/solver/finite_volume/boundaries/test_walls.py` (production MUSCL and face pass,
+$\mu = 0.004$ and $0.016$, 24 rows between two walls). The case fixtures run with every
+stabilizer off, first order in the faces, and a viscous decay there is then the numerical
+viscosity's:
+
+- A gas at rest beside a cylinder stays at rest to $10^{-12}$.
+- An **adiabatic** wall is impermeable and holds the energy to rounding. A Mach 0.4 flow past
+  a staircase cylinder (corners, one-cell slivers) loses $4 \times 10^{-15}$ of its mass and
+  $7 \times 10^{-16}$ of its energy over 120 steps. Without the reversal of the odd moments
+  it lost $4 \times 10^{-5}$ of the mass and $4 \times 10^{-4}$ of the energy.
+- A no-slip channel decays $u_x = U \sin(\pi y / H)$ at $1.078$ and $1.004$ of
+  $\nu (\pi / H)^2$ ($H$ is the number of fluid rows). At $\mu = 0.004$, the excess is the
+  numerical viscosity of the face scheme. It is $1.125$, $1.078$, $1.044$ at 16, 24 and 40 rows, and the
+  halfway wall gives the same numbers.
+- A free-slip channel decays $u_x = U \cos(\pi y / H)$, which has no shear stress at the
+  walls, at $1.013$ and $0.972$ of $\nu (\pi / H)^2$ ($\mu = 0.004$, $0.016$, against $1.078$ and $1.004$ for the sine of the no-slip
+  channel). The flow past a staircase cylinder loses mass
+  and energy only at rounding, as the adiabatic no-slip wall does.
+- The reference for an **isothermal** channel is the linear Navier-Stokes solution of the same closed
+  channel. That solution is not `\gamma \chi (\pi/H)^2`. The temperature mode is not a pure sine, and the
+  mean pressure follows the mean temperature. The solution is 0.93 of it. The face scheme
+  adds a constant to the relaxation rate ($+0.036$ at $H = 0.375$, $+0.009$ at $0.625$,
+  independent of $\mu$, as it does to the shear decay). The rate over the Navier-Stokes
+  one is, at $\mu = 0.002, 0.004, 0.008, 0.016$, $1.18, 1.09, 1.02, 0.945$ ($H = 0.375$) and
+  $1.13, 1.07, 1.02, 0.967$ ($H = 0.625$). With the constant taken off, it is $1.04, 1.02, 0.99, 0.93$
+  and $1.04, 1.02, 1.00, 0.96$. With the heat flux reflected as the adiabatic ghost does
+  (the isothermal one did that at first), the ratios at $\mu = 0.016$ were $0.89$ and $0.92$.
+  The remaining $4$ to $7\,\%$ at $\mu = 0.016$ shrinks with the height of the channel and has the
+  sign of a temperature jump. It is not separated from the error of the face scheme.
+- A resumed rollout of a forced periodic box around a cylinder with each wall kind is the
+  uninterrupted one (`tests/solver/finite_volume/test_resume.py`). The solver rebuilds the solid cells and the wall faces
+  from the case. So a resume has nothing of a wall at rest to restore (a wall
+  that moves does: below).
+- Compiled against eager (RTX 5090, cold Inductor cache) on a $50 \times 36$ grid (planes of
+  36 and 37 faces, not a multiple of 8). The run takes 20 steps of the forced box around a cylinder.
+  Density, velocity and temperature agree to $3 \times 10^{-14}$ for the no-slip, isothermal and
+  free-slip walls. The walls add three recompilations to the warm-up (21 against 18) and none
+  from step 20 to step 52. The test `test_the_compiled_face_pass_of_an_isothermal_wall_hands_on_the_eager_fluxes`
+  pins the compiled finalize, with the mass flux of the isothermal faces removed, on the CPU.
+- An isothermal wall is impermeable. A Mach 0.4 flow past a cylinder with a hotter wall loses
+  $3 \times 10^{-15}$ of its mass over 120 steps. It lost $7 \times 10^{-4}$ before the solver removed the
+  mass flux of the face. A ghost density matched to the mass that the nodes of the cell carry to the
+  wall did not help. The leak is the asymmetry of the stencil, not the density.
+
+Not built:
+
+- Robin and Bouzidi-like walls.
+- An obstacle that a velocity alone moves. That is a translation that the run would advance itself. A runtime control drives its centre or a
+  corner instead.
+- A moving wall that is not no-slip with the Grad reconstruction.
+- An isothermal free-slip wall (an obstacle states free slip only with the halfway reconstruction, which keeps the
+  temperature of the gas).
+- Domain decomposition (the solver refuses it for every
+  finite-volume transport).
+
+The semi-Lagrangian transport takes stationary no-slip walls as ghost
+cells (one cell reflected from the fluid beside the wall, found once per obstacle). The flux read
+removes the mass flux of every wall face. So a staircase obstacle keeps the mass of its box to roundoff
+([Semi-Lagrangian finite-volume solver, "Walls"](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/semi_lagrangian_finite_volume.md#walls)). The code does not resolve a one-cell sliver of solid. It does not model the
+temperature jump of an isothermal wall beyond what the reflection gives. The jump is a kinetic effect of the order of the Knudsen number.
+
+### Moving walls
+
+A runtime control can drive an obstacle: a corner (`geometry.<id>.params.high.x`), its radius or its
+centre (`obstacles.<id>.pose.center`). The driven value moves the wall. The control engine re-masks the grid. It
+derives the wall velocity as the change of the driven value over the step, as it does for the
+LBM (`neurde/runtime/control/apply_plan.py`). Four things follow.
+
+- **The ghost moves with the wall.** A wall at $u_w$ is the reflection $f(v) \to f(2 u_w - v)$.
+  The mean of the ghost is $2 u_w - u$, and its moments about that mean are those of the cell with
+  $(-1)^n$. The wall reconstruction does this. It is a binomial shift of the raw moments to
+  the velocity of the face $\bar u = (u + u_w)/2$ and back. At rest, $\bar u = 0$ and it is the sign
+  flip that it was. The sign flip about the origin, which the kernel did, is right only for
+  $\bar u = 0$. The ghost of a moving wall had its second moments at $u_w$ and its momentum
+  at zero. A hot gas delivered $28\,\%$ of the work $p u_w$ that the wall does on the gas.
+  A wall of fixed geometry and a stated velocity gained $0.00099$ of $0.0036$ in energy.
+  A piston gave a gas at $0.80$ of its speed behind a cold, dense layer ($T = 0.43$,
+  $\rho = 2.5$ at the face). Only a no-slip wall with the Grad reconstruction can move. A
+  bounce-back of the populations has no wall velocity, and a specular wall has no shear to
+  carry one.
+- **The face passes the gas the wall sweeps.** The ghost of a moving wall is not the mirror
+  of its cell. So the solver removes the mass flux of its faces from the fluid side, as it does for an isothermal
+  wall. What stays is the flux of the wall itself, $\rho u_w$ along the axis with
+  $\rho$ of the fluid cell (`WallFaces.swept_left`, `swept_right`). The gas leaves the first
+  cell at the rate that the wall draws it out. Or the gas enters the first cell at the rate that the wall pushes it in.
+  The mass carries its momentum and energy.
+- **Cells change hands.** A cell that the wall uncovers takes the state of the fluid beside it.
+  That state is the mean of the fluid neighbours. The solver fills a patch that the wall left behind a corner from the
+  fluid inwards. The solver drops a cell that the wall covers
+  (`CellTransfer.extend`). Nothing is shared. The mass of the cell is the mass that the face
+  passed while the wall crossed it, up to the gas of that cell. So a wall that advances
+  compresses the gas, and one that retreats draws an expansion. The mass of the fluid
+  is the mass that the wall swept, to within the gas of the cell that it is crossing. The difference is a sawtooth of
+  the staircase, bounded by the cell. The measurement is at the end of 300 steps only. This replaces a split that gave the uncovered cell half the
+  density of its neighbour and kept the mass flux of the neighbour at zero. With that split, the first
+  cells of the plateau swung between $0.8$ and $1.4$ of its density as the wall crossed
+  cells. This was a pulse for every cell that the wall passed. A fifth-order reconstruction
+  carried it into the plateau as ringing ($5\times 10^{-3}$ in the density at $128$ cells, and
+  $4\times 10^{-5}$ now). The LBM keeps its split of the populations
+  (`neurde.obstacles.transfer.CellTransfer.hand_over`, `spread`), because a lattice has no
+  face flux to carry the mass. A first LBM refill gave a new cell the mean of its fluid
+  neighbours with the face impermeable. It made a cell of mass from nothing for every cell that the
+  wall passed. A piston retreating at $0.3$ made $29\,\%$ more mass and no rarefaction,
+  with a dense layer ($\rho = 3.4$) at the face. Here the face draws the mass out. The solver does not touch cells that are not covered or uncovered, and a step in which no cell changes hands writes nothing. How far a wall can move
+  in a step is then the limit of the scheme and not of the transfer. The wall must be slower than what
+  the scheme carries (about $0.15$ cell per step at the CFL step of the finite-volume run).
+- **A resume puts the wall back.** The control engine stores no geometry, and the case states
+  an obstacle where it started. So the checkpoint carries the centre of each wall obstacle, the
+  parameters that a control has set and its wall velocity (`BoundObstacle.pose`, `GhostWalls.restore`). A
+  resume puts them back without handing any cell over (the saved fields already are the gas
+  of that mask).
+
+The measurements date from 2026-10-21 and 2026-10-28, the commits that introduced and revised them. They are from `tests/solver/finite_volume/boundaries/test_walls.py` and `test_resume.py` ($64 \times 4$ cells,
+$\mu = 10^{-4}$, 300 steps, production MUSCL and face pass, a quiet gas $\rho = p = 1$):
+
+- A piston advancing at $0.3$ drives a shock. The mean density behind it is within $0.2\,\%$
+  of the Rankine-Hugoniot $\rho = 1.2786$, and the velocity is within $0.003$ of $0.3$ (the
+  default MP5 reconstruction). With the van Leer slope of the paper, which
+  rings less behind the shock, the values are $0.01\,\%$ and $0.0002$. On $128 \times 4$ cells with MP5, they are under $0.01\,\%$ and $0.0001$.
+- A piston retreating at $0.3$ draws the centred expansion. The density is within
+  $0.04\,\%$ of the isentropic $0.7722$ and the velocity is within $0.0005$ of $-0.3$ (MP5, and van
+  Leer the same). The first cell of the plateau is $1\,\%$ low, and the ringing in the plateau is
+  $2\times 10^{-5}$. The shared split left $0.3$ to $0.6\,\%$ in the mean and
+  $5\times 10^{-3}$ of ringing.
+- The fluid keeps its mass to the gas of a cell over both ($57.009$ against $57$ cells of
+  unit density retreating, $37.6$ against $37$ advancing, the plateau being $1.28$ dense).
+  The cells that stay fluid when a wall crosses one or several are untouched to the bit.
+  *(The energy that the advancing piston adds, its work $p u_w t H$, was $0.0070$ against $0.0064$
+  with the shared split. The page does not re-measure it.)*
+- A channel whose top wall moves at $U$ starts up as Couette flow. The profile at $t = 0.6$
+  is within $0.02\,U$ of the exact series. It is within $0.085\,U$ at $t = 0.15$. There the shear layer
+  is three cells thick, and the cell-centred value of a steep erfc is not its point value.
+- Compiled against eager (RTX 5090, cold Inductor cache) on a $50 \times 36$ grid, with 90 steps
+  of a face that passes about five cells. Density, velocity and temperature agree to
+  $4 \times 10^{-14}$. The 18 recompilations are the warm-up's (plane sizes, axes, a first
+  call), the same as without walls. None comes from the geometry changing (the solver reads the masks
+  as data).
+- A resumed rollout of a box face that moves three cells is the uninterrupted one, stopped
+  before and after it has passed cells. Without `restore`, the resumed run has one step
+  fewer.

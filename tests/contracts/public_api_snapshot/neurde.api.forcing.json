@@ -1,0 +1,783 @@
+{
+ "CenteredForcingTermConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "force_centering": {
+     "anyOf": [
+      {
+       "enum": [
+        "explicit",
+        "midpoint",
+        "trapezoid",
+        "trapezoid_corrector",
+        "characteristic"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "ConstantForcingTermConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "force": {
+     "items": {
+      "type": "number"
+     },
+     "maxItems": 3,
+     "minItems": 1,
+     "type": "array"
+    },
+    "force_centering": {
+     "anyOf": [
+      {
+       "enum": [
+        "explicit",
+        "midpoint",
+        "trapezoid",
+        "trapezoid_corrector",
+        "characteristic"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "constant",
+     "default": "constant",
+     "type": "string"
+    }
+   },
+   "required": [
+    "force"
+   ],
+   "type": "object"
+  }
+ },
+ "DarcyForchheimerForcingTermConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "force": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "maxItems": 3,
+       "minItems": 1,
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "force_centering": {
+     "anyOf": [
+      {
+       "enum": [
+        "explicit",
+        "midpoint",
+        "trapezoid",
+        "trapezoid_corrector",
+        "characteristic"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "forchheimer": {
+     "default": true,
+     "type": "boolean"
+    },
+    "grain_diameter": {
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "kozeny_constant": {
+     "default": 150.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "porosity_floor": {
+     "default": 0.001,
+     "exclusiveMinimum": 0.0,
+     "maximum": 1.0,
+     "type": "number"
+    },
+    "type": {
+     "const": "darcy_forchheimer",
+     "default": "darcy_forchheimer",
+     "type": "string"
+    }
+   },
+   "required": [
+    "grain_diameter"
+   ],
+   "type": "object"
+  }
+ },
+ "FORCING_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "FORCING_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "ForcingLaw": {
+  "abstract": [
+   "calculate_sources"
+  ],
+  "init": "(context: NeurdeContext, physics: BasePhysics[Any], config: ConfigT) -> None",
+  "kind": "class",
+  "methods": {
+   "acceleration_response": "(self, observables: Mapping[str, Tensor]) -> Tensor | None",
+   "calculate_sources": "(self, observables: Mapping[str, Tensor], *, dt: float | Tensor, step: int | Tensor, state: ForcingState | None) -> tuple[dict[str, Tensor], ForcingState | None]",
+   "carrier_mean": "(self, carrier: Tensor, field: Tensor) -> Tensor",
+   "check_layout": "(self, carrier: Tensor, velocity: Tensor) -> None",
+   "checkpoint_state": "(self) -> dict[str, Any] | None",
+   "enter_lattice_frame": "(self, table: Units) -> None",
+   "half_step_source": "(self, observables: Mapping[str, Tensor], *, step: int | Tensor) -> MomentSource",
+   "load_checkpoint_state": "(self, raw: Mapping[str, Any]) -> None",
+   "localize_state": "(self, fn: Callable[[Tensor], Tensor]) -> None",
+   "momentum_carrier": "(self, observables: Mapping[str, Tensor]) -> Tensor",
+   "nonlinear_response": "property(self) -> bool",
+   "numeric": "property(self) -> Numeric",
+   "owned_cell_slices": "property(self) -> tuple[slice, ...]",
+   "reads_step": "(self) -> bool",
+   "replace_derived_buffer": "(self, name: str, value: Tensor) -> None",
+   "reset_state": "(self) -> None",
+   "restore_physical_carries": "(self) -> None",
+   "set_driven": "(self, param: str, value: float, *, source: str | None = None, axis: str | None = None) -> None",
+   "sources": "(self, observables: Mapping[str, Tensor], *, dt: float | Tensor, step: int | Tensor, commit: bool = True) -> dict[str, Tensor]",
+   "spatial_update": "(self) -> None",
+   "sum_across_ranks": "(self, value: Tensor) -> Tensor",
+   "validate_time_step": "(self, dt: float | Tensor) -> None"
+  }
+ },
+ "ForcingTermConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "ForcingTermConfigBase": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "LEAF_FORCING_CONFIGS": {
+  "kind": "value",
+  "type": "Subset"
+ },
+ "LeafForcingTerm": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "force_centering": {
+     "anyOf": [
+      {
+       "enum": [
+        "explicit",
+        "midpoint",
+        "trapezoid",
+        "trapezoid_corrector",
+        "characteristic"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "LeafForcingTermConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "LinearForcingTermConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "force_centering": {
+     "anyOf": [
+      {
+       "enum": [
+        "explicit",
+        "midpoint",
+        "trapezoid",
+        "trapezoid_corrector",
+        "characteristic"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "gain": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "integral_time": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "rate": {
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "rate_policy": {
+     "anyOf": [
+      {
+       "enum": [
+        "constant",
+        "k_feedback",
+        "bassenne",
+        "component_bassenne"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "solenoidal": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "target_kinetic_energy": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "target_u_rms": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "linear",
+     "default": "linear",
+     "type": "string"
+    }
+   },
+   "required": [
+    "rate"
+   ],
+   "type": "object"
+  }
+ },
+ "MultipoleSourceConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "TrackConfig": {
+     "additionalProperties": true,
+     "properties": {
+      "enabled": {
+       "default": true,
+       "type": "boolean"
+      },
+      "time": {
+       "default": "physical_time",
+       "enum": [
+        "physical_time",
+        "accepted_step"
+       ],
+       "type": "string"
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "TrackReference": {
+     "additionalProperties": false,
+     "properties": {
+      "track": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "track"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "amplitude": {
+     "type": "number"
+    },
+    "control_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "direction": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "drive": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/TrackConfig"
+         },
+         {
+          "$ref": "#/$defs/TrackReference"
+         }
+        ]
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "position": {
+     "items": {
+      "type": "number"
+     },
+     "type": "array"
+    },
+    "type": {
+     "enum": [
+      "monopole",
+      "dipole",
+      "longitudinal_quadrupole",
+      "lateral_quadrupole"
+     ],
+     "type": "string"
+    },
+    "width": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "type",
+    "position",
+    "amplitude",
+    "width"
+   ],
+   "type": "object"
+  }
+ },
+ "MultipoleSourcesForcingTermConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "MultipoleSourceConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "amplitude": {
+       "type": "number"
+      },
+      "control_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "direction": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "drive": {
+       "anyOf": [
+        {
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "$ref": "#/$defs/TrackConfig"
+           },
+           {
+            "$ref": "#/$defs/TrackReference"
+           }
+          ]
+         },
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "position": {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      "type": {
+       "enum": [
+        "monopole",
+        "dipole",
+        "longitudinal_quadrupole",
+        "lateral_quadrupole"
+       ],
+       "type": "string"
+      },
+      "width": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "type",
+      "position",
+      "amplitude",
+      "width"
+     ],
+     "type": "object"
+    },
+    "TrackConfig": {
+     "additionalProperties": true,
+     "properties": {
+      "enabled": {
+       "default": true,
+       "type": "boolean"
+      },
+      "time": {
+       "default": "physical_time",
+       "enum": [
+        "physical_time",
+        "accepted_step"
+       ],
+       "type": "string"
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "TrackReference": {
+     "additionalProperties": false,
+     "properties": {
+      "track": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "track"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "sources": {
+     "items": {
+      "$ref": "#/$defs/MultipoleSourceConfig"
+     },
+     "minItems": 1,
+     "type": "array"
+    },
+    "type": {
+     "const": "multipole_sources",
+     "default": "multipole_sources",
+     "type": "string"
+    }
+   },
+   "required": [
+    "sources"
+   ],
+   "type": "object"
+  }
+ },
+ "RandomModesForcingTermConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "correlation_time": {
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "force_centering": {
+     "anyOf": [
+      {
+       "enum": [
+        "explicit",
+        "midpoint",
+        "trapezoid",
+        "trapezoid_corrector",
+        "characteristic"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "maximum_mode": {
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "seed": {
+     "minimum": 0,
+     "type": "integer"
+    },
+    "type": {
+     "const": "random_modes",
+     "default": "random_modes",
+     "type": "string"
+    },
+    "variance": {
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    }
+   },
+   "required": [
+    "seed",
+    "correlation_time",
+    "variance",
+    "maximum_mode"
+   ],
+   "type": "object"
+  }
+ },
+ "SumForcingTermConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "ForcingTermConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "force_centering": {
+     "anyOf": [
+      {
+       "enum": [
+        "explicit",
+        "midpoint",
+        "trapezoid",
+        "trapezoid_corrector",
+        "characteristic"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "terms": {
+     "items": {
+      "$ref": "#/$defs/ForcingTermConfigBase"
+     },
+     "minItems": 2,
+     "type": "array"
+    },
+    "type": {
+     "const": "sum",
+     "default": "sum",
+     "type": "string"
+    }
+   },
+   "required": [
+    "terms"
+   ],
+   "type": "object"
+  }
+ },
+ "UniformEnergyForcingTermConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "force_centering": {
+     "anyOf": [
+      {
+       "enum": [
+        "explicit",
+        "midpoint",
+        "trapezoid",
+        "trapezoid_corrector",
+        "characteristic"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "rate": {
+     "type": "number"
+    },
+    "type": {
+     "const": "uniform_energy",
+     "default": "uniform_energy",
+     "type": "string"
+    }
+   },
+   "required": [
+    "rate"
+   ],
+   "type": "object"
+  }
+ },
+ "forcing_law_class": {
+  "kind": "function",
+  "signature": "(forcing_type: str) -> type[ForcingLaw[Any]]"
+ },
+ "list_forcing_types": {
+  "kind": "function",
+  "signature": "() -> list[str]"
+ },
+ "register_forcing": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[type[L]], type[L]]"
+ }
+}

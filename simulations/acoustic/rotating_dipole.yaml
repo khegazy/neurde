@@ -1,0 +1,43 @@
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: entropic
+id: rotating_dipole
+group: acoustic
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 700
+      - 700
+    resolution: 1
+  temporal:
+    grid: 1500
+    resolution: 1
+physics:
+  parameters:
+    kinematic_viscosity: 0.00033333333333333365
+    reference:
+      density: 1.0
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: dipole
+        control_id: dipole
+        position: { cell: [350, 350] }
+        amplitude: 0.00448
+        width: 1.0
+        drive:
+          gain: { type: sinusoid, omega: 0.121, ramp_periods: 1.0 }
+          # [@Xiao2025, Case 9]: omega_1 = 0.175 in the paper's units, where dx = dt = 0.1,
+          # so 0.0175 rad per step; omega_1 / omega = 0.145.
+          angle: { type: drift, origin: 0.0, velocity: 0.0175 }
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y

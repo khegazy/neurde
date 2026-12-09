@@ -1,0 +1,42 @@
+# The finite-volume solver RMI (heavy-to-light) — 2D.
+#
+# Run: python -m neurde.apps.simulate case=rmi_heavy_to_light/default
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: rmi_finite_volume
+
+id: default
+group: rmi_heavy_to_light
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    # Physical [nx, ny] / [Lx, Ly] (shock / interface along x).
+    grid: [1200, 100]
+    length: [1.2, 0.1]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 200000
+    length: 0.16
+    unit: "-"
+
+physics:
+  parameters:
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 1.0e-05
+
+# The limiter and face corrector as tuned for this case. Not shown to be needed
+# over the preset.
+solver:
+  transport:
+    reconstruction:
+      limiter: mc
+    face_pc:
+      seed: average
+      temperature_average: linear

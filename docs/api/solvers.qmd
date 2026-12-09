@@ -1,0 +1,708 @@
+---
+title: "Solvers in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A solver takes one accepted step of a run. Neurde has three families: the lattice Boltzmann solver
+(`lbm`), the finite-volume solver (`finite_volume`) and a learned surrogate
+(`surrogate`). A case names one in its `solver:` block. The block is a config model that its `type`
+selects. A solver takes the step, and it also owns the run around the step: the loop, the
+recording, the checkpoints and the statistics. It asks its `trial` for one step at a time.
+
+The module `neurde.api.solvers` holds the config models of the block and the base classes of the
+families. It also holds the finite-volume pieces that a script reads or extends, and the solver with its
+rollout, statistics and conservation types. A script validates a solver block, steps a run and
+reads its conservation. A plugin package adds a reconstruction scheme, a slope limiter, a Runge-Kutta
+tableau, a surrogate network or a solver family. A case's `initialize.py` does not need the module.
+
+```python
+from neurde.api.solvers import BaseSolver, FiniteVolumeSolverConfig, register_reconstruction
+```
+
+This page maps the module, runs three examples and shows three plugin recipes. The method and the
+contracts are in the pages of [See also](#see-also).
+`tests/contracts/test_guide_solvers.py` runs this page, and the recipes in it.
+
+## What the module holds
+
+The module has 74 names in six groups. The tables give each name one role. The reference holds the
+fields and the docstring of each name: see the [API reference](../reference/index.qmd).
+
+### The `solver:` block
+
+A `type` names each member of the block. The tag selects one model among the registered ones, so
+`{type: finite_volume, cfl: 0.2}` is a `FiniteVolumeSolverConfig`.
+
+| Name                        | Tag         | What it is for                                                                                                                             |
+| --------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SolverConfigBase`          | none        | The base of every member. It has the field `type`, forbids extra keys and is frozen.                                                       |
+| `LBMSolverConfig`           | `lbm`       | The lattice Boltzmann settings: `gather` (`sequential`), the `interpolation` kernel and `shifted_populations` (`None`).                    |
+| `InterpolationKernelConfig` | none        | The kernel that reads a population at a fractional offset: `family` (`lagrange`) and `degree` (1). A `bspline` kernel takes degree 3 or 5. |
+| `FiniteVolumeSolverConfig`          | `finite_volume`      | The finite-volume settings. `cfl` has no default. `transport` (DUGKS), `stabilizer_telemetry`, `vacuum_density` and the stall limits are optional.  |
+| `StageSchemeConfig`         | none        | The time scheme of `FiniteVolumeSolverConfig.time_scheme`: an implicit `tableau` name and the tolerances of the stage solve. Unset is the trapezoid scheme. |
+| `SurrogateSolverConfig`     | `surrogate` | A learned network in place of a solver. `model` is required and selects the architecture by its own `type`.                                |
+| `SOLVER_CONFIGS`            | none        | The `Variants` registry of the members by `type`. `SOLVER_CONFIGS.register` adds a model. `.models` maps tag to model.                     |
+| `SolverConfig`              | none        | The annotated type of the `solver` field. It validates a mapping into the member that its `type` selects.                                  |
+| `ModelConfig`               | none        | The learned part of a run, as `models/<name>.yaml` states it: closures and collisions by population, and a stabilizer.                     |
+
+### The finite-volume transport block
+
+`FiniteVolumeSolverConfig.transport` is a union of two models. The tag `type` selects the model, and each
+model refuses the keys of the other.
+
+| Name                            | Tag               | What it is for                                                                                                                   |
+| ------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `TransportConfig`               | none              | The annotated union of the two transports. It is a plain union on `type`, not a registry.                                        |
+| `DugksTransportConfig`          | `dugks`           | The face-flux transport. It holds a `reconstruction` and a `face_pc`. It is the default.                                         |
+| `DugksReconstructionConfig`     | none              | The reconstruction of the face states: `muscl` (`True`), the `scheme` name (`mp5`) and the `limiter` name (`van_leer`).          |
+| `DugksFacePCConfig`             | none              | The face predictor: its `seed` and `temperature_average` (`sqrt`).                                                                        |
+| `SemiLagrangianTransportConfig` | `semi_lagrangian` | The flux-read transport. It takes a `reconstruction` name (`mp5`) and a `limiter` that is `none` or `k3_tvd`.                    |
+
+### The surrogate model block
+
+A tag selects the architecture of `SurrogateSolverConfig.model`, as it selects the solver. A plugin
+adds an architecture.
+
+| Name                           | Tag         | What it is for                                                                                                 |
+| ------------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------- |
+| `SurrogateModelConfigBase`     | none        | The base of every architecture. It has the field `type`, forbids extra keys and is frozen.                     |
+| `NetworkSurrogateModelConfig`  | none        | The base of an architecture that is one network. It holds the state, the window, the representation and `output`. |
+| `Representation`               | none        | The renormalization of a network surrogate: `input`, an `InputMap`, and `output`, an `OutputScale`. The two are independent. |
+| `InputMap`                     | none        | The centre and the scale that the network divides its input by: `raw`, `center`, `zscore` or `physics`. |
+| `OutputScale`                  | none        | The scale that multiplies the network output: `input`, `physics`, `increment` or `none`. |
+| `FNOSurrogateModelConfig`      | `fno`       | The Fourier neural operator: `n_modes`, `hidden_channels`, `n_layers` and `bc_mode`. It predicts the next state. |
+| `BlockCNNSurrogateModelConfig` | `block_cnn` | The periodic CNN that advances a block of steps. It convolves two spatial axes and refuses any other `n_dim`. It predicts a correction. |
+| `ConvolutionalSurrogateModelConfig` | none   | The base of the architectures that convolve two spatial axes. It refuses any other `n_dim`, and `use_periodic_bc` makes every convolution wrap around the domain. |
+| `UNetSurrogateModelConfig`     | `unet`      | The U-Net of residual blocks: `hidden_channels`, `n_levels`, `n_res_blocks` and `norm_groups`. It predicts a correction. |
+| `CNOSurrogateModelConfig`      | `cno`       | The convolutional neural operator: `channel_multiplier`, `n_levels`, `n_res`, `n_res_neck` and `use_bn`. Its activations act on the band-limited function. It predicts a correction. |
+| `TransformerSurrogateModelConfig` | none     | The base of the two transformer architectures. It reads the density and the velocity of one frame and predicts the next, wraps around the domain, and scales them itself from `physics_scale`, which it requires. It sets `d_model`, `n_heads`, `n_layers` and `n_position_harmonics`. |
+| `VanillaTransformerSurrogateModelConfig` | `transformer` | The hidden stream with a head. It takes the `representation` and `output` of every network surrogate, with the physics scale and the residual form as defaults. It conserves nothing. |
+| `KineticTransformerSurrogateModelConfig` | `kinetic_transformer` | The conservative transformer: a transport in flux form over a window of `window_radius` cells (queries and keys of width `key_dim`), and a collision in the kernel of the moment map. It conserves the mass and the momentum of the grid. The lattice is isothermal and unshifted. |
+| `SURROGATE_MODEL_CONFIGS`      | none        | The `Variants` registry of the architectures by `type`. `.register` adds a model. `.models` maps tag to model. |
+| `SurrogateModelConfig`         | none        | The annotated type of the `model` field. It validates a mapping into the architecture that its `type` selects. |
+
+### Solver classes and contracts
+
+The base classes are the solver side of the config models above. A family registers its class
+under the tag of its config. The two registry dicts hold those classes.
+
+| Name                        | What it is for                                                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `BaseSolver`                | The base of every solver, with the run around its step: units, grid, recording and rollout. Calling it takes `pred_length` accepted steps and returns the `Fields` at the last one. A second call continues from them. A subclass implements `trial`.                                                     |
+| `KineticSolver`             | A solver that steps on a velocity set. Its trial collides, communicates and advects. `LBMSolver` and the finite-volume solver extend it.                                          |
+| `LBMSolver`                 | The lattice Boltzmann solver: collision, lattice-shift streaming and boundaries.                                                                                         |
+| `SurrogateSolver`           | The base of the learned solvers. One network call is one accepted step. A subclass implements `predict`.                                                                 |
+| `NetworkSurrogate`          | The base of a surrogate that is one network. It builds the window, represents the channels and reads the output back as the next state or as a correction. A subclass implements `build_network`. |
+| `StandardStream`            | The streaming of the LBM: each collided population moves along its link, with an interpolated pull for a fractional shift.                                               |
+| `StepResult`                | The outcome of one accepted step: `accepted`, `fields`, `dt`, `rejects` and `stop_reason`.                                                                               |
+| `LearnedComponent`          | The base of a component whose parameters are trained. A caller asks `isinstance` and reads no flag.                                                                      |
+| `ComponentState`            | The protocol of a component that carries state across steps and resumes from a checkpoint.                                                                               |
+| `CompileLayout`             | The record of which kernels a model compiled and which compile arm it used.                                                                                              |
+| `register_solver`           | The decorator that registers a solver class under a tag. It sets `name` on the class. A second class under the same tag raises `ValueError`.                             |
+| `register_surrogate_model`  | The decorator that registers a `SurrogateSolver` subclass under the `type` of its model config. A second class raises `ValueError`. It sets no `name`.                   |
+| `SOLVER_REGISTRY`           | The plain dict of the solver classes by tag. `register_solver` fills it. It is lazy: `get_solver_class` loads the built-in classes into it.                              |
+| `SURROGATE_MODEL_REGISTRY`  | The plain dict of the `SurrogateSolver` subclasses by the `type` of their model config. `register_surrogate_model` fills it, and the import holds `block_cnn`, `cno`, `fno`, `kinetic_transformer`, `transformer` and `unet`. |
+| `get_surrogate_model_class` | The function that returns the surrogate class that a model `type` names. The first call loads the plugins that are not Neurde's. An unknown name raises `ValueError`.     |
+| `get_solver_class`          | The function that returns the class that builds the solver of a config. It is the class that `solver.type` names, and for a surrogate it is the network that `model.type` names. It loads the built-in solvers first and refuses an unknown tag. |
+
+### Finite-volume pieces
+
+A plugin adds to the reconstruction, the limiter and the tableau registries. The kinetics pieces
+are the building blocks of the finite-volume solver. The module lists them for code that reads a solver.
+
+| Name                      | What it is for                                                                                                                                       |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Reconstruction`          | The base of a scheme. It reads the averages of `2 radius + 1` cells along an axis and returns the `Profile` of the middle cell.                      |
+| `RECONSTRUCTIONS`         | The registry of the schemes by name. It holds `parabolic3`, `mp5`, `mp7`, `mp9`, `teno5` to `teno8` and `teno5thinc`, `teno6thinc` and `teno8thinc`. |
+| `register_reconstruction` | The function that adds a `Reconstruction` to `RECONSTRUCTIONS` under a name. The scheme must carry that name.                                        |
+| `NodeFrame`           | The velocity and the temperature that define a frame, as tensors of the cells.                                                                       |
+| `Profile`                 | The polynomial of a cell over `x` in `[-1/2, 1/2]`. It has `mean`, `slope`, `curvature`, `higher` and `step`, and `at` and `integral` read it.       |
+| `Step`                    | A tanh (THINC) step that a `Profile` carries in the cells where `where` holds. It has its own `at` and `integral`.                                   |
+| `SlopeLimiter`            | The base of a slope limiter. `limit(a, b)` turns two differences into one slope.                                                                     |
+| `LIMITER_CLASSES`         | The registry of the limiters by name: `minmod`, `van_leer`, `mc`, `superbee` and `sweby`.                                                            |
+| `register_limiter`        | The decorator that registers a `SlopeLimiter` subclass. A registered limiter is a slope reconstruction too.                                          |
+| `ButcherTableau`          | A Runge-Kutta tableau `A`, `b`, `c`, explicit or implicit. `explicit` and `stiffly_accurate` tell which.                                             |
+| `TABLEAUX`                | The registry of the tableaux by lower-case name: `euler`, `midpoint`, `heun`, `rk4`, `lobatto_iiic_2` and `radau_iia_2`.                             |
+| `register_tableau`        | The function that adds a `ButcherTableau` to `TABLEAUX`. The name must be lower case. A caller of `rk_step` or `resolve_tableau` uses it.            |
+| `resolve_tableau`         | The function that turns a tableau name into its `ButcherTableau`. It lowercases the name and passes a tableau through.                               |
+| `rk_step`                 | The function that advances a state by one explicit Runge-Kutta step of `rhs`. The tableau is a name or a `ButcherTableau`, and it defaults to `rk4`. It refuses an implicit tableau. |
+| `build_reconstruction`    | The function that builds the scheme that a name selects: a registered scheme, a limiter, or a form `teno<K>`, `teno<K>thinc` or `mp<K>`.             |
+| `Kinetics`                | The population model of a finite-volume run on its velocity sets. The solver builds it once.                                      |
+| `FrameMap`                | The map between the frames of the populations of a finite-volume run. The fixed gauge has one frame, the lattice's, so the map moves nothing. |
+| `EquilibriumLookup`       | The protocol of the equilibria that `Kinetics` reads: one callable for each population label.                                                        |
+| `PopulationLatticeMap`    | The map from each Grad population contract to its lattice. The mass and the energy population can use different velocity sets.                       |
+| `DomainEdges`             | The cells past the faces of the domain, as raw moments that a stencil window reads. It lives for one step.                                           |
+
+### The solver and what it records
+
+| Name                   | What it is for                                                                                                                            |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `SolverRuntime`     | The rollout and training state of a solver that is neither physics nor `Fields`. `solver.runtime` holds it.                            |
+| `RolloutControl`       | What one rollout invocation is asked to do: `pred_length`, the recording policy, the output, resume and the discretization.               |
+| `RolloutEntry`         | The protocol of the rollout of one solver family. Its `session` is a context manager that `forward` runs the loop inside.                  |
+| `CellMapProducer`      | The base of a component that works in each cell and can leave a count for each cell, such as its iterations, as a field.                             |
+| `StatisticsOwner`      | The protocol of a module that keeps its own bag of step statistics in `simulation_statistics`. The attribute is `None` outside a rollout. |
+| `SimulationStatistics` | The bag of the step metrics of every component. It records, flushes and formats the samples.                                              |
+| `StepSample`           | The base of one accepted-step sample: a frozen dataclass of numbers. A subclass names its `kinds` and its `device_keys`.                  |
+| `PendingSample`        | A step sample that is still on the device. Reading it is a device sync, so the statistics read them together.                             |
+| `MetricKinds`          | How the keys of one kind of sample accumulate: as means, maxima, peaks, totals or fractions.                                              |
+| `MetricsAccumulator`   | The accumulator of the samples of one component. It keeps the totals of the run and the window since the last read.                       |
+| `ConservationMonitor`  | The monitor that samples the mass, the momentum and the energy of the cells and checks the drift from the first sample.                   |
+| `ConservationLedger`   | The running baseline and the latest sample of a monitor, with the number of samples and of violations.                                    |
+| `ConservationTotals`   | The sums over the cells of the conserved densities at one sample: `mass`, `momentum` and `energy`.                                        |
+
+Two registries stand behind one tag. `SOLVER_CONFIGS` holds the config model, and `SOLVER_REGISTRY`
+holds the solver class that `register_solver` adds. `SURROGATE_MODEL_CONFIGS` and
+`SURROGATE_MODEL_REGISTRY` pair in the same way. A tag with a class and no model fails when a case
+names it. A tag with a model and no class fails when the solver builds. The built-in members hold
+the same tags in both.
+
+The two class registries fill at different times. The package of the surrogate models imports its
+plugins when Python imports the package, so `SURROGATE_MODEL_REGISTRY` holds `block_cnn`, `cno`, `fno`, `kinetic_transformer`, `transformer` and `unet`
+after `import neurde.api.solvers`. `SOLVER_REGISTRY` is lazy. The import leaves `finite_volume` out of it,
+and `get_solver_class` loads it at the first call. The solver modules import the equilibria, which import the solver base. The package therefore cannot import the solvers at its own import. `build_solver` calls
+`get_solver_class` when it builds. Code that reads `SOLVER_REGISTRY` directly calls
+`get_solver_class` first. The tables of the schemes, the limiters and the tableaux hold their built-in
+entries after the import.
+
+## Use it
+
+The first cell validates solver blocks, shows what each refuses and reads the registries. It needs
+no run and no file.
+
+```{python}
+#| label: configs
+from pydantic import TypeAdapter, ValidationError
+
+from neurde.api.solvers import (
+    LIMITER_CLASSES,
+    RECONSTRUCTIONS,
+    SOLVER_CONFIGS,
+    SOLVER_REGISTRY,
+    SURROGATE_MODEL_CONFIGS,
+    SURROGATE_MODEL_REGISTRY,
+    TABLEAUX,
+    DugksReconstructionConfig,
+    DugksTransportConfig,
+    InterpolationKernelConfig,
+    LBMSolverConfig,
+    FiniteVolumeSolverConfig,
+    SemiLagrangianTransportConfig,
+    SolverConfig,
+    SurrogateSolver,
+    SurrogateSolverConfig,
+    get_solver_class,
+    get_surrogate_model_class,
+)
+
+print("solvers:   ", sorted(SOLVER_CONFIGS.models))
+print("surrogates:", sorted(SURROGATE_MODEL_CONFIGS.models))
+
+finite_volume = FiniteVolumeSolverConfig(cfl=0.2)
+print(finite_volume.type, finite_volume.transport.type, finite_volume.transport.reconstruction.scheme)
+finite_volume_class = get_solver_class(finite_volume)
+print(finite_volume_class.__name__, finite_volume_class.name, sorted(SOLVER_REGISTRY))
+flux_read = FiniteVolumeSolverConfig(
+    cfl=0.5,
+    transport=SemiLagrangianTransportConfig(reconstruction="parabolic3", limiter="k3_tvd"),
+)
+print(flux_read.transport.type, flux_read.transport.reconstruction, flux_read.transport.limiter)
+lbm = LBMSolverConfig()
+print(lbm.type, lbm.gather, lbm.interpolation.family, lbm.interpolation.degree)
+
+network = SurrogateSolverConfig.model_validate(
+    {"model": {"type": "fno", "n_dim": 2, "channels": 4, "observables": ["density"]}}
+)
+print(network.type, type(network.model).__name__, network.model.n_modes)
+fno_class = get_surrogate_model_class(network.model.type)
+print(fno_class.__name__, issubclass(fno_class, SurrogateSolver), sorted(SURROGATE_MODEL_REGISTRY))
+try:
+    get_surrogate_model_class("swin")
+except ValueError as error:
+    print(error)
+
+blocks = TypeAdapter(SolverConfig)
+print(type(blocks.validate_python({"type": "lbm", "gather": "vectorized"})).__name__)
+
+refusals = {
+    "finite_volume without cfl": lambda: FiniteVolumeSolverConfig(),
+    "lbm with a cfl": lambda: LBMSolverConfig(cfl=0.2),
+    "unknown solver": lambda: blocks.validate_python({"type": "spectral"}),
+    "unknown transport": lambda: FiniteVolumeSolverConfig.model_validate(
+        {"type": "finite_volume", "cfl": 0.2, "transport": {"type": "upwind"}}
+    ),
+    "dugks key on semi-Lagrangian": lambda: SemiLagrangianTransportConfig.model_validate(
+        {"face_pc": {}}
+    ),
+    "semi-Lagrangian cfl": lambda: FiniteVolumeSolverConfig(
+        cfl=1.5,
+        transport=SemiLagrangianTransportConfig(
+            reconstruction="parabolic3", limiter="k3_tvd"
+        ),
+    ),
+    "k3 limiter on mp5": lambda: SemiLagrangianTransportConfig(limiter="k3_tvd"),
+    "bspline degree 2": lambda: InterpolationKernelConfig(family="bspline", degree=2),
+    "block_cnn on 3 axes": lambda: SurrogateSolverConfig.model_validate(
+        {
+            "model": {
+                "type": "block_cnn",
+                "n_dim": 3,
+                "channels": 9,
+                "dists": ["F"],
+            }
+        }
+    ),
+}
+for name, build in refusals.items():
+    try:
+        build()
+    except ValidationError as error:
+        print(f"{name}: {error.errors()[0]['msg']}")
+```
+
+`get_solver_class(finite_volume)` returns the class that the `type` of a block names, and `SOLVER_REGISTRY`
+holds it under `finite_volume`. For a surrogate block it returns the network that the model names. The module does not list the finite-volume solver class, so the call is how a script
+reaches it. `get_surrogate_model_class(name)` does the same for a network. The registry holds the two built-in networks already, and an unknown name raises `ValueError`. The message lists the registered names. It also says where a plugin of your own registers from: the `neurde.plugins` entry point or the `plugins:` list of the project. The solver makes this lookup when it builds a surrogate solver.
+
+A block refuses what its tag does not own. The finite-volume transport stays a closed union because each
+transport has its own knobs and its own limits. The K3 limiter of the semi-Lagrangian read is derived
+for a sweep of at most one cell a step, so its `cfl` is at most 1. A plugin cannot add a third transport, but it can add a scheme that
+both transports read. The registries of those schemes come next.
+
+```{python}
+#| label: schemes
+import math
+
+import torch
+
+from neurde.api.solvers import (
+    ButcherTableau,
+    Profile,
+    Step,
+    build_reconstruction,
+    register_reconstruction,
+    register_tableau,
+    resolve_tableau,
+    rk_step,
+)
+
+print("schemes:  ", sorted(RECONSTRUCTIONS))
+print("limiters: ", sorted(LIMITER_CLASSES))
+print("tableaux: ", sorted(TABLEAUX))
+
+c0, c1, c2 = 0.7, -1.3, 0.9
+averages = [
+    torch.tensor([c0 + c1 * k + c2 * (k * k + 1.0 / 12.0)], dtype=torch.float64)
+    for k in (-1, 0, 1)
+]
+parabola = RECONSTRUCTIONS["parabolic3"].profile(averages)
+print(type(parabola) is Profile, RECONSTRUCTIONS["parabolic3"].radius)
+print(f"mean {parabola.mean.item():.4f}, slope {parabola.slope.item():.4f}, "
+      f"curvature {parabola.curvature.item():.4f}")
+exact = c0 + c1 * 0.5 + c2 * 0.25
+print(f"at the face {parabola.at(0.5).item():.4f}, the parabola {exact:.4f}")
+print(f"integral over the cell {parabola.integral(-0.5, 0.5).item():.4f}")
+
+mp5 = RECONSTRUCTIONS["mp5"]
+try:
+    mp5.profile(averages)
+except ValueError as error:
+    print(error)
+
+flag = torch.tensor([True])
+cells = [torch.tensor([value]) for value in (0.0, 0.0, 0.4, 1.0, 1.0)]
+stepped_profile = RECONSTRUCTIONS["teno5thinc"].flagged_profile(cells, flag)
+print(type(stepped_profile.step) is Step, f"{stepped_profile.integral(-0.5, 0.5).item():.4f}")
+
+difference = {"a": torch.tensor([1.0]), "b": torch.tensor([3.0])}
+slopes = {
+    name: LIMITER_CLASSES[name]().limit(**difference).item()
+    for name in sorted(LIMITER_CLASSES)
+}
+print(slopes)
+
+van_leer = build_reconstruction("van_leer")
+print(type(van_leer).__name__, van_leer.radius, "van_leer" in RECONSTRUCTIONS)
+print(build_reconstruction("mp5") is RECONSTRUCTIONS["mp5"], build_reconstruction("teno9").radius)
+try:
+    build_reconstruction("weno9")
+except ValueError as error:
+    print(str(error)[:36])
+
+rk4 = TABLEAUX["rk4"]
+print(rk4.stages, round(sum(rk4.b), 12))
+print(resolve_tableau("RK4") is rk4, resolve_tableau(rk4) is rk4)
+y0 = torch.tensor([1.0], dtype=torch.float64)
+errors = {
+    name: abs(rk_step(y0, lambda y: -y, 0.1, name).item() - math.exp(-0.1))
+    for name in ("euler", "midpoint", "rk4")
+}
+print({name: f"{error:.1e}" for name, error in errors.items()})
+for build in (
+    lambda: rk_step(y0, lambda y: -y, 0.1, "radau_iia_2"),
+    lambda: register_tableau("RK5", rk4),
+    lambda: resolve_tableau("rk5"),
+    lambda: register_reconstruction("other", RECONSTRUCTIONS["mp5"]),
+):
+    try:
+        build()
+    except ValueError as error:
+        print(error)
+```
+
+A limiter turns the two one-sided differences `a` and `b` of a cell into one slope. The cell shows
+five limiters on the same pair. A `Profile` is the same object for every scheme. A transport reads
+the value at a point or the integral over an interval from it, and it does not know the scheme.
+
+`build_reconstruction(name)` is the lookup that the finite-volume solver makes for the name in a transport
+block. A registered scheme comes back as it is. A limiter name gives a slope reconstruction with
+radius 1. A form such as `teno9` builds a scheme of that many cells. An unknown name raises
+`ValueError`.
+
+`rk_step(y0, rhs, dt, tableau)` advances a state by one explicit Runge-Kutta step. The cell steps
+`y' = -y` with three tableaux, and the error against `exp(-0.1)` falls from `euler` to `rk4`.
+`resolve_tableau` is the lookup: it lowercases a name and passes a `ButcherTableau` through. The
+implicit tableaux `lobatto_iiic_2` and `radau_iia_2` are in the table, and `rk_step` refuses them. The key
+`solver.time_scheme.tableau` of a finite-volume case names one of them. The one caller of `rk_step` in the library is the
+`characteristic_outflow` face of the LBM (the LODI boundary). Its `advance: rk4` calls `rk_step` with the default
+`rk4`. Its `advance: euler`, the default, does not use `rk_step`. The key `advance` takes these two words and
+no tableau name. A tableau that a plugin registers serves the code that calls `rk_step` with its name.
+
+The next cell steps a run. It builds a one-dimensional finite-volume gas on 16 cells in Python, as the
+[library tutorial](../tutorials/library.qmd) does. A compact density bump sits on a gas at rest.
+The cell steps it with the DUGKS transport, with a slope reconstruction and with the semi-Lagrangian
+transport. A `ConservationMonitor` reads the mass before and after the steps.
+
+```{python}
+#| label: step
+import neurde
+from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.initialization import initial_state
+from neurde.api.physics import (
+    CompressibleFluidsParameters,
+    CompressibleFluidsPhysicsConfig,
+)
+from neurde.api.runtime import (
+    ConservationMonitorConfig,
+    NeurdeProcessLog,
+    single_process_config,
+)
+from neurde.api.solvers import (
+    BaseSolver,
+    ConservationMonitor,
+    KineticSolver,
+    LBMSolver,
+    RolloutControl,
+    StatisticsOwner,
+    get_solver_class,
+)
+
+
+def pulse_run(solver):
+    case = CaseConfig(
+        id="solvers_guide",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[16], length=[1.0], unit="-"),
+            temporal=TemporalDiscretizationConfig(
+                type="adaptive", grid=200, length=0.2, unit="-"
+            ),
+        ),
+        physics=CompressibleFluidsPhysicsConfig(
+            parameters=CompressibleFluidsParameters(
+                dimension=1, specific_heat_ratio=1.4, dynamic_viscosity=1e-5
+            )
+        ),
+        lattice=LatticeConfig(type="D2Q16", shifts=[0.0, 0.0], use_static_weights=True),
+        solver=solver,
+        boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=["x"])),
+    )
+    return SolverRunConfig(case=case)
+
+
+def bump(x):
+    inside = (x - 0.5).abs() < 0.2
+    shape = torch.cos(torch.pi * (x - 0.5) / 0.4) ** 2
+    return {
+        "density": 1.0 + 0.1 * torch.where(inside, shape, torch.zeros_like(x)),
+        "velocity": torch.zeros_like(x),
+        "pressure": torch.ones_like(x),
+    }
+
+
+def step_bump(solver, steps=5):
+    run_cfg = pulse_run(solver)
+    solver = neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("example"),
+        process_config=single_process_config(device="cpu"),
+    )
+    start = initial_state(solver, run_cfg, bump)
+    monitor = ConservationMonitor(ConservationMonitorConfig(enabled=True), mass_observable="density")
+    monitor.seed(start.observables)
+    with torch.no_grad():
+        stepped = solver(start, pred_length=steps, save_results=False)
+    metrics = monitor.observe(steps, stepped.observables, force=True, emit_log=False)
+    return solver, stepped, monitor, metrics
+
+
+def dugks(scheme):
+    return FiniteVolumeSolverConfig(
+        cfl=0.2,
+        transport=DugksTransportConfig(
+            reconstruction=DugksReconstructionConfig(scheme=scheme)
+        ),
+    )
+
+
+solvers = {
+    "dugks mp5": dugks("mp5"),
+    "dugks van_leer": dugks("van_leer"),
+    "semi-Lagrangian": FiniteVolumeSolverConfig(cfl=0.5, transport=SemiLagrangianTransportConfig()),
+}
+runs = {name: step_bump(solver) for name, solver in solvers.items()}
+
+for name, (solver, stepped, monitor, metrics) in runs.items():
+    peak = stepped.observables["density"].max().item()
+    drift = metrics["conservation/mass_rel_drift_from_t0"]
+    print(
+        f"{name}: {int(stepped.observables['time_index'])} steps to "
+        f"t = {stepped.observables['time'].item():.4f}, peak {peak:.4f}, "
+        f"mass drift {drift:.0e}"
+    )
+
+solver, _, monitor, _ = runs["dugks mp5"]
+solver = solver
+finite_volume_class = get_solver_class(solvers["dugks mp5"])
+print(type(solver).__name__, solver.name, type(solver) is finite_volume_class)
+print(
+    isinstance(solver, KineticSolver),
+    isinstance(solver, BaseSolver),
+    isinstance(solver, LBMSolver),
+    isinstance(solver, StatisticsOwner),
+)
+print(monitor.ledger.samples, monitor.ledger.violations, monitor.ledger.mass0)
+
+control = RolloutControl.from_forward_kwargs(pred_length=5)
+print(control.pred_length, control.save_results, control.effective_pred_length())
+try:
+    RolloutControl(pred_length=None).effective_pred_length()
+except ValueError as error:
+    print(error)
+
+try:
+    step_bump(dugks("weno9"))
+except ValueError as error:
+    print(str(error)[:36])
+```
+
+The mass of the bump stays at the first sample to roundoff, because the box is periodic. An open face
+would let the tail of the non-equilibrium part that the start holds leave: the mass drifts by $3 \times 10^{-8}$
+in five steps there. The three runs end at different times because the CFL number of
+each transport sets the step. A slope reconstruction (`van_leer`) lowers the peak a little more
+than `mp5`. `solver` is a finite-volume solver. `get_solver_class` returns its class, and it is a
+`KineticSolver` and a `BaseSolver`. A scheme name that no registry holds fails when the solver
+builds, not when the config validates.
+
+The tag `name` of the solver comes from `register_solver`. The call below fails before it registers
+anything, because `finite_volume` belongs to another class.
+
+```{python}
+#| label: registered
+from neurde.api.solvers import register_solver
+
+try:
+    register_solver("finite_volume")(type("Other", (KineticSolver,), {}))
+except ValueError as error:
+    print(str(error).split(";")[0])
+```
+
+## Extend it
+
+A plugin adds to the module in four places. A scheme or a limiter extends what both finite-volume transports
+read. A tableau extends `rk_step`. A surrogate network extends `SurrogateSolverConfig.model`. A solver
+family extends the `solver:` block. This section gives a recipe for the first three and the steps
+of the fourth.
+
+### A reconstruction scheme and a limiter
+
+A scheme is a frozen dataclass that extends `Reconstruction`. Its `profile` reads the `2 radius + 1`
+cell averages in `cells` and returns the `Profile` of the middle cell. It calls `check(cells)` first,
+which refuses a window of the wrong width. The scheme registers with `register_reconstruction(name,
+scheme)`, and the scheme carries that name. A limiter extends `SlopeLimiter`, implements
+`limit(a, b)` and registers with `@register_limiter(name)`. A registered limiter is a slope
+reconstruction with `radius` 1, so it needs no second registration.
+
+```python
+# plugin: schemes
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import torch
+
+from neurde.api.solvers import (
+    Profile,
+    Reconstruction,
+    SlopeLimiter,
+    register_limiter,
+    register_reconstruction,
+)
+
+
+@dataclass(frozen=True)
+class Donor(Reconstruction):
+    """The first-order scheme: the average of the cell and no slope."""
+
+    def profile(self, cells: Sequence[torch.Tensor]) -> Profile:
+        self.check(cells)
+        mean = cells[self.radius]
+        return Profile(mean, torch.zeros_like(mean))
+
+
+register_reconstruction("donor", Donor("donor", 1))
+
+
+@register_limiter("half_minmod")
+class HalfMinmodLimiter(SlopeLimiter):
+    """Half of the minmod slope."""
+
+    name = "half_minmod"
+
+    def limit(self, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        agree = (a * b > 0).to(a.dtype)
+        return 0.5 * agree * torch.where(a.abs() < b.abs(), a, b)
+```
+
+`RECONSTRUCTIONS` holds the scheme under `donor`, and `LIMITER_CLASSES` holds the limiter class
+under `half_minmod`. `build_reconstruction("half_minmod")` returns the slope reconstruction of the
+limiter. A case names the scheme as a string. `DugksReconstructionConfig(scheme="donor")` selects it
+for the DUGKS transport, and `SemiLagrangianTransportConfig(reconstruction="donor")` selects it for the
+flux read. The name `half_minmod` works in the same two places. The solver looks the name up when
+it builds, so the plugin module must have run before. In the run of [Use it](#use-it), the donor
+scheme lowers the peak below the one of `mp5` under both transports. A project loads the module that
+holds this code before it builds a run. How a project, an entry point or a script imports it is in
+[Extending Neurde with plugins](../tutorials/plugins.qmd).
+
+### A Runge-Kutta tableau
+
+A tableau is a `ButcherTableau` of the stage coefficients `A`, the weights `b` and the nodes `c`.
+`register_tableau(name, tableau)` adds it to `TABLEAUX` under a lower-case name. `rk_step` and
+`resolve_tableau` then select it by that name.
+
+```python
+# plugin: tableau
+from neurde.api.solvers import ButcherTableau, register_tableau
+
+register_tableau(
+    "ralston",
+    ButcherTableau(A=((0.0, 0.0), (2 / 3, 0.0)), b=(0.25, 0.75), c=(0.0, 2 / 3)),
+)
+```
+
+`rk_step(y, rhs, dt, "ralston")` takes one step with it. The test of the page halves `dt` on
+`y' = -y`. The error falls by a factor of 4, so the tableau has order 2. No key of a case reads
+`TABLEAUX`, and the `characteristic_outflow` face steps with `rk4` whatever you register. A plugin tableau serves
+the code of your project that calls `rk_step` or `resolve_tableau` with its name.
+
+### A surrogate network
+
+A network needs two registrations that share one tag: the config model with
+`SURROGATE_MODEL_CONFIGS.register`, and the class with `register_surrogate_model`. The config
+extends `SurrogateModelConfigBase`, and its `type` is a `Literal` of the tag. The class extends
+`SurrogateSolver` and implements `predict`, which maps the carrier at the start of a step to the
+carrier at its end. `SurrogateSolver` reads `block_size`, `dists`, `observables`, `history` and
+`output_variables` from the model config when the config states them.
+
+```python
+# plugin: surrogate
+from typing import Literal
+
+from neurde.api.core import Fields
+from neurde.api.solvers import (
+    SURROGATE_MODEL_CONFIGS,
+    SurrogateModelConfigBase,
+    SurrogateSolver,
+    register_surrogate_model,
+)
+
+
+@SURROGATE_MODEL_CONFIGS.register
+class PersistenceConfig(SurrogateModelConfigBase):
+    type: Literal["persistence"] = "persistence"
+    observables: list[str]
+
+
+@register_surrogate_model("persistence")
+class Persistence(SurrogateSolver):
+    """A network that predicts no change."""
+
+    def predict(self, fields: Fields) -> Fields:
+        return fields
+```
+
+A network that is one network in a grid layout takes less work. Its config extends `NetworkSurrogateModelConfig` and
+its class extends `NetworkSurrogate`. The class implements `build_network(in_channels, out_channels)` and
+returns the module. It overrides `pad_input` and `crop_output` when the architecture pads the grid. The base
+class builds the window, represents the channels and runs the network. It reads the output back as the next
+state with `output: direct`, or as a correction to the extrapolated state with `output: residual`. The `fno`
+and `block_cnn` models are written this way.
+
+`SURROGATE_MODEL_CONFIGS.models` and `SURROGATE_MODEL_REGISTRY` hold the pair under `persistence`,
+and `get_surrogate_model_class("persistence")` returns `Persistence`. The decorator does not set
+`name` on the class, as `register_solver` does. A rollout file records `name` as the solver family
+under `neurde_solver`, and every network belongs to the family `surrogate`, so `Persistence.name` stays
+`surrogate`. Both registries are plain dicts, so `pop` removes the tag. The test of the page removes it from both after each run of the block.
+A case now names the network with `SurrogateSolverConfig(model={"type": "persistence",
+"observables": ["density"]})`, and the solver builds a `Persistence`. A model config that
+states a key `PersistenceConfig` lacks fails at validation, because the base forbids extra keys.
+
+### A solver family
+
+A solver family follows the same two steps with other names. Its config model extends
+`SolverConfigBase`, has a `type` `Literal` and registers with `SOLVER_CONFIGS.register`. Its class
+registers with `@register_solver("tag")`, which adds it to `SOLVER_REGISTRY`. A physical family extends `KineticSolver` and implements
+`collide`, `advect`, `compute_equilibrium_populations` and `compile_core`. A learned family
+extends `BaseSolver` and implements `trial`. The worked family of `tests/solver/test_registry.py`
+extends `SurrogateSolver` and overrides `model_config_of`, which reads the model config from its own block.
+[Adding a solver family](../kinetic-theory/solver-and-run.qmd#adding-a-solver-family)
+lists the rest. The decorator `register_solver` sets `name` on the class and accepts the same class
+twice. It raises `ValueError` for another class under a registered tag.
+
+The finite-volume transport stays closed. Each of its two members has its own knobs, its own limits and its
+own code in the solver. A name alone cannot add one.
+
+## See also
+
+- [The solver and its run](../kinetic-theory/solver-and-run.qmd): the main loop, the two kinds of solver, learned components and how to add a family.
+- [The finite-volume solver](../finite-volume/solver.qmd): the method and what it cannot do.
+- [Reconstruction](../finite-volume/reconstruction.qmd): the schemes of `RECONSTRUCTIONS` and the limiters.
+- [finite-volume solver configuration](../config/finite-volume.qmd): the finite-volume surfaces of a case.
+- [The solver block](../config/index.qmd#the-solver-block) and [Models](../config/index.qmd#models): the YAML side of `SolverConfig` and `ModelConfig`.
+- [Windowed surrogates](../learned-closures/windowed-surrogates.qmd): the learned surrogate that `SurrogateSolverConfig` selects.
+- [Conservation](../utils/conservation.qmd): the monitor of the conserved quantities.
+- [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
+- [Using Neurde from Python](../tutorials/library.qmd): the build of a run that this page copies.
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.solvers`.

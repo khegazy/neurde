@@ -1,0 +1,25 @@
+# The videos of the gallery, which are assets of the release `tag` and not
+# files of the repository. `scripts/gallery_videos.py` writes and checks it.
+files:
+  acoustic_quadrupole.mp4: e58b9d63682f9450204d977d325706e6ffd78a559dff18244875ae53dc9367ce
+  blast_wave.mp4: bbdb22b4d3999dd1add8c2919336d21c548b27eb519c458fbdc7be3f001aa3fe
+  chirp_dipole.mp4: 4e19663b767ae28eff058058101b3dbd86b2244cf8857ec2f0a9535d8257aa8e
+  cylinder_divergence.mp4: 0701660a2c83f2945526690d1022bf8cea351a67be7561f27d72f0a50a572ec9
+  cylinder_dugks.mp4: b32e6f959b26bf17fa1eef4ee11073c61d19dbfa4ba7704e8cac6c006f1d44cd
+  cylinder_expand.mp4: f49ba2e3e1e256500b629742719d5df097f03a967adaf801875d0899b17ed7d0
+  cylinder_heaving.mp4: 391044a64e56b6938dff5d4a9d26a3cd3567b53c04c2f76d0a457d06bdbc6b69
+  cylinder_lbm.mp4: 301a084b28b2ed8d4a652c3c5a49f9a9a6f1b9fcd9b857141abfe3ae4dc6a7af
+  cylinder_ma2.mp4: 95fccc0cc86851261f466f944e86deb2159e4622d3c53ab242c12bbe4f98e6ac
+  cylinder_mach_sonic.mp4: cf924c250e26d460bc99699c84035d47e12f171b8400ba1c2f8d44cf9856de01
+  cylinder_sl.mp4: cd94d943f9d555f21f011e4488feeaf2bcdf8fe8068a65b98aa0124f1748d8a2
+  double_slit.mp4: 02909caba3f27e98da3bbee49f86aea2eaff7d087296cc532dffe9d8e4d3e445
+  kolmogorov.mp4: 3801e4bc4e96b25c9a43a46f599c7144be7975f7748cdfae548615e88984273f
+  line_source.mp4: 22a5b9791a022a54638d1b0c9cd3f9fab9b45699b6ee397a7d7d75e5cdc6ccd6
+  orszag_tang.mp4: 90431b189cc9ac7d281ff18dc074f3161fdd309c53b39ced6716fd14f5b311aa
+  orszag_tang_dugks.mp4: 76c79af59c3bf4e2225d2f93f834d7c694d00081d29eef07497af24525782b31
+  orszag_tang_sl.mp4: 8a4e1f683a71de68cb922d207ed02f27b7fe5c5fb69921256ac0415bec502d37
+  rotating_dipole.mp4: 1557b44d6ac82c7122bc14bf7c5c450a0b9bd55bd5705c879b9d45e1d213d443
+  shear_layer.mp4: aae37e7abe5d7e32dfbbd3a30a77f8d0f3b272961149acb50928d30c631a9012
+  shear_layer_q.mp4: cc27d00f484ef5d50d671a855d4be38019f5ca00fb3c9ffc9dc5b791863ad858
+  taylor_green_3d.mp4: c832a57503e08cf8efeec2d8e299736d746dd42f0d6477405415d7a91aa36721
+tag: gallery-2026-11

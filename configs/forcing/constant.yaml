@@ -1,0 +1,3 @@
+# Uniform body force per unit mass (one component per spatial axis).
+type: constant
+force: [1.0e-5, 0.0]

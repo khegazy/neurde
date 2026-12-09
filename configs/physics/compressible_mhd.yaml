@@ -1,0 +1,18 @@
+# Compressible ideal MHD by the vectorial LBM [@Bukreev2026]:
+# F, Gmom, G and Gmag, one population set per conserved variable.
+#
+# Selected via: defaults: [physics: compressible_mhd]
+# Pair with the closures flux_mass (F), flux_momentum (Gmom), flux_energy (G) and mhd_g
+# (Gmag). The case states the dissipation, once: either numerical, relaxation_excess (tau -
+# 1/2; 0.0034 is the paper's value for its compressible runs, and a fraction of the step on
+# the finite-volume solver, tau = relaxation_excess dt, where the closures are the physics' own),
+# with magnetic_relaxation_excess for the field if it is not the same; or physical, reynolds
+# (or kinematic_viscosity) with one of prandtl_m, magnetic_reynolds and magnetic_resistivity,
+# taken with reference.length (the longest side of the domain) and reference.velocity (the
+# rms speed of the initial state, which the case's initializer states).
+type: compressible_mhd
+parameters:
+  specific_heat_ratio: 1.6666666666666667
+  internal_energy_share: 0.001 # Finite volume: a cell is realizable while the internal energy keeps this share of E
+  cleaning_speed: 0.75 # Finite volume: speed of the divergence-cleaning waves, in sqrt(theta); 0 is off
+  cleaning_damping: 1.0 # Finite volume: psi decays over C_r times the time a wave crosses the domain

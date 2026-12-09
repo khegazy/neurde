@@ -1,0 +1,45 @@
+# The compressible Orszag-Tang vortex of orszag_tang_vortex on the finite-volume solver with the
+# semi-Lagrangian transport: D2Q16 in the fixed gauge, the nodes carry across each face the
+# integral of the K3 reconstruction over what they sweep (no K3-TVD limiter; the realizability
+# limiter holds the cells in the set the physics allows). Completes at 256^2 for every
+# relaxation_excess measured down to 0.001 (docs/kinetic-theory/compressible-mhd.qmd, "Compressible
+# MHD on the semi-Lagrangian transport"). relaxation_excess is the fraction of a step the
+# collision takes, and its best value grows with the grid, about N / 5000: the density error
+# against the lattice case at 1024^2 on 256^2 is 0.0145 at 0.02, 0.0091 at 0.05 and 0.0136 at
+# 0.1 (the best is 0.05 there and at 512^2 above 0.05, at 128^2 near 0.01 to 0.02), so 0.05 is
+# this grid's.
+#
+# Run: python -m neurde.apps.simulate case=compressible_mhd/orszag_tang_sl launch.device=cuda
+defaults:
+  - /solver: finite_volume_semi_lagrangian
+  - /physics: compressible_mhd
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: periodic_2d
+
+id: orszag_tang_sl
+group: compressible_mhd
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [256, 256]
+    length: [1.0, 1.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 6000
+    length: 1.446
+    unit: "-"
+
+physics:
+  parameters:
+    relaxation_excess: 0.05
+
+solver:
+  cfl: 0.5
+
+initial_conditions:
+  cfl: 0.9

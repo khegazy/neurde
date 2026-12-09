@@ -1,0 +1,41 @@
+---
+title: "Walkthroughs"
+date: 2026-11-27
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+A walkthrough teaches one physics idea and one feature of Neurde in steps.
+Each page runs its code when the site is built, so every number and every figure comes from a real run.
+The figures are interactive. Hover for values, drag to zoom, and use the sliders and menus.
+A test runs the same code, so a page cannot drift from the library.
+
+Every run is small enough for a laptop CPU. Larger runs are in the [gallery](../gallery/index.qmd).
+
+## Physics
+
+| Page                                             | What it shows                                                                             |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| [Sod shock tube](sod.qmd)                        | The finite-volume solver against the exact Riemann solution, for eight schemes.      |
+| [Taylor–Green decay](taylor-green.qmd)           | Four collision models against the viscous decay law, with one case and one changed block. |
+| [Equilibria at high Mach number](equilibria.qmd) | Where the polynomial equilibrium turns negative and the entropic one does not.            |
+| [Velocity sets](velocity-sets.qmd)               | The nodes and weights of three lattices, and the fixed nodes under a hot, moving cell.    |
+| [Conservation](conservation.qmd)                 | Where the mass goes in a closed box and through the open faces of a tube.                 |
+| [Acoustic references](acoustic.qmd)              | The exact field of a layered medium, the FDTD oracle and the lattice run.                 |
+
+## Neurde
+
+| Page                                           | What it shows                                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| [Grid and units](grid-and-units.qmd)           | How the relaxation time, the cell size and the time step trade off, and what the optimizer picks. |
+| [The immersed boundary](immersed-boundary.qmd) | The delta kernels, and how a ring of markers talks to the grid.                                   |
+| [Control tracks](control-tracks.qmd)           | A schedule that a run follows, and its place in the identity of a run.                            |
+| [Run, record, read back](record-and-read.qmd)  | The rollout file: its layout, its size and a round trip.                                          |

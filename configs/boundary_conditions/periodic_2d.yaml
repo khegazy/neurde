@@ -1,0 +1,5 @@
+# Periodic in x and y.
+Periodic:
+  axes:
+    - x
+    - y

@@ -1,0 +1,43 @@
+# Three-dimensional MHD vortex ([@Mininni2006]; [@DeRosis2021b] uses it at 128^3 with
+# nu = eta = 0.057 on a box of side 2 pi). Periodic, D3Q27, BGK with the numeric Dellar
+# equilibria; 64^3 here, 128^3 for the paper.
+#
+# Run: python -m neurde.apps.simulate case=mhd/vortex_3d launch.device=cuda
+
+defaults:
+  - /physics: mhd
+  - /collision: bgk
+  - /lattice: d3q27
+  - /forecast: short
+equilibrium_closure:
+  F: mhd_f
+  Gmag: mhd_g
+id: vortex_3d
+group: mhd
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 64
+      - 64
+      - 64
+    resolution: 1
+  temporal:
+    grid: 200
+    resolution: 1
+physics:
+  parameters:
+    R_specific: 1.0
+    specific_heat_ratio: 1.0
+    reynolds: 110.24
+    prandtl_m: 1.0
+    mach: 0.00407
+    reference:
+      density: 1.0
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y
+      - z

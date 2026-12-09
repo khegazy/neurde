@@ -1,0 +1,28 @@
+# Default neurde HDF5 dataloader — solver training on temporal rollout data.
+#
+# Cases override `simulation` and `file_name` (or rely on data_tier resolution).
+# HDF5 field keys (`input_dists`, `target_dists`, …) come from the physics and the model (the
+# equilibria of the closures it learns); the case's ``dataloader:`` block overlays them.
+#
+# Loaded by the ``task/train_solver`` recipes (``/dataloader@dataset: solver_neurde``); a recipe that wants
+# another loader selects another preset there.
+#
+# Temporal supervision: ``pred_length`` is the rollout horizon (curriculum may
+# raise it). ``n_targets: null`` = dense consecutive targets; set
+# ``n_targets < pred_length`` for sparse times placed by ``temporal_sampling`` (IPTA:
+# ``recipe=ipta`` on ``train_solver``).
+is_temporal: true
+pred_length: 1
+n_targets: null
+temporal_sampling: logarithmic
+data_split:
+  - 0.5
+  - 0.2
+  - 0.3
+batch_size: 1
+shuffle: true
+model_discretization:
+  spatial:
+    type: data
+  temporal:
+    type: data

@@ -1,0 +1,44 @@
+# Finite-volume isentropic vortex (Shu, ICASE 98-32) carried across a periodic box — 2D, gamma=1.4.
+#
+# The exact solution is the vortex carried by the flow; at t = 10 the flow has gone once
+# round the box, so it is the initial state again (neurde/reference/vortex.py). Smooth, so it
+# measures accuracy and dissipation, not shock capturing. The carrying flow is Mach 1.2.
+#
+# Run: python -m neurde.apps.simulate case=isentropic_vortex/default
+defaults:
+  - /solver: finite_volume_dugks
+  - /physics: compressible_fluids
+  - /lattice: d2q16
+  - /io: finite_volume_hdf5
+  - /boundary_conditions: periodic_2d
+
+id: default
+group: isentropic_vortex
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    type: provided
+    grid: [100, 100]
+    length: [10.0, 10.0]
+    unit: "-"
+  temporal:
+    type: adaptive
+    grid: 200000
+    length: 10.0
+    unit: "-"
+
+physics:
+  parameters:
+    dimension: 2
+    specific_heat_ratio: 1.4
+    dynamic_viscosity: 1.0e-05
+
+initial_conditions:
+  density: 1.0
+  pressure: 1.0
+  strength: 5.0
+  radius: 1.0
+  center: [0.5, 0.5]
+  boost: [1.0, 1.0]

@@ -1,0 +1,49 @@
+# Flat water over a Gaussian bed bump, periodic: the lake at rest, then a surface wave.
+#
+# The still surface (h + z_b = reference.height) is a steady state, so any motion is the
+# bed-slope force not balancing the pressure force (docs/kinetic-theory/shallow.qmd,
+# "Bed topography"). A surface_amplitude above 0 adds a Gaussian hump on the surface that
+# scatters off the bump.
+#
+# Run: python -m neurde.apps.simulate case=shallow_water/bump
+
+defaults:
+  - /physics: shallow_water
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: short
+
+equilibrium_closure:
+  F:
+    type: polynomial
+    physics_type: swe
+
+id: bump
+group: shallow_water
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [64, 64]
+    resolution: 1
+  temporal:
+    grid: 200
+    resolution: 1
+
+physics:
+  parameters:
+    gravity: 0.04
+    Fr: 0.1
+    kinematic_viscosity: 0.05
+    reference:
+      height: 1.0
+
+boundary_conditions:
+  Periodic:
+    axes: [x, y]
+
+initial_conditions:
+  bed_amplitude: 0.2
+  bed_sigma: 6.0
+  surface_amplitude: 0.0

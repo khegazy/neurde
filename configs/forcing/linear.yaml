@@ -1,0 +1,4 @@
+# Composable linear HIT forcing (rate calibrated per case).
+type: linear
+rate: 4.6e-4
+solenoidal: true

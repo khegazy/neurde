@@ -1,0 +1,13 @@
+# Fourier neural operator architecture (``solver.type: surrogate``).
+#
+# End-to-end neural operator: observables in, observables out. Compose derives
+# ``n_dim``, ``channels``, and ``observables`` from the case when omitted. The network
+# predicts the next state; ``output: residual`` makes it predict a correction instead.
+#
+# CLI: surrogate.n_modes=64 surrogate.hidden_channels=128 surrogate.n_layers=8
+#      surrogate.output=residual
+type: fno
+n_modes: 32
+hidden_channels: 64
+n_layers: 4
+output: direct

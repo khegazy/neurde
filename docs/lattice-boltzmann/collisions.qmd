@@ -1,0 +1,593 @@
+---
+title: "Collision operators"
+date: 2026-10-13
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+A collision relaxes the populations of a cell toward their equilibrium. Every operator
+here has the same shape,
+
+$$
+f' = f - R\,(f - f^{eq}),
+$$
+
+and differs in the matrix $R$, which sets how fast each part of the departure
+$f - f^{eq}$ relaxes. The relaxation of the _stress_ part alone fixes the viscosity,
+$\nu = \theta\,(\tau - \tfrac12)$ in lattice units. How an operator treats the
+rest decides how a flow that is nearly inviscid, under-resolved or fast behaves.
+
+| `collision` preset      | $R$                                                                                                                                     | Needs                                                                             |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `bgk`                   | $1/\tau$ on everything                                                                                                                  |                                                                                   |
+| `entropic_bgk`          | $\alpha/(2\tau)$ on everything, $\alpha$ from the entropy                                                                               | a stabilizer                                                                      |
+| `regularized`           | $1/\tau$ on the hydrodynamic modes, 1 on the ghost modes, in the frame of the lattice                                                   | a product lattice                                                                 |
+| `recursive_regularized` | the same, about the velocity of the populations                                                                                         | a product lattice                                                                 |
+| `hrr`                   | `recursive_regularized` with the stress of the populations mixed with the stress of the central-difference strain rate, weight $\sigma$ | a product lattice, one isothermal population, a periodic domain without obstacles |
+| `mrt`                   | Lallemand–Luo rates, in the frame of the lattice                                                                                        | D2Q9                                                                              |
+| `kbc`                   | $1/\tau$ on the deviatoric stress, one rate from the entropy on the rest, in the frame of the lattice                                   | a product lattice, the entropic closure                                           |
+| `kbc_central`           | the same, the stress about the velocity of the populations                                                                              | a product lattice, the entropic closure                                           |
+
+A _product_ lattice is $n$ nodes along each of $D$ axes: D2Q9, D3Q27, D2Q16, D3Q64.
+
+## Moments, hydrodynamic and ghost
+
+A moment basis takes the populations of a cell to moments, $m = M f$. Neurde has three
+(`neurde/solver/lbm/collisions/common/moment_bases.py`):
+
+- **`hermite`**: the rows are tensor products of probabilists' Hermite polynomials of the
+  abscissae, $He_i(c_x/\sqrt\theta)\,He_j(c_y/\sqrt\theta)$ [@Shan2006], in
+  the frame of the lattice.
+- **`central_hermite`**: the same polynomials of the abscissae over the velocity of the
+  populations, $He_i((c_x - u_x)/\sqrt\theta)\cdots$. See below.
+- **`orthogonal`**: the nine D2Q9 moments [@Lallemand2000, Eq. A1]. They are
+  density `rho`, energy `e`, energy square `eps`, momentum `jx`, `jy`, heat flux `qx`,
+  `qy` and the two stresses `pxx`, `pxy`. They are orthogonal under the plain sum over
+  the nine links.
+
+One object, `ModalRelaxation`
+(`neurde/solver/lbm/collisions/mrt/modal.py`), applies them. It scales the departure
+$f - f^{eq}$ mode by mode by a factor $g(\omega_k)$ of the mode's rate, with $\omega_k$ a
+fraction of the step. The LBM's relaxation is $g(\omega) = \omega$ at a step of unit
+length. A step of any length, or a different map of the same departure, is another $g$.
+In the plan of [the DUGKS port](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/dugks_solver_port.md), the collide,
+bar-plus and face recovery of the finite-volume step are examples.
+
+A mode is _hydrodynamic_ when its Hermite order is at most 2. These modes are mass,
+momentum and the stress, which a population of mass and momentum needs, and the heat
+flux of an energy population. They set the transport coefficients and relax at
+$1/\tau$, the rate the physics asks for. The other modes are _ghost_ modes. For D2Q9
+they are `hermite_1_2`, `hermite_2_1`, `hermite_2_2`, or `eps`, `qx`, `qy`. For D3Q27
+they are 17 of the 27 modes, and for D2Q16 they are 10 of the 16. Ghost modes carry no
+physics at the order of the lattice, so they can relax at any rate in $(0, 2)$.
+
+Because the hydrodynamic rate is always $1/\tau$, two things hold for every choice of
+ghost rates:
+
+- The viscosity is the BGK viscosity.
+- The collision delivers a population source built for BGK (the Guo prefactor
+  $1 - 1/(2\tau)$) exactly. The multipole-source delivery test checks this for each
+  preset.
+
+## Regularized
+
+`collision@case.collision=regularized` is the Hermite basis with the ghost rate at its
+default, 1. The collision then keeps only the hydrodynamic part of the departure,
+
+$$
+f' = f^{eq} + \left(1 - \tfrac1\tau\right) f^{reg},\qquad
+f^{reg}_i = w_i\Big[a_0 + \frac{a_1\cdot c_i}{\theta} +
+\frac{a_2 : (c_i c_i - \theta I)}{2\theta^2}\Big],
+$$
+
+with $a_n$ the moments of $f - f^{eq}$ [@Latt2006]. It is the same step as
+BGK with the ghost part of the departure dropped. This keeps a nearly
+inviscid flow ($\tau$ slightly above $\tfrac12$) from growing grid-scale noise. BGK
+multiplies each ghost mode by $1 - 1/\tau \approx -1$ every step, which does not damp it.
+
+## Galilean invariance: the central moments
+
+In the frame of the lattice, a flow with a velocity moves part of the stress into the
+third order modes. A state whose third-order departure is
+$a_3 = u\,a_2$ has third-order content. The collision above drops this content with
+the ghost modes. The result is no longer the same collision in another frame: the
+viscosity depends on the velocity, and the noise grows (see below).
+
+`recursive_regularized` takes the modes about the velocity of the populations instead.
+Relaxing central moments (the cascaded collision [@Geier2006]) means relaxing raw moments toward an equilibrium that depends on
+the stress departure times $u$ [@Asinari2008, Eqs. 23–25]. With the ghost rate at 1, it
+is the recursive regularized collision [@Malaspinas2015]. That collision rebuilds the third and
+fourth order departure from the stress [@Hosseini2019b, Eqs. 31–32]:
+
+$$
+a_{3,xyy} = u^*_x a_{2,yy} + 2 u^*_y a_{2,xy},\quad
+a_{3,xxy} = u^*_y a_{2,xx} + 2 u^*_x a_{2,xy},\quad
+a_{4,xxyy} = u^*_y a_{3,xxy} + u^{*2}_x a_{2,yy} + 2 u^*_x u^*_y a_{2,xy},
+$$
+
+with $u^* = (u - U)/c_s$, $U$ the shift of the lattice. The shift accounts for the whole difference. On
+a lattice shifted to the flow [@Hosseini2019b], the velocity is $0$, and the two
+collisions are one. Hermite polynomials are an Appell sequence,
+$He_k(x - a) = \sum_j \binom{k}{j}(-a)^{k-j} He_j(x)$. So the moments about $u$ are the
+moments at rest taken through one triangular shift per axis, for any product lattice.
+
+The temperature does not enter the collision. The departure is from the physics'
+$f^{eq}$, which carries the local temperature. The modes are the Hermite polynomials
+at the lattice's reference temperature, as in [@Hosseini2019b]. A basis at the
+local temperature needs a stencil that follows it. That is the non-conservative
+step of adaptive stencils, and Neurde does not implement it.
+
+## Hybrid recursive regularized (HRR)
+
+`collision@case.collision=hrr` is `recursive_regularized` with one change. Before the recursion,
+it replaces the second-order coefficient of the departure, the stress, by a mix. The mix
+takes the populations' own stress and the stress of the strain rate $S$. The collision computes the second by a central
+difference of the velocity [@Jacob2018, Eqs. 31 and 36]:
+
+$$
+\tilde a_{2,\alpha\beta} = \sigma\,a_{2,\alpha\beta}
+  + (1 - \sigma)\left(-2\rho\theta\tau S^{FD}_{\alpha\beta}\right),\qquad
+S^{FD}_{\alpha\beta} = \tfrac12\left(\partial_\alpha u_\beta + \partial_\beta u_\alpha\right),
+$$
+
+and the collision is $f' = f^{eq} + (1 - 1/\tau)\,f^{(1)}[\tilde a_2]$, with the third and
+fourth order coefficients rebuilt from $\tilde a_2$ as above. $\sigma = 1$ gives
+`recursive_regularized`. The difference stencil does not see the content of the populations
+at the scale of a cell. So the collision damps the scales of a few cells without a closure. The paper
+reads the damping as a hyperviscosity $\nu_\sigma = (1 - \sigma)/(6\sigma)\,\Delta x^2
+\theta\tau$ from the $\Delta x^2/6\,\partial^3 u$ truncation error of the difference
+[@Jacob2018, Eqs. 44–47]. The discrete scheme does not follow this hyperviscosity. Neurde does not use the discretisation of Eq. 46 or the artificial viscosity of Sec. 4 [@Jacob2018, Eq. 46 and Sec. 4] as written. Below, the page derives the
+damping that the scheme does give.
+
+- $\tau$ is the collision time, `time_scale`, $\tau = \nu/\theta + 1/2$. The departure of
+  the stored populations carries the stress $-2\rho\theta\tau S$, which the
+  strain estimators of the closures read. The paper writes the
+  stress with $\nu/\theta$. With the collision time, the mix leaves the viscosity alone
+  at long wavelengths, and the shear-wave test below depends on this.
+- It is a correction to `recursive_regularized`. The correction is the populations that
+  carry the stress difference, $(1 - \sigma)\,(\text{finite-difference} - \text{own})$ in
+  the central stress modes, shifted back to the lab frame and added times
+  $(1 - 1/\tau)$. It moves no mass and no momentum.
+- The difference wraps around the periodic domain. So the collision takes a periodic
+  domain without obstacles and undecomposed, and a physics of one isothermal population
+  (`weakly_compressible_isothermal_fluids`). The solver refuses any other when it is
+  built. A forced step takes the departure from the equilibrium of the state, like
+  the other collisions of the departure.
+- The paper runs $\sigma$ between 0.97 and 0.99. The `hrr` preset has 0.98, the choice of
+  Neurde.
+
+The table gives the damping through a shear wave on D2Q9, as the rate relative to
+`recursive_regularized`. $\tau$ comes from $\mathrm{Re} = 50$ at 32 and 16
+cells and from $\mathrm{Re} = 10$ at 8 cells:
+
+| wavelength | $\sigma = 0.98$     | $\sigma = 0.9$      | $\sigma = 0.5$      |
+| ---------- | ------------------- | ------------------- | ------------------- |
+| 32 cells   | $+3.6\times10^{-4}$ | $+1.9\times10^{-3}$ | $+1.1\times10^{-2}$ |
+| 16 cells   | $+3.2\times10^{-3}$ | $+1.6\times10^{-2}$ | $+0.10$             |
+| 8 cells    | $+4.1\times10^{-3}$ | $+2.1\times10^{-2}$ | $+0.12$             |
+
+The exact decay of the two modes that carry the wave reproduces each to 1 %. The two
+modes are the momentum $j$ and the $xy$ stress $m$, streamed along $y$ with the
+collision between. The exact decay is the oracle of the test.
+
+### The damping of the hybrid, from the two modes
+
+Write the decay rate of the wave $e^{iky}$ as $\nu k^2 + r_4 k^4 + \dots$. Expand the
+eigenvalue of the streamed collision in $k$ with sympy. The expansion agrees with the
+numerical eigenvalue at $k = 0.05$ and $0.1$ to four digits. It gives:
+
+- $\nu = \theta(\tau - 1/2)$ **for every $\sigma$**: the mix does not move the viscosity.
+- The $k^4$ coefficient is that of `recursive_regularized` plus
+
+$$
+c(\sigma, \tau) = \frac{(1 - \sigma)\,\tau\theta\,(1 - \tau)\,
+  (2\theta\tau^2 - \theta\tau - \tau + 1)}{2\,\bigl(\sigma + \tau(1 - \sigma)\bigr)},
+$$
+
+with $\tau$ the collision time and $\theta = 1/3$ on D2Q9, where the last factor of the
+numerator is positive for every $\tau$.
+
+What the formula says:
+
+- **The sign is that of $1 - \tau$.** $c > 0$ (damping) for $\tau < 1$, the regime of a
+  nearly inviscid flow. $c = 0$ at $\tau = 1$, where the collision relaxes the whole
+  departure and the correction has nothing to add. $c < 0$ for $\tau > 1$, where the
+  mix takes damping away. Nothing checks the stability there.
+- **It does not vanish with the viscosity.** As $\tau \to 1/2$,
+  $c \to \theta(1 - \sigma)/(8(1 + \sigma))$ ($4.2\times10^{-4}$ at $\sigma = 0.98$).
+  At the same time $\nu \to 0$, and the paper's $\nu_\sigma k^4$ goes with it. The lattice's
+  own $k^4$ error of `recursive_regularized` goes with the viscosity too. So at
+  $\tau = 0.505$ the hybrid adds about three times what the recursive collision has.
+- **The paper's estimate does not match the damping, under either reading of $\tau$.**
+  Compare the damping with $\nu_\sigma$, with the viscous $\theta(\tau - 1/2)$, at
+  $\sigma = 0.98$:
+
+| $\tau$ | $c$                 | paper's $\nu_\sigma$ | $c / \nu_\sigma$ |
+| ------ | ------------------- | -------------------- | ---------------- |
+| 0.505  | $+4.2\times10^{-4}$ | $5.7\times10^{-6}$   | 74               |
+| 0.55   | $+3.9\times10^{-4}$ | $5.7\times10^{-5}$   | 6.9              |
+| 0.8    | $+1.9\times10^{-4}$ | $3.4\times10^{-4}$   | 0.57             |
+| 2.0    | $-6.5\times10^{-3}$ | $+1.7\times10^{-3}$  | wrong sign       |
+
+The paper's own Eq. 43 sets the mixed stress equal to the Navier--Stokes one. So the
+hyperviscosity comes in only when the populations' stress stands for the
+momentum-balance stress (Eq. 44). In the scheme, the post-collision mix is what streams,
+and the one step of lag between stress and momentum sets $c$. That is a reading. The
+test checks the formula above, not this reading.
+
+- The scale of the damping is $k^4$ only for waves long against the cell. At 8 to 16
+  cells, the scheme follows the full eigenvalue (the table above).
+
+## MRT
+
+`collision@case.collision=mrt` is the orthogonal basis with the rates Lallemand and Luo
+use (Sec. V). Those rates are 1.64 for the energy mode, 1.54 for the energy-square mode
+and 1.9 for the heat-flux modes.
+
+Those rates are tuning parameters that a linear stability analysis [@Lallemand2000] chooses. A
+rate set mode by mode can also break the isotropy of the collision, because `xxy` and
+`xyy` must relax alike. The Hermite bases avoid both problems [@Shan2007]. They
+use one relaxation time per Hermite _order_, of which only the first two are physical.
+The stress (order 2) sets the viscosity. The heat flux (order 3 of a single population)
+would set the thermal diffusivity, $\kappa = (\tau_3 - \tfrac12)\theta$, and hence the
+Prandtl number. The physics owns those rates. The case states only the rate of each
+ghost order, over one default for all of them:
+
+```yaml
+collision:
+  type: MRT
+  basis: central_hermite # hermite, central_hermite or orthogonal (D2Q9, unshifted)
+  ghost_rate: 1.4 # every ghost order; unset = 1, "shear" = BGK
+  order_rates: # Hermite bases: over ghost_rate, per order (D2Q9: 3 and 4)
+    3: 1.7
+  # rates:                # orthogonal basis only: single modes by name (e, eps, qx, qy)
+  #   e: 1.64
+```
+
+The collision config refuses an order that the physics sets (at most 2) or that the
+lattice does not have. It also refuses a named Hermite mode, a rate for the orthogonal
+basis by order, and a rate outside $(0, 2)$.
+
+The orthogonal `e` mode is the trace of the stress. With the stress, it fixes the bulk
+viscosity. So it relaxes at $1/\tau$ (BGK's bulk viscosity) until the case states a rate.
+
+## KBC: the entropic multi-relaxation collision
+
+`collision@case.collision=kbc` splits the populations of a cell into a conserved part
+$k$, a shear part $s$ (the deviatoric stress) and a part $h$, so that
+$f = k + s + h$. That part carries every other moment, the trace of the stress included.
+The shear part over-relaxes at the rate the physics asks for, $\beta = 1/(2\tau)$. The
+rest relaxes at one rate $\beta\gamma$. The entropy sets this rate in every cell at every step
+[@Karlin2014; @Bosch2015, Sec. III].
+One paper [@Dorschner2017, Sec. II] and another [@Hosseini2023b, Sec. 2.7] give the same KBC construction:
+
+$$
+f' = f - \beta\,(2\,\Delta s + \gamma\,\Delta h), \qquad
+\Delta s = s - s^{eq}, \quad \Delta h = h - h^{eq} = f - f^{eq} - \Delta s .
+$$
+
+$\gamma = 2$ is BGK, and $\gamma = 1/\beta$ drops $\Delta h$ (the regularized collision). The
+stabilizer is the point where the entropy of $f'$ is stationary in $\gamma$ [@Bosch2015, Eq. 37]. The stabilizer takes this point at the first order in $\Delta s/f^{eq}$ and
+$\Delta h/f^{eq}$ [@Bosch2015, Eq. 39], which is explicit:
+
+$$
+\gamma = \frac1\beta - \Big(2 - \frac1\beta\Big)\frac{\langle \Delta s|\Delta h\rangle}{\langle \Delta h|\Delta h\rangle},
+\qquad \langle X|Y\rangle = \sum_i \frac{X_i Y_i}{f^{eq}_i}.
+$$
+
+The formula needs no iteration and no read of the device. The viscosity is the physics'
+viscosity, and a population source built for BGK keeps the stress it was built for. The bulk viscosity
+$\xi = c_s^2(1/(\gamma\beta) - \tfrac12)$ [@Bosch2015, Eq. 36] moves with $\gamma$, because the trace is in $h$
+(KBC-N1 and KBC-C1 in the paper's naming). The stabilizer of the collision outputs
+$\gamma$, written as the `stability_scale` (2 is BGK, as it is for the entropic
+collision's $\alpha$). The collision splits the departure and hands the stabilizer the
+two entropic scalar products that the stabilizer depends on,
+$\langle \Delta s|\Delta h\rangle$ and $\langle \Delta h|\Delta h\rangle$. Pair the
+collision with `collision/stabilizer@case.collision.stabilizer=kbc` (the formula above),
+with none ($\gamma = 2$, the BGK collision) or with a learned model. A case that ships no stabilizer takes a leading `+`. The run's config
+refuses the scale of another collision (`entropic`, `piecewise`) where the run is
+composed (`STABILIZERS_TAKEN`). The collision would read that scale as $\gamma$, run and
+be wrong.
+
+**The partition.** $s$ is the Hermite expansion of the departure with the order-2 moments
+replaced by their deviator. The deviator is the off-diagonal modes and the diagonal ones
+with their mean taken out. The partition needs only the Hermite moments of a product
+lattice. So it holds for any product lattice with at least three nodes per axis (D2Q9,
+D3Q27, D2Q16, D3Q64, D2Q49). On D2Q9 it is the natural-moment $D$ [@Bosch2015]. The
+monomial moments give the same projection to rounding. On D3Q27 it is not. The Hermite
+modes are orthogonal under the lattice weights, and the monomials are not. So the two
+projections onto the same stress differ by up to 0.14 in an entry. Neurde does not build
+the KBC-N1 of the paper, with its partition [@Bosch2015, Table I]. The paper reports stability and
+accuracy that do not depend on the moment representation or on the partition (its eight
+models). Neurde does not build the KBC-N2 to N4 variants (the trace or the third-order
+tensor in $s$).
+
+**`kbc_central`** takes the stress about the velocity $w$ of the populations, as
+`recursive_regularized` does. The central moments of the order-2 modes are the ones at
+rest. The shift to $w$ adds multiples of the mass and the momentum, which a
+departure does not have. So the shear part is the deviatoric stress at rest. The
+triangular shift by $-w$ on each axis carries it to the rest-frame modes of the central
+one. That
+shift adds the third and fourth order departure that follows the stress with the flow.
+The collision is the analogue of the paper's KBC-C models, which use monomial central
+moments.
+
+**The stabilizer's range.** The paper's $\gamma$ is not bounded, and per cell it is not near
+$(0, 2)$. On the doubly periodic case at $32^2$ to $128^2$, it reaches $-35$ and $34$, in 10 to
+17 % of the cells of `kbc` and 0.01 to 1 % of `kbc_central`. The cause is not the first-order
+formula (Eq. 39). The exact root of Eq. 37 leaves the same range in the same cells, and in the
+central frame by more. Where $\Delta h$ is at noise level against $\Delta s$ (a thousandth of it),
+$\gamma$ is a ratio of two small numbers, and the entropy hardly depends on it. In `kbc`, $h$ is
+1.5 % of the departure. The relative entropy of $f'$ differs by under $10^{-5}$ between Eq. 39 and
+the exact root. The harm criterion is the rate at which each step multiplies $h$, $|1 - \beta\gamma|
+\le 1$. This means $0 \le \gamma \le 2/\beta = 4\tau$ ($(0, 2)$ only at $\tau = \tfrac12$).
+
+The `kbc` stabilizer has two options, both off by default. With both off, $\gamma$ is the
+paper's:
+
+- `collision.stabilizer.bound=contraction` keeps $0 \le \beta\gamma \le 2$. It is not in the paper.
+- `collision.stabilizer.rule=regularized` fixes $\gamma = 1/\beta$: the paper's regularized control.
+
+The table compares the runs at $64^2$ with the filtered $256^2$ run
+(`doubly_periodic/shear_layer`, $Re = 5\times10^4$, 2.26 convective times, one initial
+condition). The entries are ratios to the reference, and 1 is right:
+
+| collision                        | $Z$ at 1.5 | energy above $k = N/4$ at 1.5 | vorticity $L^2$ error at 1.5 |
+| -------------------------------- | ---------- | ----------------------------- | ---------------------------- |
+| entropic BGK                     | 1.32       | 1.29                          | 1.33                         |
+| `mrt`                            | 0.98       | 0.18                          | 0.95                         |
+| `kbc`                            | 0.852      | 0.260                         | 0.598                        |
+| `kbc` bounded                    | 0.852      | 0.263                         | 0.593                        |
+| `kbc` $\gamma = 1/\beta$         | 0.833      | 0.202                         | 0.500                        |
+| `kbc_central`                    | 0.822      | 0.218                         | 0.463                        |
+| `kbc_central` bounded            | 0.822      | 0.218                         | 0.463                        |
+| `kbc_central` $\gamma = 1/\beta$ | 0.822      | 0.219                         | 0.465                        |
+
+The bound changes nothing measurable. It changes nothing at all in the central frame. There, $\gamma$ has median 1.00,
+and the collision is the regularized collision to three digits, as the
+paper's analysis of its model B predicts. The runs are stable with or without the bound.
+The fixed $\gamma = 1/\beta$ in the frame of the lattice does stop at step 3983 of 5000 at
+$128^2$, where the entropic one completes. That is where the entropy matters. KBC, MRT and
+the regularized collision keep far less energy at the cut-off than the filtered reference
+(0.1 to 0.3 of it). The entropic BGK keeps too much (up to 5.5 at $32^2$). The reference is
+a box filter, so 1 is not necessarily the right value at $k > N/4$.
+
+**Limits.** The entropic scalar product divides by $f^{eq}$, so the equilibrium must be
+positive. Use the entropic closure (`++case.equilibrium_closure.F=entropic`).
+KBC applies to the single isothermal population only. The collision refuses the compressible,
+MHD and shallow-water physics, which have a second population, when it runs. A Guo force
+enters as it does for every collision ([the collision's part](forcing.qmd#what-the-collision-does-with-it)).
+The collision measures the departure, and so the split and the scalar products, against the
+equilibrium of the populations' own moments. The shift of the equilibrium by the half step
+relaxes at $2\beta$. Left in the departure, the shift would fall in the part that relaxes at
+$\beta\gamma$. The momentum delivered per step would then be off by $(\gamma - 2)\beta F / 2$
+(39 to 50 % measured). The shape
+of $\gamma$ is the paper's and is not clipped. Where the departure is large, it is not a
+good approximation of the root of Eq. 37 and leaves $(0, 2)$ (below).
+
+## The time scale a collision applied
+
+A collision states the time scale it applied to the mass population in each cell
+(`BaseCollision.time_scale`):
+
+- BGK, MRT and the regularized collisions state the physics' $\tau$. Their ghost modes
+  have rates of their own, and their shear modes relax at $1/\tau$.
+- The entropic collision states the stabilized $2\tau/\alpha$.
+- KBC states its shear at $\tau$.
+
+The solver publishes the time scale as `mesoscopic/momentum_time_scale` after the mass
+population collides, whatever the collision. So what reads it need not know which
+collision ran. The readers are the Guo and multipole source prefactors $1 - 1/2\tau$, the
+compressible physics' Prandtl correction of $G$ (`thermal_time_scale` from
+$\tau_{momentum}$ [@Saadat2019, Eqs. 40–41]), and the thermodynamic second-law metric.
+A run also records `viscous_time_<population>`, the viscous time before the stabilizer
+model. A collision that cannot be paired with a physics says so through `relaxes`. KBC
+sets `"mass"`, so the build refuses a physics with an energy or a field population. The
+compressible physics therefore runs BGK, entropic BGK, MRT and both
+regularized collisions, and refuses KBC.
+
+## Which stabilizer a collision takes
+
+The collision's `stabilizer` (`case.collision.stabilizer`, presets under
+`configs/collision/stabilizer/`) sets the scale that the relaxation of the collision
+reads. A collision reads only one of two quantities:
+
+| Collision                   | Reads from the slot                                      | Takes                                                                                     |
+| --------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `entropic_BGK`              | the entropic scale $\alpha$, $\tau_{eff} = 2\tau/\alpha$ | `entropic`, `piecewise`, `entropy_limiter`, none ($\alpha = 2$), a learned $\alpha$ model |
+| `KBC`                       | the stabilizer $\gamma$                                  | `kbc`, none ($\gamma = 2$), or a learned model trained on it                              |
+| `BGK`, `MRT`, `regularized` | nothing: they relax with the physics' $\tau$             | none                                                                                      |
+
+The stabilizer is the collision's own. The solver builds it, as a numeric one from the case
+or a learned one from the task's `model=`, and hands it over (`BaseCollision.bind_stabilizer`).
+The collision runs the stabilizer for the populations that the `collide` of its physics calls
+`stabilized`. That is the mass population, `step.relax("F", times["F"], stabilized=True)`. The other populations
+reuse the scale that it set, `step.relax("G", times["G"], stabilized=False)`. A collision with none runs at
+the scale of plain BGK.
+
+The run's config refuses a stabilizer that is not in the row of the collision, where the run
+is composed. The config used to discard it silently for BGK and MRT. A case that ships an entropic stabilizer
+needs `++case.collision.stabilizer=null` with those collisions.
+
+Each collision has its own config model, and it holds only the keys its collision reads. The
+config refuses any other key. `sigma` on `KBC` and `basis` on `BGK` are errors. A plugin
+adds a collision and a stabilizer with one registration for the config and one for
+the class. [Collisions and stabilizers in Python](../api/collisions.qmd#extend-it) shows both.
+
+The viscosity of a homogenized medium is not a stabilizer and has its own slot, `subgrid.effective`
+([Homogenized media](homogenized-media.qmd)). The slot scales the physics' $\tau$ before the
+subgrid closure and the boundary floor. So the order is $\tau_0$, the medium, an eddy
+viscosity, the floor. The collision relaxes the shear modes at $1/\tau$ whichever it is. The
+slot composes with any collision's stabilizer.
+
+### What one relaxation applies, in order
+
+`CollideStep.relax(label, viscous_time, ...)` settles the time a population relaxes by in these steps. Only
+the last step is the collision's. The first three build $\tau$, the one that the stabilizer then reads.
+
+1. **The physics' time**: $\tau = 1/2 + t$ from the viscous time that its `collide` passes to `relax`, floored at its validity bound.
+2. **The closures** (`solver.subgrid`, each optional, each adds viscosity). The medium's
+   effective viscosity scales the time (mass population). The eddy closure adds what the
+   unresolved eddies dissipate (every population). The shock viscosity adds $\mu^*/p$
+   where a shock sensor fires (the populations on the physics' viscous time).
+3. **The boundary floor**, `tau_floor`, where the boundary conditions set one. What is left is
+   `CollideStep.time_scale(label, viscous_time)`. `mesoscopic["time_scale"]` and
+   `viscous_time_<label>` record it _before_ any stabilizer.
+4. **The collision**, with the stabilizer inside it. Entropic BGK sets $\alpha$ from the
+   departure of $F$ from $F_{eq}$, then relaxes by $\tau_{eff} = 2\tau/\alpha$. KBC sets
+   $\gamma$. BGK and MRT have no stabilizer and relax by $\tau$. `relax` returns the time the collision
+   applied, `collision.time_scale(fields)`, and the mass population publishes it as
+   `momentum_time_scale`.
+
+A closure therefore changes the viscosity, the stabilizer changes the rate the collision relaxes
+by, and they compose in that order.
+
+## How it is computed
+
+The collision is BGK plus a correction on the modes that have a rate $s_g$ of their own,
+
+$$
+f' = f - \tfrac1\tau (f - f^{eq}) - M^{-1}_G\,\big(s_G - \tfrac1\tau\big)\,M_G\,(f - f^{eq}),
+$$
+
+and the correction lies entirely in the ghost subspace, so it moves no mass, momentum or
+stress. In the frame of the lattice it is two thin products ($G \times Q$). In the central
+frame it is two $Q \times Q$ products and $2D$ triangular shifts of $Q$ coefficients per
+cell. The collision builds the matrices once in float64 and casts them to the run's
+precision.
+
+Cost per step, on the doubly periodic case at $512^2$ on one GPU, compiled: BGK 0.53 ms,
+`regularized` and `mrt` 0.57 ms, `recursive_regularized` 1.3 ms. `kbc` is two thin
+$S \times Q$ products ($S = D(D+1)/2$) and two sums over the populations per cell.
+`kbc_central` adds one $Q \times Q$ product and the $2D$ shifts. Its shift breaks the
+compiled graph, as the central MRT's shift does (not measured at $512^2$).
+
+## What is verified
+
+`tests/solver/lbm/collisions/mrt/test_mrt.py` checks:
+
+- the algebra of each basis. The test checks the Hermite matrix against the products
+  written out from the abscissae of D2Q9, D3Q27 and D2Q16. It checks orthogonality under
+  the lattice's weights and, for Lallemand–Luo, the plain sum. It also checks the shift of
+  the coefficients against the moments about a shifted origin.
+- the all-equal rates against BGK, cell by cell, with a $\tau$ that differs per cell.
+- `hrr` (`test_hrr.py`):
+  - the recursion [@Hosseini2019b] with the stress
+    $\sigma a + (1 - \sigma)(-2\rho\theta\tau S^{FD})$, with $S^{FD}$ written as two
+    `roll`s, on D2Q9 shifted and not and at $\sigma$ of 0, 0.5 and 0.98,
+  - $\sigma = 1$ against `recursive_regularized`,
+  - a state whose stress is the finite-difference one, which every weight leaves alone,
+  - the forced step,
+  - no mass or momentum moved,
+  - no preferred axis (D2Q9, D3Q27),
+  - a shear wave through the solver against the exact decay of the two modes at 8, 16 and
+    32 cells,
+  - the $k^4$ coefficient $c(\sigma, \tau)$ against the same eigenvalue at small $k$.
+- the collision does not prefer an axis: swapping $x$ and $y$ commutes with it, with a
+  rate per order that differs between orders.
+- every collision against the dense form $f - M^{-1} S M (f - f^{eq})$ cell by cell, the
+  central one with $M$ built from $(c - u)/\sqrt\theta$ on D2Q9, D2Q9 shifted, D3Q27 and
+  D2Q16.
+- the regularized collision at rest against the textbook expansion built from the weights.
+- the central one against the recursion [@Hosseini2019b, Eq. 32], shifted and not, and
+  its third-order modes against the generalized equilibrium [@Asinari2008, Eqs. 23–24].
+- no mass, momentum or stress moves against BGK, whatever the velocity.
+- a shear wave through the real solver decays at the viscosity: rate over $\nu k^2$ is
+  1.0031 for BGK, 1.0019 regularized and 1.0033 Lallemand–Luo (D2Q9, $32^2$,
+  $\tau = 0.611$). The 0.3 % is the lattice's discrete wavenumber, and BGK has it too.
+- noise on a uniform flow of Mach 0.5 does not grow under the central collision, and
+  a lattice shifted to a flow of Mach 1.7 holds it.
+
+`tests/solver/lbm/collisions/kbc/test_kbc.py` checks, for the frame of the lattice and the
+central one:
+
+- around $f^{eq} = w$ the collision is the regularized one,
+  $f' = f^{eq} + (1 - 1/\tau)\,\Delta s$, with $\Delta s$ the projection onto the
+  deviatoric stress orthogonal under the weights (D2Q9, D3Q27, D2Q16, D3Q64). A
+  departure with no shear part relaxes to equilibrium in one step, the trace of the
+  stress among the modes that go.
+- the mirror-state form $f' = f + \beta(f^{mirr} - f)$, $f^{mirr} = k + (2 s^{eq} - s) +
+  (1-\gamma)h + \gamma h^{eq}$, assembled from the $k$, $s$ and $h$ of $f$ and
+  $f^{eq}$ with the dense projections, central ones from Hermite polynomials at the
+  abscissae less the velocity of each cell.
+- $\gamma$ against the bisection root of the entropy condition (Eq. 37) at a departure
+  of $10^{-3}f^{eq}$ to $2\cdot10^{-3}$ relative, and against Eq. 39 to rounding.
+- mass and momentum conserved to rounding on five lattices.
+- a cell at equilibrium left there with a finite $\gamma$.
+- the two frames agree at rest only.
+- a shear wave through the real solver decays at the viscosity (1.0024 for `kbc`, 1.0019
+  for `kbc_central`, over $\nu k^2$, and 1.0031 for BGK), and noise on a uniform flow at
+  Reynolds number $10^6$ and Mach 0.17 does not grow under either, where `regularized`
+  grows it by 200.
+
+Every mutant of the collision fails one of them. The mutants are the factor 2, $\beta$ for
+$\tau$, the trace in $s$, the sign or the weighting of the correlation, the central shift and
+its sign, and the others in the file.
+
+## Measured stability
+
+Measured on 2026-10-13 and 2026-10-14 by a probe that is not part of the repository. The probe ran the
+shipped collisions on `testing/minimal_weakly` (the noise table and the shifted lattice) and on
+`doubly_periodic/shear_layer` (the other tables). It recorded the rms growth of the noise or the step
+where a run stopped. The timings are from a GPU.
+
+**Noise on a uniform flow.** The setup
+is $32^2$, Reynolds number $10^6$ ($\tau$ slightly above $\tfrac12$), and noise of
+$10^{-3}$ on a flow of velocity $U$ along $x$. The table gives the rms of the noise at the
+end of 1500 steps over its start, or the step where the run stopped.
+
+| Mach $U/c_s$ | BGK | `regularized` | `recursive_regularized` | `mrt`        | `kbc` | `kbc_central` |
+| ------------ | --- | ------------- | ----------------------- | ------------ | ----- | ------------- |
+| 0            | 1.3 | 0.86          | 0.86                    | 0.55         | 0.52  | 0.52          |
+| 0.17         | 1.2 | stops at 521  | 0.68                    | 0.62         | 0.52  | 0.47          |
+| 0.35         | 1.3 | stops at 181  | 0.63                    | 14           | 0.52  | 0.47          |
+| 0.52         | 1.2 | stops at 112  | 0.62                    | 122          | 0.52  | 0.49          |
+| 0.69         | 1.3 | stops at 87   | 0.63                    | stops at 614 | 0.52  | 0.49          |
+| 0.87         | 1.2 | stops at 76   | stops at 443            | stops at 215 | 0.50  | 0.48          |
+
+At rest the central and the frame-of-the-lattice regularized collisions are the same.
+With a velocity the second drops the third-order content that follows the stress and
+grows noise within a few hundred steps. The first holds to Mach 0.7.
+
+**A shifted lattice** (`++case.lattice.shifts=[1.0,0.0]`, a flow of one cell per step,
+Mach 1.7, 400 steps). On the unshifted lattice, BGK stops at step 184, `regularized` at
+step 26 and `recursive_regularized` at step 10. On the shifted lattice, all three run, with
+rms growth 1.31, 0.92 and 0.92. With the velocity at the shift, the two regularized
+collisions are one. `kbc` and `kbc_central` stop at step 7 on the unshifted lattice and run
+on the shifted one (growth 0.57 for both).
+
+**The doubly periodic case** (`doubly_periodic/shear_layer`, $Re = 5\times10^4$, 3000
+steps, Mach 0.1), simulated directly on a coarse grid, gives:
+
+| grid    | BGK stops at step | `regularized` | `recursive_regularized` | `mrt` | entropic BGK | `kbc` | `kbc_central` |
+| ------- | ----------------- | ------------- | ----------------------- | ----- | ------------ | ----- | ------------- |
+| $32^2$  | 462               | 3000          | stops at 1348           | 3000  | 3000         | 3000  | 3000          |
+| $64^2$  | 675               | 3000          | stops at 2502           | 3000  | 3000         | 3000  | 3000          |
+| $128^2$ | 1183              | 3000          | 3000                    | 3000  | 3000         | 3000  | 3000          |
+
+BGK and the central collision stop on non-finite observables. The central collision is
+the more faithful one and the less dissipative. It keeps the third-order content that
+follows the stress, which is not small at $\tau$ slightly above $\tfrac12$ and a
+grid-scale stress. Its ghost rate is a lever. At $32^2$ it stops at step 828, 1106, 1348
+and 1754 for a rate of 0.5, 0.8, 1.0 and 1.2, and it completes at 1.5 and 1.8. At $64^2$
+it stops at 2158 for 0.8 and completes at 1.2 and 1.5. The collision in the frame of the
+lattice completes at every rate of 0.8 to 1.8 at $32^2$ and at 0.8, 1.0 and 1.5 at $64^2$.
+So at a low Mach number and an under-resolved Reynolds number, `regularized` is the more
+stable, and `recursive_regularized` needs a ghost rate above 1. Above Mach 0.2, only the
+central one holds. The whole run takes 2--4 s for these collisions and 14--21 s for the
+entropic one (startup included). `kbc` and `kbc_central` take 3.0 and 3.7 s here,
+uncompiled. The stabilizer differs between the two. At $\tau$ slightly above $\tfrac12$
+($\beta \approx 1$), the mean of $\gamma$ at the end of the run is 1.9 for `kbc` (near BGK).
+It is 1.1 for `kbc_central` (near the regularized collision). Over the run, $\gamma$ leaves
+$(0, 2)$ in individual cells. For `kbc` it reaches $-1.9$ and 6.2 at $32^2$ and $-19$ and
+15 at $64^2$ (the start of the run, where the departure is largest). For `kbc_central` it
+reaches 0.5 and 2.6 and $-0.9$ and 4.2. This is stability only. This page does not judge
+whether the completed runs dissipate the right amount of energy at the cutoff.

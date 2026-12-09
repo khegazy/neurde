@@ -1,0 +1,84 @@
+name: neurde
+channels:
+  - conda-forge
+
+# Conda Dependencies: see https://anaconda.org/channels/conda-forge/
+dependencies:
+  # Core language/runtime
+  - python>=3.12,<3.15
+
+  # -------------------------------------- CORE -------------------------------------- #
+  - numpy
+  - scipy
+  # Keep PyTorch in conda to avoid pip wheel's bundled libomp conflicting with
+  # conda-forge's OpenMP runtime on macOS.
+  - cython
+  - pytorch
+  - torchvision
+  - matplotlib
+  - omegaconf
+  - h5py
+  - hdf5plugin
+  - pandas
+  - psutil
+  - pydantic
+  - pyyaml
+  - huggingface_hub
+  - pydantic
+  - colorama
+
+  # ------------------------------------ PLOTTING ------------------------------------ #
+  - plotly<6
+  - nbformat
+  - ipywidgets
+  - imageio
+  - imageio-ffmpeg
+  - pillow
+
+  # ----------------------------------- DEVELOPMENT ---------------------------------- #
+  - ipykernel
+
+  # ------------------------------------- TESTING ------------------------------------ #
+  - pytest>=6
+  - pytest-benchmark
+  - pytest-cov
+  - pytest-md
+  - scikit-learn
+
+  # ------------------------------ LINTING & FORMATTING ------------------------------ #
+  - docformatter==1.7.7
+  - pandas-stubs
+  - pre-commit==4.5.1
+  - pre-commit-hooks==5.0.0
+  - prettier==3.7.4
+  - ruff==0.14.11
+  - taplo==0.10.0
+  - typos==1.42.0
+
+  # ----------------------------------- BUILD TOOLS ---------------------------------- #
+  - python-build
+  - setuptools-scm
+  - twine
+  - wheel
+
+  # Enable pip for PyPI-only packages
+  - pip>=23.0
+
+  # PyPi Dependencies: see https://pypi.org/
+  - pip:
+      # Packages not available on conda-forge
+      - neuraloperator
+      - torch-harmonics
+      - pytorch-optimizer
+      - torch-symbolic
+      - the_well[benchmark]
+      - kaleido
+      - torchinfo
+      # Astral ty (type checker); replaces mypy
+      - ty>=0.0.84
+      # ExactPack fork (Sedov analytic reference only): vacuum RVR + adaptive bracketing
+      - "git+https://github.com/alexk101/ExactPack.git@cf6d826"
+      # Editable install of the project itself after creation
+      - "-e ."
+      # tensordict not available for arm on conda-forge
+      - tensordict>=0.10.0

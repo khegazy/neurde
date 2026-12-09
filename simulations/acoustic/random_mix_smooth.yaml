@@ -1,0 +1,90 @@
+# Three sources at fixed positions, each driven with a different smooth (C-infinity),
+# zero-mean periodic waveform: no jumps or kinks in the source term, so nothing aliases
+# into unresolved frequencies by Gibbs ringing.
+#   monopole                sin_cubed    sin(phi)^3, a mild first and third harmonic mix
+#   dipole                  tanh_square  a soft square wave with flat plateaus
+#   longitudinal quadrupole am           an amplitude-modulated sinusoid
+# `random_mix_discontinuous` has the same layout with discontinuous waveforms, so the only
+# difference between the two is the shape of the source's time dependence.
+#
+# A 256 x 256 box with a 20-cell sponge on every side.
+#
+# The amplitudes are the original's 0.15 / 0.20 / 0.18 as the fluid saw them in the original solver, which applied only
+# the fraction (2 tau - 1) / (2 tau) of a source (1/501 at tau = 0.501) because its macroscopic
+# fields never took the half-step source terms of Xiao Eqs. 17-18. Written as they are in this
+# code, with the full source, they diverge: the dipole's jet, F / (rho omega), is several times
+# the sound speed (`u_max` reports it within the first 200 steps). The width (2.0), the entropic equilibrium
+# and tau = 0.501 are the original's.
+#
+defaults:
+  - /physics: acoustic
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: default
+equilibrium_closure:
+  F: entropic
+id: random_mix_smooth
+group: acoustic
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid: [256, 256]
+    resolution: 1
+  temporal:
+    grid: 2000
+    resolution: 1
+physics:
+  parameters:
+    kinematic_viscosity: 0.00033333333333333365
+    reference:
+      density: 1.0
+  forcing_term:
+    type: multipole_sources
+    sources:
+      - type: monopole
+        control_id: monopole
+        position: { cell: [113, 193] }
+        amplitude: 0.000299401
+        width: 2.0
+        drive:
+          gain: { type: sin_cubed, omega: 0.07, ramp_periods: 3.0 }
+      - type: dipole
+        control_id: dipole
+        position: { cell: [167, 67] }
+        amplitude: 0.000399202
+        width: 2.0
+        direction: [1, 0]
+        drive:
+          gain: { type: tanh_square, omega: 0.07, sharpness: 3.0, ramp_periods: 3.0 }
+      - type: longitudinal_quadrupole
+        control_id: quadrupole
+        position: { cell: [60, 133] }
+        amplitude: 0.000359281
+        width: 2.0
+        direction: [1, 0]
+        drive:
+          gain: { type: am, omega: 0.07, depth: 0.5, mod_omega: 0.0175, ramp_periods: 3.0 }
+boundary_conditions:
+  x:
+    low:
+      type: neuman
+      absorbing:
+        width: 20
+        sigma_max: 0.3
+    high:
+      type: neuman
+      absorbing:
+        width: 20
+        sigma_max: 0.3
+  y:
+    low:
+      type: neuman
+      absorbing:
+        width: 20
+        sigma_max: 0.3
+    high:
+      type: neuman
+      absorbing:
+        width: 20
+        sigma_max: 0.3

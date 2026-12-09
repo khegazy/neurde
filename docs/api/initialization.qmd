@@ -1,0 +1,600 @@
+---
+title: "Initial states in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+An initial state in Neurde is a function of the cell centres. It takes one 1D tensor of coordinates per
+axis, not a grid. It returns the observables of the physics by name: `density`, `velocity`, and `pressure` or
+`temperature`. A case never writes populations. The solver seeds them from the observables when the
+rollout starts.
+
+The module `neurde.api.initialization` holds the whole path of a state. It has the config models of
+the `initial_conditions` block and the hooks that register a painter for a case. It also has the
+painters that Neurde ships and the helpers that a painter calls. A script paints a state with `initial_state`. A
+project group registers a painter in its `initialize.py` with `initializer`.
+
+```python
+from neurde.api.initialization import RiemannIC, initial_state, initializer, paint_observables
+```
+
+This page maps the module, runs one example and shows the recipe of a painter that a project group
+registers. The case-file side is in the pages of [See also](#see-also).
+`tests/contracts/test_guide_initialization.py` runs this page, and the recipe in it.
+
+## What the module holds
+
+A **painter** is a function `paint(solver, ctx, ic)` that returns the `Fields` of the initial state.
+`solver` is the solver of the run, `ctx` is an `InitializeContext`, and `ic` is the validated
+`initial_conditions` block. A group registers a painter for the case ids it serves. The loader
+finds it by `ctx.case_id`, runs it, and stages the domain boundary on the solver.
+
+A position is a distance from the corner of the box, in the length units of the case. The centre
+of cell `i` is at `(i + 1/2) dx`. The section "Where things are" of the
+[case blocks page](../config/case-blocks.qmd#where-things-are-positions-in-a-case) says why.
+
+### The `initial_conditions` block
+
+The case file states the block as it is. The painter of the group declares the keys it reads, as a
+subclass of `InitialConditions`. The loader validates the block against that subclass. A key that
+the model does not declare is an error that names the case. A painter with no model declares no keys,
+and the error then names the painter and the keys.
+
+| Name                    | What it is for                                                                                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CaseInitialConditions` | The block as the case file states it. It accepts any key, because the group says what a key means. `CaseConfig.initial_conditions` has this type.                 |
+| `InitialConditions`     | The base of a group's model. It states `density`, `temperature`, `pressure`, `velocity` and `height`, all `None` by default. It forbids other keys and is frozen. |
+| `RiemannState`          | One side of a Riemann problem: `density`, `velocity` (default `0.0`), and either `pressure` or `temperature`.                                                     |
+| `RiemannIC`             | Two states, `left` and `right`, that meet at `interface`, a fraction of the box, strictly between 0 and 1. `normal` and `boost` make it oblique and moving.       |
+| `IsentropicVortexIC`    | A vortex of `strength` (default `5.0`) and `radius` (default `1.0`) at `center`, carried by the velocity `boost`. It needs `density` and `pressure`.              |
+| `DoubleShearLayerIC`    | The two knobs of the double shear layer: `steepness` (written `lambda` in a case file) and the perturbation `epsilon`.                                            |
+
+### What a painter receives and returns
+
+| Name                | What it is for                                                                                                                                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `InitializeContext` | The facts of the case that a painter reads beside the solver: `case_id`, `group`, `discretization`, `physics`, `boundary_conditions`, `N_simulations`, `require_faces`. `from_run(run)` builds it. |
+| `InitializeResult`  | What a registered hook hands to the runtime: the painted `fields` and an optional `population_corrector`. A painter may return `Fields` alone, and the `Initializer` wraps it.                                  |
+
+### Registering a painter
+
+| Name              | What it is for                                                                                                                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `initializer`     | The decorator that turns a painter into an `Initializer`. It takes the case ids and the model `initial_conditions=`. Without a model the painter has the signature `(solver, ctx)` and takes no keys of its own.                |
+| `Initializer`     | The object that `initializer` returns. It holds the case ids, the painter and the model. Its methods are `validate`, `for_cases`, `population_corrector` and `parameters`.                                                      |
+| `verifier`        | The decorator that registers a function that scores a rollout of the cases it serves, in a group's `verify.py`. It returns a `Verifier`.                                                                                        |
+| `Verifier`        | The object that `verifier` returns. It holds the case ids and the function, and calling it calls the function with `(solver, cfg, dim=..., artifacts=...)`.                                                                     |
+| `initializers_of` | The function that maps each case id to the `Initializer` that a module registers for it. It reads every `Initializer` that the module holds, whatever its name. It raises `ValueError` when two initializers serve one case id. |
+| `initializer_for` | The function that returns the `Initializer` of one case id from a module. It raises `ValueError` for an id that the module does not serve, and the message lists the ids that it serves.                                        |
+
+The methods of `Initializer` do four jobs:
+
+- `validate(block, case=...)` returns the block as an instance of the model. A mismatch raises `ValueError`, and the message names the case.
+- `for_cases(*ids)` returns the same painter, model, corrector and parameters hook for other case ids.
+- `population_corrector` registers the non-equilibrium seed that an LBM case reads in place of the consistent initialization. A second registration raises `ValueError`.
+- `parameters` registers a function that derives physics parameters before the solver builds. A second registration raises `ValueError`.
+
+A painter must return `Fields` or an `InitializeResult`. Another return type raises `TypeError`.
+
+### Painters that ship with Neurde
+
+| Name                       | What it is for                                                                                                                                                                                        |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `paint_observables`             | The one call that paints a function of the cell centres, for any solver family. A field is an array of the grid shape or a plain number. A gas can state `pressure` in place of `temperature`.        |
+| `initial_state`            | The same call for a run written in Python. It takes a solver, its `SolverRunConfig` and the function, paints the state and stages the boundary.                                                  |
+| `paint_riemann`            | The painter of a `RiemannIC` for a finite-volume solver or an LBM solver. A solver of another family raises `TypeError`.                                                                                              |
+| `paint_vortex`             | The painter of an `IsentropicVortexIC`: the exact solution at `t = 0` sampled at the cell centres. It needs a finite-volume solver and raises `TypeError` for another.                                         |
+| `paint_double_shear_layer` | The painter of a `DoubleShearLayerIC` on a 2D grid. It reads the freestream speed and the reference density of the physics and paints a `stability_scale` of 2.0 beside the observables.                   |
+| `load_initialize`          | The function that returns `initialize(solver, ctx)` for a group module. The returned function picks the initializer of `ctx.case_id`, runs it, stages the boundary and returns an `InitializeResult`. |
+| `run_initialize`           | The path of a case of `simulations/`. It loads the `initialize.py` of the case's group, calls `load_initialize` on it and runs the result. A case with no group raises `ValueError`.                  |
+
+### Helpers of a painter
+
+| Name                | What it is for                                                                                                                                                                                       |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `box_fractions`     | The 1D centres as fractions of the box, as one grid-shaped tensor per axis. Cell `i` of `N` is at `(i + 1/2) / N`, whatever the cell count or the length unit.                                       |
+| `cells_from_middle` | The signed distance of each 1D centre from the middle of the box, in cells, as one grid-shaped tensor per axis.                                                                                      |
+| `reference_state`   | The ambient value of a reference quantity, from the first source that has one: the stated value, the physics, the authored `parameters.reference`, then `default`. None of them raises `ValueError`. |
+| `ambient_observables`    | The observables of a uniform gas at the reference density and temperature, at rest or streaming along the axes you name. It returns a function that `paint_observables` accepts.                               |
+| `non_equilibrium_from_strain` | The Skordos / Latt-Chopard non-equilibrium part of the populations of a smooth viscous flow, from its density and strain rate in lattice units. A corrector of an analytic seed returns it as `{"F": part}`. |
+| `stage_boundary`    | The step that gives the solver the domain boundary of the case, after a painter returned its `Fields`. It returns the `Fields` unchanged. A finite-volume run needs non-empty boundary conditions.            |
+
+The reference holds the fields and the docstring of each name: see the
+[API reference](../reference/index.qmd).
+
+## Use it
+
+The first cell builds a one-dimensional finite-volume gas on 16 cells in Python, as the
+[library tutorial](../tutorials/library.qmd) does, and reads the context of the run. The case
+states a Riemann problem in its `initial_conditions`. The cell uses no Hydra and writes no file.
+
+```{python}
+#| label: context
+from pydantic import ValidationError
+
+import neurde
+import torch
+from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.initialization import (
+    CaseInitialConditions,
+    DoubleShearLayerIC,
+    InitialConditions,
+    InitializeContext,
+    IsentropicVortexIC,
+    RiemannIC,
+    RiemannState,
+    ambient_observables,
+    box_fractions,
+    cells_from_middle,
+    initial_state,
+    initializer,
+    initializer_for,
+    initializers_of,
+    load_initialize,
+    paint_observables,
+    paint_riemann,
+    paint_vortex,
+    reference_state,
+    run_initialize,
+)
+from neurde.api.physics import (
+    CompressibleFluidsParameters,
+    CompressibleFluidsPhysicsConfig,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import FiniteVolumeSolverConfig
+
+
+def library_run(block, cells=(16,), lengths=(1.0,), case_id="initial_states_guide"):
+    case = CaseConfig(
+        id=case_id,
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(
+                grid=list(cells), length=list(lengths), unit="-"
+            ),
+            temporal=TemporalDiscretizationConfig(
+                type="adaptive", grid=200, length=0.2, unit="-"
+            ),
+        ),
+        physics=CompressibleFluidsPhysicsConfig(
+            parameters=CompressibleFluidsParameters(
+                dimension=len(cells), specific_heat_ratio=1.4, dynamic_viscosity=1e-5
+            )
+        ),
+        lattice=LatticeConfig(type="D2Q16", shifts=[0.0, 0.0], use_static_weights=True),
+        solver=FiniteVolumeSolverConfig(cfl=0.2),
+        boundary_conditions=BoundaryConditions(
+            **{
+                axis: AxisFaces(low=NeumanFace(), high=NeumanFace())
+                for axis in "xyz"[: len(cells)]
+            }
+        ),
+        initial_conditions=block,
+    )
+    return SolverRunConfig(case=case)
+
+
+def build(run_cfg):
+    return neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("example"),
+        process_config=single_process_config(device="cpu"),
+    )
+
+
+tube = CaseInitialConditions(
+    interface=0.5,
+    left={"density": 1.0, "pressure": 1.0},
+    right={"density": 0.125, "pressure": 0.1},
+)
+run_cfg = library_run(tube)
+solver = build(run_cfg)
+solver = solver
+ctx = InitializeContext.from_run(run_cfg)
+
+print("case:", ctx.case_id, "group:", ctx.group)
+print("batch:", ctx.N_simulations, "faces needed:", ctx.require_faces)
+print("authored block keys:", sorted(ctx.authored_initial_conditions))
+```
+
+The context holds what the case states. It does not hold the validated block: the painter receives
+that as `ic`. The next cell validates the authored block into a `RiemannIC`, paints it, and
+shows the refusals that a reader meets when a block is wrong.
+
+```{python}
+#| label: riemann
+ic = RiemannIC.model_validate(ctx.authored_initial_conditions)
+fields = paint_riemann(solver, ctx, ic)
+density = fields.observables["density"]
+temperature = fields.observables["temperature"]
+print("fields:", sorted(fields.observables))
+print("density shape:", tuple(density.shape))
+print("density:", sorted(set(density.flatten().tolist())))
+print("temperature on the left:", round(temperature[0, 0, 0].item(), 4))
+
+refusals = {
+    "both pressure and temperature": lambda: RiemannState(
+        density=1.0, pressure=1.0, temperature=1.0
+    ),
+    "interface outside the box": lambda: RiemannIC(
+        left=ic.left, right=ic.right, interface=1.5
+    ),
+    "zero normal": lambda: RiemannIC(
+        left=ic.left, right=ic.right, interface=0.5, normal=(0.0, 0.0)
+    ),
+    "unknown key": lambda: InitialConditions(dnsity=1.0),
+    "steepness below zero": lambda: DoubleShearLayerIC.model_validate(
+        {"lambda": -1.0, "epsilon": 0.05}
+    ),
+    "vortex with no pressure": lambda: IsentropicVortexIC(
+        density=1.0, boost=[1.0, 1.0]
+    ),
+}
+for name, build_block in refusals.items():
+    try:
+        build_block()
+    except ValidationError as error:
+        print(f"{name}: {error.errors()[0]['msg']}")
+```
+
+The left state holds the density `1.0` and the right state `0.125`, with the interface at half the box.
+A state that gives a `pressure` becomes a `temperature` in the painted fields. A model refuses a
+block that the painter cannot read, so a mistake fails before a run starts.
+
+The painter `paint_observables` is the one that all the other painters call. The next cell paints a
+Gaussian bump from a function of the cell centres, with the helpers that name positions in two
+frames. It also shows what `paint_observables` refuses.
+
+```{python}
+#| label: observables
+x = solver.context.grid.cell_centers(0, device="cpu", dtype=torch.float64)
+(fraction,) = box_fractions(solver, x)
+(offset,) = cells_from_middle(solver, x)
+print("first centres:", x[:3].tolist(), "box length:", solver.context.grid.lengths[0])
+print("fractions:", fraction[:2].tolist(), "cells from the middle:", offset[:2].tolist())
+
+
+def bump(x):
+    (offset,) = cells_from_middle(solver, x)
+    return {
+        "density": 1.0 + torch.exp(-((offset / 2.0) ** 2)),
+        "velocity": 0.0,
+        "pressure": 1.0,
+    }
+
+
+painted = paint_observables(solver, ctx, bump)
+rho = painted.observables["density"][0, 0]
+print("density peak:", round(rho.max().item(), 4), "at cell", int(rho.argmax()))
+print("velocity shape:", tuple(painted.observables["velocity"].shape))
+
+wrong = {
+    "temperature and pressure": lambda x: {
+        "density": 1.0,
+        "temperature": 1.0,
+        "pressure": 1.0,
+    },
+    "three velocity components": lambda x: {
+        "density": 1.0,
+        "velocity": torch.zeros(16, 3),
+        "temperature": 1.0,
+    },
+    "a density of the wrong shape": lambda x: {
+        "pressure": 1.0,
+        "density": torch.ones(8),
+    },
+    "a pressure without a density": lambda x: {"pressure": 1.0},
+}
+for name, observables in wrong.items():
+    try:
+        paint_observables(solver, ctx, observables)
+    except ValueError as error:
+        print(f"{name}: {error}")
+```
+
+The function receives the centres of each axis as a 1D tensor, so the call above gives it `x` and nothing
+else. The `density` of the bump has the grid shape, and the `velocity` is a plain number, so the painter
+fills it with zero. The painted `velocity` has two components because the lattice D2Q16 has two
+velocity components. The painter pads the missing transverse component with zero.
+
+`paint_observables` checks the shapes of the fields before it turns a `pressure` into a temperature. It refuses a field of
+the wrong shape by name, and it refuses a `pressure` with no `density`. The last two lines of the
+cell show both refusals.
+
+The reference helpers give the ambient gas of a case. `reference_state` reads the physics first and
+refuses a quantity that no source states. `ambient_observables` builds the uniform gas that
+a case adds a body or a perturbation to.
+
+```{python}
+#| label: ambient
+print("density:", reference_state(solver, ctx, "density"))
+print("stated wins:", reference_state(solver, ctx, "density", stated=2.0))
+try:
+    reference_state(solver, ctx, "temperature")
+except ValueError as error:
+    print("no temperature:", error)
+print("with a default:", reference_state(solver, ctx, "temperature", default=0.8))
+
+gas = ambient_observables(solver, ctx, density=1.0, temperature=0.8)(x)
+print({name: tuple(value.shape) for name, value in gas.items()})
+print("at rest:", float(gas["velocity"].abs().max()))
+```
+
+A shipped painter reads its block the same way. The cell below paints an isentropic vortex on a 2D
+Finite-volume grid. The block states the density and pressure of the carrying flow, the strength and radius of
+the vortex, and the velocity `boost` of the flow.
+
+```{python}
+#| label: vortex
+vortex_block = CaseInitialConditions(
+    density=1.0, pressure=1.0, strength=5.0, radius=1.0, boost=[1.0, 1.0]
+)
+run_2d = library_run(vortex_block, cells=(16, 16), lengths=(10.0, 10.0))
+solver_2d = build(run_2d)
+ctx_2d = InitializeContext.from_run(run_2d)
+vortex = paint_vortex(
+    solver_2d, ctx_2d, IsentropicVortexIC.model_validate(ctx_2d.authored_initial_conditions)
+)
+density_2d = vortex.observables["density"][0, 0]
+print("density shape:", tuple(density_2d.shape))
+print(f"density from {density_2d.min().item():.3f} to {density_2d.max().item():.3f}")
+print("mean x velocity:", round(vortex.observables["velocity"][0, 0].mean().item(), 4))
+```
+
+A state in two or more dimensions receives one 1D tensor per axis too. It makes the grids first. The cell
+below paints a tilted density on the grid of the vortex in two ways. The first uses `torch.meshgrid` with
+`indexing="ij"`. The second uses `box_fractions`, which also divides the centres by the box lengths.
+
+```{python}
+#| label: centres
+def tilted(x, y):
+    print("centres received:", tuple(x.shape), tuple(y.shape))
+    x, y = torch.meshgrid(x, y, indexing="ij")
+    return {"density": 1.0 + 0.1 * x / 10.0, "velocity": 0.0, "temperature": 1.0}
+
+
+def tilted_by_fractions(x, y):
+    fraction_x, _ = box_fractions(solver_2d, x, y)
+    return {"density": 1.0 + 0.1 * fraction_x, "velocity": 0.0, "temperature": 1.0}
+
+
+by_meshgrid = paint_observables(solver_2d, ctx_2d, tilted)
+by_fractions = paint_observables(solver_2d, ctx_2d, tilted_by_fractions)
+tilt = by_meshgrid.observables["density"]
+print("density shape:", tuple(tilt.shape))
+print("x tilt:", round(tilt[0, 0, 0, 0].item(), 4), "to", round(tilt[0, 0, -1, 0].item(), 4))
+print("same density:", torch.allclose(tilt, by_fractions.observables["density"]))
+```
+
+A painter that declares no model takes no keys of its own. The decorator `initializer` with no model
+wraps a function `(solver, ctx)`. The block of a case can state the library scalars of
+`InitialConditions`, such as `density`. Any other key is an error that names the function and the keys. The
+cell below registers a painter with no model and calls it on the Riemann case, whose block states
+`interface`, `left` and `right`. It then calls it on a block of one library scalar.
+
+```{python}
+#| label: no_model
+from dataclasses import replace
+
+
+@initializer("initial_states_guide")
+def paint_ambient(solver, ctx):
+    return paint_observables(
+        solver, ctx, ambient_observables(solver, ctx, density=1.0, temperature=0.8)
+    )
+
+
+try:
+    paint_ambient(solver, ctx)
+except ValueError as error:
+    print(error)
+
+plain = replace(ctx, authored_initial_conditions={"density": 1.0})
+ambient = paint_ambient(solver, plain).fields
+print("a library scalar is accepted:", sorted(ambient.observables))
+```
+
+The step `stage_boundary` is the second half of `initial_state`. A finite-volume solver holds the domain boundary of the
+case, and the fields do not. The solver holds no boundary until something stages it. The cell below paints
+a state and shows the solver before and after the staging. It also shows that `stage_boundary` returns the
+fields it receives.
+
+```{python}
+#| label: stage
+from neurde.api.initialization import stage_boundary
+
+staged_solver = build(run_cfg)
+painted_only = paint_observables(staged_solver, ctx, bump)
+print("faces after painting:", sorted(staged_solver.boundary.faces))
+returned = stage_boundary(painted_only, ctx, solver=staged_solver)
+print("faces after staging: ", sorted(staged_solver.boundary.faces))
+print("same fields:", returned is painted_only)
+```
+
+A painter leaves the boundary alone, and `run_initialize` and `initial_state` both stage it after the painter.
+Call `stage_boundary` yourself when a script paints with a registered painter and steps the run without
+`run_initialize`. An LBM solver builds its boundary from the case at construction, so the step stages nothing there.
+
+A group module is a Python module that holds `Initializer` objects. The three names `initializers_of`,
+`initializer_for` and `load_initialize` read it, and the loader of a project uses them. The cell below
+builds a module in memory from the painter of the `no_model` cell and calls all three. The module has no
+file, so the cell needs no project. It then adds a second painter for the same case id in another module.
+
+```{python}
+#| label: loader
+import types
+
+group = types.ModuleType("group_initialize")
+group.paint_ambient = paint_ambient
+print("served ids:", sorted(initializers_of(group)))
+print("the painter of the id:", initializer_for(group, "initial_states_guide") is paint_ambient)
+try:
+    initializer_for(group, "typo")
+except ValueError as error:
+    print("an id no initializer serves:", error)
+
+
+@initializer("initial_states_guide")
+def paint_again(solver, ctx):
+    return paint_observables(solver, ctx, ambient_observables(solver, ctx, density=2.0))
+
+
+clash = types.ModuleType("clash_initialize")
+clash.paint_ambient = paint_ambient
+clash.paint_again = paint_again
+try:
+    initializers_of(clash)
+except ValueError as error:
+    print("two painters for one id:", error)
+
+initialize = load_initialize(group)
+loaded_solver = build(run_cfg)
+print("faces before:", sorted(loaded_solver.boundary.faces))
+loaded = initialize(loaded_solver, plain)
+print("faces after: ", sorted(loaded_solver.boundary.faces))
+print(type(loaded).__name__, sorted(loaded.fields.observables), loaded.population_corrector)
+```
+
+`initializers_of` lists the one case id that the module serves. `initializer_for` returns the `Initializer`
+that the decorator made, and for an id that the module does not serve it names the ids that it does. The
+second module holds two initializers for one id, so `initializers_of` refuses it and names the second
+painter. The function that `load_initialize` returns paints the case of `ctx` and stages the boundary, as
+`run_initialize` does for a case of a project. This painter has no population corrector, so the result holds
+`None` for it.
+
+The last cell steps a run from the bump. `initial_state` paints the observables and stages the domain
+boundary on the solver. The first step needs nothing else. The cell shows the
+solver's boundary before and after. It also shows why a case with no group cannot use
+`run_initialize`.
+
+```{python}
+#| label: step
+solver = build(run_cfg)
+solver = solver
+print("faces before:", sorted(solver.boundary.faces))
+state = initial_state(solver, run_cfg, bump)
+print("faces after: ", sorted(solver.boundary.faces))
+
+with torch.no_grad():
+    stepped = solver(state, pred_length=20, save_results=False)
+final = stepped.observables["density"]
+print(f"{int(stepped.observables['time_index'])} steps, density from "
+      f"{final.min().item():.3f} to {final.max().item():.3f}")
+
+try:
+    run_initialize(solver, run_cfg, None)
+except ValueError as error:
+    print("run_initialize:", error)
+```
+
+`initial_state` does not call a registered painter. It takes the function of the cell centres.
+`run_initialize` is for a case of a project, which has a group.
+
+## Extend it
+
+A project group paints its cases in `simulations/<group>/initialize.py`. The `initializer` decorator
+registers nothing in a global registry. It returns an `Initializer` object. The loader reads the
+module and collects the `Initializer` objects that it holds, whatever their names. It maps each case
+id to one, which is what `initializers_of` returns. Two initializers for one case id raise `ValueError`.
+A case id that no initializer serves raises `ValueError` that lists the ids the module does serve. `initializer_for`
+raises it, and so does the function that `load_initialize` returns.
+
+A plugin package ships the parts that groups share: the model of the block and the painter. A group
+registers them for its case ids, as `simulations/sod/initialize.py` does for `paint_riemann`. The
+recipe below has both halves in one file. The model extends `InitialConditions`, so a key that it does
+not declare raises an error. The model requires every field that has no default.
+
+```python
+# plugin: bump
+import torch
+from pydantic import Field
+
+from neurde.api.core import Fields
+from neurde.api.initialization import (
+    InitialConditions,
+    InitializeContext,
+    cells_from_middle,
+    initializer,
+    paint_observables,
+)
+from neurde.api.solvers import KineticSolver
+
+
+class BumpIC(InitialConditions):
+    amplitude: float = Field(default=0.5, ge=0.0)
+    width: float = Field(gt=0.0)
+
+
+def paint_bump(solver: KineticSolver, ctx: InitializeContext, ic: BumpIC) -> Fields:
+    def observables(*centres):
+        offsets = cells_from_middle(solver, *centres)
+        squared = sum(offset**2 for offset in offsets)
+        return {
+            "density": 1.0 + ic.amplitude * torch.exp(-squared / ic.width**2),
+            "velocity": 0.0,
+            "pressure": 1.0,
+        }
+
+    return paint_observables(solver, ctx, observables)
+
+
+bump = initializer("bump", "bump_fine", initial_conditions=BumpIC)(paint_bump)
+```
+
+The block states the bump in cells. The excess of the density over `1.0` falls to `1/e` of `amplitude`
+at `width` cells from the middle of the box. The painter runs in any dimension, because
+`cells_from_middle` returns one tensor per axis. It leaves the boundary alone: the loader stages it
+after the painter returns. A script that calls the painter itself stages it with
+`stage_boundary(fields, ctx, solver=solver)`.
+
+A case of the group names the block in its YAML:
+
+```yaml
+# simulations/<group>/bump.yaml (the lines of the block)
+initial_conditions:
+  amplitude: 0.5
+  width: 2.0
+```
+
+The `Initializer` is callable, so `bump(solver, ctx)` validates `ctx.authored_initial_conditions` against
+`BumpIC` and paints. A missing `width` or an unknown key raises `ValueError`, and the message names the
+case id. `bump.for_cases("another_id")` serves a second id from a group that imports the object.
+
+How a project loads a plugin package is in [Extending Neurde with plugins](../tutorials/plugins.qmd).
+A `population_corrector` and a `parameters` hook register on `bump` as methods that decorate a function,
+the way the [case blocks page](../config/case-blocks.qmd#dispatch-pattern) shows.
+
+## See also
+
+- [Case blocks](../config/case-blocks.qmd#initial-conditions): how the `initialize.py` of a group serves its cases, and the frame of positions.
+- [finite-volume solver initial conditions](../config/finite-volume.qmd#finite-volume-initial-conditions): the painter of a finite-volume solver benchmark.
+- [Fields](../kinetic-theory/fields.qmd): the carrier that a painter returns.
+- [Parameters](../kinetic-theory/parameters.qmd): the `parameters` hook of an initializer.
+- [Verification](../utils/verification.qmd): the `verify.py` of a group, where `verifier` registers.
+- [Using Neurde from Python](../tutorials/library.qmd): the run that this page builds, and `initial_state`.
+- [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
+- [The simulations README](https://github.com/khegazy/kinet/blob/main/simulations/README.md): the layout of a group.
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.initialization`.

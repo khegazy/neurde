@@ -1,0 +1,7 @@
+# REXScheduler from pytorch_optimizer. Useful for quick scheduler experiments.
+type: REXScheduler
+
+# Optimizer steps over which the rate decays from optimizer.lr to min_lr.
+total_steps: 100
+# The rate it ends at.
+min_lr: 0.0

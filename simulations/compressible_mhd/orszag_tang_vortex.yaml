@@ -1,0 +1,38 @@
+defaults:
+  - /physics: compressible_mhd
+  - /collision: regularized
+  - /lattice: d2q9
+  - /forecast: short
+equilibrium_closure:
+  F: flux_mass
+  Gmom: flux_momentum
+  G: flux_energy
+  Gmag: mhd_g
+id: orszag_tang_vortex
+group: compressible_mhd
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 128
+      - 128
+    resolution: 1
+  temporal:
+    grid: 100
+    resolution: 1
+physics:
+  parameters:
+    relaxation_excess: 0.0034
+# The collision is regularized: with plain BGK the density shows stripes of ringing behind
+# every shock at 256 x 256, and the regularized collision removes them (2026-11-25, looked at
+# the density of both runs at 50 to 80 % of 3400 steps).
+# The compressible Orszag-Tang vortex ([@Bukreev2026]): gamma = 5/3 on the unit box, scaled so that its fastest wave crosses
+# `cfl` cells a step.
+initial_conditions:
+  cfl: 0.1
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y

@@ -1,0 +1,340 @@
+---
+title: "Units reference"
+date: 2026-07-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+The `neurde/units` package maps problem specifications and fields between the **physical** (p) and
+**lattice** (l) frames. It also derives and validates the lattice numerics. Conversion is a **single**
+multiply per variable (physical → lattice). Memory holds no separate d-frame arrays.
+
+> **Persisted config ids:** `units: lattice` (formerly `dimensionless`) and
+> `normalization: none`. The `normalization:` key is the feature norm
+> (`neurde/config/common/normalization.py`), `none` or `batch`. The conceptual
+> middle frame (d) in older three-frame prose is bookkeeping only. `C_x` is the cell size
+> `dx = L/N`, not the domain length `L`
+> ([Normalization coefficients](normalization-coefficients.qmd) Sec. 1).
+
+> **The name "lattice" means two different things**. The **l frame** above is where
+> the solver computes. The **`units: lattice`** system is a config choice. It says
+> the authored numbers are already in that frame. The system enforces this by requiring
+> every characteristic scale to be exactly 1. A run under `units: SI` also ends
+> up in the l frame, through a real conversion. The **d frame**
+> here is conceptual bookkeeping only, with no separate d-frame arrays. The
+> units package builds on [@Krueger2017, Ch. 7; @Latt2008; @Frapolli2020; @Saadat2019]. It also draws on
+> [@Qian1992; @Dellar2002; @Dellar2024; @Xiao2025]. Every implementing function carries its citation.
+> The keys are entries of the [bibliography](../bibliography.qmd).
+
+This page is the normative reference for the subsystem and the hub of the units cluster.
+Every intentional design choice is a row in the [Design choices](#design-choices) table below.
+The pages of the cluster:
+
+- [Discretization](discretization.qmd) — the grid and time-step derivation (`type: optimal`), the
+  constraint set, the scaling laws and the config reference.
+- [Time channels and the clock](time-channels.qmd) — the physical and convective
+  clocks and the one rule that advances them.
+- [Pressure convention](pressure-convention.qmd) — the pressure convention
+  and why the lattice background is never added back.
+- [Startup validation and remediation](validation.qmd) — the startup checks, their thresholds and
+  the remediation loops.
+- [Normalization coefficients](normalization-coefficients.qmd) — how neurde determines every
+  normalization coefficient, and how four base scales give the per-variable conversion factors.
+- [Units](../utils/units.qmd) — how neurde attaches case units to simulation variables: the
+  unit system, the labels and the per-variable unit strings.
+- [Normalization](../utils/normalization.qmd) — how `Normalize` maps observables to the lattice
+  frame and back to case units.
+
+## Frames
+
+- **Physical (p):** dimensioned SI/CGS/custom values as datasets and users
+  provide them. Configs, initial conditions, and saved outputs live here.
+- **Dimensionless (d):** conceptual bookkeeping — conversion factors compose
+  P→D→L, but data converts P→L in one multiply (there are no separate d-frame
+  arrays).
+- **Lattice (l):** the solver's internal units (δx = δt = ρ₀ = 1, R_l = 1).
+
+The conversion factors ([`conversion.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/conversion.py)) are
+the base factors `C_x = δx_p`, `C_t = δt_p`, `C_ρ = ρ₀_p` and `C_T`, with the mass scale
+`C_m = C_ρ·C_x^D`. The derived factors are `C_u = C_x/C_t`, `C_ν = C_x²/C_t` and `C_p = C_ρ·C_u²`.
+The dynamic-viscosity factor `C_ρ·C_ν` is not a property of `ConversionFactors`: the
+units table renders it from its dimension.
+An independent re-implementation of OpenLB 1.8.1's `UnitConverter` verifies the factors.
+The check is property-based parity at 1e-12 plus a golden fixture. It covers the athermal
+branch only, because OpenLB has no compressible counterpart.
+
+### Geometry is authored in the case's length units
+
+An obstacle's size and place (`obstacles[].center`, `radius`, corners, mesh `translate` /
+`scale`) are lengths in the case's unit system, like `discretization.spatial.length`.
+The solver builds the geometry on the cell grid. The obstacle loader divides these lengths by the
+cell size, `discretization.spatial.resolution`. What runtime control drives on an obstacle passes
+through `C_x` (lengths) and `C_u = C_x/C_t` (velocities). The conversion runs when the code applies the
+value, and the inverse runs when the code records it. See
+[the obstacle documentation](../lattice-boltzmann/obstacle-walls.qmd#lengths-are-in-the-cases-length-units).
+
+## The two orthogonal axes
+
+Two independent choices describe every run. **Every combination is a first-class, supported
+configuration**, and the code deprecates none of them:
+
+1. **`discretization_mode`: `given` | `optimal`** — how the run obtains the grid and time step.
+   `given`: the user supplies them (all pre-existing configs).
+   `optimal`: the `optimize_grid` preprocessing app derives them from the
+   physics via the per-physics grid optimizer, before any run (see
+   [Discretization](discretization.qmd) and
+   [Optimize the grid](../campaigns/optimize-grid.qmd)).
+2. **`unit_system`: `lattice` | `SI` | `CGS` | `custom` | `none`** — the
+   existing mixin field, reused (no new knob). `lattice` means the numbers in
+   the config ARE the numbers the solver computes with. The code **enforces** this.
+   Every characteristic scale must be exactly 1. That means unit spatial and temporal
+   resolution, a unit density gauge and a temperature scale of 1.
+   For the temperature scale, a physics with an
+   equation of state needs a gas constant of 1. A physics whose temperature is the lattice
+   variance has the scale `C_u²`, which is 1 on the unit grid.
+   A violation raises at construction. See `check_lattice_unit_system`
+   (`neurde/simulation/scales.py`, called from `BaseSolver._settle_scales`). `lattice` is the
+   natural choice for scale-free ML training, and it is permanent. A physical system engages
+   the real conversions. `none` declares a solver with no unit machinery: all four
+   scales are 1 and the case's numbers are the solver's. Both `lattice` and `none`
+   refuse a stated `characteristic_scales` entry other than 1 when the context is
+   built, since no conversion would read it. A lattice-Boltzmann run under `none`
+   also needs a unit cell and a unit step (`check_lattice_unit_system`). A
+   finite-volume run under `none` keeps the coordinates of its mesh. A finite-volume run in a
+   physical system states the time scale itself
+   ([Units](../utils/units.qmd#custom-unit-systems)).
+
+   The identity is a _consequence_ of the fixed point, not the definition of
+   the system. `dimensionless` was the former name of the system. Its factors were the
+   identity only when the resolutions and gauges were 1. Every
+   tracked case sat there. The fleet therefore had no way to detect a
+   frame bug. A config with `resolution: 2` was silently a two-frame run
+   with a unit-less label.
+
+A `lattice` run therefore CANNOT use `optimal` derivation. That mode derives
+`dx = L0/N` and a time step from the physics. The result does not land on the fixed
+point, so the `optimize_grid` app rejects the run with a pointer to SI/CGS/custom. A physical run can
+use a `given` grid. The two axes are otherwise independent.
+
+## `ScaleReport` — what the resolved scales came out as
+
+[`scale_report.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/scale_report.py). `build_context`
+([`neurde/context/build.py`](https://github.com/khegazy/kinet/blob/main/neurde/context/build.py)) settles the scales once and holds
+them on the context's `ConversionFactors` (`ctx.units.conversion`). The solver reads them from there,
+so the builder and the solver cannot disagree about a case. `ScaleReport` records the result for
+everything downstream that wants to read it back. One frozen object per run holds the
+physics and lattice names and the dimension. It holds both axes above and the conversion factors.
+It holds the lattice block (`u_l`, `nu_l`, `tau1`, `tau2`, `tau_mag`, `reference_temperature`,
+window bounds). It holds the similarity parameters (Re/Ma/Pr/Kn/Fr/Pm) and the resolved
+four-key `{mass, length, time, temperature}` characteristic-scales dict
+(`ScaleReport.scales`). It holds the pressure policy
+and the resolved `p_ref`, and the single density reference. Producers and consumers of the report:
+
+- The solver **produces** it from the context's scales at run
+  time (`BaseSolver._settle_scales`, always a given grid). The physics' grid optimizer inside
+  the `optimize_grid` app also **produces** it, and stores it
+  in the preprocessing file.
+- The validation engine **consumes** it. The recorders also consume it, as the additive
+  `normalization_plan` HDF5/ADIOS2 attribute. The name of that attribute is a file format and
+  does not follow the class. The experiment trackers consume
+  `ScaleReport.tracker_scalars()` (`units/*` scalars).
+
+The conversion factors a model uses come from `ctx.units`, not from the report.
+Each model adds its labels and factors to `ctx.units` when it binds.
+The context is the one place that stores them.
+
+The report has no provenance tracking, by design. A reader finds the computation of a value in the code, not in metadata.
+
+## Relaxation time is per-physics (not one `tau(ν)` map)
+
+All athermal and magnetic regimes share one discrete BGK relation
+([`relaxation.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/relaxation.py)). The viscous time is `t = coeff/θ`
+and the time scale is `time_scale_of(t) = ½ + t`. What differs is the
+transport coefficient and which lattice owns `θ`, not a second formula or a
+reciprocal twin kept for IEEE bit-identity:
+
+| Physics                 | Call                                                                  | Transport input       | Denominator                                               | # of τ       |
+| ----------------------- | --------------------------------------------------------------------- | --------------------- | --------------------------------------------------------- | ------------ |
+| weakly-compressible     | `time_scale_of(ν_l / c_s²)`                                           | kinematic ν (from Re) | `c_s² = γRθ` (≡ lattice θ under the guard)                | 1            |
+| shallow-water           | `time_scale_of(ν_l / θ)`                                              | kinematic ν           | lattice `reference_temperature`                           | 1            |
+| MHD (fluid + magnetic)  | `time_scale_of` twice (ν/θ and η/θ_mag, independent θ)                | ν and η               | each sub-lattice's `reference_temperature`                | 2            |
+| compressible (momentum) | `get_collision_time_scale` (`τ = 1/2 + μ_l/p_l`, from `viscous_time`) | **dynamic** μ         | **per-cell** pressure `ρ·R_lat·T^l` (isothermal, never γ) | 2 (τ_F, τ_G) |
+| compressible (energy)   | `tau_energy_from_momentum(τ_F^stab, Pr)`                              | Prandtl number        | — (ratio of the **stabilized** τ_F)                       |              |
+| acoustic                | `time_scale_of(ν_l / θ)` [@Xiao2025]                                  | kinematic ν           | lattice `reference_temperature`                           | 1            |
+
+γ has three distinct roles, and tests guard all three. The first is the adiabatic `√(γT^l)` in the
+Mach and sound speed. The second is the isothermal `ρ·T^l` in the viscosity denominator, with no γ.
+The third is that γ _cancels_ in the anchoring `C_u = √(R_p·T_ref/θ₀)`.
+
+### Transport inputs are PHYSICAL in every physics
+
+A case states every configurable transport coefficient in the config's unit system.
+The scale factor registered under **its own name** normalizes it.
+No physics-specific convention is left to remember:
+
+| Physics               | Config field(s)                               | Normalized by                     | Means                |
+| --------------------- | --------------------------------------------- | --------------------------------- | -------------------- |
+| `shallow_water`       | `kinematic_viscosity`                         | `kinematic_viscosity` (L²/t)      | physical kinematic ν |
+| `compressible_fluids` | `dynamic_viscosity`                           | `dynamic_viscosity` (m·L^(2−D)/t) | physical dynamic μ   |
+| `mhd`                 | `kinematic_viscosity`, `magnetic_resistivity` | each its own key (both L²/t)      | physical ν and η     |
+
+This closes two historical traps. The compressible field had the plain name
+`viscosity`. It actually carried `μ_p/(R_p·Δt_p)`, which is dimensionally not a
+viscosity at all, behind a `tau_formula: legacy|unified` gate. The gate is gone,
+the field is `dynamic_viscosity`, and the relation is [@Saadat2019, Eq. 40] with
+`R_lat` written out. The normalization treats MHD's two fields like
+everything else. It also treats `fluid_sound_speed` and `velocity_init` that way.
+Both derive from θ₀, because the temperature of an isothermal physics is the lattice variance,
+a velocity², with the scale `C_u²`.
+
+### There is no bare `viscosity` name, anywhere
+
+Shallow water's field was plain `viscosity` too. The same bare name also served the
+derived **lattice** value that the grid pass writes back. The pass therefore overwrote
+the user's input. Neither use said whether it meant kinematic
+or dynamic. The bare name is gone:
+
+| Role                                                                                                                                                          | Name                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| physical config input, kinematic                                                                                                                              | `kinematic_viscosity`         |
+| physical config input, dynamic                                                                                                                                | `dynamic_viscosity`           |
+| derived lattice value (shallow water, weakly-compressible, acoustic, MHD, the compressible physics when the case states a viscosity, cylinder/scramjet hooks) | `kinematic_viscosity_lattice` |
+
+The `_lattice` suffix marks a value that is already in lattice units.
+Never convert it again.
+
+**`viscosity` is deliberately absent from the scale-factor and unit-label
+tables.** Kinematic and dynamic viscosity differ by a factor of density
+(`μ = ρ·ν`). They carry different conversion factors, `L²/t` versus
+`m·L^(2−D)/t`. Conversion keys on the variable _name_. A value filed under a
+name that does not say which viscosity it is converts with whichever factor the table registers
+under that name. The result is silently wrong by one density scale. The code raises nothing, because
+the name still type-checks. Leaving the name unregistered turns that
+silent error into a loud one. Any physics, present or future, that reaches for
+`viscosity` fails at its lookup in the units table.
+
+## Temperature: the lattice owns θ
+
+`θ = lattice.reference_temperature` is a property of the velocity set (D2Q9
+family: 1/3, Gauss–Hermite D1Q4/D2Q16: 1). **Nothing hardcodes 1/3**. The
+flow temperature `T` is a separate field. The two meet only at the anchor.
+The compressible EOS pins `C_T = T_ref_p/θ₀`, `C_u = √(R_p·T_ref_p/θ₀)` and `Δt_p = Δx_p/C_u`.
+This follows the convention `R_lat = 1` [@Frapolli2020, Sec. 2.1], made constructive in
+[`anchoring.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/anchoring.py).
+`lattice.temperature_window()` computes the admissible flow-temperature band of a
+lattice numerically, with a weight-positivity scan. It returns (0, 1) for D2Q9/D3Q27
+and `None` for Gauss–Hermite lattices. The code trusts no closed-form constants.
+
+## Time channels: physical `time` + convective `time_convection`
+
+The table of the time channels is in [Time channels and the clock](time-channels.qmd#time-channels-physical-time-convective-time_convection).
+
+### One clock, on the carrier
+
+The rule `time += dt` and the source of `dt` for each solver are in [One clock, on the carrier](time-channels.qmd#one-clock-on-the-carrier).
+
+## Pressure convention {#pressure-convention}
+
+The convention is in [Pressure convention](pressure-convention.qmd). It is absolute at every external interface and a fluctuation inside the solver.
+
+### Three things called "pressure"
+
+The table of the three pressures is in [Three things called "pressure"](pressure-convention.qmd#three-things-called-pressure).
+
+## Startup validation
+
+The startup validation is in [Startup validation and remediation](validation.qmd#startup-validation).
+
+### Checks and thresholds
+
+The table of the checks, their FAIL and WARN edges and their sources is in [Checks and thresholds](validation.qmd#checks-and-thresholds).
+
+### What the report holds
+
+The content of the report that the checks read is in [What the report holds](validation.qmd#what-the-report-holds).
+
+### Error models and tolerances
+
+The error models and the tolerances that invert them are in [Error models and tolerances](validation.qmd#error-models-and-tolerances).
+
+### `openlb_parity`: the athermal τ ↔ ν relation, checked against OpenLB
+
+The parity check against OpenLB is in [`openlb_parity`](validation.qmd#openlb_parity-the-athermal-τ-ν-relation-checked-against-openlb).
+
+### Remediation loops
+
+The text of every remediation loop that the validator prints is in [Remediation loops](validation.qmd#remediation-loops).
+
+## Worked examples (regression-pinned)
+
+1. **OpenLB cylinder-2D golden fixture** (`tests/units/test_openlb_parity.py::test_cylinder2d_golden_numbers`).
+   The inputs are N = 200, τ = 0.56, char length 0.1 m, char velocity 0.2 m/s
+   and ν = 10⁻⁴ m²/s. They give `u_l = 0.02`, `ω = 1.78571`, `δx = 5×10⁻⁴ m`,
+   `δt = 5×10⁻⁵ s` and Re = 200. neurde's conversion factors reproduce the
+   independent OpenLB converter to 10⁻¹².
+2. **Compressible air at Ma = 0.496**
+   (`tests/runtime/test_optimize_grid.py::test_air_worked_example_anchoring_numbers` and
+   `::test_air_worked_example_taus_at_n200`).
+   The optimal derivation with air gas identity and temperature anchoring at
+   N = 200 yields `C_u ≈ 508.2 m/s`, `u_l ≈ 0.339`, `τ₁ ≈ 0.5185` and
+   `τ₂ ≈ 0.526`.
+3. **Measured transport coefficients** (formula-agnostic empirical gates).
+   Shear-wave decay recovers `ν = (τ−½)·T` to 2% through the full
+   compressible entropic-BGK stack (`tests/physics_schemes/compressible_fluids/test_compressible_fluids.py::test_shear_wave_decay_recovers_viscosity`).
+   Magnetic mode decay recovers the requested resistivity η to 2% through the
+   real vector-Gmag streaming path (`tests/units/test_physical_oracles.py::test_magnetic_decay_recovers_the_physical_resistivity`).
+   A Hénon-shift error would move η by ~θ/2 ≈ 0.167.
+
+## Module map
+
+| Module              | Contents                                                                                                                                                                                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `conversion.py`     | `ConversionFactors` (base `C_x`, `C_t`, `C_ρ`, `C_T`, mass `C_m` + derived `C_u`, `C_ν`, `C_p`).                                                                                                                                                                                                                               |
+| `relaxation.py`     | the viscous time, the time scale and the rate of a BGK step: `time_scale_of`, `viscous_time_of`, `relaxation_rate`, `step_rate`, `floor_viscous_time`, `source_share`. Compressible relations stay physics-specific (`τ_F` in `CompressibleFluids.viscous_time`, `tau_energy_from_momentum` in the physics' `corrections.py`). |
+| `anchoring.py`      | `anchor_temperature` (compressible, γ cancels), `acoustic_dt`, `diffusive_dt`.                                                                                                                                                                                                                                                 |
+| `similarity.py`     | `SimilarityParameters` (Re/Ma/Pr/Kn/Fr/Pm, and `SimilarityParameters.stated`) + `reynolds_from_lattice`.                                                                                                                                                                                                                                    |
+| `optimal.py`        | optimal-path machinery: `resolve_N`, `solve_N_for_tau`, `resolve_reynolds_for_optimal`, `OptimalScalesResult`.                                                                                                                                                                                          |
+| `flow_reference.py` | `FlowReference`: the reference scales a case authors (length, velocity, temperature, density, height), which the grid optimizers read.                                                                                                                                                                                         |
+| `scale_report.py`   | `ScaleReport` — the record of the resolved characteristic scales (`build_context` settles them), with JSON/HDF5/W&B serialization.                                                                                                                                                                                             |
+| `validation.py`     | startup check registry + `ValidationReport` + `run_startup_validation`.                                                                                                                                                                                                                                                        |
+
+The runtime seam is [`neurde/units/quantities.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/quantities.py).
+It renders every label and factor from one dimension table.
+[`neurde/units/table.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/table.py) holds that table per run, and
+[`neurde/normalization/`](https://github.com/khegazy/kinet/tree/main/neurde/normalization) applies the factors.
+No code derives a factor twice.
+
+## Design choices {#design-choices}
+
+| Alternative not taken                                       | neurde                                                                                                                                               | Rationale                                                                                                                  |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| frame-tagged wrappers (`FrameScalar`)                       | none. The frame is structural (which plan member holds a value) plus `unit_system`                                                                  | tensors stay raw on the torch hot path                                                                                     |
+| d-frame as a data transformation                            | d-frame is bookkeeping, and data converts P→L in one multiply                                                                                       | lattice identity gauge is ×1 (d is conceptual in [@Latt2008])                                                     |
+| grid modes named by letter                                  | `given` / `optimal`                                                                                                                                 | self-describing names                                                                                                      |
+| provenance metadata on derived values                       | dropped                                                                                                                                             | how a value is computed is read from the code                                                                              |
+| separate `rho_ref` variable                                 | `units.characteristic_scales.density` (number or named fluid)                                                                                       | single density reference. A config value overrides all other resolution                                                    |
+| D2Q49 temperature-window constants                          | numeric `lattice.temperature_window()` per lattice                                                                                                  | neurde has no D2Q49. The escalation path is the finite-volume solver (which neurde ships), not a bigger lattice                                  |
+| prohibition of a bare `R`                                   | explicit `R_specific` allowed for lattice/custom systems                                                                                            | the prohibition conflicts with the lattice `R = 1` convention. Named physical systems resolve the gas identity             |
+| `δρ = 3·Δp` for the pressure-to-density fluctuation         | `Δp/θ_eff` with `θ_eff = lattice.reference_temperature`                                                                                             | the literal 3 is wrong on θ₀ = 1 lattices                                                                                  |
+| a new `unit_frame` user knob                                | the existing `unit_system` field                                                                                                                    | no duplicate user-facing knob                                                                                              |
+| universal `tau_from_nu` map                                 | one `time_scale_of(coeff / θ)`. Compressible stays physics-local                                                                                    | athermal/magnetic share the map. Compressible μ/p does not                                                                 |
+| pressure and initial-condition policy left open ("pending") | the pressure convention is decided and implemented. The initial-condition policy [@MeiLuoLallemandDHumieres2006] is implemented | every observable-only start is the consistent initialization, and a case's analytic corrector replaces it |
+| automatic shift-selection rule                              | static `lattice.shifts` config. The `u_l` FAIL remediation names the shift                                                                          | no automatic shift selection yet. Loop L5 folds into the `u_l` ceiling check                                               |
+| metadata vector with a collision id                         | plan stores physics/lattice names. The collision id is not persisted in the plan                                                                    | collision type lives in the run config / `simulation_config`. Add it to `tracker_scalars` if ML conditioning needs it      |
+| diffusive scaling cited as Eq. 16 of [@Latt2008]       | cited to [@Latt2008] without an equation number                                                                                                | the equation number is unverified. The content is standard                                                                 |
+
+## Status
+
+The list of what the units package implements and tests is in
+[the units status note](https://github.com/khegazy/kinet/blob/main/docs/notes/research/units_package_status.md).
+
+Physics gates use tolerances. Float-graph identity is not a units requirement.

@@ -1,0 +1,38 @@
+defaults:
+  - /physics: mhd
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: short
+equilibrium_closure:
+  F: mhd_f
+  Gmag: mhd_g
+id: orszag_tang_vortex_test
+group: mhd
+features: [magnetic_divergence]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 128
+      - 128
+    resolution: 1
+  temporal:
+    grid: 100
+    resolution: 1
+physics:
+  parameters:
+    R_specific: 1.0
+    specific_heat_ratio: 1.0
+    reynolds: 128
+    prandtl_m: 1.0
+    mach: 0.03464101615137755
+    reference:
+      density: 1.0
+  output_variables:
+    - mhd_b_gradients
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y

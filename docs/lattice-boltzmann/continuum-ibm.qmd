@@ -1,0 +1,474 @@
+---
+title: "Continuum Immersed-Boundary Method"
+date: 2026-07-24
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+Peskin-style **continuum IBM** [@Peskin2002; @Mittal2005] for the Neurde LBM. Surface markers give a direct
+force, which enters **F** as a Guo source [@Guo2002a]. An optional combined energy source acts on
+**G**. An optional **ghost-node Neumann** temperature fill gives strict adiabatic walls.
+
+[Immersed boundary](../kinetic-theory/immersed-boundary.qmd) describes the shared
+continuum contract and the DUGKS contrast.
+[LBM Boundary Conditions](boundary-conditions.qmd) compares continuum IBM with
+link-walls and domain faces.
+
+Primary reference: [@Lerogeron2025].
+
+The acceptance and verify app is [Case verification](../utils/verification.qmd)
+(`case=ibm/thermal_couette`). [continuum_ibm.md](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/continuum_ibm.md) lists
+the leftovers.
+
+## Physics coverage
+
+IBM **assembly** (markers → `body_force` / `energy_ibm_source`) is solver-level
+and shared. Physics only **inject** those fields in `collide` through the shared
+helpers `collide_sources`, which do nothing when the fields are absent.
+
+| Physics | Momentum IBM (`body_force` → Guo) | Thermal IBM (`energy_ibm_source` / hybrid Neumann) |
+|--------|-------------------------------------|-----------------------------------------------------|
+| `compressible_fluids` | Yes (LBM, the finite-volume solver) | Yes (`G` required) |
+| `weakly_compressible_isothermal_fluids` | Yes (LBM, the finite-volume solver) | No: refused at build, use `ibm.thermal: none` |
+| `acoustic` | Yes (LBM; additive with multipole Guo sources) | No: refused at build, use `ibm.thermal: none` |
+| `shallow_water` | Yes on the finite-volume solver only (the LBM step takes no Guo force) | No: refused at build, use `ibm.thermal: none` |
+| `mhd` / `compressible_mhd` | Not wired | — |
+
+The semi-Lagrangian finite-volume transport takes no obstacles, and the build refuses them. The
+obstacle's correctors are the face-flux scheme's. A blanked reservoir holds the physics' mass
+(`reference.density`, or `reference.height` for shallow water). On a physics with an
+energy population, the reservoir also holds its temperature. On a physics without one, the
+temperature is the physics' own function of the mass, and the reservoir holds none.
+
+Without continuum IBM obstacles, the collide paths are unchanged. The force and `energy`
+keys are absent, so the helpers return the collided populations unmodified.
+
+## Config
+
+```yaml
+obstacles:
+  - kind: Box   # or Cylinder
+    enforcement: continuum_ibm
+    control_id: bottom
+    low: [0, 8]
+    high: [47, 10]
+    ibm:
+      delta: cosine_1_5   # peskin_* | cosine_1_5 | yang_peskin_* | yang_cosine
+      interior: fluid          # fluid | volume_forced | blanked
+      marker_spacing: 1.0
+      stiffness: 1.0
+      acceleration: 1.0           # default unaccelerated; opt in: auto (=1/C_s)
+      force_iterations: 1         # multi-direct-forcing Richardson steps
+      weight_calibration: reciprocal  # none | reciprocal | row_sum | diagonal
+      thermal: hybrid_neumann  # none | t_passive | isothermal | hybrid_neumann | hybrid_dirichlet
+      # wall_temperature: 0.2  # case units; required for isothermal / hybrid_dirichlet
+      # wall_temperature_gradient: 0.0  # case units (temperature per length); optional Neumann Q_B (default 0 = adiabatic)
+      # angular_velocity: 0.0  # case units (rad per time); rigid spin of the body
+```
+
+| `ibm.delta` | Kernel |
+|-------------|--------|
+| `peskin_3` | Three-point Peskin / Roma, support \(\|r\|<1.5\) [@Peskin2002], \(C_s=1/2\), \(\omega_{\mathrm{opt}}=2\) |
+| `peskin_4` | Four-point Peskin, support \(\|r\|<2\) (default, [@Peskin2002]), \(C_s=3/8\), \(\omega_{\mathrm{opt}}=8/3\) |
+| `peskin_6` | Bao–Kaye–Peskin six-point, support \(\|r\|<3\) [@Bao2016], costlier (\(6^D\) nodes) |
+| `cosine_1_5` | Three-point cosine, support \(\|r\|<1.5\) ([@Lerogeron2025, Sec. 2.3.3], unit-partition \(1/3\) form), \(C_s=1/2\) |
+| `yang_peskin_3` | Yang-smoothed Peskin-3, support \(\|r\|<2\) (moving-obstacle force chatter [@Yang2009]) |
+| `yang_peskin_4` | Yang-smoothed Peskin-4 [@Yang2009], support \(\|r\|<2.5\) |
+| `yang_cosine` | Yang-smoothed 4-point cosine [@Yang2009], support \(\|r\|<2.5\) (parent \(\neq\) `cosine_1_5`) |
+
+The same \(\delta\) serves interpolation, spreading, SPRINT/\(W\) and the hybrid-Neumann image points (eq. 35).
+
+| `ibm.acceleration` / `force_iterations` | Role |
+|----------------------------------------|------|
+| `acceleration: 1.0` (default) | Unaccelerated direct forcing (safe for high-Ma compressible IBM). |
+| `acceleration: auto` | Opt-in Richardson gain \(\omega=1/C_s\) (direct-force error factor [@Gsell2019; @Gsell2021], optimal \(\omega\) [@Suzuki2025]). Force uses \(\kappa\omega\). Retune `stiffness` on Ma ≳ 1 cases. |
+| `force_iterations: N` | Multi-direct-forcing iterations (\(N\ge 1\)), with provisional \(u_\ell=u^*+(\Delta t/\rho)S(\Lambda)\) between residuals. |
+
+These options are orthogonal to `weight_calibration` (SPRINT / reciprocity on \(W\)).
+
+| `ibm.thermal` | Momentum | Energy |
+|---------------|----------|--------|
+| `none` | Diffuse noslip | — |
+| `t_passive` | Diffuse noslip | Force work \(W\) only (cheap adiabatic asymptotic) |
+| `isothermal` | Diffuse noslip | \(W + Q\) with `wall_temperature` |
+| `hybrid_neumann` | Diffuse noslip | \(W\) + ghost-node Neumann on \(T\) (strict adiabatic when `wall_temperature_gradient: 0`) |
+| `hybrid_dirichlet` | Diffuse noslip | \(W\) + ghost Dirichlet \(T_{GN}=2T_B-T_{IP}\) (default) or fluid-rim clamp (`dirichlet_side: fluid`) |
+
+The energy source enters `G` as \(\Phi_i=2w_i S\), delivered as every source is.
+After the collision, the source adds \((1-1/2\tau)\Phi_i\), with \(\tau\) the time the collision relaxed \(G\) by. The half step \(S/2\) of the energy is held back
+in the populations and added when the observables are read (`MomentSource.energy`). The source used to be a
+first-order, whole-step injection. It also had a `observable` mode (\(e\leftarrow e+S/\rho\)) that
+the configuration never reached, because the manager compared the option with `"momentum"`. The
+mode is gone. On `ibm/thermal_couette` and `ibm/thermal_conduction` (1000 steps, hold-analytic),
+the half step moves \(\epsilon_U\) and \(\epsilon_T\) by less than 1 %.
+
+| `ibm.interior` | Behaviour |
+|----------------|-----------|
+| `fluid` | Surface markers only (porous solid) |
+| `volume_forced` | + Eulerian direct force on deep interior |
+| `blanked` | Inactive reservoir: post-stream fixed \((\rho,u,T)\) + eq; optional `angular_velocity` for \(\omega\times r\). **Avoid on adiabatic thermal Couette** — IC-\(T\) reservoir cools the wall; prefer `volume_forced`. **Low Mach only**: it is not impermeable (see the caveat below) |
+
+| `ibm.weight_calibration` | Spreading weight \(W\) |
+|--------------------------|------------------------|
+| `none` | Geometric marker spacing \(\Delta s\) (default) |
+| `reciprocal` | Solve \(A W = \mathbf{1}\) (exact constant-\(\varphi\) reciprocity, SPRINT ~roundoff) |
+| `row_sum` | Cheylan Jacobi \(W_l = 1/(A\mathbf{1})_l\) (cheap approximate) |
+| `diagonal` | Gsell local \(W_k=1/\sum_j\delta(x_j-X_k)^2\) |
+
+| `ibm.transfer` | Marker↔Eulerian support |
+|----------------|-------------------------|
+| `isotropic` | Two-sided Peskin product (default) |
+| `onesided` | Fluid half-space + renormalize |
+| `onesided_solid` | Solid/interior half-space + renormalize (FODIBM [@Mao2026]) |
+| `onesided_mls` | MLS [@Bale2021; @Bhalla2021] on fluid neighbors (`mls_basis`, optional `mls_bound_weights` → Bhalla Problem D) |
+
+| `ibm.target_reconstruction` | Role |
+|-----------------------------|------|
+| `false` (default) | Direct-forcing targets = prescribed geometric BC |
+| `true` | **FODIBM-R**: reconstruct Dirichlet targets at the inward-shifted effective boundary \(X^*\) [@Mao2026]. Requires `transfer: onesided_solid`. Optional `projection_distance` (default \(1.5\,\Delta x\)). |
+
+One-sided solid spreading moves the effective boundary inward of \(\Gamma\).
+FODIBM-R leaves I/S unchanged and only adjusts \(\mathbf{u}^{Vt}\) / \(T^{Vt}\)
+used in \(\boldsymbol{\Lambda}\) and \(Q\), so that the geometric wall recovers the
+prescribed Dirichlet values. Adiabatic / `hybrid_neumann` still use \(W\) only
+(Neumann reconstruction reduces to the projection sample).
+
+```yaml
+ibm:
+  delta: peskin_4
+  transfer: onesided_solid
+  target_reconstruction: true
+  projection_distance: 1.5
+  weight_calibration: reciprocal
+```
+
+`delta` is only the MLS **window** \(W\). Interpolation and spreading use shape
+functions \(\psi\). A linear basis with `support < 2` upgrades the window to
+`peskin_4`. The module is `neurde/ibm/mls.py` (vectorized assemble / I / S).
+
+```yaml
+ibm:
+  delta: cosine_1_5
+  transfer: onesided_mls
+  mls_basis: linear              # constant | linear
+  mls_bound_weights: false       # true → Bhalla Problem D (SciPy trust-constr)
+  mls_psi_min: 0.0
+  mls_psi_max: null              # e.g. 0.5 for Case 3-style mollify
+  weight_calibration: reciprocal
+```
+
+Leave `mls_bound_weights: false` for channel / Couette soft-\(T\) (exact linear
+moments). Strict \(\Psi\ge0\) can be infeasible on a shallow fluid half-space
+(Case 4 [@Bhalla2021]). Prefer Case 3 bounds (`mls_psi_min: -0.07`, `mls_psi_max: 0.5`)
+when mollifying. `neurde/ibm/dd.py` holds the halo width that a window needs.
+Multi-rank assemble is still deferred
+([continuum IBM leftovers](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/continuum_ibm.md)).
+
+Smoke / acceptance: `simulations/ibm/thermal_couette.yaml` via
+`python -m neurde.apps.verify case=ibm/thermal_couette …`
+([Case verification](../utils/verification.qmd), bottom
+`hybrid_neumann`, top isothermal, equal double channel \(H=100\),
+`delta: cosine_1_5`, `weight_calibration: reciprocal`). Matched link-wall
+freestream: `ibm/cylinder_link_wall`. Conduction unit test:
+`ibm/thermal_conduction` with `transfer: onesided_mls`.
+
+## Algorithm
+
+1. **Markers** — The markers are the Cylinder circumference, the Sphere Fibonacci surface (3D),
+   the Box perimeter (without periodic end-caps when a plate spans the grid), or
+   a **Mesh**:
+   - 2D: mid-plane section of `surface_mesh` (mask-contour fallback)
+   - 3D: area-weighted Trimesh `sample_surface` (`ΔA = A/N`,
+     `N ≈ A / spacing²`)
+   Optional `weight_calibration` replaces geometric \(\Delta s\)/\(\Delta A\)
+   with reciprocal Lagrangian weights \(W\) (recomputed in `rebuild_markers`
+   when the geometry moves). `hybrid_neumann` supports Cylinder/Box (2D),
+   Sphere (3D), and Mesh (2D/3D closest-point projection). It requires a
+   dual-population physics with `G` (not isothermal WCI-only).
+   Smokes: `ibm/sphere` + `ibm/sphere_link_wall` (analytic),
+   `ibm/cylinder_mesh` (2D Mesh),
+   `ibm/cylinder_expand` (radius ramp + \(\dot{R}\hat{n}\)).
+   Prefer `row_sum` / `diagonal` / `none` for dense 3D surfaces
+   (`reciprocal` is \(O(N^3)\)).
+2. **Before collide (eager)** — The manager reads the state the populations hold, their moments without the
+   half step of any source. It interpolates
+   \(\mathbf{u},\rho[,T]\) and computes the accelerated direct force
+   \(\boldsymbol{\Lambda}=\kappa\omega\rho(\mathbf{u}_d-\mathbf{u}_{\mathrm{ib}})/\Delta t\)
+   with optional multi-direct iterations
+   (`acceleration` / `force_iterations`).
+   It spreads \(\delta\times W\) → `body_force`. It then reads the observables again with the half step of
+   the new force and the law's together (the physics' finalize) and refreshes the equilibria.
+3. **Energy (optional)** — The combined Lagrangian
+   \(S=W[+Q]\) has
+   \(W=\tfrac{\mathbf{u}_d+\mathbf{u}_{\mathrm{ib}}}{2}\cdot\boldsymbol{\Lambda}\)
+   and isothermal
+   \(Q=\kappa\rho C_v(T_B-T^*)/\Delta t\) → `energy_ibm_source`.
+   `t_passive` / `hybrid_neumann` use \(W\) only.
+4. **Collide** — The Guo discrete term acts on **F**.
+   \(\Phi_i=2 w_i S\) acts on **G**, so \(\sum_i\Phi_i=2S\). Both go through
+   `neurde/solver/lbm/forcing/population_source.py`.
+5. **Stream**.
+6. **Blanked** (if any) — fixed observables and equilibrium on the solid mask.
+7. **Hybrid Neumann** (if any) — ghost-node temperature fill, then refresh
+   `G`/`Geq` on ghost cells (see below).
+
+Code: `neurde/ibm/`, `neurde/solver/lbm/continuum_ibm_manager.py`,
+`neurde/solver/lbm/forcing/{guo,population_source}.py` and
+`energy_population_source` in `neurde/physics_schemes/compressible_fluids/physics.py`.
+
+## Hybrid ghost-node Neumann (adiabatic)
+
+Diffuse IBM cannot cleanly impose Neumann heat flux [@Lerogeron2025, Sec. 2.4]. So a
+**sharp** ghost-node step corrects \(T\) while momentum stays diffuse.
+
+Supported geometries: **Cylinder** / **Box** (2D analytic), **Sphere** (3D analytic radial), **Mesh** (closest point on `surface_mesh`, 2D or 3D). Ghost classification uses face neighbours (4 in 2D, 6 in 3D).
+
+### Node classes
+
+- \(x_F\) — fluid (outside the geometric solid)
+- \(x_S\) — solid (inside)
+- \(x_{GN}\) — solid cell with at least one fluid neighbour
+
+### Image point and fill
+
+Project each ghost through the wall along the outward normal a distance \(h\)
+(ghost centre → wall). The image point \(X_{IP}\) lies a further \(h\) into the
+fluid (reflection). Interpolate \(T(X_{IP})\) with Peskin-4 using **fluid
+cells only**, renormalizing weights (eq. 35). Enforce
+
+\[
+\frac{T(X_{IP})-T(x_{GN})}{2h}=Q_B
+\quad\Rightarrow\quad
+T(x_{GN})=T(X_{IP})-2h\,Q_B.
+\]
+
+Adiabatic \(Q_B=0\) ⇒ \(T_{GN}=T_{IP}\). Optional `ibm.wall_temperature_gradient` sets \(Q_B\)
+(see sign convention below). \(Q_B\) is the normal temperature gradient, so a temperature
+per length in the case's units (K/m in SI). The solver divides it by the factor of that
+dimension, which gives the temperature per cell that the formula uses.
+
+After the fill updates `temperature` / `specific_energy` on ghost cells, the manager overwrites
+`G` with equilibrium at the new observables. So the constraint survives the next
+collide. The manager leaves **`F`** alone, so noslip remains Guo/IBM.
+
+### Notes vs Lerogeron et al.: formulas and scope
+
+These are deliberate reading / implementation choices where the paper [@Lerogeron2025] is
+ambiguous or where neurde diverges on purpose.
+
+**Printed eq. (37) vs finite difference.**
+The centred difference in §2.4.3 is
+
+\[
+\partial_n T=\frac{T(X_{IP})-T(x_{GN})}{2h}=Q_B
+\quad\Rightarrow\quad
+T(x_{GN})=T(X_{IP})-2h\,Q_B.
+\]
+
+The same subsection states that adiabatic \(Q_B=0\) **copies** the image
+temperature: \(T_{GN}=T_{IP}\). That matches the algebra above.
+
+The equation labeled (37) in the PDF is \(T(x_{GN})=2h\,Q_B-T(X_{IP})\).
+At \(Q_B=0\) that would give \(T_{GN}=-T_{IP}\), which contradicts
+both the FD rearrange and the adiabatic prose (and is unphysical
+for absolute temperature). Neurde treats that as a
+**typesetting / sign error** and implements \(T_{GN}=T_{IP}-2h\,Q_B\).
+
+**Sign of `ibm.wall_temperature_gradient`.**
+With the FD above, positive \(Q_B\) lowers \(T_{GN}\) relative to \(T_{IP}\)
+(normal oriented ghost → wall → fluid). `Q_B` is a gradient and not a heat flux. A heat flux into the
+fluid, by Fourier's law, has the opposite sign, so flip the sign when you start from one. Default `0` is unambiguous (adiabatic copy).
+
+**Interpolation (eq. 35).**
+Image-point \(T\) uses the obstacle `ibm.delta` kernel with solid/ghost cells
+excluded and weights renormalized over fluid support, matching their
+fluid-only stencil idea. Force/energy spreading uses optional
+`ibm.weight_calibration` (see below). The ghost-node image interpolation does
+**not** apply that Lagrangian \(W\) (sharp fill, not diffuse force).
+
+## Lagrangian weight calibration
+
+Diffuse IBM spreading needs a quadrature weight \(W\) on each marker. Geometric
+\(\Delta s\) alone does **not** make interpolate and spread reciprocal, so
+\(\int_\Omega f\,\mathrm{d}V\) can disagree with \(\sum_k\Lambda_k W_k\) and
+fluid can leak through \(\Gamma\).
+
+With regularized kernel \(\delta\), constant-\(\varphi\) reciprocity is the dense
+system
+\[
+A W = \mathbf{1},\qquad
+A_{lk}=\sum_j \delta(x_j-X_k)\,\delta(x_j-X_l)
+\]
+[@Cheylan2023; @Lerogeron2025]. Neurde options:
+
+- **`reciprocal`** — solve \(A W = \mathbf{1}\) (SPRINT residual ~roundoff on
+  well-spaced markers). \(N\lesssim\) a few hundred is cheap.
+- **`row_sum`** — Cheylan Jacobi \(W_l = 1/(A\mathbf{1})_l\) (one SPRINT pass,
+  no factorisation).
+- **`diagonal`** — Gsell \(W_k = 1/\sum_j\delta(x_j-X_k)^2\).
+
+Prefer **marker spacing** \(s/\Delta x \sim 0.8\)–\(1.2\) (default `1.0`).
+Packing markers much finer than the Eulerian cell makes \(A\) ill-conditioned
+(overlapping \(\delta\) supports become nearly linearly dependent). It can also push
+\(W\) into an unstable regime. Refine the **Eulerian** grid with \(s\sim\Delta x\)
+instead of over-resolving \(\Gamma\) alone. Singular \(A\) fails loudly at
+`setup` — do not silently demote to `row_sum`.
+
+Fixed solids calibrate once at `setup`. Moving geometry recalibrates in
+`rebuild_markers`. The paper-style check is max SPRINT
+\(|1 - I[S(1)]| < 10^{-4}\) (`reciprocal` satisfies it).
+
+**Energy carrier.**
+They advance a hybrid LBM + FV energy equation and set \(T\) on ghost nodes
+in that field. Neurde keeps dual-pop **G**: after the \(T\) fill, Neurde syncs
+`specific_energy` and refreshes `G`/`Geq` on ghost cells only. The fill leaves momentum `F`
+untouched, so diffuse IBM/Guo remains the noslip path.
+
+**Delta kernel.**
+The paper [@Lerogeron2025] discusses cosine \(\delta\) options. Neurde exposes `peskin_3`,
+`peskin_4` (default), `peskin_6`, `cosine_1_5`, and Yang-smoothed
+`yang_peskin_3` / `yang_peskin_4` / `yang_cosine` via `ibm.delta` (same
+kernel on interpolate / spread / hybrid Neumann). A case can also name a kernel that a
+plugin has registered in `DELTA_KERNELS`. The validation checks the name against the
+registry and lists the registered names when it refuses one. Prefer `yang_*` (or
+`peskin_6`) for moving obstacles to reduce force chatter [@Yang2009]. One paper [@Huang2019] reviews the method and cite the Yang smoothing. The default `acceleration: 1.0` is unaccelerated. Opt in
+with `acceleration: auto` (\(\omega=1/C_s\)) and optional `force_iterations`.
+For high-Ma cases, keep \(\omega=1\) or retune `stiffness` if you enable
+`auto`.
+
+### Caveats (read before trusting heat budgets)
+
+- **Thin plates / opposite faces.** Ghost supports can fight when solids are
+  only a few cells thick or when two walls face across a narrow gap. Prefer
+  thicker blanks or check \(T\) near \(\Gamma\).
+- **Periodic double Couette.** Full-width plates omit \(x\)-endcaps, and ghosts
+  sit on the \(y\)-faces. Still verify mass/energy monitors.
+- **`interior` choice.** Under `fluid`, geometric solid cells still stream as fluid,
+  and the GN fill rewrites \(T\)/`G` on ghosts each step. For impermeable
+  thick solids **without** thermal IBM, prefer `blanked` (deep mask,
+  `blanked_shrink: 1`) or `volume_forced`. For **thermal Couette / adiabatic
+  walls**, prefer `volume_forced` (or `fluid`). The paper [@Lerogeron2025] keeps \(\Omega\)
+  live through the solid, and `blanked` at IC \(T\) freezes a cold reservoir and
+  kills soft \(T\). Default `ContinuumIBMSpec.interior` is still `fluid`.
+  For `blanked`, the solid-side \(\delta\) force redistributes onto fluid, and the overwrite
+  mass returns to the interface shell (`conservation_monitor: forced`). On disk,
+  blanked interiors stay finite reservoir observables. The classification is in
+  `geometry/masks` (`blanked ⊆ solid`, `fluid = ~solid`) with overlay styles
+  for viz, and not NaN field rewriting.
+- **`blanked` is not impermeable.** A link wall bounce-backs every link that crosses its surface,
+  so the fluid never reads the interior and its fixed state is bookkeeping. Here the fluid cells next to
+  the mask stream into the reservoir and pull its equilibrium back out. The reservoir is a pressure
+  boundary condition at \((\rho_t, T_t)\), the reference state. Where the stagnation pressure is
+  \(p_0/p_\infty\) times that, mass streams in (measured on `ibm/cylinder_mesh`, Mach 1.8: about
+  +20 per step, 85% of it at the front). The overwrite step returns this mass equally to every shell cell
+  (+0.18 per cell, 11 to 27% of the density per step), so the poles and the lee gain mass until \(T<0\)
+  (step 14 to 211, at every shift). The return per step as a share of the shell density is 0.5, 2, 5,
+  3, 8 and 11 to 27% at Mach 0.3, 0.6, 1.0, 1.2, 1.5 and 1.8. The case completes up to Mach 1.5. With an
+  inner link wall around the reservoir (so nothing enters), the excess is exactly zero. Use
+  `volume_forced` above Mach 1.
+- **Cost.** Ghost classification and image interpolation are eager and
+  non-trivial for moving obstacles, because the code rebuilds the stencil when the geometry moves.
+- **`t_passive` vs `hybrid_neumann`.** T-Passive is cheaper, and it can be enough
+  at large \(Re\,Pr\). Hybrid is the strict \(\partial_n T=0\) path.
+- **Nonzero flux is lightly exercised.** Unit tests cover adiabatic copy.
+  Validate `wall_temperature_gradient ≠ 0` on a known-flux case before production use.
+
+## What we deliberately do not copy
+
+- Hybrid LBM + finite-volume energy equation from the paper
+- Finite 3D Cylinder ghosts, and multi-rank continuum IBM assemble
+
+## Case 2 — thermal Couette / conduction
+
+Primary reference Case 2 [@Lerogeron2025, Table 2]. The setup is an equal double channel \(H=100\,\Delta\) on \(N_y=202\),
+with `delta: cosine_1_5` and `weight_calibration: reciprocal`. Prefer
+`task.steps≥1000`.
+
+| Case | Soft gate | Hold \(n=1000\) (typical) |
+|------|-----------|---------------------------|
+| `ibm/thermal_couette` | \(\epsilon_U\le2.5\times10^{-2}\), \(\epsilon_T\le5\times10^{-3}\) | \(\epsilon_U\sim1.6\times10^{-2}\) **PASS**, \(\epsilon_T\sim1.3\times10^{-2}\) **FAIL** |
+| `ibm/thermal_conduction` | \(\epsilon_U\le10^{-2}\), \(\epsilon_T\le5\times10^{-3}\) | \(\epsilon_T\sim1.4\times10^{-2}\) **FAIL** (isolates isothermal IBM, \(U=0\)) |
+| `ibm/thermal_couette_link_wall` | same soft \(U\)/\(T\) | \(\epsilon\sim5\times10^{-6}\) **PASS** |
+
+**Defaults that matter:** Couette / conduction thin plates use `interior: fluid` +
+`faces: channel` (avoid `blanked` on adiabatic thermal Couette — cold IC
+reservoir). Prefer `volume_forced` for thick impermeable solids that must
+stay impermeable without freezing \(T\). Conduction uses
+`transfer: onesided_mls` as a thermal unit test.
+
+**Soft \(T\) conclusion.** Marker \(T^\star\) tracks \(T_B\)
+(\(\lvert T^\star-T_B\rvert\sim10^{-3}\)). Bulk \(T(y)\) fits an effective gap
+\(H_\mathrm{eff}\sim118\,\Delta\) vs geometric \(H=100\,\Delta\) — shallower
+\(\nabla T\) from diffuse Peskin \(Q\). The orthogonal negatives are kernel width,
+`onesided` / `onesided_mls`, the energy half step, `hybrid_dirichlet`, GN/\(W\) and
+Couette coupling. The link-wall twin proves that dual-pop \(G\) + Pr are fine. The residual
+is continuum IBM heat vs paper LBM+FV / sharp thermal BC. It is not a remaining
+knob chase. For paper-like soft \(T\), use link-wall or accept a looser
+continuum gate.
+
+```bash
+python -m neurde.apps.verify case=ibm/thermal_couette \
+  task.protocol=hold_analytic task.steps=1000 launch.device=cuda
+python -m neurde.apps.verify case=ibm/thermal_conduction \
+  task.protocol=hold_analytic task.steps=1000 launch.device=cuda
+python -m neurde.apps.verify case=ibm/thermal_couette_link_wall \
+  task.protocol=hold_analytic task.steps=1000 launch.device=cuda
+```
+
+## Case 3 — supersonic cylinder (Ma 2, Re 300)
+
+Reference: [@Lerogeron2025, Table 3], \(C_d=1.60\), \(\Delta_\mathrm{shock}/D=0.72\)
+(`ibm/cylinder_ma2`, `python -m neurde.apps.verify case=ibm/cylinder_ma2
+task.protocol=spinup`).
+
+**Metrics.** \(C_d\) is the momentum balance of a box around the obstacle (1 \(D\)
+upstream, 1.5 \(D\) downstream, 3 \(D\) to each side), not the sum of the immersed
+force. That sum also counts the force on the interior fluid and reads 2.5–4 where the
+box gives 1.46. \(\Delta_\mathrm{shock}\) is where the centerline density has
+risen half of the normal-shock jump. The steepest gradient latches onto the standing
+stripes in front of the obstacle at \(D/\Delta x\ge40\).
+
+**Obstacle.** The obstacle is the paper's: `delta: cosine_1_5`, an interior that is solved through
+(`volume_forced` keeps it still), \(\kappa=0.5\). The earlier `interior: blanked` with
+`peskin_4` collapses the rear fluid rim within 30–60 steps at any resolution, whatever
+\(\kappa\), thermal mode or transfer. \(\kappa=1\) stops within 5 steps. A rim cell at
+\(\rho\approx0.08\) reaches \(|u|\approx3.6\) at step 2. With `interior: fluid`, the obstacle leaks (\(u\approx0.4\,u_\infty\) through the middle) and the standoff falls to
+0.4.
+
+| \(D/\Delta x\) | stability scales | steps | \(C_d\) | \(\Delta_\mathrm{shock}/D\) |
+|---|---|---|---|---|
+| 20 | default | 3000 | 1.46 | 0.87 |
+| 20 | tol [0.02, 0.2, 2], scales [2, 1.95, 1.7] | 3000 | 1.44 | 0.72 |
+| 40 | default | 6000 | 1.27 | 1.02 |
+| 80 | default | stops at ~150 | | |
+| 80 | tol [0.01, 0.05, 0.5], scales [2, 1.8, 1.3] | stops at ~800 | | |
+| 80 | default, $T_0$ = 0.15 | 3000 | 1.55 | 0.745 |
+
+The rows above the last have $T_0=0.2$, which makes $u_\infty=1.06$ cells a step. The last
+row has the same Mach number at $T_0=0.15$ and $u_\infty=0.92$, with shift 0.55
+(`verify task.protocol=spinup`, 2026-11-25). The shifts 0.46 and 0.64 also complete 1000 steps.
+At $T_0=0.1$ the run stops within 40 steps, so the reference temperature has a window.
+
+**What is not the immersed boundary.** A link-wall cylinder on the same grid gives the
+same standoff and the same stripes. The stripes have a period of about 6 cells, in the subsonic layer in
+front of the obstacle. The standoff moves with the stabilizer's dissipation (0.97,
+0.88, 0.72 for tighter to looser scales). With Re, it follows the expected trend
+(1.06, 0.88, 0.71 at Re 100, 300, 1000 on \(D/\Delta x=20\)). At $T_0=0.2$ the paper-resolution run
+dies in the bulk. At step ~150, a grid-scale density oscillation grows in the shock
+layer. With tighter scales (which damp it), the cold wake (T≈0.07 on the axis, negative
+at one cell at step ~800) is what the lattice cannot hold. The paper keeps its energy in a
+finite-volume equation with a shock viscosity, so neither limit
+applies to it.
+
+## Remaining work
+
+See [continuum IBM leftovers](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/continuum_ibm.md) for the tracker
+list (DD assemble, 3D cylinder ghosts, soft-$T$ / Case 2–3 campaign items).

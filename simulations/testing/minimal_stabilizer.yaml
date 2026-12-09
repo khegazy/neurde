@@ -1,0 +1,44 @@
+# Tiny weakly-compressible isothermal case with a learned MLP stabilizer net
+# (the stability-training fixture: records ``stability_scale`` from the entropic
+# closure and trains ``mlp_simple`` against it; 48x48, 40 steps, periodic).
+#
+# Fast, deterministic CPU regression fixture — not a physics demo. A smooth
+# single-mode Taylor-Green-like velocity field; fields must stay finite.
+#
+# Run: python -m neurde.apps.simulate case=testing/minimal_stabilizer
+
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: entropic
+  - /forecast: short
+
+equilibrium_closure:
+  F: entropic
+id: minimal_stabilizer
+group: testing
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [48, 48]
+    resolution: 1
+  temporal:
+    grid: 40
+    resolution: 1
+
+physics:
+  parameters:
+    mach: 0.1
+    reynolds: 1000
+    reference:
+      density: 1.0
+
+boundary_conditions:
+  Periodic:
+    axes: [x, y]
+
+initial_conditions:
+  k: 1

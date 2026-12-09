@@ -1,0 +1,710 @@
+---
+title: "Obstacles and the immersed boundary in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+An obstacle is a solid body in the flow. A case lists its obstacles in `case.obstacles`, a list of
+mappings. Each mapping has a `kind` (a geometry such as `Cylinder` or `Box`), an `enforcement`
+(`link_wall` or `continuum_ibm`) and the arguments of the geometry. A loader checks the list and builds
+the objects. No tagged union and no registry stand behind the list, so a plugin cannot add a `kind`.
+
+The module `neurde.api.obstacles` holds the objects that the loader builds and the operators of the
+immersed boundary. A geometry owns a solid mask and a wall policy. A `CaseObstacles` splits the obstacles
+of a run by enforcement. The immersed boundary couples a body to the flow through markers on its surface
+and a regularized delta kernel. A script builds a geometry, reads its mask and calls the transfer
+operators. A case's `initialize.py` does not need the module.
+
+```python
+from neurde.api.obstacles import CaseObstacles, ContinuumIBMSpec, Cylinder, get_delta_kernel
+```
+
+This page maps the module and runs its names in two worked examples. The method is in the pages of
+[See also](#see-also). `tests/contracts/test_guide_obstacles.py` runs this page.
+
+## What the module holds
+
+The module has one registry, `DELTA_KERNELS`, and no `register_*` function. Its names fall into six groups.
+The geometries and the case set describe the bodies. The IBM options describe how the immersed boundary
+treats a body. The bound obstacle and its pose hold the state that a checkpoint keeps. The kernels and the
+transfers act on the grid and the markers. One function loads a mesh file.
+
+### Geometry
+
+A geometry is built on the cell index grid, where cell `j` is at coordinate `j`. A case authors lengths
+in its own length units, and `in_cells` converts them. A position measures from the corner of the
+box, so the centre of cell `j` lies at `j + 1/2` cells. See [positions in a case](../config/case-blocks.qmd#where-things-are-positions-in-a-case).
+
+| Name            | What it is for                                                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `BaseObstacle`  | The base of every geometry. It keeps the `mask`, the wall policy `boundary_spec`, the `numeric` of the run, the `spatial_grid`, a `control_id` and a `name`. |
+| `PosedObstacle` | The base of a geometry with a `center` and a `radius`. `move_to(center)` and a runtime control can move it. `Cylinder` and `Sphere` derive from it.          |
+| `Cylinder`      | A disk on a 2D grid or a cylinder along z on a 3D grid. It has a `center`, a `radius` and a `length` (`math.inf` by default, finite in 3D only).             |
+| `Sphere`        | A ball on a 3D grid, with a `center` of three values and a positive `radius`. A grid that is not 3D raises `ValueError`.                                     |
+| `Box`           | An axis-aligned box between the inclusive integer corners `low` and `high`, one cell index per axis.                                                         |
+| `Airfoil`       | A NACA 4-digit or 5-digit section, as the cells whose centres lie inside its outline. It takes a designation `naca`, a `chord`, a `leading_edge`, a pitch and an optional `thickness`. |
+| `RigidWall`     | A zero-thickness wall between the node layers `position - 1` and `position` along `axis`. `start` and `end` bound it. Its mask is empty.                     |
+| `Mesh`          | A stationary triangle mesh. A cell is solid when its centre is inside the mesh. It takes `path`, `translate`, `scale`, `rotate_deg`, `invert` and `node`.    |
+| `Mask`          | Solid cells that a recorded rollout stores under `geometry/masks`. `path` names the file and `mask` picks the classification, `solid` by default.            |
+
+`BaseObstacle` gives every geometry the same methods:
+
+- `BaseObstacle.in_cells(params, cell_size)` is a class method. It converts the lengths of a case into cells.
+  An extent becomes `length / cell_size`, a position also loses half a cell, and an index rounds to a whole cell.
+- `create_mask()` builds the solid mask on the grid. The constructor calls it.
+- `set_param(param, value, component=...)` and `apply_params({...})` set parametric fields (`radius`, `low.x`)
+  and rebuild the mask. An obstacle refuses a parameter that it does not declare.
+- `rotation_center()` returns the pivot of the spin ω×r. A geometry that cannot spin raises `TypeError`.
+- `localize(domain)` cuts the mask to the brick of one rank in a decomposed grid.
+- `characteristic_radius` is the radius that a reference length is built from. A `Cylinder` states its radius and
+  an `Airfoil` half its chord. Another geometry has half the larger in-plane extent of its mask.
+- `link_fractions(nodes, steps)` returns where each link of the wall meets the surface, as a fraction of the link,
+  for `geometry: bouzidi`. A geometry that has no wall to cut raises `TypeError`. A new geometry that implements
+  it gets interpolated bounce-back with no change to the solver.
+- `interior_mask(shrink)` returns the solid cells at least `shrink` cells inside the surface. The continuum IBM
+  keeps that shell for its markers and forces only the cells deeper in. `Cylinder`, `Sphere` and `Box` move their
+  surface inward. Any other obstacle erodes its mask by whole cells.
+- `continuum_ibm` is a class flag. A case can author `enforcement: continuum_ibm` for an obstacle only when the flag
+  is true.
+
+An obstacle that the solver has not seen needs no change to the solver. For `geometry: bouzidi` it implements
+`link_fractions`. For `continuum_ibm` it sets the flag and registers a marker rule with
+`@markers_for_geometry.register(MyObstacle)` from `neurde.ibm.markers`. For a hybrid thermal wall it registers a
+stencil builder with `@build_ghost_stencil.register(MyObstacle)` from `neurde.ibm.ghost_neumann`. A plugin module
+does the registration (see [plugins](../tutorials/plugins.qmd)).
+
+A `PosedObstacle` also has `move_to(center)`, which puts the body at a new centre and rebuilds the mask.
+Every kind that a case authors has a class in the module. All take the same `spatial_grid`, `numeric` and
+`boundary_spec` as `Cylinder`. `Mesh` and `Mask` read a file, and `Mask` raises `FileNotFoundError` for a
+missing one. The cell in [Use it](#use-it) builds a `Sphere` and a `RigidWall`.
+
+### NACA sections
+
+A NACA section is a thickness distribution laid on a camber line [@Ladson1996]. `Airfoil` rasterizes a
+section. The section itself is a separate object, because a design loop uses it with no grid.
+
+| Name                         | What it is for                                                                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `parse_designation`          | Builds the `AirfoilSection` of a designation: `0012`, `2412`, `23012`, or a modified form such as `0012-64`. A `thickness` replaces the digits `TT`. |
+| `AirfoilSection`             | A `thickness` and a `camber`. `surfaces(x)` gives the two surfaces at the stations `x`. `polygon(points, dtype=, device=)` gives the outline. |
+| `FourDigitThickness`         | The thickness distribution of the 4-digit and 5-digit sections, with the thickness ratio `t` as its parameter.                              |
+| `ModifiedFourDigitThickness` | The modified distribution. The parameters are `thickness`, `max_position` and the nose index.                                               |
+| `NoCamber`                   | A straight chord.                                                                                                                           |
+| `TwoDigitCamber`             | The two parabolas of the 4-digit sections, with the maximum `max_camber` at the chordwise `position`.                                       |
+| `ThreeDigitCamber`           | The camber lines of the 5-digit sections, with a `design_lift`, a `position_index` and a `reflex` flag.                                     |
+| `ThickForm`, `CamberLine`    | The two protocols. A class with `half_thickness(x)`, or with `ordinate(x)` and `slope(x)`, joins any section.                               |
+
+A parameter of a section is a number or a tensor. The functions are written in torch and keep the dtype and the
+device of their input. A tensor that requires a gradient gives an outline that a loop can differentiate.
+The 6-, 7- and 8-series sections come from inverse design and have no closed form, so there is no class for them.
+The outline of an `Airfoil` is a float64 array, because the mask must not depend on the precision of the run.
+
+### The case's set
+
+| Name            | What it is for                                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CaseObstacles` | The obstacles of a run at step zero, a frozen dataclass. `link_walls` holds the geometries that the solver enforces with link walls. `continuum_ibm` holds the immersed bodies. |
+
+`bool(case_obstacles)` is `True` when either group has a body. `link_wall_mask` and `continuum_ibm_mask`
+are the cells that each group occupies, or `None` when the group is empty. The solver steps the same
+objects that the parameters hook sees, and nothing builds a second set.
+
+### The immersed boundary: options and state
+
+| Name                   | What it is for                                                                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ContinuumIBMSpec`     | The options of an `enforcement: continuum_ibm` obstacle (`obstacles[].ibm`). A pydantic model that forbids extra keys.                                                                                              |
+| `ContinuumIBMObstacle` | One immersed body: its `geometry`, its `ibm` options (a `ContinuumIBMSpec`) and its marker state. The IBM manager of the solver fills the state. `transfer_kwargs()` returns the arguments of the marker transfers. |
+
+The options of `ContinuumIBMSpec` fall into groups. Each default is the value that a spec states when
+a case sets nothing.
+
+| Group    | Fields                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Kernel   | `delta` (`peskin_4`) names a kernel that `DELTA_KERNELS` holds: one of the seven below, or one that a script or a plugin registered. |
+| Interior | `interior` (`fluid`, `volume_forced`, `blanked`), `blanked_shrink` (1.0) and the direct force of `volume_forced`.                    |
+| Markers  | `marker_spacing` (1.0, greater than 0), `faces` of a box and `weight_calibration` (`none`, `reciprocal`, `row_sum`, `diagonal`).     |
+| Forcing  | `stiffness` (1.0), `acceleration` (1.0 or `auto`) and `force_iterations` (1, at least 1).                                            |
+| Transfer | `transfer` (`isotropic`, `onesided`, `onesided_solid`, `onesided_mls`) and the `mls_*` fields of the MLS basis and bounds.           |
+| Thermal  | `thermal` (`none`, `t_passive`, `isothermal`, `hybrid_neumann`, `hybrid_dirichlet`), the wall temperature and its gradient.          |
+| Motion   | `angular_velocity`, the rigid spin of the body.                                                                                      |
+
+The model refuses a combination that no body takes. `thermal: isothermal` and `thermal: hybrid_dirichlet` need
+`wall_temperature`. `dirichlet_side` needs `thermal: hybrid_dirichlet`. `target_reconstruction` needs
+`transfer: onesided_solid`. The cell in [Use it](#use-it) prints these refusals.
+
+### Bound obstacles and the pose
+
+| Name            | What it is for                                                                                                                                                                                                    |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BoundObstacle` | A geometry with the state of its enforcement: `geometry`, `wall_velocity` and the `driven` parameters. The lattice wall, the finite-volume wall and `ContinuumIBMObstacle` subclass it.                           |
+| `ObstaclePose`  | A frozen record of a body in cells: the `center`, the `velocity` of its wall and the `parameters` that a control drove. `to_checkpoint()` and `from_checkpoint(raw)` convert it to and from a checkpoint mapping. |
+
+`BoundObstacle.pose()` returns the `ObstaclePose` that a checkpoint keeps. The centre is `None` for a
+geometry without one, and the velocity is `None` when the wall has none or one per marker.
+`restore_geometry(pose)` moves a posed geometry to the centre and applies the driven parameters. The family
+restores the wall velocity. The cell in [Compose it](#the-pose-of-a-body) runs both.
+
+### Delta kernels and transfers
+
+| Name                           | What it is for                                                                                                                                                                                                   |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DELTA_KERNELS`                | The dict from an `ibm.delta` name to its `DeltaKernel`. `get_delta_kernel` reads it. A script can add an entry and remove it, and `ibm.delta` can name an entry.                                                 |
+| `DeltaKernel`                  | A one-dimensional regularized delta kernel `φ` with its `name`, `support`, `stencil_width`, the function `phi` and the Peskin constant `C_s`. `omega_opt` is `1 / C_s`.                                          |
+| `get_delta_kernel`             | Resolves an `ibm.delta` name to its kernel. `None` gives `peskin_4`. A kernel passes through. An unknown name raises `ValueError`.                                                                               |
+| `MlsStencil`                   | The moving-least-squares neighbours of each marker on the fluid half-space: `indices` `(N, K, D)`, `weights` `(N, K)`, a boolean `mask` and the `basis`. The IBM manager builds it for `transfer: onesided_mls`. |
+| `build_mls_stencil`            | Builds the `MlsStencil` of markers `(N, D)` from their outward `normals`. The `basis` is `constant` or `linear`. `bound_weights` repairs shape functions outside `[psi_min, psi_max]`.                           |
+| `interpolate_at_markers`       | Interpolates an Eulerian field `(B, C, *spatial)` to marker positions `(N, D)`. It returns `(B, C, N)`. It takes a kernel, a one-sided half-space with normals, or an `MlsStencil`.                              |
+| `spread_from_markers`          | Spreads marker values `(B, C, N)` to the grid with the weights `delta_s`. It returns `(batch, C, *spatial_grid)` and takes the same kernel and one-sided options as the interpolation.                           |
+| `calibrate_lagrangian_weights` | Computes the spreading weight of each marker, shape `(N,)`. The `method` is `reciprocal` (default), `row_sum`, `diagonal` or `none`.                                                                             |
+| `sprint_error`                 | The SPRINT residual `\|1 - I[S(1)]\|` of each marker: spread the weights, interpolate back and compare with 1. It returns shape `(N,)`.                                                                          |
+
+Neurde registers seven kernels. The option `ibm.delta` names one of them, or any kernel that you register. The
+stencil of a kernel covers `stencil_width` nodes per axis.
+
+| `ibm.delta`     | Support | Stencil width |
+| --------------- | ------- | ------------- |
+| `peskin_3`      | 1.5     | 3             |
+| `peskin_4`      | 2.0     | 4             |
+| `peskin_6`      | 3.0     | 6             |
+| `cosine_1_5`    | 1.5     | 3             |
+| `yang_peskin_3` | 2.0     | 4             |
+| `yang_peskin_4` | 2.5     | 5             |
+| `yang_cosine`   | 2.5     | 5             |
+
+### Mesh assets
+
+| Name                 | What it is for                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `load_mesh_geometry` | Loads a triangle mesh with Trimesh. It concatenates a multi-geometry scene, or takes one named `node` of it. It does not check that the mesh is watertight. The `Mesh` obstacle does. |
+
+The reference holds the fields and the docstring of each name: see the
+[API reference](../reference/index.qmd).
+
+## Use it
+
+The first cell converts the authored lengths of a case into cells. It builds a `Cylinder` and a `Box` on a
+grid of 48 by 32 cells. It reads the masks, moves the cylinder and shows three refusals. The cell builds
+no run and writes no file. It needs a `Numeric`, which fixes the precision and the device, and a
+`WallConditionConfig`, the wall policy of a body. Both come from public modules.
+
+```{python}
+#| label: geometry
+import torch
+
+from neurde.api.boundaries import WallConditionConfig
+from neurde.api.core import Numeric
+from neurde.api.obstacles import BaseObstacle, Box, Cylinder
+
+numeric = Numeric(dtype=torch.float64, device=torch.device("cpu"))
+wall = WallConditionConfig(type="solid_wall")
+GRID = [48, 32]  # cells: [nx, ny]
+CELL = 0.05  # the length of one cell, in the length units of the case
+
+authored_cylinder = {"center": [0.5, 0.8], "radius": 0.2}
+authored_box = {"low": [1.0, 0.5], "high": [1.5, 0.8]}
+in_cells = Cylinder.in_cells(authored_cylinder, CELL)
+print("cylinder in cells:", in_cells)
+print("box in cells:     ", Box.in_cells(authored_box, CELL))
+
+cylinder = Cylinder(
+    **in_cells, spatial_grid=GRID, numeric=numeric, boundary_spec=wall, control_id="cylinder"
+)
+box = Box(
+    **Box.in_cells(authored_box, CELL),
+    spatial_grid=GRID,
+    numeric=numeric,
+    boundary_spec=wall,
+    name="plate",
+)
+print(isinstance(cylinder, BaseObstacle), tuple(cylinder.mask.shape))
+print("solid cells:", int(cylinder.mask.sum()), int(box.mask.sum()))
+print("spin centres:", cylinder.rotation_center().tolist(), box.rotation_center().tolist())
+
+cylinder.move_to(torch.tensor([14.5, 15.5], dtype=torch.float64))
+print("moved:", int(cylinder.mask.sum()), cylinder.mask[14, 15].item(), cylinder.mask[9, 15].item())
+box.apply_params({"high.x": 38})
+print("wider box:", box.high.tolist(), int(box.mask.sum()))
+
+refusals = {
+    "finite 2D cylinder": lambda: Cylinder(
+        center=[5, 5], radius=2.0, spatial_grid=GRID, numeric=numeric, boundary_spec=wall, length=3.0
+    ),
+    "inverted box": lambda: Box(
+        low=[5, 5], high=[4, 9], spatial_grid=GRID, numeric=numeric, boundary_spec=wall
+    ),
+    "radius of a box": lambda: box.set_param("radius", 3.0, component=None),
+}
+for name, build in refusals.items():
+    try:
+        build()
+    except (ValueError, TypeError) as error:
+        print(f"{name}: {type(error).__name__}: {str(error)[:70]}")
+```
+
+The authored centre `0.5` with cells of `0.05` becomes the cell coordinate `9.5`: a distance of 10 cells
+less half a cell. The corners of a box are indices, so `1.0` becomes cell 20 with no half-cell shift.
+
+The kinds `Sphere`, `RigidWall` and `Mask` take the same three arguments. The cell below builds a ball on
+a 3D grid and a wall on the 2D grid, and shows what each refuses. A `Cylinder` and a `Sphere` are
+`PosedObstacle` objects. A `Box` is not, because it moves by its corners.
+
+```{python}
+#| label: kinds
+import tempfile
+from pathlib import Path
+
+from neurde.api.obstacles import Mask, PosedObstacle, RigidWall, Sphere
+
+GRID3 = [16, 16, 16]
+bounce_back = WallConditionConfig(type="link_bounce_back")
+ball = Sphere(
+    center=[8.5, 8.5, 8.5], radius=3.0, spatial_grid=GRID3, numeric=numeric, boundary_spec=wall
+)
+slab = RigidWall(
+    axis=0, position=10, start=2, end=14, spatial_grid=GRID, numeric=numeric, boundary_spec=bounce_back
+)
+print("ball cells:", int(ball.mask.sum()), "wall cells:", int(slab.mask.sum()))
+print("posed:", [isinstance(body, PosedObstacle) for body in (cylinder, ball, box, slab)])
+
+with tempfile.TemporaryDirectory() as folder:
+    missing_rollout = str(Path(folder) / "rollout.h5")
+    kind_refusals = {
+        "sphere on a 2D grid": lambda: Sphere(
+            center=[8.5, 8.5], radius=3.0, spatial_grid=GRID, numeric=numeric, boundary_spec=wall
+        ),
+        "spin of a wall": lambda: slab.rotation_center(),
+        "mask without a file": lambda: Mask(
+            path=missing_rollout, spatial_grid=GRID, numeric=numeric, boundary_spec=wall
+        ),
+    }
+    for name, build in kind_refusals.items():
+        try:
+            build()
+        except (ValueError, TypeError, FileNotFoundError) as error:
+            print(f"{name}: {type(error).__name__}: {str(error)[:60]}")
+```
+
+The next cell groups bodies into a `CaseObstacles` and validates the immersed-boundary options. A body
+with `enforcement: link_wall` is a bare geometry. A body with `enforcement: continuum_ibm` is a
+`ContinuumIBMObstacle` that holds the geometry and its options.
+
+```{python}
+#| label: case-set
+from pydantic import ValidationError
+
+from neurde.api.obstacles import CaseObstacles, ContinuumIBMObstacle, ContinuumIBMSpec
+
+ring_geometry = Cylinder(
+    center=[30.5, 15.5], radius=3.0, spatial_grid=GRID, numeric=numeric, boundary_spec=wall
+)
+immersed = ContinuumIBMObstacle(
+    geometry=ring_geometry,
+    control_id="ring",
+    ibm=ContinuumIBMSpec(delta="peskin_3", marker_spacing=0.8),
+)
+case_obstacles = CaseObstacles(link_walls=(cylinder, box), continuum_ibm=(immersed,))
+print(bool(case_obstacles), bool(CaseObstacles(link_walls=(), continuum_ibm=())))
+print(
+    "cells:",
+    int(case_obstacles.link_wall_mask.sum()),
+    int(case_obstacles.continuum_ibm_mask.sum()),
+)
+
+spec = ContinuumIBMSpec()
+print(spec.delta, spec.interior, spec.transfer, spec.marker_spacing)
+bad_specs = (
+    {"thermal": "isothermal"},
+    {"marker_spacing": 0.0},
+    {"transfer": "onesided", "target_reconstruction": True},
+    {"colour": "red"},
+)
+for bad in bad_specs:
+    try:
+        ContinuumIBMSpec(**bad)
+    except ValidationError as error:
+        print(bad, "->", error.errors()[0]["msg"])
+```
+
+`ContinuumIBMSpec()` is the body that the defaults state: the `peskin_4` kernel, a fluid interior and
+two-sided (`isotropic`) transfers. The IBM manager of a solver builds the markers, `delta_s`, `normals` and
+the stencil when it sets the body up. The next section builds some of them by hand.
+
+## Compose it
+
+The module has one registry, `DELTA_KERNELS`. The cell in [Your own kernel](#your-own-kernel) shows what a
+plugin does with it. The other cells show how the names work together. They start from an authored
+obstacle, place markers on its surface and transfer a field to them with the kernels.
+
+### The delta kernels
+
+Each kernel states a support, a stencil width and the constant `C_s`. The weights of the stencil nodes
+around a marker sum to 1, wherever the marker lies. The table prints the sum for an offset of `0.3`.
+
+```{python}
+#| label: kernels
+from neurde.api.obstacles import DELTA_KERNELS, get_delta_kernel
+
+KERNELS = tuple(DELTA_KERNELS)
+print(len(KERNELS), "registered kernels")
+nodes = torch.arange(-4, 5, dtype=torch.float64)
+for name in KERNELS:
+    kernel = get_delta_kernel(name)
+    partition = kernel.phi(0.3 - nodes).sum().item()
+    print(
+        f"{kernel.name:14s} support {kernel.support} width {kernel.stencil_width}"
+        f" C_s {kernel.C_s:.4f} omega_opt {kernel.omega_opt:.4f} sum {partition:.6f}"
+    )
+print(get_delta_kernel() is get_delta_kernel("peskin_4"))
+```
+
+`omega_opt` is the acceleration `1 / C_s` of the accelerated direct forcing, which the option
+`acceleration: auto` of `ContinuumIBMSpec` takes.
+
+### Markers on a body
+
+The next cell places markers on the surface of the cylinder of the first cell and interpolates a linear
+field to them. It reads `sprint_error` for the weights `delta_s`, the arc length that one marker covers.
+The residual shows why `weight_calibration` exists: weights from the geometric spacing leave a residual
+that is not small.
+
+```{python}
+#| label: markers
+import math
+
+from neurde.api.obstacles import interpolate_at_markers, sprint_error
+
+cylinder.move_to(torch.tensor(in_cells["center"], dtype=torch.float64))
+n_markers = math.ceil(2 * math.pi * cylinder.radius / 0.8)
+theta = torch.arange(n_markers, dtype=torch.float64) * 2 * math.pi / n_markers
+ring = cylinder.center + cylinder.radius * torch.stack(
+    [torch.cos(theta), torch.sin(theta)], dim=-1
+)
+delta_s = torch.full((n_markers,), 2 * math.pi * cylinder.radius / n_markers, dtype=torch.float64)
+print("markers:", tuple(ring.shape))
+
+ix = torch.arange(GRID[0], dtype=torch.float64).view(-1, 1).expand(*GRID)
+iy = torch.arange(GRID[1], dtype=torch.float64).view(1, -1).expand(*GRID)
+field = (2.0 * ix + 3.0 * iy).view(1, 1, *GRID)  # shape (B, C, nx, ny)
+exact = 2.0 * ring[:, 0] + 3.0 * ring[:, 1]
+transfers = {}
+for name in ("peskin_3", "peskin_4", "peskin_6", "cosine_1_5", "yang_peskin_4"):
+    values = interpolate_at_markers(field, ring, kernel=name)
+    residual = sprint_error(ring, delta_s, spatial_grid=tuple(GRID), kernel=name)
+    transfers[name] = (float((values[0, 0] - exact).abs().max()), float(residual.max()))
+    print(
+        f"{name:14s} shape {tuple(values.shape)} linear error {transfers[name][0]:.1e}"
+        f" sprint residual {transfers[name][1]:.3f}"
+    )
+```
+
+Four of the five kernels reproduce the linear field at the markers to round-off. The kernel `cosine_1_5`
+does not: its error is of the order of `0.1`. The page of the kernels in the module header of
+`neurde/ibm/delta.py` gives the source of each kernel.
+
+A weight that makes the residual vanish for a row of markers on grid nodes is `omega_opt`. On a row at
+`y = 6` with a marker on every node, `sprint_error` is `1 - C_s` for the weight 1 and zero for `1 / C_s`.
+
+```{python}
+#| label: weights
+row = torch.stack(
+    [
+        torch.arange(16.0, dtype=torch.float64),
+        torch.full((16,), 6.0, dtype=torch.float64),
+    ],
+    dim=-1,
+)
+peskin_4 = get_delta_kernel("peskin_4")
+row_residual = {}
+for label, weight in (("1", 1.0), ("omega_opt", peskin_4.omega_opt)):
+    weights = torch.full((16,), weight, dtype=torch.float64)
+    error = sprint_error(row, weights, spatial_grid=(16, 12), kernel=peskin_4)
+    row_residual[label] = float(error.max())
+    print(f"weight {label:9s} {weight:.4f}: residual {row_residual[label]:.3e}")
+print("1 - C_s =", 1.0 - peskin_4.C_s)
+```
+
+### Calibrated weights
+
+`calibrate_lagrangian_weights` solves for weights that bring the residual down. The cell calibrates the
+markers of the cylinder with the four methods. `none` returns the geometric `delta_s`. It then spreads a
+unit marker value with each set of weights through `spread_from_markers`. The spread field sums to the sum
+of the weights, because the weights of the kernel around a marker sum to 1.
+
+```{python}
+#| label: calibrate
+from neurde.api.obstacles import calibrate_lagrangian_weights, spread_from_markers
+
+grid = tuple(GRID)
+calibrated = {}
+for method in ("none", "diagonal", "row_sum", "reciprocal"):
+    marker_weights = calibrate_lagrangian_weights(
+        ring, spatial_grid=grid, method=method, geometric_delta_s=delta_s
+    )
+    worst = float(sprint_error(ring, marker_weights, spatial_grid=grid).max())
+    calibrated[method] = (marker_weights, worst)
+    print(
+        f"{method:10s} weights {float(marker_weights.min()):7.3f} to"
+        f" {float(marker_weights.max()):6.3f} residual {worst:.2e}"
+    )
+
+unit_values = torch.ones(1, 1, n_markers, dtype=torch.float64)
+spread_totals = {}
+for method, (marker_weights, _) in calibrated.items():
+    spread_field = spread_from_markers(unit_values, ring, marker_weights, spatial_grid=grid)
+    spread_totals[method] = (float(spread_field.sum()), float(marker_weights.sum()))
+    print(f"{method:10s} spread {tuple(spread_field.shape)} total {spread_totals[method][0]:.6f}")
+```
+
+The `reciprocal` weights reach round-off, and some of them are negative. The `row_sum` weights stay
+positive and leave a small residual. The `diagonal` weights leave a residual larger than the geometric ones
+here.
+
+### A one-sided transfer
+
+A one-sided transfer needs the markers' outward normals. The `onesided_mls` transfer also needs an
+`MlsStencil`. `transfer_kwargs()` of a `ContinuumIBMObstacle` checks that the state is complete and
+returns the keyword arguments of the transfer calls. The cell first writes a toy stencil of four
+neighbours that weigh `0.25` each, and `interpolate_at_markers` reads it in place of the product kernel.
+Then `build_mls_stencil` builds the real one for the markers of the cylinder from their normals.
+
+```{python}
+#| label: mls
+from neurde.api.obstacles import MlsStencil, build_mls_stencil
+
+stencil = MlsStencil(
+    indices=torch.tensor([[[4, 4], [5, 4], [4, 5], [5, 5]]]),
+    weights=torch.full((1, 4), 0.25, dtype=torch.float64),
+    mask=torch.ones(1, 4, dtype=torch.bool),
+    basis="constant",
+)
+marker = torch.tensor([[4.5, 4.5]], dtype=torch.float64)
+mean = interpolate_at_markers(field, marker, mls_stencil=stencil)
+print("mls value:", mean.flatten().tolist(), "node mean:", field[0, 0, 4:6, 4:6].mean().item())
+
+normals = torch.stack([torch.cos(theta), torch.sin(theta)], dim=-1)  # outward, solid to fluid
+built = build_mls_stencil(ring, normals, spatial_grid=tuple(GRID), basis="linear")
+print(tuple(built.indices.shape), tuple(built.weights.shape), built.basis)
+mls_values = interpolate_at_markers(field, ring, mls_stencil=built)
+print("shape functions sum to", round(float(built.weights.sum(-1).mean()), 9))
+print("linear field error", f"{float((mls_values[0, 0] - exact).abs().max()):.1e}")
+
+body = ContinuumIBMObstacle(
+    geometry=cylinder, control_id="mls", ibm=ContinuumIBMSpec(transfer="onesided_mls")
+)
+try:
+    body.transfer_kwargs()
+except ValueError as error:
+    print(error)
+body.normals = normals
+body.mls_stencil = built
+transfer = body.transfer_kwargs()
+print(sorted(transfer), transfer["onesided"], transfer["onesided_side"])
+```
+
+### The pose of a body
+
+A checkpoint keeps the pose of each body, and a resume puts the geometry back. The cell builds a
+`BoundObstacle` around a cylinder and reads its pose. It converts the pose to the checkpoint mapping and
+back. It then restores a second body from the pose. The restore does not touch the wall velocity, which the
+family of the body sets.
+
+```{python}
+#| label: pose
+from neurde.api.obstacles import BoundObstacle, ObstaclePose
+
+pose_geometry = Cylinder(
+    center=[14.5, 15.5], radius=4.0, spatial_grid=GRID, numeric=numeric, boundary_spec=wall
+)
+bound = BoundObstacle(
+    geometry=pose_geometry, wall_velocity=torch.tensor([0.1, 0.0], dtype=torch.float64)
+)
+print("subclass:", issubclass(ContinuumIBMObstacle, BoundObstacle))
+pose = bound.pose()
+print(pose)
+stored = pose.to_checkpoint()
+print(stored, ObstaclePose.from_checkpoint(stored) == pose)
+
+restarted = BoundObstacle(
+    geometry=Cylinder(
+        center=[5.5, 5.5], radius=2.0, spatial_grid=GRID, numeric=numeric, boundary_spec=wall
+    )
+)
+restarted.restore_geometry(ObstaclePose(center=(20.5, 15.5), parameters={"radius": 3.0}))
+print(restarted.geometry.center.tolist(), restarted.geometry.radius, restarted.driven)
+print("wall velocity:", restarted.wall_velocity, "box centre:", BoundObstacle(geometry=box).pose().center)
+```
+
+A `Box` has no centre, so its pose holds `center=None`.
+
+### An airfoil
+
+A section is a polygon in units of the chord. The cell builds the outline of a 2412 section, differentiates
+the area of a modified section with respect to its parameters, and rasterizes a pitched 0012 section on a grid.
+The outline of a section starts at the leading edge, runs along the lower surface to the trailing edge, and
+returns along the upper surface. It is counter-clockwise.
+
+```{python}
+#| label: airfoil
+from neurde.api.obstacles import (
+    Airfoil,
+    AirfoilSection,
+    ModifiedFourDigitThickness,
+    NoCamber,
+    parse_designation,
+)
+
+cpu = torch.device("cpu")
+outline = parse_designation("2412").polygon(400, dtype=torch.float64, device=cpu)
+print("vertices:", tuple(outline.shape), " first:", outline[0].tolist())
+
+
+def area(polygon: torch.Tensor) -> torch.Tensor:
+    x, y = polygon[:, 0], polygon[:, 1]
+    return 0.5 * (x * y.roll(-1) - x.roll(-1) * y).sum()
+
+
+thickness = torch.tensor(0.12, dtype=torch.float64, requires_grad=True)
+position = torch.tensor(0.45, dtype=torch.float64, requires_grad=True)
+section = AirfoilSection(ModifiedFourDigitThickness(thickness, position, 6.0), NoCamber())
+section_area = area(section.polygon(400, dtype=torch.float64, device=cpu))
+d_thickness, d_position = torch.autograd.grad(section_area, [thickness, position])
+area_value = section_area.detach()
+print("area:", round(float(area_value), 5), " d area / d thickness:", round(float(d_thickness), 4))
+print("area / thickness:", round(float(area_value / 0.12), 4), " d area / d position:", float(d_position))
+
+flat = Airfoil("0012", 60.0, [40.0, 50.0], [200, 100], numeric, wall)
+pitched = Airfoil("0012", 60.0, [40.0, 50.0], [200, 100], numeric, wall, angle_of_attack_deg=10.0)
+print("solid cells:", int(flat.mask.sum()), int(pitched.mask.sum()))
+print("0.08221 c^2 =", round(0.08221 * 60**2, 1))
+pitched.apply_params({"chord": 90.0, "leading_edge.y": 52.0})
+print("after apply_params:", int(pitched.mask.sum()))
+thicker = Airfoil("0012", 60.0, [40.0, 50.0], [200, 100], numeric, wall, thickness=0.15)
+print("thickness 0.15:", int(thicker.mask.sum()), " 0.08221 / 0.12 * 0.15 c^2 =", round(0.08221 / 0.12 * 0.15 * 60**2, 1))
+```
+
+The area of a section is linear in the thickness ratio, so the derivative with respect to it is the area over the
+thickness. The count of solid cells differs from 0.08221 c² by the staircase of the cell edge and by the thin
+columns that the mask clears. The mask is a step function of the parameters. The outline is smooth in them.
+
+### Your own kernel
+
+`DELTA_KERNELS` is a plain dict. A script can pass its own `DeltaKernel` object, because both
+`get_delta_kernel` and the transfer functions accept one. It can also add the kernel to the dict under its
+name, and then `get_delta_kernel` and the `kernel` argument take the name. The field `ibm.delta` of
+`ContinuumIBMSpec` takes it too. The field checks its name against the dict when you validate the case. A case can name the new kernel
+only after you register the kernel. The spec refuses an unknown name and lists the registered ones. The kernel
+below is the hat function, which interpolates a linear field exactly and needs a stencil of two nodes.
+The cell removes the entry when it ends, so the registry is as it was.
+
+```{python}
+#| label: own-kernel
+from neurde.api.obstacles import DELTA_KERNELS, DeltaKernel
+
+
+def hat(r):
+    return torch.clamp(1.0 - torch.abs(r), min=0.0)
+
+
+hat_kernel = DeltaKernel(name="hat", support=1.0, stencil_width=2, phi=hat, C_s=2.0 / 3.0)
+points = torch.tensor([[5.3, 4.6], [8.0, 6.25], [7.0, 3.0]], dtype=torch.float64)
+exact_points = [2.0 * x + 3.0 * y for x, y in points.tolist()]
+values = interpolate_at_markers(field, points, kernel=hat_kernel).flatten().tolist()
+print(get_delta_kernel(hat_kernel) is hat_kernel)
+print([round(v, 9) for v in values], [round(v, 9) for v in exact_points])
+try:
+    get_delta_kernel("hat")
+except ValueError as error:
+    print(str(error)[:60])
+try:
+    ContinuumIBMSpec(delta="hat")
+except ValidationError as error:
+    print("ibm.delta:", error.errors()[0]["msg"])
+
+DELTA_KERNELS["hat"] = hat_kernel
+try:
+    registered = list(DELTA_KERNELS)
+    by_name = interpolate_at_markers(field, points, kernel="hat").flatten().tolist()
+    print(registered[-2:], get_delta_kernel("hat") is hat_kernel, by_name == values)
+    print("ibm.delta:", ContinuumIBMSpec(delta="hat").delta)
+finally:
+    del DELTA_KERNELS["hat"]
+print("after clean-up:", "hat" in DELTA_KERNELS, len(DELTA_KERNELS))
+```
+
+The value `C_s` of a kernel you write is yours to supply. The registered kernels hold the identity
+`Σ_j φ(r - j)² = C_s` for every offset `r`. A hat kernel does not, so its `C_s` is only a placeholder
+here, and `omega_opt` has no meaning for it.
+
+### A mesh asset
+
+`load_mesh_geometry` reads a mesh file and returns a Trimesh. The cell writes a tetrahedron to a
+temporary directory, loads it and shows the refusal of a `node` on a single mesh. It then builds a `Mesh`
+obstacle from the same file, ten cells per asset unit, and counts the solid cells. The same file on a 2D grid
+gives the shadow of the body on the plane. A mesh that holds no whole z coordinate has no cell there, and a 2D grid refuses it.
+
+```{python}
+#| label: mesh
+import tempfile
+from pathlib import Path
+
+from neurde.api.obstacles import Mesh, load_mesh_geometry
+
+with tempfile.TemporaryDirectory() as folder:
+    asset = Path(folder) / "tetrahedron.obj"
+    asset.write_text(
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 2 3 4\nf 3 1 4\n"
+    )
+    mesh = load_mesh_geometry(asset)
+    print(len(mesh.vertices), len(mesh.faces), mesh.is_watertight, round(float(mesh.volume), 6))
+    try:
+        load_mesh_geometry(asset, node="body")
+    except ValueError as error:
+        print(type(error).__name__, str(error).split(" requested")[0])
+
+    placement = dict(path=str(asset), numeric=numeric, boundary_spec=wall)
+    mesh_obstacle = Mesh(
+        **placement, spatial_grid=GRID3, scale=10.0, translate=[3.0, 3.0, 3.0]
+    )
+    print(tuple(mesh_obstacle.mask.shape), int(mesh_obstacle.mask.sum()), mesh_obstacle.lattice_origin)
+    shadow = Mesh(**placement, spatial_grid=GRID3[:2], scale=10.0, translate=[3.0, 3.0, 3.0])
+    print("on a 2D grid:", int(shadow.mask.sum()))
+    try:
+        Mesh(**placement, spatial_grid=GRID3[:2], scale=0.4, translate=[3.0, 3.0, 3.2])
+    except ValueError as error:
+        print(type(error).__name__, str(error).rsplit("; ", 1)[1].rstrip(")"))
+```
+
+A cell is solid when its centre is inside the mesh. A centre on a face of the mesh counts for the face on its low side. So a
+body of `n` whole cells holds `n` cells along each axis. The asset has the volume 1/6, which is 167 cells at ten cells per unit.
+The corner sits on a cell centre, and the faces lie on whole cell coordinates. The three faces at the corner are low faces, so their
+centres count. The sloped face is a high face, so its centres do not. The count is 220, the cells whose offsets from the corner cell sum
+to at most 9. A 2D grid takes the OR over the z coordinates of the cells, which leaves a triangle of 55 cells.
+
+A `Mesh` obstacle of a case resolves its path, loads the file as the function does, checks that the surface is
+watertight and voxelizes it. [Mesh obstacles](../lattice-boltzmann/meshes.qmd) says how to build and place an asset.
+
+## See also
+
+- [LBM obstacle walls](../lattice-boltzmann/obstacle-walls.qmd): the `obstacles` block, the wall policies and the moving obstacles of a case.
+- [Mesh obstacles](../lattice-boltzmann/meshes.qmd): the `Mesh` kind, its coordinates and how to make an asset.
+- [Continuum IBM in the LBM](../lattice-boltzmann/continuum-ibm.qmd): the options of `ContinuumIBMSpec`, the algorithm and the weight calibration.
+- [Immersed boundary](../kinetic-theory/immersed-boundary.qmd): the method and its application to the LBM and the DUGKS.
+- [Forcing and immersed boundaries](../tutorials/forcing-and-ibm.qmd): the operator guide for the case YAML.
+- [Positions in a case](../config/case-blocks.qmd#where-things-are-positions-in-a-case): the cell-centre convention that `in_cells` follows.
+- [Boundaries in Python](boundaries.qmd): the `WallConditionConfig` that every geometry takes, and [the public API](index.qmd).
+- [Using Neurde from Python](../tutorials/library.qmd): the build of a run in Python.
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.obstacles`.

@@ -1,0 +1,139 @@
+---
+title: "Experiment: Neural Equilibria"
+date: 2026-11-16
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+# Neural Equilibria for Long-Term Prediction: the experiment
+
+`experiments/neural_equilibria/` runs the compressible-flow experiments of *Neural Equilibria for
+Long-Term Prediction of Nonlinear Conservation Laws* and their baselines. The directory follows version 2 of the paper [@LaraBenitez2025]. It runs them as one
+[pipeline](../campaigns/grids.qmd#pipelines):
+
+```bash
+# what each stage would run, in order (nothing is launched)
+python -m neurde.campaigns.grid.run experiments/neural_equilibria/pipeline.yaml \
+    launch=perlmutter_regular paths.data_root=$SCRATCH/neurde-data --dry-run
+
+# the data first, or one stage at a time
+python -m neurde.campaigns.grid.run experiments/neural_equilibria/pipeline.yaml \
+    launch=perlmutter_regular --stage data
+
+# where it stands
+python -m neurde.campaigns.grid.run experiments/neural_equilibria/pipeline.yaml --status
+```
+
+The pipeline composes. Its stages ran as a smoke run on a small shock tube (a few epochs on 80
+steps). The pipeline does not yet have a run at the size below, so it carries no result. There is no
+`tables.py` for it.
+
+## What it runs
+
+The three problems are the paper's. They are the **Sod shock tube** in a subsonic regime (`sod/subsonic`) and
+in a transonic one (`sod/transonic`). The third is the **supersonic flow past a cylinder** at Mach 1.8 and
+Re = 300 (`flow_around_objects/cylinder`). The data of each is one simulation of the repository's own
+case, recorded at every step and compressed. A shock tube has 5 000 steps (the paper's extrapolation
+tests reach step 4 000), and the cylinder has 1 000. A model trains on the first 500 steps.
+
+| Stage | Task | Points | Waits on |
+| ----- | ---- | ------ | -------- |
+| `data` | `simulate` | 3 problems | |
+| `pretrain` | `train_component` | 3 | `data` |
+| `learned_closure` | `train_solver` | 2 (the shock tubes) | `pretrain` (`weights.G`) |
+| `learned_closure_cylinder` | `train_solver` | 1 | `pretrain` (`weights.G`) |
+| `learned_closure_eval`, `learned_closure_cylinder_eval` | `eval` | 2, 1 | `learned_closure`, `learned_closure_cylinder` |
+| `numerical` | `eval` | 3 | `data` (read by its file) |
+| `corbetta_static`, `corbetta` | `train_solver` | 3 each | `data`. `corbetta` also waits on the stage before (`weights.solver`) |
+| `corbetta_eval` | `eval` | 3 | `corbetta` |
+| `fno`, `fno_eval` | `train_surrogate`, `eval` | the subsonic shock tube, 12 models | `data` |
+
+**LB+learned closure** (`model=learned_closure_mlp_g`) trains in the paper's two stages [@LaraBenitez2025, Appendix D.4].
+The first stage trains the closure of G alone from the equilibria of the training steps, taken in any order (`pretrain`).
+The second stage trains it inside the solver through rollouts (`learned_closure` for the shock tubes, `learned_closure_cylinder` for the
+cylinder). The two stages are the paper's, but the second stage's horizon is not (see
+below). F is the repository's
+`extended` equilibrium, as in the paper. G is the learned closure, 4 × 32 (4 × 64 for the transonic
+case [@LaraBenitez2025, Table 2]) with GELU.
+
+**The polynomial baseline** (`numerical`) is the numeric solver. It uses the repository's `extended`
+equilibrium for G in place of the Levermore closure that made the data.
+
+**The Corbetta collision** (`model=corbetta`, `corbetta_*`) is the MLPsym+cons surrogate of the
+paper's Appendix F.1 in version 2 [@LaraBenitez2025]. It is built from the Corbetta surrogate [@Corbetta2023] as
+`model.collision`. It trains in the same two stages on the same steps. The network predicts the post-collision
+populations of F and G, which are the training target.
+
+**The FNO** (`fno`) takes the grid of the paper's Table 3 [@LaraBenitez2025]. The lifting width is 128 or 256. The modes are 128, 256 or 512
+along the tube and 3 across. The layers are 4 or 8. The optimizer is AdamW (weight decay 1e-4) with a one-cycle rate
+that peaks at 1e-3. The gradient clip is 1, the batch is 4, and the run lasts 500 epochs with a patience of 100.
+
+## One run, flat
+
+`experiments/neural_equilibria/train.yaml` is the closure of G inside the solver on the subsonic shock tube (the `learned_closure` stage). It writes out every value, with a note on where each block comes from. It is a Hydra config of its own, so a single run needs no pipeline:
+
+```bash
+python -m neurde.apps.train --config-dir experiments/neural_equilibria --config-name train \
+    launch.device=cpu weights.G=<run directory of the pretrain stage>
+```
+
+The pipeline gives this run the closure of its `pretrain` stage and the dataset of `data`. The file does not carry them, and it names them at the top. `python scripts/flat_run.py` generates the file from the pipeline. A test fails when the file is stale or composes to a run other than the pipeline's.
+
+## What it writes
+
+The layout is as in [Entropic learned closure](entropic-learned-closure.qmd#what-it-writes). Datasets sit under `paths.data_root`,
+runs sit under `{run_root}/neural_equilibria/{stage}/{point id}/`, and each stage has a `results.csv`.
+
+## Against the paper
+
+The table shows what the pipeline reproduces and what it does not. `pipeline.yaml` holds each value that the paper states and the pipeline sets.
+
+| The paper | Here |
+| --------- | ---- |
+| Datasets of the authors | Not used. The cases are the repository's (`simulations/sod/`, `flow_around_objects/cylinder`). They carry the values of the authors' code where it differs from the paper's text (a subsonic shift of 0.057 against 0.06). The exception is the subsonic right density, which is 1.8 against the text's 2.5 and the authors' code's 2.0. That density reproduces the paper's Mach figure. At t = 700 the exact solution has plateaus of 0.115 and 0.266 and the contact and shock at x = 1548 and 1697, against the figure's 0.112 and 0.265 and about 1550 and 1705 (`c = sqrt(gamma T)`). A density of 2.0 gives 0.099 and 0.234, and 2.5 gives 0.065 and 0.164. Nothing in the text or code states 1.8, so the repository infers it from the figure |
+| Polynomial g^eq [@LaraBenitez2025, Eq. 53], the baseline of Section 2.3 | The repository's `extended` closure. **The pipeline does not reproduce the paper's Eq. 53, on purpose.** Against the second moment, Eq. 53 is off by 0.29 to 0.61 in the states probed (lattice aliasing). `extended` matches to roundoff, and the Levermore closure is off by 0.29 in the transonic states. The row carries the label of the repository's own closure |
+| Two training stages: AdamW at 1e-3 halved every 100 epochs for 500 epochs, then 1e-4 on the same schedule, Nr = 25 | The first stage as stated. The second stage as stated for the **cylinder** only, except its length, which the paper does not give: 100 epochs. The repository's scheduler counts optimizer steps, so a point states 100 epochs as steps. That is 6 200 for a stage of batches of 8 over 500 steps, and 47 500 for a rollout of 25 steps over 500 in batches of 1. The loader drops the last incomplete batch. A test pins these numbers. **The pipeline reads the "factor of 12" of the text as 1/2** |
+| (the second stage of the shock tubes, not stated as such) | **The authors' own configs, not the paper's text.** The `train.yaml` files of the Sod cases (2025-11-28 to 2026-06-29, `git log -- experiments/sod/subsonic/configs/train.yaml`, deleted in commit `84c0dec7d`) train the closure through a horizon. The cases now live in `simulations/sod/`. The horizon grows over 1, 2, 3, 5, 7, 10, 15, 20 and 30 steps. It moves on early after 25 (subsonic) or 5 (transonic) epochs without a better validation loss. The batch is 32. The one-cycle schedule has a peak of 3e-6 (subsonic) or 1e-4 (transonic), over 8 000 and 6 000 epochs. The last horizon takes the budget the others leave (600 and 3 250 epochs), as the entropic pipeline's does. The pipeline takes the epoch budgets and the patience from the first version (commit `e6f2023e7`, 2025-11-28) and the peaks from the later ones. The later versions set 5 000 epochs, no patience and a transonic peak of 1e-4 instead of 1e-5. A fixed Nr = 25 trained on a shock tube was the version of June 2025. The authors' configs above came later, and they train through a horizon instead |
+| TVD regularisation for the transonic case, with a linearly increasing weight [@LaraBenitez2025, Appendix E.2] | **A constant weight, at a scale the recipe's default does not give.** The shock tubes train with the term on at 1e8. The recipe's 0.1 is a mean over space, so it is a tiny weight on 3001 cells and the term does nothing. The authors' term is a sum over space with weight 15, and 1e8 is that weight in this term's units. The cylinder reports the term. The linear schedule is not implemented. The term only acts in the rollout stage. At one step ahead it is zero |
+| The subsonic shock tube trained without TVD (the authors' case 1) | **The pipeline trains it with TVD.** In this repository's solver the subsonic stage fails within a few hundred steps of a forecast without the term. With the term at 1e8 or 1e9 every checkpoint of two starts stayed finite to 1000 steps. The authors' case 1 has no term, at a right density of 2.0 in their code. This repository's 1.8 is a stronger shock (pressure ratio 2.22 against 2.00, shock Mach 1.26 against 1.22). Whether a weaker shock needs the term is not tested |
+| Case lengths: the long runs need N > 500 steps | 5 000 for a shock tube and 1 000 for the cylinder, which is the repository's choice. The splits are fractions (500 / 200 / rest of the shock tube, 500 / 200 / 300 of the cylinder). The pipeline does not include the cylinder's extrapolation test (trained on 150 steps) |
+| The Corbetta baseline [@Corbetta2023]: a 9 × 50 × 50 × 50 × 9 network with biases, 6 059 parameters, D8 symmetrisation and the algebraic conservation correction, a relative error loss | The same layers and parameter count. The group of isometries fixes the lattice shift (2 for the shock tubes' shift along the tube, not 8). The correction has minimum norm. The loss is the MSE on the populations that the paper's Table 5 states, not Corbetta's relative error. **G is its own network that conserves its sum alone. The paper does not state what it did for G.** The case's stabilizer is off (a learned F relaxes by itself). The lattice corrections of the physics stay exact on top (a per-cell network cannot represent them). The paper reports this baseline unstable at about step 550. **The pipeline does not check this** |
+| ContinuousNet | Not built. The paper leaves open its derivative network, its loss, its optimizer and how it treats block boundaries |
+| FNO: (ρ, u, T), palindromic padding | `surrogate.observables=[density,velocity,temperature]` (4 channels, the velocity having two components) and `bc_mode: reflect`. The repository **assumes** that `reflect` is the same extension. |
+
+**Provenance of the measured numbers.** The exact Riemann solution of `sod/subsonic` at t = 700 gives the Mach plateaus and the positions of the Sod row. The solver is `neurde.reference.riemann.exact_riemann`, and the numbers date from 2026-11-20. A probe that is not part of the repository measured the second-moment errors of the polynomial row on 2026-11-16. It used the states probed of the shock tubes. The test `test_a_schedule_halves_the_rate_every_hundred_epochs_of_its_stage` in `tests/experiments/test_pipelines.py` recomputes the 6 200 and 47 500 optimizer steps. It dates from 2026-11-16.
+
+## Caveats of the shock-tube stage
+
+The second stage of the shock tubes differs from what the authors wrote. These points apply to it.
+
+- **One setup supports the scale.** The runs of 1e8 and 1e9 used the subsonic shock tube and a fixed window
+  of 25 steps. The right density was 1.8, with two starts and forecasts in fp64. The curricula of
+  `pipeline.yaml` have no run with it.
+- **The scale depends on the grid.** The term is a mean over space. A case with another grid, or a scale
+  from another case, needs its own value. A weight that does not depend on the grid is future work.
+- **The transonic scale is a conversion.** It is the authors' weight 15 written in this term's units.
+  The transonic case has no run with it.
+- **Too large a scale costs accuracy.** At 1e10 the density error doubles and the temperature error triples.
+  At 1e7 the term is too weak.
+- **The data come from the fixed solver.** The top tier of the piecewise stabilizer was `tau` until
+  commit `967ac57bc` and is `2 tau` now. The identity key of a dataset does not hold the code. Delete
+  the datasets made before that commit and run the `data` stage again.
+- **Forecast in fp64.** A forecast with a network in bf16 adds rounding to the exponent of G
+  that is large against the term's effect.
+
+The measurements and the run set are in
+[the research note](https://github.com/khegazy/kinet/blob/main/docs/notes/research/sod_instabilizer_total_variation.md).
+
+## Not yet
+
+The pipeline does not yet have the tables (the errors of Section 2.3 [@LaraBenitez2025] and the figures that overlay a profile on the reference).
+It does not yet have the paper's cylinder extrapolation test, the TVD schedule, a TVD weight that does not depend on the grid or ContinuousNet.

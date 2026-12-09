@@ -1,0 +1,9 @@
+# Pressure-sensor shock viscosity: a viscosity that follows the curvature of the pressure,
+# added to the collision's [@Lerogeron2025, Eqs. A5-A6]. Zero in smooth flow, so a cell
+# there is as it was.
+#
+# Selected via: +subgrid/shock@case.subgrid.shock=pressure_sensor
+#
+# coefficient (s_c): cells^2 per step of added viscosity per unit of sensor; 0 is none.
+type: pressure_sensor
+coefficient: 1.0

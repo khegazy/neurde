@@ -1,0 +1,430 @@
+---
+title: "Randomized Pretraining"
+date: 2026-06-22
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    roles: [Writing – original draft, Conceptualization, Software]
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://home.alexk101.dev
+  - name: noecaneva
+---
+
+A numeric closure computes the equilibrium of a population from the observables. A learned closure learns that function. So the training code can generate the training data of a closure, and the data needs no rollout file. The data stream has no end, and it never reuses a sample.
+
+Every target comes from a numeric closure with a known form (`levermore`, `mhd_f`, `polynomial`, ...). Neurde generates the training data in two steps. It draws the observables at random, and then the numeric closure computes the equilibrium targets.
+
+Only `task=train_component` has the `synthetic` recipe. Each sample is one frame: a state and its equilibrium. So the method serves the single-step pretraining of a closure.
+
+At a high level, pretraining a learned closure on synthetic data has four steps:
+
+1. **Sample** random observables, or populations, on a grid.
+2. **Compute targets** with the reference equilibrium of the closure (`mhd_f`, `levermore`, ...).
+3. **Train** the closure to predict the equilibrium `<label>eq` (for example `Feq`) from the input observables.
+4. **Finetune** on real simulation data with `weights.<label>=<pretrain run or checkpoint>`.
+
+The validation loss of a pretraining run measures the fit on a fixed panel of `valid_num_samples` states from the same preset. It shows whether the closure learns. It does not show the performance on the real dataset. Evaluate every pretrained closure on the downstream task. That evaluation shows whether the ranges of the preset suit the task.
+
+## Generation modes
+
+A sampling preset sets `generation_mode` to `macroscopic` or `mesoscopic`. The default is `macroscopic`.
+
+In `macroscopic` mode, the dataset draws the observables (the mass, `velocity`, `temperature` and, for MHD, `magnetic_field`). The mass is the one that the physics names: `density` for a gas, `height` for a shallow layer, and the profile names its block the same way. It computes the equilibrium target from them with the reference closure.
+
+In `mesoscopic` mode, the dataset draws positive populations. Each population is $\exp(a_0 + \sum_d a_d c_d)$ over the lattice velocities $c$. A 2-D lattice adds the cross moment $c_x c_y$ as a fourth function. The physics then recovers the observables from the populations with `finalize_step_observables`. The reference closure computes the target from the recovered observables.
+
+The coefficients $a$ are uniform in `mesoscopic.coeff_range` (default `[-0.1, 0.1]`). Each cell and each population draws its own.
+
+| Mode              | What the dataset draws                      | Observables of a sample          | `sampling.parameters`    | `input_dists`                   |
+| ----------------- | ------------------------------------------- | -------------------------------- | ------------------------ | ------------------------------- |
+| **`macroscopic`** | $\rho$, u, T, (B for MHD)                   | Drawn                            | Supported                | `[]`                            |
+| **`mesoscopic`**  | Populations, in the form above              | Recovered from the populations   | Refused (`ValueError`)   | Every population of the physics |
+
+Both modes use `data_type: synthetic_equilibrium` and `is_temporal: false`.
+
+In both modes, the run gives the dataset the lattice and the physics of the case (`lattice_config` and `physics_config`). The `mesoscopic` mode ignores the `density`, `velocity`, `temperature` and `magnetic_field` blocks of the preset, and it logs a warning.
+
+A key that the synthetic dataset does not read fails the run. A misspelt name fails at compose. An `input_history_stride` above 1 fails when the dataset builds, and the message lists the keys that the dataset takes.
+
+In `mesoscopic` mode, the observables follow from `coeff_range`. Doubling the range doubles the spread of the recovered velocity on the MHD case. Read the marginals of the panel (see [Calibrating from rollouts](#calibrating-from-rollouts)).
+
+## Quick start (single experiment)
+
+The repository ships two synthetic cases. Each composes `neurde.apps.train` with `task=train_component recipe=synthetic`.
+
+### 1. Pretrain on synthetic data
+
+```bash
+python -m neurde.apps.train case=mhd/orszag_tang_vortex_synthetic_pretrain model=learned_closure_mlp_mhd \
+  task=train_component recipe=synthetic task.population=F launch.device=cuda
+```
+
+`recipe=synthetic` selects `configs/task/train_closure/synthetic.yaml`. It replaces the rollout dataloader with `learned_closure_synthetic`. The case names its sampling preset in its `defaults` list (`/sampling: mhd_macroscopic` here). `sampling=<preset>` on the command line chooses another.
+
+The run writes under `outputs/<group>/<case>/train_component/<job>/`. The folder `checkpoints/` holds the `*_save-optimal_step-<N>.pt` files and the alias `save-optimal.pt`.
+
+Choose the case, the model and the preset for your population and mode:
+
+- OTV F, macroscopic: the command above. The case default is `sampling=mhd_macroscopic`.
+- OTV F, mesoscopic: the same command with `sampling=mhd_meso`.
+- Cylinder G: `case=flow_around_objects/cylinder_synthetic_pretrain model=learned_closure_mlp_g task.population=G`. See [Examples in the repo](#examples-in-the-repo).
+
+The step budget is `task.train.loop.max_steps`, which `recipe=synthetic` sets to 625000. A resume continues the sample sequence where the checkpoint stopped.
+
+### 2. Finetuning
+
+Run the normal training with the pretrain run as the starting weights of the closure:
+
+```bash
+python -m neurde.apps.train case=mhd/orszag_tang_vortex model=learned_closure_mlp_mhd \
+  task=train_component task.population=F \
+  weights.F=outputs/mhd/orszag_tang_vortex_synthetic_pretrain/train_component/<pretrain job>
+```
+
+The finetune reads the rollout of `mhd/orszag_tang_vortex`. Simulate it first with `python -m neurde.apps.simulate case=mhd/orszag_tang_vortex`.
+
+A run reference loads the newest `*_save-optimal_step-*.pt` that the run holds for that component (see [Weights](../config/training.qmd#component-pretrain)). A checkpoint file also works.
+
+`weights` loads only when the run finds no resume bundle in its own `checkpoints/train/`. A run with a bundle resumes from it and ignores `weights`. For a clean load, delete `checkpoints/` under the finetune run directory.
+
+The pretrain checkpoint must be of the same component (`F`) and interface (activation, renormalization, inputs, lattice) as the finetune. Neurde refuses a mismatch by name. For example: `model.input_observables: checkpoint [...], this run [...]`.
+
+## Key YAML fields
+
+`recipe=synthetic` takes the dataset keys from `configs/dataloader/learned_closure_synthetic.yaml`. Override each with `task.train.dataset.<key>=<value>`. Training is an infinite on-the-fly stream, and `loop.max_steps` ends it.
+
+| Key                 | Default                           | Meaning                                                                                      |
+| ------------------- | --------------------------------- | -------------------------------------------------------------------------------------------- |
+| `data_type`         | `synthetic_equilibrium`           | Selects the synthetic stream.                                                                |
+| `generation_mode`   | `macroscopic` (from the preset)   | `macroscopic` or `mesoscopic`.                                                               |
+| `batch_size`        | 8                                 | Samples in a batch over all ranks.                                                           |
+| `valid_num_samples` | 256                               | Size of the fixed validation panel, cut to whole batches.                                    |
+| `random_seed`       | 2025                              | Base seed of the draws. Each rank draws its own sequence.                                    |
+| `spatial_shape`     | The grid of the case              | Cells of a sample along each axis. Its length must equal the dimension of the lattice.       |
+| `cache_chunks`      | 4                                 | Chunks of `batch_size` samples that the dataset keeps. 0 turns the cache off.                |
+| `generation_device` | `cuda`                            | Device that draws the samples. `null` follows `launch.device`. A missing CUDA becomes CPU.   |
+| `input_observables` | `all`                             | Observables in the input of a sample. A list must equal that of the closure.                 |
+| `target_dists`      | `[<label>eq]`                     | The equilibrium of `task.population`.                                                      |
+| `sampling`          | The preset                        | The `sampling` block. A key set on the command line wins over the preset, key by key.        |
+
+The loop keys are `task.train.loop.max_steps` (625000) and `task.train.loop.epochs` (1). The epoch is the whole stream.
+
+A synthetic run needs `loop.max_steps` and a scheduler with step fields. The default is `fixed_warmup` with `warmup_steps` of 1000. `neurde.apps.check` refuses `OneCycleLR` and a `fixed_warmup` set in epochs. The length of `OneCycleLR` is the epochs times the steps of an epoch, which is one step for a synthetic stream. Every other scheduler counts the optimizer steps of its own fields. So `CosineAnnealingLR` with `T_max` passes.
+
+For example, a smaller sample and a larger batch:
+
+```bash
+python -m neurde.apps.train case=mhd/orszag_tang_vortex_synthetic_pretrain model=learned_closure_mlp_mhd \
+  task=train_component recipe=synthetic task.population=F \
+  task.train.dataset.batch_size=16 'task.train.dataset.spatial_shape=[64,64]'
+```
+
+**Mesoscopic-only** extras. The recipe sets `input_dists` to every population of the physics. The preset sets the coefficient range, and the command line overrides it:
+
+```bash
+python -m neurde.apps.train case=mhd/orszag_tang_vortex_synthetic_pretrain model=learned_closure_mlp_mhd \
+  task=train_component recipe=synthetic sampling=mhd_meso task.population=F \
+  'task.train.dataset.sampling.mesoscopic.coeff_range=[-0.05,0.05]'
+```
+
+## Sampling configuration
+
+The `sampling` block of a preset controls how the dataset draws the random observables before it computes the numeric targets. The repository ships nine presets in `configs/sampling/`:
+
+| Preset                             | Mode          | What it draws                                                                              |
+| ---------------------------------- | ------------- | ------------------------------------------------------------------------------------------ |
+| `acoustic_macroscopic`                   | `macroscopic` | `density` in `[0.8, 1.2]`, `velocity` with `max` 0.1.                                      |
+| `compressible_macroscopic`               | `macroscopic` | `density` in `[0.4, 2.2]`, `velocity` with `max` 0.4, `temperature` in `[0.15, 0.45]`.     |
+| `compressible_macroscopic_random_gamma`  | `macroscopic` | `compressible_macroscopic` plus `specific_heat_ratio` in `[1.2, 1.667]` per sample.              |
+| `compressible_macroscopic_support`       | `macroscopic` | Wide ranges and a `support` block: the whole support of the Levermore G closure.           |
+| `compressible_macroscopic_support_random_gamma` | `macroscopic` | `compressible_macroscopic_support` plus `specific_heat_ratio` in `[1.2, 1.667]` per sample. |
+| `compressible_riemann`             | `macroscopic` | The states of random Riemann problems, with `support` at 0.9.                              |
+| `shallow_water_macroscopic`              | `macroscopic` | `height` in `[0.8, 1.2]`, `velocity` with `max` 0.05.                                      |
+| `mhd_macroscopic`                        | `macroscopic` | `density` in `[0.8, 3.5]`, `velocity` and `magnetic_field` with `max` 1.0.                 |
+| `mhd_meso`                         | `mesoscopic`  | `mesoscopic.coeff_range` of `[-0.08, 0.08]`.                                               |
+
+A preset of your own is a file `configs/sampling/<name>.yaml` in your project. Choose it with `sampling=<name>`. You can **hand-pick** the values, or **inform** them with the calibration script (`scripts/calibrate_synthetic_sampling.py`) and then edit them.
+
+The calibration script requires a generated rollout from the experiment. It computes the distribution of the input fields from that rollout. With it, you write sampling blocks that match the input fields of your experiment. It also gives a starting point to widen a range, so that large unphysical values stay out of the draw.
+
+### Scalar fields: `density`, `temperature`
+
+Each cell gets an independent scalar draw.
+
+```yaml
+density:
+  distribution: uniform
+  low: 0.9987
+  high: 1.0015
+```
+
+| `distribution` | Keys          | Behavior                                                                                 |
+| -------------- | ------------- | ---------------------------------------------------------------------------------------- |
+| `uniform`      | `low`, `high` | Uniform on `[low, high)`. The bounds must be positive.                                   |
+| `constant`     | `value`       | Fixed field.                                                                             |
+| `normal`       | `mean`, `std` | Gaussian. The draw clamps at `min` when you set it, else at the smallest positive value. |
+| `log_uniform`  | `low`, `high` | Log-uniform. The bounds must be positive.                                                |
+
+An absent block uses `uniform` for `density` and `constant` for `temperature`. `uniform` and `log_uniform` without `low` and `high` draw on `center ± delta`. The default `center` is 1.0 for `density`, and the lattice reference temperature for `temperature`. The default `delta` is 5% of `center`. A `log_uniform` block raises a `ValueError` when `center - delta` is not positive. `normal` takes `center` as its default `mean` and 5% of `mean` as its default `std`. The default `value` of `constant` is that same default.
+
+### Vector fields: `velocity`, `magnetic_field`
+
+Vectors use a single symmetric bound `max`, not `low`/`high`. The default `max` is 0.08.
+
+```yaml
+velocity:
+  distribution: uniform
+  max: 0.0333
+magnetic_field:
+  distribution: uniform
+  max: 0.0340
+```
+
+At runtime the dataset draws each **component** independently from **Uniform(−max, +max)**. The dataset draws `magnetic_field` when the preset has the block, or when the reference closure is `mhd_f` or `mhd_g`.
+
+| `distribution` | Keys                         | Behavior                                                         |
+| -------------- | ---------------------------- | ---------------------------------------------------------------- |
+| `uniform`      | `max`                        | Each component $\in$ `[−max, max]`                               |
+| `normal`       | `mean`, `std`                | Per-component Gaussian. The default `mean` is 0, `std` is `max`. |
+| `constant`     | `value: [$u_x$, $u_y$, ...]` | Fixed vector. The list length must equal the lattice dimension.  |
+
+### Calibrating from rollouts
+
+```bash
+python scripts/calibrate_synthetic_sampling.py path/to/rollout.h5 \
+  --fields density velocity magnetic_field \
+  --output marginals.yaml
+```
+
+The script reads grouped Neurde rollouts in **HDF5 (`.h5`) or ADIOS2 (`.bp`)** format. Without `--fields`, it summarizes `density`, `velocity` and `temperature`.
+
+The script writes per-field marginal statistics: `count`, `min`, `max`, `mean`, `std` and the percentiles 1, 5, 50, 95 and 99. A vector field gets the same statistics for each component and for the `magnitude`. Use those statistics to set the `sampling` bounds. To read the marginals that a preset produces, run the same script on the panel that `neurde.apps.check` exports. Then compare the marginals with those of a real rollout. See [Examples in the repo](#examples-in-the-repo) for the command.
+
+| Field              | Mapping from marginals                                          |
+| ------------------ | --------------------------------------------------------------- |
+| **Density**        | p5–p95 window → `low` / `high`                                  |
+| **Temperature**    | Same as density                                                 |
+| **Velocity**       | Global max of $\lVert \mathbf{u} \rVert$ → `velocity.max`       |
+| **Magnetic field** | Global max of $\lVert \mathbf{B} \rVert$ → `magnetic_field.max` |
+
+A calibrated `max` bounds each component alone. So $\lVert \mathbf{u} \rVert$ reaches `max` times the square root of the number of axes, and the sampled magnitude differs from the rollout magnitude.
+
+## Sampling the support of a closure
+
+A box of ranges that holds states without an equilibrium gives wrong targets, and the dataset does not flag them. The Newton solve returns its last iterate. A box that holds only states with an equilibrium has to be calibrated to the lattice and the gas.
+
+The `support` block removes the calibration. A closure that states the edge of its states (`edge_ratio`) lets the dataset draw again each cell outside it:
+
+```yaml
+support:
+  max_edge_ratio: 0.999   # in (0, 1]; a cell at or above it is drawn again
+  max_rounds: 100         # the dataset raises when cells remain after this many draws
+```
+
+For the Levermore G closure on D2Q9 and D3Q27, the ratio is the largest, over the axes, of the distance of the energy flux $H u_k / E$ from the middle of the node velocities, in units of their half-width. Here $E = C_v T + \lVert \mathbf{u} \rVert^2 / 2$ is the specific energy and $H = E + R T$ is the enthalpy. The density does not enter, because it only scales the populations.
+
+- A state below 1 has an equilibrium. A state at or above 1 has none. In 700k random states at $\gamma$ of 1.2, 1.4 and 1.667, and on a lattice shifted by 0.55, the Newton solve failed in no state below 1.
+- The log of a population changes as $1 / (1 - r)$ near the edge $r = 1$. A limit of 0.999 bounds the derivative at about $10^4$.
+- A cell keeps the system parameters of its sample while the dataset draws it again.
+- A closure with no `edge_ratio` (`extended`, the MHD closures) refuses the block. A mesoscopic profile refuses it too.
+
+The ranges still set the density of the draws inside the support. The presets `compressible_macroscopic_support` and `compressible_macroscopic_support_random_gamma` use wide ranges, and their comments give the share of draws near the edge.
+
+## Sampling the states of Riemann problems
+
+Independent draws of the density, the velocity and the temperature fill a box. The states of a shock tube do not. They lie on a curve that the waves make, and the three fields are tied together along it. A `riemann` block draws the states of random shock tubes instead:
+
+```yaml
+riemann:
+  density: { low: 0.1, high: 5.0 }       # log-uniform, left and right
+  temperature: { low: 0.02, high: 0.6 }  # log-uniform, left and right
+  velocity: { max: 0.3 }                 # normal speed of each side, default 0
+  boost: { max: 0.0 }                    # Galilean boost in each component, default 0
+  orientation: uniform                   # or `axis`: the normal is the first axis
+  ray_span: 1.5                          # rays in +-ray_span times the largest |u| + c
+  smoothing: { low: 0.002, high: 0.05 }  # optional: blend across a discontinuity
+```
+
+Each cell draws its own problem and a ray $x / t$, and takes the exact solution `exact_riemann` gives there. The gas is the one of the case, or the one that `parameters.specific_heat_ratio` draws for the sample. A state with a vacuum is drawn again. The `support` block works as before, so a state that the lattice cannot hold is drawn again too.
+
+- A ray far outside the fan gives one of the two constant states, and most rays of a shock tube are of this kind. `ray_span` sets how many.
+- `orientation: axis` suits a shock tube along the first axis. `uniform` suits a flow that has no preferred direction.
+- `smoothing` blends the solution at two rays that lie one width apart. It puts some states between the two sides of a shock, as a viscous profile does. The blend is linear in the primitives. It is an approximation.
+- The block replaces the `density`, `velocity` and `temperature` blocks, and the dataset refuses a profile that has both. A mesoscopic profile refuses the block.
+
+## Randomizing system parameters
+
+A preset can randomize the system parameters (`reynolds`, `prandtl`, `mach`, `specific_heat_ratio`, `tau`, ...) for each sample. A closure that lists a parameter in its `input_observables` reads it as an input feature. You configure the draw under `sampling.parameters`. It works in **macroscopic** mode only. Mesoscopic mode refuses it with a `ValueError`, because the physics holds its parameters from init and they cannot vary per sample there. The shipped preset caps `specific_heat_ratio` at 1.5, because the Levermore Newton iteration diverges for a high ratio at $\lVert \mathbf{u} \rVert$ near 0.4.
+
+### Config
+
+```yaml
+parameters:
+  reynolds:
+    distribution: log_uniform
+    low: 100
+    high: 1000
+  specific_heat_ratio:
+    distribution: uniform
+    low: 1.2
+    high: 1.5
+  prandtl:
+    distribution: constant
+    value: 0.71
+```
+
+In a preset file, the `parameters` block sits beside the field blocks. On the command line, add one parameter:
+
+```bash
+python -m neurde.apps.train case=mhd/orszag_tang_vortex_synthetic_pretrain model=learned_closure_mlp_mhd \
+  task=train_component recipe=synthetic task.population=F \
+  '++sampling.parameters.reynolds={distribution:log_uniform,low:100,high:1000}' \
+  '+model.equilibrium_closure.F.input_observables=[density,velocity,magnetic_field,reynolds]'
+```
+
+Each entry produces a per-sample `(B,)` tensor. The distributions are `uniform` (`low`, `high`), `log_uniform` (`low`, `high`), `constant` (`value`) and `normal` (`mean` 0, `std` 1 and an optional `min`). The default `distribution` is `constant`.
+
+### What affects the target vs. what is just a feature
+
+A sampled parameter always joins the observables of its sample. A closure reads it as an input feature when its `input_observables` list it.
+
+The dataset also derives `Cv`, `Cp` and `R_specific` from the sampled thermodynamic parameters. It passes them to the reference closure as `mesoscopic` states.
+
+| Parameter                               | Derived for the reference closure                                                         |
+| --------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `specific_heat_ratio`                   | `Cv` from `R_specific` (default: the `R_specific` of the physics, else 1.0), then `Cp`    |
+| `Cv`, `Cp`, `R_specific`                | Passed through                                                                            |
+| `reynolds`, `prandtl`, `mach`, `tau`, … | Nothing. They serve as learned closure input features                                              |
+
+The derivation uses ideal-gas relations
+$$
+\begin{align*}
+C_v &= R / (\gamma − 1)\\
+C_p &= \gamma·C_v\\
+R &= C_p − C_v
+\end{align*}
+$$
+
+and `neurde/data/synthetic/system_parameters.py::derive_equilibrium_params` implements it. A parameter that is absent from `sampling.parameters` keeps the value of the physics of the case.
+
+The compressible-gas closures `levermore`, `extended` and `grad` read a `Cv` or `R_specific` of the sample from the `mesoscopic` states. A sample with no such state takes the value of the physics. So a sampled `specific_heat_ratio` sets the target of its sample.
+
+**Known limit.** The derivation covers the compressible gas only. The MHD closure `flux_energy` reads the `specific_heat_ratio` of the physics, so a sampled ratio does not change its target.
+
+The macroscopic mode draws `density`, `velocity`, `temperature` and `magnetic_field`. The MHD energy closures read a `pressure`, and `flux_energy_glm` a `psi`, that no field block draws. Draw each as a system parameter, for example `parameters: {pressure: {distribution: uniform, low: 0.5, high: 0.7}}`. A dataset that does not draw one raises a `ValueError` that names it when it reads the first sample.
+
+### Wiring into the model
+
+You **must** list every randomized system parameter that conditions learned closure in:
+
+1. `model.equilibrium_closure.<dist>.input_observables` (so learned closure receives it as an input feature), and
+2. an explicit `dataset.input_observables` list, when the dataset does not use `input_observables: all`.
+
+The default of the dataset is `all`. An explicit list must equal the list of the closure, or the dataset raises a `ValueError` (`validate_dataset_input_observables` in `neurde/data/synthetic/reference_equilibrium.py`).
+
+The recipe also lists the observables that the networks read in `task.train.dataset.conditions`. A rollout can lack one of them as a field. Then the rollout dataset takes its value from `case.physics.parameters`, and broadcasts it over the batch and the grid. So a closure pretrained with a randomized `specific_heat_ratio` sees the case value (for example $\gamma=1.4$) on a fixed-$\gamma$ downstream run.
+
+The same broadcast applies to a learned stabilizer, because `conditions` includes its `input_observables`. For the choice of features, see [Stabilizer — System-parameter input features](../learned-closures/stabilizer-learned.qmd#system-parameter-input-features).
+
+The MLP preset sets `coeff_layers[0]` to -1, and the input width follows from `input_observables`. A hard-coded width must include the extra scalar channel.
+
+For example, use the same closure input list for synthetic pretraining and downstream finetuning. `testing/minimal_compressible` is the 48×48 smoke case of the test suite:
+
+```bash
+python -m neurde.apps.simulate case=testing/minimal_compressible
+
+python -m neurde.apps.train \
+  case=testing/minimal_compressible model=learned_closure_mlp_g \
+  task=train_component recipe=synthetic task.population=G \
+  sampling=compressible_macroscopic_random_gamma \
+  '+model.equilibrium_closure.G.input_observables=[density,velocity,temperature,specific_heat_ratio]'
+
+python -m neurde.apps.train \
+  case=testing/minimal_compressible model=learned_closure_mlp_g \
+  task=train_component task.population=G \
+  '+model.equilibrium_closure.G.input_observables=[density,velocity,temperature,specific_heat_ratio]' \
+  weights.G=outputs/testing/minimal_compressible/train_component/<pretrain job>
+```
+
+A finetune without the `input_observables` line fails to load the checkpoint. The message names `model.input_observables`, with the list of the checkpoint and the list of the run.
+
+### Example configs
+
+The randomized-parameter example is the preset `compressible_macroscopic_random_gamma` (`configs/sampling/compressible_macroscopic_random_gamma.yaml`). It holds the ranges of `compressible_macroscopic` and a `parameters.specific_heat_ratio` that is uniform on `[1.2, 1.667]`.
+
+No model or train file belongs to it. A randomized run uses the case and the model of the plain run, with `sampling=compressible_macroscopic_random_gamma` and the `input_observables` override above.
+
+## Rules of thumb
+
+1. **The interface must match** between pretrain and finetune: activation, renormalization, inputs and lattice. Neurde refuses a difference on load.
+
+2. **`spatial_shape`** defaults to the grid of the case, for example 500 × 300 cells for the cylinder case. Lower it for a smoke run, for example `'task.train.dataset.spatial_shape=[8,8]'`.
+
+3. **Mesoscopic mode:** a wider `coeff_range` widens the recovered observables. Read the marginals of the panel before you train.
+
+4. **Pick the pretrain checkpoint** with `*_save-optimal_step-*.pt`, not `latest`. A run reference in `weights` does this for you.
+
+5. **Judge on rollout loss** (or test split), not synthetic valid loss.
+
+6. **Device:** `configs/dataloader/learned_closure_synthetic.yaml` sets `generation_device: cuda`. Override it with `task.train.dataset.generation_device=cpu` (or `cuda`). A `null` value follows `launch.device`. A `cuda` request on a machine without CUDA draws on the CPU.
+
+## Examples in the repo
+
+| Case              | Synthetic case file                                                | Notes                                                                                              |
+| ----------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| OTV MHD learned closure F  | `simulations/mhd/orszag_tang_vortex_synthetic_pretrain.yaml`       | Periodic. Preset `mhd_macroscopic`. Reference closure `mhd_f`.                                           |
+| Cylinder learned closure G | `simulations/flow_around_objects/cylinder_synthetic_pretrain.yaml` | Preset `compressible_macroscopic`. Levermore G target. |
+
+The cylinder case states `reynolds` and `mach`. The dataset builds the physics of the case from them. A one-step run on the CPU trains. `testing/minimal_compressible` states `dynamic_viscosity` instead.
+
+Isoflop width scaling on the cylinder synthetic case:
+[`campaigns/scaling/cylinder_learned_closure_g_synthetic.yaml`](https://github.com/khegazy/kinet/blob/main/campaigns/scaling/cylinder_learned_closure_g_synthetic.yaml).
+
+See [Randomizing system parameters](#randomizing-system-parameters) for the randomized system-parameter preset.
+
+**Inspect synthetic batches:**
+
+When you give it a path, `neurde.apps.check` writes the fixed panel that a synthetic run validates on (`task.train.dataset.valid_num_samples` samples, cut to whole batches):
+
+```bash
+python -m neurde.apps.check case=mhd/orszag_tang_vortex model=learned_closure_mlp_mhd \
+  task=train_component recipe=synthetic sampling=mhd_macroscopic task.population=F \
+  task.train.dataset.valid_num_samples=32 check_synthetic=/tmp/synthetic.h5 check_yes=true
+```
+
+The samples come from the run's own preset and seed, on the CPU, as a grouped rollout (`.h5`, or `.bp` with `io.backend=adios2`). Each sample is a whole grid, so `valid_num_samples` sets the file size.
+
+When the reference closure states the edge of its states, the panel also holds the `edge_ratio` of each cell. Set `task.train.dataset.spatial_shape=[1,1]` to make each sample one state, and plot the range that the profile draws:
+
+```bash
+python scripts/plot_synthetic_support.py /tmp/synthetic.h5 /tmp/support.png
+```
+
+The figure shows the temperature against the speed, the velocity plane and the histogram of the edge ratio.
+
+Then read its marginals:
+
+```bash
+python scripts/calibrate_synthetic_sampling.py /tmp/synthetic.h5 --fields density velocity magnetic_field
+```
+
+**Tests:** `pytest tests/data/synthetic/`
+
+## Two-phase workflow (cheat sheet)
+
+```
+┌─────────────────────┐     ┌──────────────────────┐     ┌─────────────────────┐
+│ Synthetic pretrain  │ ──► │ save-optimal .pt     │ ──► │ Rollout finetune    │
+│ (no rollout file)   │     │ weights.<label>=path │     │ (production train)  │
+└─────────────────────┘     └──────────────────────┘     └─────────────────────┘
+         │                            │                            │
+   recipe=synthetic            checkpoints/...               train_component + weights.<label>
+   sampling=<preset>
+```
+
+Start from a shipped synthetic case, or from a case of your own with `recipe=synthetic` and `sampling=<preset>`. The target comes from the `reference_equilibrium` of the learned closure. A closure that names none takes the numeric closure of the case for that label, with its settings (the shallow-water `physics_type`, the solve of a Levermore closure). Then set the `sampling` block by hand or from the calibration script. Add a `parameters` block if you want the closure to condition on a randomized physical regime.

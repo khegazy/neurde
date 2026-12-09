@@ -1,0 +1,152 @@
+---
+title: "Time channels and the clock"
+date: 2026-11-25
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page states how a Neurde rollout records and advances its clock. It holds the physical `time`, the convective `time_convection` and the one rule `time += dt`.
+The page split off the [units reference](index.qmd) because code and tests cite its sections by name.
+Its siblings are the [pressure convention](pressure-convention.qmd) and the [startup validation](validation.qmd).
+
+## Time channels: physical `time` + convective `time_convection` {#time-channels-physical-time-convective-time_convection}
+
+A Lattice Boltzmann or finite-volume rollout records **both** clocks, each in its proper
+units, wherever the physics has a convective reference.
+A surrogate records the physical clock
+alone (the kinetic solvers derive `time_convection`).
+
+| Observable / disk path                     | Meaning                            | Lattice value                | Scale factor | Unit label     |
+| ------------------------------------------ | ---------------------------------- | ---------------------------- | ------------ | -------------- |
+| `time` → `time/time`                       | physical elapsed time              | `Σ dt` over accepted steps   | `C_t`        | `s` (SI) / `-` |
+| `dt` (not recorded)                        | the step the next advance takes    | lattice step                 | `C_t`        | `s` (SI) / `-` |
+| `time_convection` → `time/time_convection` | convective time (domain crossings) | `time / convection_time_ref` | none         | `-`            |
+| `time_index` → `time/time_index`           | accepted-step count                | `n`                          | none         | `-`            |
+
+### One clock, on the carrier
+
+The clock is these entries on `fields.observables`, in the carrier's frame,
+which is lattice for the whole rollout. There is one rule for every solver:
+**`time += dt` per accepted step**, applied by the loop
+(`neurde/simulation/clock.py::advance_clock`, called from the accepted-step loop in
+`BaseSolver.forward`). What differs is where `dt` comes from:
+
+- **Lattice Boltzmann:** `dt` is the temporal resolution in lattice units,
+  `NeurdeContext.time.fixed_dt = resolution / C_t`, read after the rollout
+  entry's bracket has moved the grid into lattice units
+  (`NeurdeContext.to_solver_units`).
+  For a fixed step `C_t` _is_ the resolution (`_length_and_time_scales` in
+  `neurde/context/build.py`). So `dt` is exactly `1.0` and `time` is exactly the step
+  count, which the goldens pin. If the two are ever decoupled, `time` stays
+  physical time.
+- **Finite volume (DUGKS / finite-volume solver):** `dt` is the CFL step. The time-stepping policy
+  computes it every trial (`FiniteVolumeTimeStepping.trial_dt`, with a 0-d tensor copy on
+  `FiniteVolumeSolver.work.dt` for the kernels).
+  It writes `dt` to the carrier only when the solver accepts the trial, so a refused trial never
+  moves the clock.
+- **Surrogates:** `dt` is the dataset's temporal resolution.
+
+A fixed-step family rebuilds `time = time_index · dt` at rollout entry
+(`start_clock`), since an inherited `time` has been through the case's units and
+back. A variable-step run keeps the inherited running sum (`ensure_clock`).
+`BaseSolver._resolve_rollout_t0_index` resolves the starting
+index as `time_index` → `round(time / dt)` →
+`round(time_convection · convection_time_ref)` → 0.
+
+Readers that mean the case's time go through `clock_in_case_units(solver, observables)`.
+These readers are runtime-control tracks, the `t_end` stop, progress lines and W&B `sim/t`.
+The function multiplies by `C_t` exactly as the recorder does on the way to disk.
+The loop converts the end time once into lattice units at its start
+(`RolloutLimits.t_end`, beside `t_end_case`) and compares it with the carrier's
+`time`. Runtime control receives `t^n`: the advance comes after it.
+
+**A batch of samples has a clock each.** The samples of a training batch start at
+different frames of the data.
+A rollout started from them therefore carries `time`,
+`time_index` and `time_convection` as `(B,)` tensors, one entry per sample.
+Every
+advance moves them together by the one `dt`.
+Samples that share a start keep the
+scalars (`shared_step`), so a run is the same batched or not.
+A rollout from an
+initial condition has one clock.
+What only reports the clock (progress lines, the
+`t_end` comparison, `clock_in_case_units`) reads the latest sample's (`time_of`). What
+acts on it needs one value (`step_of`, `uniform_step`, which refuse samples that
+differ): runtime-control tracks and a forcing law driven by the step (`random_modes`).
+A run that has either (`BaseSolver.acts_on_clock`) trains and validates one sample
+at a time without anyone asking (`neurde/training/accumulation.py`,
+`Validation.resize`).
+Every other run takes its batch whole.
+
+Before this rule, the solver held a separate `StepClock` that Lattice Boltzmann kept
+in physical units and the finite-volume family kept in lattice units. The
+observable was lattice-frame in both families all along, and the recorder's
+`× C_t` was right for both.
+The side clock was the one that disagreed.
+That was
+invisible while every finite-volume case had `C_t = 1`. A finite-volume case in a
+physical system states its time scale (`units.characteristic_scales.time`). Its
+`C_t` is therefore not 1, and the recorder's `× C_t` converts its clock
+(`tests/solver/finite_volume/test_physical_units.py`).
+
+`convection_time_ref = max(domain length) / convection_velocity_ref`, where the length is the
+**longest** side of the domain.
+The definition is uniform across physics.
+The length is in the units of the frame the solver is in.
+That is cells for the LBM, whose cell is one unit, and the case's length for the finite-volume solver.
+Both references are the kinetic solver's `ConvectionReference`
+(`neurde/solver/base/convection_reference.py`).
+The solver resolves the speed once in the case's
+units, and it crosses the physical→lattice frame with the rollout bracket.
+
+The solver resolves `convection_velocity_ref` once, in PHYSICAL units, with this
+precedence:
+
+1. `parameters.convection_velocity` — a number, or a NAME.
+   Hydra compose resolves case IC/BC
+   paths (`initial_conditions.*`, `boundary_conditions.*`, and bare names that
+   only live there) to a float (`resolve_physics_convection_velocity_at_compose`).
+   Deferred names that
+   appear only after physics derive (`velocity_init`, `celerity`, …) stay as
+   strings.
+   `resolve_convection_speed` (`neurde/units/convection.py`) resolves them from the physics
+   parameters and `reference`.
+   The default is `None`, which `exclude_none` drops, so config/physics hashes do not change
+   when unset.
+2. `velocity_init` when the physics defines it (weakly-compressible,
+   shallow water, MHD, and cases whose calculator sets it — for example the
+   supersonic cylinder's inlet speed).
+   This makes flow-convective time
+   `t·U₀/L` the default wherever a characteristic flow speed exists.
+3. The physics' reference wave speed: compressible `√(γ·R_specific·θ₀)`,
+   acoustic, weakly-compressible and MHD the lattice sound speed, shallow water the celerity `√(g·h)`.
+
+Guards and conventions:
+
+- A lattice-frame `convection_velocity_ref` above `√3`
+  (`LATTICE_VELOCITY_EXISTENCE_BOUND`, the largest link speed) WARNs — that is
+  the signature of a physical speed that skipped normalization.
+- A name resolved from the case-units parameters is physical: the acoustic,
+  weakly-compressible and MHD `fluid_sound_speed` / `velocity_init` are
+  `sqrt(θ₀) C_u` and `Ma sqrt(θ₀) C_u`.
+- **Plots use convective time**, labelled `$t_\mathrm{conv}$`.
+  Producers with
+  no convection reference (a physics with no reference wave speed, a surrogate,
+  generic benchmarks) record no
+  `time_convection`.
+  Their plots fall back to the physical channel and carry the plain label `t`,
+  so no plot shows a physical clock as dimensionless.
+- **No legacy fallback.** `time/time` is physical unconditionally.
+  A file
+  missing a requested channel raises, and the reader does not reinterpret it.
+  Regenerate data written before this change.

@@ -1,0 +1,13 @@
+# MRT collision in the orthogonal D2Q9 moments of [@Lallemand2000], with the
+# rates of [@Lallemand2000, Sec. V] for the energy mode, the energy-square mode and the
+# heat-flux modes. The stress modes keep the physics' relaxation time: the viscosity is BGK's.
+# In the frame of the lattice, like regularized.
+#
+# Selected via: collision@case.collision=mrt
+type: MRT
+basis: orthogonal
+rates:
+  e: 1.64
+  eps: 1.54
+  qx: 1.9
+  qy: 1.9

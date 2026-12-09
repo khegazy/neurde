@@ -1,0 +1,6 @@
+# Job kind; its training recipe (the loop) is the `task/train_surrogate` choice, `recipe=<name>`.
+# The architecture lives under ``surrogate=`` + ``solver=surrogate``.
+defaults:
+  - /task/train_surrogate@train: default
+  - _self_
+name: train_surrogate

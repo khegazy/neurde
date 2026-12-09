@@ -1,0 +1,170 @@
+---
+title: "Lattice"
+date: 2026-06-22
+# bibliography: ../references.bib
+# csl: ieee
+filters:
+  - typst-render
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+# Lattice (`lattice`)
+
+```{typst}
+//| format: html
+//| eval: true
+//| label: fig-typst-lattice-D2Q9
+//| cap: "A D2Q9 Lattice"
+//| alt: "A two dimensional lattice with nine directions"
+//| file: d2q9.typ
+```
+
+| Field                   | Role                                                                          |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `type`                  | `D{d}Q{q}`. See [the name](#the-velocity-set-is-its-name).                    |
+| `shifts`                | Optional list of shifts, one for each dimension. Default: zeros.              |
+| `use_static_weights`    | Boolean. It fixes the weights at the reference temperature where applicable. Default `false`. |
+| `reference_temperature` | Set it only where the mathematics leaves it free, such as `D2Q25` and `D2Q81`. |
+
+## The velocity set is its name
+
+There is one `Lattice` class. `type: D{d}Q{q}` names a velocity set. `neurde/lattice/velocity_set.py`
+derives the nodes, the weights, the integer links and the order of the set from the name.
+The code tabulates nothing for each lattice. A velocity set is a
+product of a 1-D quadrature of the Maxwellian at its reference temperature $T_L$, and $Q = n^D$:
+
+- For an even $n$ the rule is Gauss--Hermite, with $T_L = 1$ and irrational nodes. These sets
+  work with the finite-volume solver, DUGKS and the semi-Lagrangian stream. They do not allow exact LBM streaming.
+  Examples: `D1Q4`, `D2Q16`, `D3Q64` and `D2Q36`.
+- For an odd $n$ the nodes are the integers $0, \pm1, \dots, \pm m$. The weights are the
+  polynomials in $T$ that fit the moments $0, 2, \dots, 2m$, so they are also the Levermore weights
+  of the flow temperature. Examples: `D1Q3`, `D2Q9`, `D3Q27` and `D2Q49`. Choosing the reference
+  temperature at the real root of the polynomial of the next moment can make the rule exact
+  one moment further. The root is $T_L = 1/3$ for 3 nodes and
+  $0.6979\ldots$ for 7. Five and nine nodes have no real root. So $T_L$ is a choice, and the config
+  states it (`D2Q25` with `reference_temperature: 1`).
+
+`hermite_order` is the order $n$ of the rule that the set is exact to along every axis (the moments
+up to degree $2n - 1$). Each physics asks for the order that it needs, as in
+`require_lattice(..., min_hermite_order=3)` for a second-order Hermite equilibrium.
+
+Channels run by $|c|^2$ from the rest node outward, with $+c$ before $-c$ in a pair. The set is the
+same whatever way it is named. The channel order of an earlier run is not preserved.
+
+## Exact quadrature weights
+
+A velocity set is a quadrature of the Maxwellian at its reference temperature $\theta$:
+$\sum_q w_q = 1$, $\sum_q w_q c_{qa}^2 = \theta$, $\sum_q w_q c_{qa}^4 = 3\theta^2$ and
+$\sum_q w_q c_{qa}^2 c_{qb}^2 = \theta^2$ for $a \neq b$. The weights and abscissae are
+floats, and each one rounds on its own. So each moment is off by an ulp or so. The error is $1 - 2^{-54}$ for the sum
+of the D2Q9 and D3Q27 weights. It is $+5\times10^{-16}$ in the second moment of the
+Gauss-Hermite sets. `weights.sum()` rounds the error away, and any one step hides it. But a
+collision and an equilibrium built on the weights turn the error into a bias at every step. The sum is
+the mass of a periodic box, and the second moment is its energy. The equilibrium of the
+observables of a cell then holds $1 + (D/2)(m_2/\theta - 1)/C_v$ of the temperature of the cell.
+
+`polish_weights` (`neurde/lattice/quadrature.py`) moves the static weights, a few
+ulps at most, to the float grid point whose *exact* (rational) moments are nearest. The order of
+priority is: the sum, the second moments, the fourth moments, then the smallest move.
+Nodes that are images of each other under the reflections and axis permutations of the cube
+(the same $|c_a|$, in any order) share one weight. So the weights are exactly symmetric and the
+odd moments vanish. A product of rounded factors is not symmetric in its factors.
+
+| Lattice (fp64)         | sum | second moment                         |
+| ---------------------- | --- | ------------------------------------- |
+| D2Q9, D3Q27            | 1   | $\theta$ exactly                      |
+| D1Q3                   | 1   | $1.7\times10^{-16}$ off (sum first)   |
+| D1Q4, D2Q16, D3Q64     | 1   | $\le 8\times10^{-17}$ off            |
+
+The Gauss-Hermite abscissae are irrational and rounded, so their moments cannot all be exact.
+The second moment was $5\times10^{-16}$ off before. The measurement is on a periodic 32 x 32 compressible
+box (`tests/solver/finite_volume/test_conservation.py`). The energy drift of 100 steps went from
+$6\times10^{-14}$ to $6.7\times10^{-15}$. The mass drift went from $10^{-14}$ to roundoff. The
+code computes the Levermore weights of the dynamic-weight lattices for each cell from the temperature.
+`polish_weights` does not touch them.
+
+## Shifted lattices and the interpolation kernel
+
+A nonzero `lattice.shifts` displaces every population by `e_q + s` for each step, so the
+departure point `x - e_q - s` falls between nodes. Streaming moves the integer part
+`e_q`. `StandardStream.interpolate_lattice_shift` applies the fractional part `s` first, axis by axis,
+to the collided populations. The new value at node `i` is the
+Lagrange interpolant of the old values at `i - s`.
+
+```yaml
+solver:
+  interpolation:
+    family: lagrange   # lagrange (degree 1-5) or bspline (degree 3 or 5)
+    degree: 1          # 1 = linear (the default); 3 = cubic
+```
+
+`solver.interpolation` selects that interpolant
+(`neurde/solver/lbm/stream/interpolation.py`). It is a Lagrange polynomial of
+`degree` through the nearest nodes, or a cardinal B-spline through all of them. One shift
+is off by
+$O(\theta^{\,d+1})$ for a mode of phase step $\theta = 2\pi/N$ per cell. So the kernel
+sets how much of a wave is left after the thousands of shifts of a rollout. The table is for a mode
+of 46 points per wavelength, carried 100 wavelengths at 1.25 cells per step (a
+fractional part of 0.25):
+
+| kernel          | taps per axis | amplitude left | accumulated phase error    |
+| --------------- | ------------- | -------------- | -------------------------- |
+| Lagrange 1      | 2             | 0.002          | 0.02 cycles                |
+| Lagrange 2      | 3             | 0.99           | 0.06 cycles                |
+| Lagrange 3      | 4             | 0.978          | $10^{-4}$ cycles           |
+| Lagrange 5      | 6             | 0.99992        | $4 \times 10^{-7}$ cycles  |
+| B-spline 3      | 40            | 0.9981         | $2 \times 10^{-5}$ cycles  |
+| B-spline 5      | 62            | 0.999998       | $2 \times 10^{-8}$ cycles  |
+
+A B-spline interpolates through the samples with coefficients `c = P f`, where the
+prefilter `P` is the inverse of the sampled spline. The taps of `P` fall off geometrically, by
+0.27 per node for a cubic and 0.43 for a quintic. So Neurde truncates it at
+`SPLINE_PREFILTER_TOLERANCE`, which is $10^{-10}$, or the machine epsilon of the run if that is
+larger. A float32 run therefore keeps a quarter fewer taps. The shift is one weighted sum of
+integer shifts: about 40 taps for the cubic and 62 for the quintic. That makes the spline the most
+accurate kernel and the most expensive. On a 256 x 256 D2Q9 field, the shift step costs about ten
+times a Lagrange kernel of the same degree. Per tap of cost, Lagrange 5 beats the cubic spline on a
+constant shift. The spline pays off where the prefilter is shared, with a per-node displacement.
+
+The linear kernel is the first-order blend $(1-s)F_i + sF_{i-1}$ of the
+shifted-lattice literature. It is an upwind scheme, which damps a short wave heavily. A
+smooth pulse on a lattice shifted by 0.15 cells differs from the unshifted solution by
+2.9% of its amplitude with `degree: 1`. It differs by 0.2% with any kernel of degree 3 or 5, Lagrange
+or spline (`tests/solver/lbm/test_lattice_shift_interpolation.py` checks the cubic ones).
+The rest is the shifted equilibrium, which no kernel changes. So this check cannot tell
+the higher-order kernels apart. The table above can.
+
+- **A shift is any real number.** The integer part is the floor, so a negative shift
+  blends the two nodes it falls between. It never extrapolates.
+- **Conservation.** The weights sum to 1, so on a periodic axis the sum of a population
+  is conserved exactly. An open axis holds its edge value, so the two faces never mix.
+- **Shocks.** A higher-order kernel is not monotone. On a shock tube it can overshoot,
+  and it did not improve on the linear kernel in a subsonic Sod problem. Use it for
+  smooth waves.
+- **Numerical viscosity.** The linear kernel adds a viscosity $s(1-s)/2$ (in
+  $\Delta x^2/\Delta t$) along the shifted axis to every population. A shear wave measures it
+  exactly. At $s = 0.5$ it is of the size of the physical viscosity of the shipped
+  Mach 1.8 cylinder. A cubic kernel adds none. Where the shift carries a
+  supersonic flow, that diffusion is part of what keeps the run stable. So the shift comes from
+  the window in which the run is stable at the Mach number of the case, not from
+  accuracy alone. See [the shift and its dissipation](https://github.com/khegazy/kinet/blob/main/docs/notes/research/lattice_shift_dissipation.md).
+- **Domain decomposition.** The halo is one cell wide. That fits the linear stencil
+  and not a wider one. Neurde refuses `degree > 1` under domain decomposition.
+
+The kernel also interpolates a per-node displacement: a heterogeneous sound speed, with
+the stencil centred on each departure point and cut at interfaces and faces.
+[Acoustic media](acoustic.qmd) describes it. [The interpolated streaming issue](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/interpolated_streaming.md)
+tracks what is not done yet.
+
+The interpolation-based ("semi-Lagrangian") streaming step comes from [@Kramer2017].
+Its compressible form, with polynomials up to fourth order, comes from [@Wilde2020].

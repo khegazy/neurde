@@ -1,0 +1,75 @@
+# A runtime-control track driving one domain face's inlet velocity.
+#
+# `boundary.x.low.velocity.x` drives that face and nothing else. The applied
+# value is written to `fields.boundary["x_low_velocity_x"]` each accepted step,
+# so the drive is on disk beside the fields it shaped.
+#
+# Run: python -m neurde.apps.simulate case=testing/control_inlet_ramp
+
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: control_inlet_ramp
+group: testing
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [48, 48]
+    resolution: 1
+  temporal:
+    grid: 40
+    resolution: 1
+
+lattice:
+  shifts: [0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    prandtl: 0.71
+    dynamic_viscosity: 0.025
+    specific_heat_ratio: 1.4
+    mach: 0.2
+    reference:
+      density: 1.0
+      temperature: 0.2
+
+boundary_conditions:
+  x:
+    low:
+      type: inlet
+    high:
+      type: neuman
+  y:
+    low:
+      type: neuman
+    high:
+      type: neuman
+
+runtime_control:
+  tracks:
+    inlet_ramp:
+      type: linear
+      time: accepted_step
+      t0: 0
+      t1: 40
+      y0: 0.0
+      y1: 0.05
+  bindings:
+    - target: boundary.x.low.velocity.x
+      track: inlet_ramp
+
+initial_conditions:
+  density_pulse:
+    amplitude: 0.05
+    sigma: 6.0

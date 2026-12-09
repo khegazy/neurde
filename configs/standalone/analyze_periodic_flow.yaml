@@ -1,0 +1,11 @@
+# Hydra root of ``python -m neurde.apps.analyze_periodic_flow`` (no physics case).
+defaults:
+  - task: analyze_periodic_flow
+  - plots: default
+  - _self_
+
+hydra:
+  searchpath:
+    - file://${oc.env:NEURDE_CONFIGS_DIR}
+  run:
+    dir: outputs/analyze_periodic_flow/${now:%Y-%m-%d_%H-%M-%S}

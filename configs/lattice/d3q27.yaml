@@ -1,0 +1,14 @@
+# D3Q27 lattice — 3D, 27 velocities.
+#
+# Selected via: defaults: [lattice: d3q27]
+# Merged into physics.lattice.
+type: D3Q27
+# A constant offset added to every velocity of the set, one per axis (0: the standard set).
+# The finite-volume solver requires zeros.
+shifts:
+  - 0.0
+  - 0.0
+  - 0.0
+# true: the equilibrium weights are those of the lattice's reference temperature at every
+# temperature; false: they follow the cell's temperature.
+use_static_weights: true

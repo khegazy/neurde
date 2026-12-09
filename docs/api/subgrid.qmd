@@ -1,0 +1,643 @@
+---
+title: "Subgrid closures in Python"
+date: 2026-11-26
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A grid cannot resolve everything a flow does. A subgrid closure adds the viscosity of what the
+grid leaves out. Neurde has three kinds. An **eddy** closure adds the dissipation of the unresolved
+eddies. An **effective viscosity** scales the viscosity of a homogenized medium whose grains the
+grid does not see. A **shock viscosity** adds viscosity where a flow sensor sees a shock.
+A case states each kind in the `subgrid` block, and any of them can be absent.
+
+Every closure ends as a longer relaxation time of a population. So a collision carries the closures
+without knowing which one acts. The module `neurde.api.subgrid` holds the config models that a case
+names, the base classes of a closure, and the registries that a new closure uses. A script
+validates a block and a plugin package adds a closure. A case's `initialize.py` does not need the
+module.
+
+```python
+from neurde.api.subgrid import SubgridConfig, register_gradient_operator
+```
+
+This page maps the module, runs a closure on a small flow and shows the four recipes of a plugin.
+The theory is in the pages of [See also](#see-also).
+`tests/contracts/test_guide_subgrid.py` runs this page, and the recipes in it.
+
+## What the module holds
+
+A `type` names every config model of a closure. A tag selects one model among the registered ones,
+so `{type: bruggeman, exponent: 0.5}` is a `BruggemanEffectiveViscosity`. The eddy block is the
+exception: its `type` is a plain string, and the solver looks the name up when it builds.
+
+### The block of a case
+
+| Name                       | What it is for                                                                                                                         |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `SubgridConfig`            | The `case.subgrid` block. It has the optional fields `eddy`, `effective` and `shock`, each `None` by default, and forbids others.      |
+| `EddyConfig`               | The `eddy` block: a `type` (the name of a closure) and a `constant`. A dynamic closure takes no constant and every other needs one.    |
+| `EffectiveViscosityConfig` | The annotated type of the `effective` field. It validates a mapping into the model that its `type` selects.                            |
+| `ShockConfig`              | The annotated type of the `shock` field. It validates a mapping into the sensor model that its `type` selects.                         |
+
+### Effective viscosity
+
+| Name                           | What it is for                                                                                                                                                                                                        |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EffectiveViscosityConfigBase` | The base of every effective-viscosity model. It has the field `type`, forbids extra keys and is frozen.                                                                                                               |
+| `BruggemanEffectiveViscosity`  | Tag `bruggeman`. The fluid viscosity times the porosity to the power `-exponent` (default 0.5). It reads the observable `porosity_observable` (default `porosity`) and floors it at `porosity_floor` (default 0.001). |
+| `TauNetEffectiveViscosity`     | Tag `tau_net`. A learned viscosity ratio: a small convolutional net (`layer_widths`, `kernel_size`, `activation`) learns the log of the ratio, clamped at `log_clamp` (default 15).                                   |
+| `EFFECTIVE_VISCOSITY_CONFIGS`  | The registry of the effective-viscosity models by `type`. `.register` adds a model and `.models` maps tag to model.                                                                                                   |
+| `EffectiveViscosity`           | The base class of a closure on the solver side. It is generic in its config. A closure implements `forward` and returns the new relaxation time.                                                                      |
+| `ClosureContext`               | A frozen record of what the solver builds a closure from: `numeric`, `lattice_config`, `lattice`, `logger`, `context`, `device` and `site`. A closure class receives it as the second argument of its constructor.    |
+| `EFFECTIVE_VISCOSITY_REGISTRY` | The closure classes by tag. `register_effective_viscosity` fills it, and the solver looks a closure up in it. `bruggeman` and `tau_net` enter when the module imports.                                                |
+| `register_effective_viscosity` | The decorator that registers an `EffectiveViscosity` subclass under a tag. A second class under the same tag raises `ValueError`.                                                                                     |
+
+### Shock viscosity
+
+| Name                            | What it is for                                                                                                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ShockViscosityConfigBase`      | The base of every sensor model. It has the field `type`, forbids extra keys and is frozen.                                                                                           |
+| `PressureSensor`                | Tag `pressure_sensor`. The curvature of the pressure switches the viscosity on. Its `coefficient` is required and not below 0.                                                       |
+| `DucrosSensor`                  | Tag `ducros_sensor`. The viscosity acts in compressions and a vortical flow switches it off. It has `coefficient`, `vorticity_weight` (default 100) and `order` (1 or 2, default 1). |
+| `SHOCK_VISCOSITY_CONFIGS`       | The registry of the sensor models by `type`. `.register` adds a model and `.models` maps tag to model.                                                                               |
+| `ShockViscositySensor`          | The base class of a sensor. It is generic in its config. A sensor implements `viscosity` and returns the viscosity `mu*` of each cell.                                               |
+| `SHOCK_VISCOSITY_REGISTRY`      | The sensor classes by tag. `register_shock_viscosity` fills it, and a run looks a sensor up in it. The built-in classes enter it when the module imports.                            |
+| `register_shock_viscosity`      | The decorator that registers a `ShockViscositySensor` subclass under a tag. A second class under the same tag raises `ValueError`.                                                   |
+
+### Eddy viscosity
+
+| Name                         | What it is for                                                                                                                                                                                |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BaseEddyClosure`            | The base class of an eddy closure of the lattice step. Its `forward` takes the relaxation time before it and returns the one after it.                                                        |
+| `EDDY_CLOSURE_REGISTRY`      | The eddy closure classes by name. `register_eddy_closure` fills it, and the lattice step looks the `type` of the eddy block up in it. The built-in closures enter it when the module imports. |
+| `register_eddy_closure`      | The decorator that registers a `BaseEddyClosure` subclass under a name. A class of another type raises `TypeError` and a second class under the name `ValueError`.                            |
+| `GradientOperator`           | A frozen record of one gradient closure: its `frequency` function and the `dimensions` of the flow it acts on (`None` means any).                                                             |
+| `GRADIENT_OPERATORS`         | The gradient closures by name. Neurde registers `wale`, `vreman` and `sigma`. The name is the `type` of the eddy block.                                                                        |
+| `register_gradient_operator` | The decorator that registers the function of a frequency under a name, with the `dimensions` it acts on. Both steps take the closure.                                                         |
+
+The built-in names `smagorinsky` and `dynamic_gradient_smagorinsky` are eddy closure classes and
+not gradient operators. `smagorinsky` reads the strain from the stress that the populations hold
+off equilibrium, and the dynamic closure finds its constant from the flow. The lattice step
+registers one class under every name of `GRADIENT_OPERATORS`. So a new operator is a closure of
+the lattice with no class of its own.
+
+The reference holds the fields and the docstring of each name: see the
+[API reference](../reference/index.qmd).
+
+Two registries stand behind one tag of an effective viscosity or a sensor. The `*_CONFIGS`
+registry holds the config model, and the registry that the decorator fills holds the closure
+class. A tag with a class and no model fails when a case names it. A tag with a model and no
+class fails when the solver builds. The module registers the built-in classes of the three registries when it imports. The
+packages `neurde/subgrid`, `neurde/solver/lbm/subgrid/eddy` and `neurde/solver/lbm/subgrid/effective_viscosity` each end their
+`__init__.py` with an import of their `plugins.py`. A gradient operator that a plugin registers becomes an eddy closure at the first
+lookup, as [A gradient operator](#a-gradient-operator) says.
+
+## Use it
+
+The first cell validates a block, lists the registered tags and classes and shows six refusals.
+
+```{python}
+#| label: configs
+from pydantic import ValidationError
+
+from neurde.api.subgrid import (
+    SHOCK_VISCOSITY_CONFIGS,
+    SHOCK_VISCOSITY_REGISTRY,
+    EDDY_CLOSURE_REGISTRY,
+    EFFECTIVE_VISCOSITY_CONFIGS,
+    EFFECTIVE_VISCOSITY_REGISTRY,
+    GRADIENT_OPERATORS,
+    DucrosSensor,
+    EddyConfig,
+    PressureSensor,
+    SubgridConfig,
+    TauNetEffectiveViscosity,
+)
+
+print("eddy operators:    ", sorted(GRADIENT_OPERATORS))
+print("effective models:  ", sorted(EFFECTIVE_VISCOSITY_CONFIGS.models))
+print("shock models: ", sorted(SHOCK_VISCOSITY_CONFIGS.models))
+print("eddy classes:      ", sorted(EDDY_CLOSURE_REGISTRY))
+print("effective classes: ", sorted(EFFECTIVE_VISCOSITY_REGISTRY))
+print("shock classes:", sorted(SHOCK_VISCOSITY_REGISTRY))
+
+block = SubgridConfig.model_validate(
+    {
+        "eddy": {"type": "wale", "constant": 0.5},
+        "effective": {"type": "bruggeman", "exponent": 0.5},
+        "shock": {"type": "ducros_sensor", "coefficient": 0.1},
+    }
+)
+print(type(block.eddy).__name__, block.eddy.type, block.eddy.constant)
+print(type(block.effective).__name__, block.effective.exponent, block.effective.porosity_floor)
+print(type(block.shock).__name__, block.shock.order, block.shock.vorticity_weight)
+
+config_refusals = {
+    "an eddy closure without a constant": lambda: EddyConfig(type="wale"),
+    "a dynamic closure with a constant": lambda: EddyConfig(
+        type="dynamic_gradient_smagorinsky", constant=0.1
+    ),
+    "an effective viscosity nobody registered": lambda: SubgridConfig.model_validate(
+        {"effective": {"type": "no_such"}}
+    ),
+    "a net that ends in two channels": lambda: TauNetEffectiveViscosity(
+        layer_widths=[-1, 8, 2]
+    ),
+    "a sensor with a negative coefficient": lambda: PressureSensor(coefficient=-1.0),
+    "a derivative of order 3": lambda: DucrosSensor(coefficient=0.1, order=3),
+}
+for name, build in config_refusals.items():
+    try:
+        build()
+    except ValidationError as error:
+        print(f"{name}: {error.errors()[0]['msg']}")
+```
+
+A model refuses a value that its closure cannot use. The block of a case refuses a tag that no one
+registered. The eddy block is the one that does not: `EddyConfig` takes any `type` string, and the
+solver refuses an unknown name when it builds.
+
+A gradient operator is a function of the velocity gradient. Its input has shape `(B, D, D, *spatial)`
+with `g[:, i, j] = d_j u_i`, and its output has shape `(B, 1, *spatial)`. The next cell calls the
+operators of Neurde on two flows. A pure shear has `d_y u_x = 1`, and a solid rotation has
+`d_y u_x = -1` and `d_x u_y = 1`. It also reads the `dimensions` of each operator.
+
+```{python}
+#| label: operators
+import torch
+
+from neurde.api.core import Numeric
+from neurde.api.subgrid import GradientOperator
+
+numeric = Numeric(dtype=torch.float64, device=torch.device("cpu"))
+shear = torch.zeros(1, 2, 2, 4, 4, dtype=torch.float64)
+shear[:, 0, 1] = 1.0
+rotation = torch.zeros_like(shear)
+rotation[:, 0, 1], rotation[:, 1, 0] = -1.0, 1.0
+
+for name in ("wale", "vreman"):
+    frequency = GRADIENT_OPERATORS[name].frequency
+    in_shear = frequency(shear, numeric)
+    in_rotation = frequency(rotation, numeric)
+    print(name, tuple(in_shear.shape), f"shear {in_shear.max().item():.3f}", f"rotation {in_rotation.max().item():.3f}")
+
+for name, operator in GRADIENT_OPERATORS.items():
+    print(name, isinstance(operator, GradientOperator), operator.dimensions)
+```
+
+The eddy viscosity of a gradient operator is `nu_t = (C dx)^2 D(g)`. `C` is the `constant` of the
+block, `dx` is the filter width of the cells and `D` is the frequency that the operator returns.
+`wale` gives no viscosity in a pure shear, and `sigma` acts only in a flow in three dimensions.
+The [eddy viscosity page](../lattice-boltzmann/eddy-viscosity.qmd) holds the reasons.
+
+The next cell puts a closure into a case and steps it. The case is a doubly periodic box of
+16 by 16 cells with one isothermal population and a Taylor-Green flow. It uses no Hydra and
+writes no file. A run records the time scale that each closure adds.
+
+```{python}
+#| label: lattice
+import math
+
+import neurde
+from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+)
+from neurde.api.initialization import box_fractions, initial_state
+from neurde.api.physics import (
+    PorousMediumConfig,
+    WeaklyCompressibleParameters,
+    WeaklyCompressiblePhysicsConfig,
+    constant_temperature,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+
+
+def lattice_run(subgrid, porosity=None):
+    case = CaseConfig(
+        id="subgrid_guide",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[16, 16], resolution=1),
+            temporal=TemporalDiscretizationConfig(grid=20, resolution=1),
+        ),
+        physics=WeaklyCompressiblePhysicsConfig(
+            parameters=WeaklyCompressibleParameters(mach=0.1, reynolds=1000)
+        ),
+        lattice=LatticeConfig(type="D2Q9"),
+        collision={"type": "BGK"},
+        equilibrium_closure={"F": {"type": "entropic"}},
+        subgrid=subgrid,
+        porous_medium=None if porosity is None else PorousMediumConfig(value=porosity),
+        boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=("x", "y"))),
+    )
+    return SolverRunConfig(case=case)
+
+
+def step_lattice(subgrid, porosity=None):
+    run_cfg = lattice_run(subgrid, porosity)
+    solver = neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("example"),
+        process_config=single_process_config(device="cpu"),
+    )
+
+    def taylor_green(x, y):
+        x, y = (2 * math.pi * s for s in box_fractions(solver, x, y))
+        density = torch.ones_like(x)
+        return {
+            "density": density,
+            "velocity": 0.05 * torch.stack([torch.sin(y), torch.sin(x)], dim=-1),
+            "temperature": constant_temperature(
+                solver.physics, density[None, None]
+            ).item(),
+        }
+
+    start = initial_state(solver, run_cfg, taylor_green)
+    painted = start.observables["velocity"]
+    with torch.no_grad():
+        stepped = solver(start, pred_length=1, save_results=False)
+    return solver, painted, stepped
+
+
+_, _, plain = step_lattice({})
+base = plain.mesoscopic["viscous_time_F"].item()
+print(f"viscous time of the fluid: {base:.6f}")
+
+solver, painted, stepped = step_lattice({"eddy": {"type": "wale", "constant": 0.5}})
+closure = solver.subgrid.eddy
+recorded = stepped.mesoscopic
+added = recorded["subgrid_time_scale"]
+print(type(closure).__name__, tuple(added.shape))
+print(f"viscous time with wale: {recorded['viscous_time_F'].mean().item():.6f}")
+print(f"fluid {base:.6f} + mean subgrid {added.mean().item():.6f}")
+```
+
+The closure `GradientEddyViscosity` serves `wale`. The viscous time of the step is the time of
+the fluid plus the subgrid time scale, cell by cell. The next cell computes that subgrid time scale by
+hand. It differences the painted velocity with a periodic central difference, calls the
+registered frequency and divides by the variance `theta` of the lattice nodes.
+
+```{python}
+#| label: by-hand
+def central(u, axis):
+    return (torch.roll(u, -1, axis) - torch.roll(u, 1, axis)) / 2
+
+
+gradient = torch.stack(
+    [
+        torch.stack([central(painted[:, i], 1 + j) for j in range(2)], dim=1)
+        for i in range(2)
+    ],
+    dim=1,
+)
+frequency = GRADIENT_OPERATORS["wale"].frequency
+theta = solver.lattice.reference_temperature
+expected = 0.5**2 * frequency(gradient, numeric) / theta
+hand_error = (expected - added).abs().max().item()
+print(f"theta {theta:.4f}, hand computation agrees: {hand_error < 1e-12}")
+```
+
+A closure of a homogenized medium reads the porosity of `case.porous_medium`. The Bruggeman
+closure scales the viscous time by the porosity to the power `-exponent`. A uniform porosity of
+0.6 and the default exponent 0.5 give a ratio of `0.6 ** -0.5`.
+
+```{python}
+#| label: medium
+porosity = 0.6
+_, _, medium = step_lattice(
+    {"effective": {"type": "bruggeman", "exponent": 0.5}}, porosity=porosity
+)
+ratio = medium.mesoscopic["viscous_time_F"].mean().item() / base
+print(f"viscosity ratio {ratio:.6f}, porosity ** -0.5 = {porosity**-0.5:.6f}")
+
+build_refusals = {
+    "an eddy closure nobody registered": {"eddy": {"type": "no_such", "constant": 0.5}},
+    "sigma in two dimensions": {"eddy": {"type": "sigma", "constant": 0.5}},
+}
+for name, subgrid in build_refusals.items():
+    try:
+        step_lattice(subgrid)
+    except ValueError as error:
+        print(f"{name}: {error}")
+```
+
+The solver refuses these two at build. The first is the shared refusal of an unknown tag. It lists
+the registered names and says where a plugin registers from. The second names the dimensions that
+the operator needs.
+
+The class registries were full before the first build. The first cell lists them. The next cell
+builds the Bruggeman closure from its class in the registry, the way the solver does. The solver hands it a `ClosureContext`
+that holds its own numeric, lattice, logger and run context. The closure scales the viscous part of a relaxation
+time of 0.8 by `porosity ** -0.5`.
+
+```{python}
+#| label: registries
+from dataclasses import fields as record_fields
+
+from neurde.api.core import Fields
+from neurde.api.subgrid import BruggemanEffectiveViscosity, ClosureContext
+
+print("a closure is built from:", [field.name for field in record_fields(ClosureContext)])
+
+lbm = solver
+closure_context = ClosureContext(
+    numeric=lbm.numeric,
+    lattice_config=lbm.lattice_config,
+    lattice=lbm.lattice,
+    logger=lbm.logger,
+    context=lbm.context,
+    device=lbm.numeric.device,
+)
+bruggeman = EFFECTIVE_VISCOSITY_REGISTRY["bruggeman"](
+    BruggemanEffectiveViscosity(exponent=0.5), closure_context
+)
+medium_fields = Fields.build(
+    catalog=None,
+    observables={"porosity": torch.full((1, 1, 16, 16), 0.6, dtype=torch.float64)},
+)
+tau_before = torch.full((1, 1, 16, 16), 0.8, dtype=torch.float64)
+tau_after = bruggeman(medium_fields, dist_label="F", time_scale=tau_before)
+print(type(bruggeman).__name__, bruggeman.numeric is lbm.numeric)
+print(f"tau {tau_after.mean().item():.6f}, 1/2 + 0.3 * 0.6 ** -0.5 = {0.5 + 0.3 * 0.6**-0.5:.6f}")
+```
+
+The closure keeps the numeric of its context. The printed time is `1/2 + (0.8 - 1/2) r` with
+`r = 0.6 ** -0.5`.
+
+A shock viscosity needs the finite-volume step or a lattice step with a gas. The last cell
+runs a Sod tube of 16 cells with the pressure sensor. It then calls the
+sensor class from the registry on a step in pressure. The sensor is zero away from the step and
+positive on the two cells beside it.
+
+```{python}
+#| label: sensor
+from neurde.api.boundaries import AxisFaces, NeumanFace
+from neurde.api.physics import (
+    CompressibleFluidsParameters,
+    CompressibleFluidsPhysicsConfig,
+)
+from neurde.api.solvers import FiniteVolumeSolverConfig
+
+
+def sod_run(subgrid):
+    case = CaseConfig(
+        id="subgrid_guide_sod",
+        group=None,
+        units="lattice",
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[16], length=[1.0], unit="-"),
+            temporal=TemporalDiscretizationConfig(
+                type="adaptive", grid=200, length=0.2, unit="-"
+            ),
+        ),
+        physics=CompressibleFluidsPhysicsConfig(
+            parameters=CompressibleFluidsParameters(
+                dimension=1, specific_heat_ratio=1.4, dynamic_viscosity=1e-5
+            )
+        ),
+        subgrid=subgrid,
+        lattice=LatticeConfig(type="D2Q16", shifts=[0.0, 0.0], use_static_weights=True),
+        solver=FiniteVolumeSolverConfig(cfl=0.2),
+        boundary_conditions=BoundaryConditions(
+            x=AxisFaces(low=NeumanFace(), high=NeumanFace())
+        ),
+    )
+    return SolverRunConfig(case=case)
+
+
+def sod(x):
+    left = x < 0.5
+    return {
+        "density": torch.where(left, 1.0, 0.125),
+        "velocity": torch.zeros_like(x),
+        "pressure": torch.where(left, 1.0, 0.1),
+    }
+
+
+def step_sod(subgrid):
+    run_cfg = sod_run(subgrid)
+    solver = neurde.build_solver(
+        run_cfg,
+        logger=NeurdeProcessLog.null("example"),
+        process_config=single_process_config(device="cpu"),
+    )
+    with torch.no_grad():
+        return solver(
+            initial_state(solver, run_cfg, sod), pred_length=20, save_results=False
+        )
+
+
+without = step_sod({})
+with_sensor = step_sod({"shock": {"type": "pressure_sensor", "coefficient": 5.0}})
+shift = (with_sensor.observables["density"] - without.observables["density"]).abs().max()
+print("recorded without the sensor:", "added_time" in without.mesoscopic)
+print(f"added time, largest cell: {with_sensor.mesoscopic['added_time'].max().item():.4f}")
+print(f"density shift of the sensor: {shift.item():.4f}")
+
+sensor = SHOCK_VISCOSITY_REGISTRY["pressure_sensor"](PressureSensor(coefficient=0.5))
+pressure = torch.where(torch.arange(16) < 8, 1.0, 0.1)[None, None]
+mu = sensor.viscosity(
+    {"density": torch.ones_like(pressure)},
+    mass_observable="density",
+    pressure=pressure,
+    spacings=[1.0],
+    periodic=[False],
+    dt=1.0,
+    eps=1e-12,
+)
+print(tuple(mu.shape), [round(value, 4) for value in mu[0, 0].tolist()])
+```
+
+The sensor viscosity is `mu* = rho s_c |sum_a delta p_a| / 3` for cells of unit width and a unit step. The solver
+adds `mu* / p` to the relaxation time, with `p` the pressure of the gas. The
+[subgrid closures page](../kinetic-theory/subgrid.qmd) gives the formulas and the papers.
+
+## Extend it
+
+A plugin adds a closure of each kind with the registration that its kind has. A project loads the
+module that holds these blocks before it builds a run. How a project, an entry point or a script
+imports it is in [Extending Neurde with plugins](../tutorials/plugins.qmd).
+
+### A gradient operator
+
+A gradient closure is a function. It takes the velocity gradient and the run's `Numeric` and
+returns the frequency `D`. The decorator `register_gradient_operator` stores it under a name. A
+case then states the name as `case.subgrid.eddy.type` with a `constant`. The lattice step and the
+finite-volume step both take it, and the lattice step needs no class for it. Both steps refuse a
+physics that is not one isothermal population, as the
+[subgrid closures page](../kinetic-theory/subgrid.qmd) explains. The `dimensions`
+argument lists the dimensions of the flow where `D` is not zero. A case in another dimension
+raises `ValueError` when the solver builds. The block below defines `D = |g|`, the Frobenius norm
+of the gradient, for flows in two dimensions.
+
+```python
+# plugin: operator
+import torch
+
+from neurde.api.core import Numeric
+from neurde.api.subgrid import register_gradient_operator
+
+
+@register_gradient_operator("gradient_norm", dimensions={2})
+def gradient_norm(gradient: torch.Tensor, numeric: Numeric) -> torch.Tensor:
+    del numeric
+    return gradient.pow(2).sum(dim=(1, 2)).sqrt().unsqueeze(1)
+```
+
+The case `{eddy: {type: gradient_norm, constant: 0.5}}` runs on the lattice with an eddy viscosity
+`(0.5 dx)^2 |g|`. The decorator accepts a second registration of the same function with the same
+dimensions. It raises `ValueError` for another function or other dimensions under the name.
+
+### An eddy closure class
+
+A closure that needs more than the gradient is a class. It extends `BaseEddyClosure` and
+implements `forward`. `forward` takes the carrier `fields`, the population `dist_label` and the
+relaxation time before the closure. It returns the relaxation time after the closure. The config
+is the `EddyConfig` of the case, so the class has no model of its own. Only the lattice step takes
+a class. The finite-volume step takes the gradient operators and refuses a name that is not one.
+
+```python
+# plugin: eddy
+import torch
+
+from neurde.api.core import Fields
+from neurde.api.subgrid import BaseEddyClosure, register_eddy_closure
+
+
+@register_eddy_closure("constant_time")
+class ConstantTimeEddy(BaseEddyClosure):
+    def forward(
+        self, fields: Fields, *, dist_label: str, time_scale: torch.Tensor
+    ) -> torch.Tensor:
+        del fields, dist_label
+        return time_scale + self.config.static_constant
+```
+
+The case `{eddy: {type: constant_time, constant: 0.25}}` adds `0.25` to the relaxation time of
+every population. The decorator raises `TypeError` for a class that does not extend
+`BaseEddyClosure`, and `ValueError` when another class holds the name.
+
+### An effective viscosity
+
+An effective viscosity has two parts, like a forcing law. The config model extends
+`EffectiveViscosityConfigBase`, registers with `EFFECTIVE_VISCOSITY_CONFIGS.register` and has a
+`Literal` tag as its `type`. The class extends `EffectiveViscosity` with that model as its
+parameter and implements `forward`. The viscous part of the relaxation time is `time_scale - 1/2`.
+A closure scales it by a positive ratio.
+
+```python
+# plugin: effective
+from typing import Literal
+
+import torch
+from pydantic import Field
+
+from neurde.api.core import Fields
+from neurde.api.subgrid import (
+    EFFECTIVE_VISCOSITY_CONFIGS,
+    EffectiveViscosity,
+    EffectiveViscosityConfigBase,
+    register_effective_viscosity,
+)
+
+
+@EFFECTIVE_VISCOSITY_CONFIGS.register
+class ScaledViscosityConfig(EffectiveViscosityConfigBase):
+    type: Literal["scaled"] = "scaled"
+    factor: float = Field(gt=0.0)
+
+
+@register_effective_viscosity("scaled")
+class ScaledViscosity(EffectiveViscosity[ScaledViscosityConfig]):
+    def forward(
+        self, fields: Fields, *, dist_label: str, time_scale: torch.Tensor
+    ) -> torch.Tensor:
+        del fields, dist_label
+        return 0.5 + (time_scale - 0.5) * self.config.factor
+```
+
+The case `{effective: {type: scaled, factor: 3.0}}` triples the viscous time of the mass
+population. This closure reads no porosity, so the case needs no `porous_medium`.
+
+### A shock-viscosity sensor
+
+A sensor has the same two parts. The config extends `ShockViscosityConfigBase` and registers
+with `SHOCK_VISCOSITY_CONFIGS.register`. The class extends `ShockViscositySensor` and
+implements `viscosity`, which returns `mu*` with shape `(B, 1, *spatial)`. The solver divides it
+by the pressure of the gas and adds the quotient to the relaxation time. Both steps call the
+same method. The method receives the cell spacings and the step explicitly, so one class serves
+the lattice and the finite-volume step.
+
+```python
+# plugin: sensor
+from collections.abc import Mapping, Sequence
+from typing import Literal
+
+import torch
+from pydantic import Field
+
+from neurde.api.subgrid import (
+    SHOCK_VISCOSITY_CONFIGS,
+    ShockViscosityConfigBase,
+    ShockViscositySensor,
+    register_shock_viscosity,
+)
+
+
+@SHOCK_VISCOSITY_CONFIGS.register
+class DensityScaledConfig(ShockViscosityConfigBase):
+    type: Literal["density_scaled"] = "density_scaled"
+    factor: float = Field(ge=0.0)
+
+
+@register_shock_viscosity("density_scaled")
+class DensityScaledSensor(ShockViscositySensor[DensityScaledConfig]):
+    def viscosity(
+        self,
+        observables: Mapping[str, torch.Tensor],
+        *,
+        mass_observable: str,
+        pressure: torch.Tensor,
+        spacings: Sequence[float],
+        periodic: Sequence[bool],
+        dt: float | torch.Tensor,
+        eps: float,
+    ) -> torch.Tensor:
+        del pressure, spacings, periodic, dt, eps
+        return self.config.factor * observables[mass_observable]
+```
+
+The case `{shock: {type: density_scaled, factor: 3.0}}` adds `3 rho / p` to the relaxation
+time. On a gas at rest with density 1 and pressure 1 that is the added time `3`. The sensor
+reads `observables[mass_observable]`, and `mass_observable` names the observable that holds the density.
+
+## See also
+
+- [Subgrid closures](../kinetic-theory/subgrid.qmd): the three closures, what each step takes, how they compose and the steps to add one.
+- [Subgrid-scale closures of the LBM](../lattice-boltzmann/eddy-viscosity.qmd): Smagorinsky, WALE, Vreman, sigma and the dynamic closure, with their measured stability.
+- [Homogenized media](../lattice-boltzmann/homogenized-media.qmd): the porosity and the effective viscosity of `bruggeman` and `tau_net`.
+- [Pressure convention](../units/pressure-convention.qmd): the pressure of a gas that a shock viscosity divides by.
+- [Case blocks](../config/case-blocks.qmd): the config blocks of a case.
+- [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
+- [Using Neurde from Python](../tutorials/library.qmd): the build of a run that this page copies.
+- [API reference](../reference/index.qmd): the page of each name of `neurde.api.subgrid`.

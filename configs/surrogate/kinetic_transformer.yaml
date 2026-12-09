@@ -1,0 +1,21 @@
+# Conservative kinetic transformer (``solver.type: surrogate``): observables in, observables out.
+#
+# The network lifts ``(density, velocity)`` to populations, moves them between the cells of
+# a window as a flux and changes them inside a cell in the kernel of the moment map, so the
+# mass and the momentum of the grid are conserved by construction. It scales the observables
+# itself, from ``physics_scale``, which has no default: state ``Ma * c_s`` of the case.
+# The case needs an unshifted isothermal lattice on a periodic grid of two axes at least as
+# wide as the window.
+#
+# CLI: surrogate.physics_scale=0.0577 surrogate.window_radius=5 surrogate.d_model=128
+type: kinetic_transformer
+d_model: 128
+n_heads: 4
+n_layers: 4
+n_position_harmonics: 16
+window_radius: 5
+key_dim: 32
+dists: []
+observables:
+  - density
+  - velocity

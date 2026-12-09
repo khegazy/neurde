@@ -1,0 +1,13 @@
+# D2Q9 lattice — 2D, 9 velocities.
+#
+# Selected via: defaults: [lattice: d2q9]
+# Merged into physics.lattice.
+type: D2Q9
+# A constant offset added to every velocity of the set, one per axis (0: the standard set).
+# The finite-volume solver requires zeros.
+shifts:
+  - 0.0
+  - 0.0
+# true: the equilibrium weights are those of the lattice's reference temperature at every
+# temperature; false: they follow the cell's temperature.
+use_static_weights: true

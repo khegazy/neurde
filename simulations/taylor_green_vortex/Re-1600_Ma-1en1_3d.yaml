@@ -1,0 +1,40 @@
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: entropic_bgk
+  - /lattice: d3q27
+  - /collision/stabilizer@collision.stabilizer: entropic
+  - /forecast: very_long
+equilibrium_closure:
+  F: entropic
+id: Re-1600_Ma-1en1_3d
+group: taylor_green_vortex
+features: [turbulence]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 64
+      - 64
+      - 64
+    resolution: 1
+  temporal:
+    grid: 5000
+    resolution: 1
+physics:
+  parameters:
+    mach: 0.1
+    # 1600 * 2 pi. The physics measures the Reynolds number on the box (N cells), and the
+    # Brachet benchmark measures it on the box over 2 pi, so this is Re 1600 on the
+    # benchmark's definition U (N / 2 pi) / nu.
+    reynolds: 10053.096491487338
+    reference:
+      density: 1.0
+  output_variables:
+    - vorticity
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y
+      - z

@@ -1,0 +1,41 @@
+# Generic learned_closure training sweep.
+#
+# Parameter space for learning an equilibrium closure (learned closure). Case, model, task,
+# population, and launch preset are provided on the CLI:
+#
+#   python -m neurde.campaigns.sweep.run campaigns/sweep/train_closure.yaml \
+#       case=mhd/orszag_tang_vortex \
+#       model=learned_closure_mlp_mhd \
+#       task.population=F \
+#       launch=perlmutter_regular \
+#       +backend=deephyper
+#
+# Case-specific architecture params (e.g. coeff_layers) can be added as
+# additional fixed_overrides on the CLI.
+
+name: train_closure
+case: null # required on CLI
+task: train_component
+launch: local
+fixed_overrides: []
+
+objective:
+  metric: best_valid_loss
+  goal: minimize
+
+# Search backend (selects campaigns/sweep/backends/<name>.yaml via +backend=<name>).
+backend: deephyper
+
+parameters:
+  optimizer.lr:
+    values: [0.00005, 0.0001, 0.0002]
+  optimizer.weight_decay:
+    values: [0.000001, 0.00001, 0.00005]
+  task.train.dataset.batch_size:
+    values: [4, 8, 16]
+  scheduler.pct_start:
+    values: [0.15, 0.2, 0.3]
+  scheduler.div_factor:
+    values: [10.0, 20.0]
+  scheduler.final_div_factor:
+    values: [50.0, 100.0]

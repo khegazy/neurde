@@ -1,0 +1,245 @@
+---
+title: "Population representation for learned closures"
+date: 2026-10-16
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+---
+
+A network that learns in the kinetic (mesoscopic) space sees the populations
+$f_i$, not the macroscopic fields. This page asks which form of the populations
+suits a network that receives them. It measures the answer on one case. The
+lattice already supplies a reference state and a natural scale. The code can
+therefore centre and scale the populations **from the problem alone**, with no
+statistics of the training set. A block CNN trains as well on that
+representation as on data z-scored per channel. Both give about 3x lower
+one-step error than raw populations do.
+
+The option is `representation.input.kind` on every network surrogate, `block_cnn` and `fno`
+(`neurde/config/components/surrogate.py`). Its default is `raw`. The scale of the output is
+the separate setting `representation.output`. These runs leave it at `input`, so the output
+shares the scale of the input.
+
+::: {.callout-warning}
+These are single-case results: 2D decaying turbulence, one 128² trajectory. They
+are one-step errors only. Section [Limits](#limits) lists what the page has not
+shown.
+:::
+
+## What the populations look like
+
+The case is 2D homogeneous isotropic turbulence
+(`homogeneous_isotropic_turbulence/Re-50k_Ma-1en1`) on D2Q9, with Ma = 0.1, a
+128² grid and 2500 steps. The run records $F$ and $F^{eq}$. The $w_i$ are the
+D2Q9 weights, which are the populations of a fluid at rest with $\rho_0 = 1$.
+
+| Quantity | Moving channels (1–8) | Rest channel (0) |
+| --- | --- | --- |
+| channel mean $/ w_i$ ($t = 0, 250, 2400$) | 1.00 to 1.015 | 0.994 to 0.995 |
+| std of $f_i$ within a frame $/ w_i$ | 0.11 to 0.19 | 0.009 |
+| std of $f_i - f_i^{eq}$ $/ w_i$, $t = 250$ | 0.006 to 0.017 | 0.002 |
+| std of $f_i - f_i^{eq}$ $/ w_i$, $t = 2400$ | 0.005 to 0.012 | $< 5\times10^{-4}$ |
+| $\mathrm{rms}(f - w)$, whole field | $\approx 1\times10^{-2}$ ($t = 0$: $9.7\times10^{-3}$; $t=2400$: $9.5\times10^{-3}$) | |
+| $\mathrm{rms}(f - f^{eq})$, whole field | $1.1\times10^{-3}$ ($t=0$), $6.7\times10^{-4}$ ($t=250$), $4.5\times10^{-4}$ ($t=2400$) | |
+
+Three scales are nested.
+
+1. **A fixed background**, $f_i \approx w_i \rho_0$. It is about 0.44 for the
+   rest channel and 0.11 and 0.028 for the others.
+2. **Fluctuations of about 10 to 20 % of $w_i$.** They carry the velocity and
+   density fields.
+3. **The non-equilibrium part, another factor of about 10 smaller** (rms
+   $5\times10^{-4}$ to $10^{-3}$). The **change in one step** is of the same
+   order. Its rms is $2\times10^{-4}$ on validation-split frames and
+   $8\times10^{-4}$ on early training frames. These are the square roots of the
+   no-change errors quoted below.
+
+Raw populations therefore span three to four orders of magnitude. The span lies
+between the rest background (0.03 to 0.44) and the quantity that a one-step
+model must predict. The per-channel standard deviations are close to
+proportional to $w_i$. The ratio is $0.11$ to $0.19$ for the moving channels, a
+factor of about 1.7. The rest channel is the exception: its fluctuations are 13
+to 20 times smaller relative to $w_i$.
+
+## The representations
+
+Each representation is an affine map applied per channel,
+$g_i = (f_i - c_i)/s_i$. With `output=residual` the code reads the residual of the
+network back as $\Delta f_i = s_i \, \Delta g_i$. With `output=direct` it reads the
+answer back as $f_i = c_i + s_i \, g_i$. The map from populations to populations is
+therefore the same family for every choice of representation. Every
+representation is exactly invertible. The code does the subtraction and the
+scaling in the precision of `Fields`, fp64 here, before it casts to the dtype of
+the network.
+
+| `representation.input.kind` | $c_i$ | $s_i$ | Uses data? |
+| --- | --- | --- | --- |
+| `raw` | 0 | 1 | no |
+| `center` | $w_i$ | 1 | no |
+| `zscore` | `mean`$_i$ | `std`$_i$ | **yes** (train-split statistics) |
+| `physics` | $w_i$ | $\sqrt{w_i}\, u_\mathrm{ref}$ (`physics_scale` $= u_\mathrm{ref}$) | **no** |
+
+`physics_scale` is the reference velocity of the problem in lattice units. It
+has no default, and `physics` requires it. In these runs it is
+$\mathrm{Ma}\,c_s = 0.1/\sqrt{3} = 0.0577$. The runs do not tune it. The `zscore`
+statistics below turn into a standard deviation of $g_i$ of 0.50 to 0.75 on the moving channels
+and 0.10 on the rest channel.
+
+### Why this scaling
+
+With $g_i = (f_i - w_i\rho_0)/\sqrt{w_i}$ the conserved moments become
+orthogonal directions of the channel space. In D2Q9 the identities
+$\sum_i w_i = 1$, $\sum_i w_i \mathbf{c}_i = 0$ and
+$\sum_i w_i \mathbf{c}_i\mathbf{c}_i = c_s^2 I$ hold. They make the vectors
+$\sqrt{w_i}$, $\sqrt{w_i}\,c_{x,i}$ and $\sqrt{w_i}\,c_{y,i}$ mutually
+orthogonal, with squared norms $1$, $c_s^2$ and $c_s^2$. The macroscopic
+projection (density and momentum) is then an **orthogonal projection** in the
+input space of the network. Also,
+$\sum_i g_i^2 / 2 = \sum_i \delta f_i^2/(2 w_i)$ is the linearised entropy of
+the deviation from rest. Channel-independent scaling (`raw`, `center`) and
+$w$-based scaling preserve this. Per-channel standard deviations keep the
+projection linear. They reweight it by data-dependent factors. This is a
+derivation from the standard lattice identities. The test
+`test_the_physics_scaling_makes_the_conserved_moments_orthogonal` pins it. No
+physicist other than the author has reviewed it.
+
+The constants ($w_i$, $\rho_0$, $u_\mathrm{ref}$) are properties of the lattice
+and the problem. They do not change with the dataset, the resolution tier, the
+Reynolds number or the decay stage. That is the point of the comparison with
+`zscore`. The statistics of a per-channel z-score depend on all of those.
+
+Assumption: the rest state is $w_i$ at $\rho_0 = 1$, the reference density in
+solver units. The data confirm this (channel means over $w_i$ above).
+
+## Ablation
+
+**Setup.** The model is the `block_cnn` surrogate with `block_size=1`, which is
+one lattice step per forward. It takes the populations $F$ in and gives them
+out. Its layers are a 1×1 lift, six 3×3 circular-padded convolutions with 64
+hidden channels and a 1×1 projection, with a residual output. Training runs two
+epochs (2498 steps, batch size 1) on the first 50 % of the trajectory.
+Validation uses the next 20 %. The data split is 0.5 / 0.2 / 0.3 in time, so
+validation is later, slower turbulence than training. The loss is MSE on raw
+$F$. Every arm differs only in `representation.input`. Each arm runs 3 seeds, once
+with bf16 autocast and once without. `Fields` is fp64 and the network weights
+are fp32.
+
+**Statistics for `zscore`.** The per-channel mean and standard deviation use
+every 50th frame of the first half of the trajectory:
+
+| channel | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| mean | 0.44209 | 0.11151 | 0.11151 | 0.11130 | 0.11130 | 0.02807 | 0.02808 | 0.02808 | 0.02807 |
+| std | 0.00375 | 0.01441 | 0.01449 | 0.01247 | 0.01246 | 0.00480 | 0.00485 | 0.00481 | 0.00485 |
+
+**One-step error (valid MSE of $F$, best over the run).** The table gives the
+mean over 3 seeds, with the range in brackets:
+
+| Representation | bf16 autocast | fp32 |
+| --- | --- | --- |
+| `raw` | $1.43\times10^{-7}$ [8.3e-8, 2.2e-7] | $1.24\times10^{-7}$ [8.6e-8, 1.8e-7] |
+| `center` | $1.54\times10^{-7}$ [8.5e-8, 2.0e-7] | $1.40\times10^{-7}$ [8.7e-8, 1.9e-7] |
+| `zscore` | $4.44\times10^{-8}$ [4.44e-8, 4.44e-8] | $4.44\times10^{-8}$ [4.44e-8, 4.44e-8] |
+| `physics` | $4.34\times10^{-8}$ [4.0e-8, 4.5e-8] | $4.38\times10^{-8}$ [4.1e-8, 4.5e-8] |
+
+For scale, take the error of predicting "no change" ($F_{t+1} = F_t$). The error
+is the mean squared over channels and cells, which the page assumes is the
+reduction of the metric. On frames from the validation split it is
+$4.5\times10^{-8}$ (mean over frames at stride 25, single trajectory). On the
+first 20 sampled training frames (stride 50), which evolve faster, it is
+$6.0\times10^{-7}$. Both `zscore` and `physics` reach the validation level
+within two epochs. `zscore` reaches the same value to three digits in every
+seed. A network that returns an almost-zero residual gives that result. `raw`
+and `center` stay about 3x above it.
+
+**Ten epochs, one seed.** The runs use bf16 autocast. The table gives the best
+and the last valid MSE:
+
+| Representation | best | last |
+| --- | --- | --- |
+| `raw` | $6.2\times10^{-8}$ | $9.0\times10^{-8}$ (drifts up) |
+| `zscore` | $1.83\times10^{-8}$ | $1.87\times10^{-8}$ |
+| `physics` | $2.10\times10^{-8}$ | $2.09\times10^{-8}$ |
+
+Both scaled representations then go below the no-change level. `raw` does not
+reach it within this budget.
+
+### What the data say
+
+- **Scaling matters. Centering alone does not.** `center` is not distinguishable
+  from `raw`. With the rest state subtracted, the inputs are still $\sim10^{-2}$
+  and the residual is $\sim10^{-4}$ to $10^{-7}$.
+- **`physics` matches `zscore` without using the data.** Over 3 seeds and two
+  precisions the two are within 2 % of each other at 2 epochs. At 10 epochs the
+  gap is 15 % in favour of `zscore`, from one seed. These runs cannot separate
+  that gap from seed noise.
+- **bf16 autocast versus fp32 does not separate the arms.** The two differ by
+  less than the seed-to-seed spread for every representation. An earlier
+  hypothesis said that last week's error floor was bf16 quantisation of raw $F$.
+  The data do not support that hypothesis at this accuracy. The runs did not
+  test a cast-then-centre path.
+- **Hypothesis: the gain comes from both the input scale and the output scale.**
+  The network answers in units of $s_i$, and the residual is $\sim10^{-4}$ or
+  below. The runs do not separate the two. See below.
+
+## Limits
+
+- The runs cover one flow, one resolution, one trajectory and one architecture.
+  They are two-epoch runs plus one 10-epoch seed per arm.
+- The page compares one-step MSE only and no multi-step rollout. A
+  representation that preserves conservation structure is expected to matter
+  most in a multi-step rollout.
+- The `zscore` statistics come from the training half. Validation is the later,
+  slower part of a decaying flow. No run tests whether that shift hurts `zscore`
+  and not `physics`. No run tests other tiers or Reynolds numbers.
+- The runs do not separate the input scale from the output scale. An input-only
+  and an output-only variant of each would show which one matters.
+- The user sets `physics_scale` by hand. It follows from the case's Mach number
+  and the lattice sound speed, but the code does not derive it.
+- The macroscopic baseline (observables to observables) needs its own
+  data-independent normalisation. The candidates are the reference density and
+  $c_s$. The scaling estimates are $\delta\rho/\rho_0 \sim \mathrm{Ma}^2$ and
+  $u \sim \mathrm{Ma}\,c_s$. No run tests any of them.
+
+## Reproducing
+
+The data take 20 s on a GPU and 8 GB. Delete them afterwards:
+
+```bash
+python -m neurde.apps.simulate case=homogeneous_isotropic_turbulence/Re-50k_Ma-1en1 \
+  launch.device=cuda case.discretization.temporal.grid=2500
+```
+
+Run one arm. Swap `representation` and its constants for the other arms:
+
+```bash
+python -m neurde.apps.train case=homogeneous_isotropic_turbulence/Re-50k_Ma-1en1 \
+  task=train_surrogate solver=surrogate surrogate=block_cnn launch.device=cuda \
+  launch.compile=false launch.tracker.enabled=false precision.amp_enabled=true \
+  ++surrogate.block_size=1 "++surrogate.dists=[F]" "++surrogate.observables=[]" \
+  ++surrogate.representation.input.kind=physics ++surrogate.physics_scale=0.0577350269 \
+  ++task.train.dataset.pred_length=1 "++task.train.dataset.input_dists=[F]" \
+  "++task.train.dataset.target_dists=[F]" "++task.train.dataset.input_observables=[]" \
+  "++task.train.dataset.target_observables=[]" "++task.train.loss.mse.observables=[F]" \
+  +paths.dataset_path=<path to rollout.h5> launch.seed=1
+```
+
+For `zscore`, pass `++surrogate.representation.input.mean=[...]` and
+`++surrogate.representation.input.std=[...]`, with the values of the tables above. For the
+10-epoch runs, add
+`++task.train.loop.epochs=10 ++task.train.loop.patience=100`.
+
+## A related fix
+
+Training a surrogate on a GPU failed on the first step with a CPU/CUDA mismatch
+in the loss. A surrogate's rollout did not name the device that holds its
+forecast, so the recorder fell back to the CPU. The LBM and finite-volume rollouts
+resolved the device. All three rollouts now use
+`RolloutControl.recording_device` (`neurde/simulation/rollout_control.py`).

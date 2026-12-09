@@ -1,0 +1,40 @@
+defaults:
+  - /physics: shallow_water
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: short
+equilibrium_closure:
+  F:
+    type: polynomial
+    physics_type: swe
+id: test_run
+group: shallow_water
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 128
+      - 128
+    resolution: 1
+  temporal:
+    grid: 200
+    resolution: 1
+physics:
+  parameters:
+    gravity: 0.7
+    Fr: 0.1
+    mach: 0.1
+    R_specific: 1.0
+    reynolds: 1000
+    reference:
+      height: 1.0
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y
+initial_conditions:
+  density: 1.0
+  perturbation_amplitude: 0.5
+  perturbation_radius: 5

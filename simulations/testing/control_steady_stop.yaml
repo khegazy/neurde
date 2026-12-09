@@ -1,0 +1,90 @@
+# Density pulse + absorbing sponges; stop when bulk observable Δ stays small.
+#
+# Demonstrates runtime_control alarms/signals: relative L2 density change
+# below a threshold for ``hold`` checks → ``stop: signal:flow_steady``.
+# A second absurd signal is included so end-of-run ``[control]`` reports
+# signals that never fired.
+#
+# Run:
+#   python -m neurde.apps.simulate case=testing/control_steady_stop
+defaults:
+  - /physics: compressible_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: piecewise
+  - /forecast: default
+
+equilibrium_closure:
+  G: levermore
+  F: extended
+id: control_steady_stop
+group: testing
+features: [shocks]
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [96, 64]
+    resolution: 1
+  temporal:
+    # Long enough that a mis-tuned threshold still ends; expect early stop.
+    grid: 400
+    resolution: 1
+
+lattice:
+  shifts: [0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 0.0
+    freestream_hold: viscosity
+    kinematic_viscosity: 0.01
+    specific_heat_ratio: 1.4
+    prandtl: 0.71
+    reference:
+      length: 64
+      density: 1.0
+      temperature: 0.2
+  output_variables:
+    - all
+    - mach
+
+initial_conditions:
+  density_pulse:
+    amplitude: 0.05
+    sigma: 6.0
+
+runtime_control:
+  alarms:
+    flow_delta:
+      type: bulk
+      quantity: density
+      reduce: rel_l2_delta
+      mask: all
+      every_n: 5
+  signals:
+    - id: stop_when_steady
+      when: { alarm: flow_delta, op: "<=", value: 1.0e-4, hold: 8 }
+      do: { stop: signal:flow_steady }
+    # Intentionally never trips — end-of-run log should list this id.
+    - id: impossible_floor
+      when: { alarm: flow_delta, op: "<=", value: 1.0e-30, hold: 50 }
+      do: { stop: signal:impossible }
+
+boundary_conditions:
+  x:
+    low:
+      type: neuman
+      absorbing: { width: 12, sigma_max: 0.2 }
+    high:
+      type: neuman
+      absorbing: { width: 12, sigma_max: 0.2 }
+  y:
+    low:
+      type: neuman
+      absorbing: { width: 12, sigma_max: 0.2 }
+    high:
+      type: neuman
+      absorbing: { width: 12, sigma_max: 0.2 }

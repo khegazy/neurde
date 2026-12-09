@@ -1,0 +1,96 @@
+# A packed channel of 365 no-slip disks, driven by a uniform inflow into a pressure outlet:
+# the LBM counterpart of the chombo-crunch trajectories in `neurde-porosity`
+# (`neurde-porosity/REPORT.md`).
+#
+# Domain: 8 x 4 cm on 2048 x 1024 cells (dx = 1/256 cm), no-slip walls at y = 0, 4, a
+# uniform inflow 0.1 cm/s at x = 0 and the gauge pressure 0 at x = 8; nu = 0.01 cm^2/s, so
+# Re = U L / nu = 80 on the 8 cm length the physics takes (`reynolds` below), about 1
+# on a pore. The disks are the trajectory's own solid cells (`kind: Mask`), the initial
+# state its frame `step` (`PackedChannelIC`), both read from the one file.
+#
+# The data is an incompressible flow, so its pressure follows the velocity at once (the drop
+# falls from 11.8 cm^2/s^2 at step 10 to 6.5 within 0.2 s as the plug inflow develops), and a
+# weakly compressible fluid follows it only if a sound wave crosses the channel fast
+# compared with that. The sound speed in the data's units is c = U c_s / u_lattice, so the Mach
+# number sets it, and the time step with it: one lattice step is dx * (u_lattice / U), and the
+# viscosity in lattice units follows, nu_lattice = nu (u_lattice / U) / dx, so a smaller Mach
+# number is a finer time step and a relaxation time nearer 1/2 (tau = 0.531 at mach 0.0007).
+#
+# Seed 500, from step 10 (relative L2 of the velocity against the data, 490 data steps):
+#   mach 0.007   (1 000 steps to the end)  49 % at 0.5 s: the pressure does not keep up;
+#                from step 300 instead (nearly steady), 2.5-4.5 % held over 1.3 s
+#   mach 0.0007  (47 364 steps, 10 min on an RTX 5090)  8.6 % at 0.06 s, 2-5 % from 0.13 s on
+# The pressure drop rings at the channel's acoustic modes (+-25 % about the data's), which
+# a smaller Mach number moves to higher frequency; the velocity does not follow it. The
+# density varies by 4.6 % at mach 0.007 and 0.046 % at mach 0.0007, so the run needs float64.
+# An inlet that leaves its density free and an outlet that holds it let the pressure drop be
+# the flow's own; a pinned inlet would pass a quarter less than the stated flux
+# (docs/lattice-boltzmann/domain-boundaries.qmd, "Fixed or free mass"). With the inlet
+# holding the velocity, its mass flux is the inlet density's: 4 % high at mach 0.007.
+#
+# Run (one trajectory; the file sets both the geometry and the first frame):
+#   python -m neurde.apps.simulate case=porosity/packed_channel \
+#       ++case.initial_conditions.path=/global/cfs/cdirs/m1516/neurde-porosity/trajectories/seed_0500.h5
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: short
+
+equilibrium_closure:
+  F: polynomial
+id: packed_channel
+group: porosity
+features: []
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [2048, 1024]
+    resolution: 1
+  temporal:
+    grid: 47364
+    resolution: 1
+
+lattice:
+  shifts: [0.0, 0.0]
+  use_static_weights: false
+
+physics:
+  parameters:
+    mach: 0.0007
+    reynolds: 80
+    reference:
+      density: 1.0
+
+boundary_conditions:
+  x:
+    low:
+      type: inlet
+      mass: free
+    high:
+      type: pressure_outlet
+      mass: 1.0
+  y:
+    low:
+      type: wall
+    high:
+      type: wall
+
+obstacles:
+  - kind: Mask
+    enforcement: link_wall
+    control_id: disks
+    path: ${case.initial_conditions.path}
+    wall:
+      type: solid_wall
+      momentum: stationary_noslip
+      geometry: halfway
+      interior: fixed_equilibrium
+      reconstruction: halfway
+
+initial_conditions:
+  path: ${oc.env:NEURDE_POROSITY_TRAJECTORY,seed_0001.h5}
+  step: 10
+  inflow_velocity: 0.1

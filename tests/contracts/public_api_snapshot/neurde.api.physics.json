@@ -1,0 +1,4056 @@
+{
+ "Acoustic": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "derived_reference_offsets": "(self, units: UnitSystem, conversion: ConversionFactors) -> dict[str, tuple[float, str]]",
+   "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "get_pressure": "(self, observables: Mapping[str, Tensor]) -> Tensor",
+   "link_frame": "classmethod(cls, context: NeurdeContext) -> LinkFrame",
+   "moment_source": "(self, fields: Fields, moments: dict[str, Tensor]) -> MomentSource",
+   "moments": "(self, populations: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "relaxation_viscosity": "(self) -> Tensor",
+   "rollout_checks": "(self, fields: Fields) -> list[CheckResult]",
+   "unit_dimensions": "classmethod(cls, D: int) -> dict[str, UnitDimension | None]",
+   "update_spatial_variables": "(self, grid: SpatialGrid) -> None",
+   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
+  }
+ },
+ "AcousticFieldMedium": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AcousticFieldSource": {
+     "additionalProperties": false,
+     "properties": {
+      "asset": {
+       "type": "string"
+      },
+      "scale": {
+       "default": 1.0,
+       "exclusiveMinimum": 0,
+       "type": "number"
+      }
+     },
+     "required": [
+      "asset"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "clip_sound_speed": {
+     "anyOf": [
+      {
+       "maxItems": 2,
+       "minItems": 2,
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "density": {
+     "$ref": "#/$defs/AcousticFieldSource"
+    },
+    "link_scale_degree": {
+     "default": 1,
+     "enum": [
+      1,
+      3
+     ],
+     "type": "integer"
+    },
+    "origin": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "sound_speed": {
+     "$ref": "#/$defs/AcousticFieldSource"
+    },
+    "source_spacing": {
+     "exclusiveMinimum": 0,
+     "type": "number"
+    },
+    "time_scale": {
+     "exclusiveMinimum": 0.5,
+     "type": "number"
+    }
+   },
+   "required": [
+    "sound_speed",
+    "density",
+    "source_spacing",
+    "time_scale"
+   ],
+   "type": "object"
+  }
+ },
+ "AcousticFieldSource": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "asset": {
+     "type": "string"
+    },
+    "scale": {
+     "default": 1.0,
+     "exclusiveMinimum": 0,
+     "type": "number"
+    }
+   },
+   "required": [
+    "asset"
+   ],
+   "type": "object"
+  }
+ },
+ "AcousticLayer": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "density": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "density_end": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "fluid_sound_speed": {
+     "exclusiveMinimum": 0,
+     "type": "number"
+    },
+    "fluid_sound_speed_end": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "kinematic_viscosity": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "fluid_sound_speed"
+   ],
+   "type": "object"
+  }
+ },
+ "AcousticMedium": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AcousticLayer": {
+     "additionalProperties": false,
+     "properties": {
+      "density": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "density_end": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "fluid_sound_speed": {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      "fluid_sound_speed_end": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "kinematic_viscosity": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "required": [
+      "fluid_sound_speed"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "axis": {
+     "minimum": 0,
+     "type": "integer"
+    },
+    "dip": {
+     "default": 0.0,
+     "exclusiveMaximum": 90.0,
+     "exclusiveMinimum": -90.0,
+     "type": "number"
+    },
+    "interfaces": {
+     "items": {
+      "type": "number"
+     },
+     "type": "array"
+    },
+    "layers": {
+     "items": {
+      "$ref": "#/$defs/AcousticLayer"
+     },
+     "minItems": 1,
+     "type": "array"
+    },
+    "link_scale_degree": {
+     "default": 1,
+     "enum": [
+      1,
+      3
+     ],
+     "type": "integer"
+    }
+   },
+   "required": [
+    "axis",
+    "layers"
+   ],
+   "type": "object"
+  }
+ },
+ "AcousticParameters": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AcousticFieldMedium": {
+     "additionalProperties": false,
+     "properties": {
+      "clip_sound_speed": {
+       "anyOf": [
+        {
+         "maxItems": 2,
+         "minItems": 2,
+         "prefixItems": [
+          {
+           "type": "number"
+          },
+          {
+           "type": "number"
+          }
+         ],
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "density": {
+       "$ref": "#/$defs/AcousticFieldSource"
+      },
+      "link_scale_degree": {
+       "default": 1,
+       "enum": [
+        1,
+        3
+       ],
+       "type": "integer"
+      },
+      "origin": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "sound_speed": {
+       "$ref": "#/$defs/AcousticFieldSource"
+      },
+      "source_spacing": {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      "time_scale": {
+       "exclusiveMinimum": 0.5,
+       "type": "number"
+      }
+     },
+     "required": [
+      "sound_speed",
+      "density",
+      "source_spacing",
+      "time_scale"
+     ],
+     "type": "object"
+    },
+    "AcousticFieldSource": {
+     "additionalProperties": false,
+     "properties": {
+      "asset": {
+       "type": "string"
+      },
+      "scale": {
+       "default": 1.0,
+       "exclusiveMinimum": 0,
+       "type": "number"
+      }
+     },
+     "required": [
+      "asset"
+     ],
+     "type": "object"
+    },
+    "AcousticLayer": {
+     "additionalProperties": false,
+     "properties": {
+      "density": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "density_end": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "fluid_sound_speed": {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      "fluid_sound_speed_end": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "kinematic_viscosity": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "required": [
+      "fluid_sound_speed"
+     ],
+     "type": "object"
+    },
+    "AcousticMedium": {
+     "additionalProperties": false,
+     "properties": {
+      "axis": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "dip": {
+       "default": 0.0,
+       "exclusiveMaximum": 90.0,
+       "exclusiveMinimum": -90.0,
+       "type": "number"
+      },
+      "interfaces": {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      "layers": {
+       "items": {
+        "$ref": "#/$defs/AcousticLayer"
+       },
+       "minItems": 1,
+       "type": "array"
+      },
+      "link_scale_degree": {
+       "default": 1,
+       "enum": [
+        1,
+        3
+       ],
+       "type": "integer"
+      }
+     },
+     "required": [
+      "axis",
+      "layers"
+     ],
+     "type": "object"
+    },
+    "AcousticReferenceSpec": {
+     "additionalProperties": false,
+     "properties": {
+      "density": {
+       "type": "number"
+      },
+      "length": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "required": [
+      "density"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "convection_velocity": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "dimension": {
+     "anyOf": [
+      {
+       "enum": [
+        1,
+        2,
+        3
+       ],
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "kinematic_viscosity": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "medium": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AcousticMedium"
+      },
+      {
+       "$ref": "#/$defs/AcousticFieldMedium"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "p_ref": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "reference": {
+     "$ref": "#/$defs/AcousticReferenceSpec"
+    }
+   },
+   "required": [
+    "reference"
+   ],
+   "type": "object"
+  }
+ },
+ "AcousticPhysicsConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AcousticFieldMedium": {
+     "additionalProperties": false,
+     "properties": {
+      "clip_sound_speed": {
+       "anyOf": [
+        {
+         "maxItems": 2,
+         "minItems": 2,
+         "prefixItems": [
+          {
+           "type": "number"
+          },
+          {
+           "type": "number"
+          }
+         ],
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "density": {
+       "$ref": "#/$defs/AcousticFieldSource"
+      },
+      "link_scale_degree": {
+       "default": 1,
+       "enum": [
+        1,
+        3
+       ],
+       "type": "integer"
+      },
+      "origin": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "sound_speed": {
+       "$ref": "#/$defs/AcousticFieldSource"
+      },
+      "source_spacing": {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      "time_scale": {
+       "exclusiveMinimum": 0.5,
+       "type": "number"
+      }
+     },
+     "required": [
+      "sound_speed",
+      "density",
+      "source_spacing",
+      "time_scale"
+     ],
+     "type": "object"
+    },
+    "AcousticFieldSource": {
+     "additionalProperties": false,
+     "properties": {
+      "asset": {
+       "type": "string"
+      },
+      "scale": {
+       "default": 1.0,
+       "exclusiveMinimum": 0,
+       "type": "number"
+      }
+     },
+     "required": [
+      "asset"
+     ],
+     "type": "object"
+    },
+    "AcousticLayer": {
+     "additionalProperties": false,
+     "properties": {
+      "density": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "density_end": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "fluid_sound_speed": {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      "fluid_sound_speed_end": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "kinematic_viscosity": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "required": [
+      "fluid_sound_speed"
+     ],
+     "type": "object"
+    },
+    "AcousticMedium": {
+     "additionalProperties": false,
+     "properties": {
+      "axis": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "dip": {
+       "default": 0.0,
+       "exclusiveMaximum": 90.0,
+       "exclusiveMinimum": -90.0,
+       "type": "number"
+      },
+      "interfaces": {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      "layers": {
+       "items": {
+        "$ref": "#/$defs/AcousticLayer"
+       },
+       "minItems": 1,
+       "type": "array"
+      },
+      "link_scale_degree": {
+       "default": 1,
+       "enum": [
+        1,
+        3
+       ],
+       "type": "integer"
+      }
+     },
+     "required": [
+      "axis",
+      "layers"
+     ],
+     "type": "object"
+    },
+    "AcousticParameters": {
+     "additionalProperties": false,
+     "properties": {
+      "convection_velocity": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "dimension": {
+       "anyOf": [
+        {
+         "enum": [
+          1,
+          2,
+          3
+         ],
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "kinematic_viscosity": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "medium": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/AcousticMedium"
+        },
+        {
+         "$ref": "#/$defs/AcousticFieldMedium"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "p_ref": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "reference": {
+       "$ref": "#/$defs/AcousticReferenceSpec"
+      }
+     },
+     "required": [
+      "reference"
+     ],
+     "type": "object"
+    },
+    "AcousticReferenceSpec": {
+     "additionalProperties": false,
+     "properties": {
+      "density": {
+       "type": "number"
+      },
+      "length": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "required": [
+      "density"
+     ],
+     "type": "object"
+    },
+    "ForcingTermConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "forcing_term": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ForcingTermConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "parameters": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AcousticParameters"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "acoustic",
+     "default": "acoustic",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "AcousticPhysicsParameters": {
+  "abstract": [],
+  "init": "(reference: AcousticReferenceState, temperature: Tensor, kinematic_viscosity: Tensor | None = None, p_ref: float | None = None, medium_axis: int | None = None, medium_dip: float = 0.0, link_scale_degree: Literal[1, 3] = 1, layer_density: Tensor | None = None, layer_fluid_sound_speed: Tensor | None = None, layer_kinematic_viscosity: Tensor | None = None, layer_density_end: Tensor | None = None, layer_fluid_sound_speed_end: Tensor | None = None, interfaces: Tensor | None = None, field_sound_speed_asset: str | None = None, field_density_asset: str | None = None, field_sound_speed_scale: Tensor | None = None, field_density_scale: Tensor | None = None, field_source_spacing: Tensor | None = None, field_origin: Tensor | None = None, field_sound_speed_clip: Tensor | None = None, field_time_scale: float | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "default_convection_velocity": "(self, *, lattice_temperature: float) -> float",
+   "fluid_sound_speed": "property(self) -> Tensor",
+   "from_case_parameters": "classmethod(cls, parameters: AcousticParameters, *, numeric: Numeric, reference_temperature: float | None = None, temperature_scale: float = 1.0, units: UnitSystem | None = None) -> AcousticPhysicsParameters",
+   "reference_offsets": "(self, *, units: UnitSystem, initial_conditions: Mapping[str, Any] = mappingproxy({}), conversion: ConversionFactors | None = None) -> dict[str, float]",
+   "reference_temperature": "property(self) -> Tensor",
+   "resolve_kinematic_viscosity": "(self, length: Tensor) -> Tensor"
+  }
+ },
+ "AcousticReferenceSpec": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "density": {
+     "type": "number"
+    },
+    "length": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "density"
+   ],
+   "type": "object"
+  }
+ },
+ "AcousticReferenceState": {
+  "abstract": [],
+  "init": "(density: Tensor, *, temperature: Tensor | None = None, length: Tensor | None = None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "BaseGridOptimizer": {
+  "abstract": [
+   "missing_inputs",
+   "optimize"
+  ],
+  "init": "()",
+  "kind": "class",
+  "methods": {
+   "missing_inputs": "(self, *, parameters: Mapping[str, Any], reference: FlowReference, optimal_cfg: OptimalDerivationConfig, domain_length: tuple[float, ...] | None) -> list[str]",
+   "optimize": "(self, *, optimal_cfg: OptimalDerivationConfig, domain_length: tuple[float, ...] | None, obstacle_speeds: ObstacleSpeeds, lattice: Lattice, dim: int, parameters: Mapping[str, Any], reference: FlowReference, units: UnitSystem) -> OptimalScalesResult"
+  }
+ },
+ "BaseParameters": {
+  "kind": "model",
+  "schema": {
+   "properties": {
+    "convection_velocity": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "dimension": {
+     "anyOf": [
+      {
+       "enum": [
+        1,
+        2,
+        3
+       ],
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "BasePhysics": {
+  "abstract": [
+   "get_observables",
+   "viscous_time"
+  ],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "core_observables": "classmethod(cls, D: int) -> list[str]",
+   "derived_reference_offsets": "(self, units: UnitSystem, conversion: ConversionFactors) -> ReferenceOffsets",
+   "finalize_step_observables": "(self, fields: Fields, external: SourceAt | None = None) -> None",
+   "finish_parameters": "classmethod(cls, completed: BaseParameters, *, grid: SpatialGrid, logger: NeurdeProcessLog) -> BaseParameters",
+   "get_collision_time_scale": "(self, **observables: Tensor) -> Tensor",
+   "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "get_pressure": "(self, observables: Mapping[str, Tensor]) -> Tensor",
+   "half_step_moments": "(self, fields: Fields, moments: dict[str, Tensor], external: SourceAt | None = None) -> dict[str, Tensor]",
+   "kinematic_viscosity_lattice": "property(self) -> Tensor | None",
+   "lattice_step": "(self) -> dict[str, Tensor]",
+   "link_frame": "classmethod(cls, context: NeurdeContext) -> LinkFrame",
+   "moment_source": "(self, fields: Fields, moments: dict[str, Tensor]) -> MomentSource",
+   "moments": "(self, populations: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "numeric": "property(self) -> Numeric",
+   "physical_source": "(self, observables: Mapping[str, Tensor], gradient: Gradient) -> MomentSource",
+   "physics_parameters": "property(self) -> PhysicsParametersT",
+   "population_unit_entries": "classmethod(cls, units: Units, components: int) -> dict[str, UnitEntry]",
+   "require": "classmethod(cls, physics: BasePhysics[Any] | None, *, reader: str) -> Self",
+   "require_bound_lattice": "(self, lattice: Lattice) -> None",
+   "require_kinematic_viscosity_lattice": "(self) -> Tensor",
+   "rollout_checks": "(self, fields: Fields) -> list[CheckResult]",
+   "setup_system_parameters": "(self, lattice: Lattice) -> None",
+   "solver_parameters": "property(self) -> PhysicsParametersT",
+   "solver_unit_numbers": "(self) -> dict[str, float]",
+   "unit_dimensions": "classmethod(cls, D: int) -> dict[str, UnitDimension | None]",
+   "update_spatial_variables": "(self, grid: SpatialGrid) -> None",
+   "validation_checks": "(self, plan: ScaleReport) -> list[CheckResult]",
+   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]",
+   "viscous_time": "(self, observables: Mapping[str, Tensor], *, dt: Tensor, node_variance: Tensor) -> Tensor",
+   "viscous_times": "(self, observables: Mapping[str, Tensor], *, dt: Tensor, node_variance: Tensor) -> dict[str, Tensor]"
+  }
+ },
+ "BasePhysicsParameters": {
+  "abstract": [],
+  "init": "(reference: ReferenceState) -> None",
+  "kind": "class",
+  "methods": {
+   "as_mapping": "(self) -> dict[str, Tensor | str]",
+   "by_name": "(self, name: str) -> Tensor | str | None",
+   "converted": "(self, table: Units) -> Self",
+   "default_convection_velocity": "(self, *, lattice_temperature: float) -> float | None",
+   "eos_temperature_scale": "classmethod(cls, parameters: CaseT | None, *, length: float, time: float, units: UnitSystem | None = None) -> float | None",
+   "field_names": "(self) -> tuple[str, ...]",
+   "from_case_parameters": "classmethod(cls, parameters: CaseT, *, numeric: Numeric, reference_temperature: float | None = None, temperature_scale: float = 1.0, units: UnitSystem | None = None) -> Self",
+   "own_names": "(self) -> tuple[str, ...]",
+   "reference_offsets": "(self, *, units: UnitSystem, initial_conditions: Mapping[str, Any] = mappingproxy({}), conversion: ConversionFactors | None = None) -> dict[str, float]",
+   "reference_temperature": "property(self) -> Tensor | None",
+   "similarity": "(self) -> SimilarityParameters",
+   "tensor_by_name": "(self, name: str) -> Tensor | None"
+  }
+ },
+ "CompressibleFluids": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "bind_stencil": "(self, stencil: LatticeStencil) -> None",
+   "gas_constant": "property(self) -> Tensor",
+   "get_density": "(self, pressure: Tensor, temperature: Tensor) -> Tensor",
+   "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "get_pressure": "(self, observables: Mapping[str, Tensor]) -> Tensor",
+   "get_specific_energy": "(self, velocity: Tensor, temperature: Tensor) -> Tensor",
+   "get_temperature_from_energy": "(self, velocity: Tensor, energy: Tensor) -> Tensor",
+   "get_temperature_from_pressure": "(self, pressure: Tensor, mass: Tensor) -> Tensor",
+   "heat_capacity": "property(self) -> Tensor",
+   "kinematic_viscosity_lattice": "property(self) -> Tensor | None",
+   "moment_source": "(self, fields: Fields, moments: dict[str, Tensor]) -> MomentSource",
+   "prandtl": "property(self) -> Tensor",
+   "setup_system_parameters": "(self, lattice: Lattice) -> None",
+   "specific_heat_ratio": "property(self) -> Tensor",
+   "thermal_time": "(self, viscous: Tensor) -> Tensor",
+   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]",
+   "viscous_time": "(self, observables: Mapping[str, Tensor], *, dt: Tensor, node_variance: Tensor) -> Tensor"
+  }
+ },
+ "CompressibleFluidsParameters": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CompressibleReferenceSpec": {
+     "additionalProperties": false,
+     "properties": {
+      "density": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": 1.0
+      },
+      "length": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "temperature": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "velocity": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "R_specific": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "convection_velocity": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "dimension": {
+     "anyOf": [
+      {
+       "enum": [
+        1,
+        2,
+        3
+       ],
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "dynamic_viscosity": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "fluid": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "freestream_hold": {
+     "anyOf": [
+      {
+       "enum": [
+        "reynolds",
+        "viscosity"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": "reynolds"
+    },
+    "freestream_length": {
+     "anyOf": [
+      {
+       "enum": [
+        "first_diameter",
+        "min_transverse"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "kinematic_viscosity": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mach": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "molar_mass": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "prandtl": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": 0.71
+    },
+    "reference": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/CompressibleReferenceSpec"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reynolds": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "specific_heat_ratio": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "specific_heat_ratio"
+   ],
+   "type": "object"
+  }
+ },
+ "CompressibleFluidsPhysicsConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CompressibleFluidsParameters": {
+     "additionalProperties": false,
+     "properties": {
+      "R_specific": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "convection_velocity": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "dimension": {
+       "anyOf": [
+        {
+         "enum": [
+          1,
+          2,
+          3
+         ],
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "dynamic_viscosity": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "fluid": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "freestream_hold": {
+       "anyOf": [
+        {
+         "enum": [
+          "reynolds",
+          "viscosity"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": "reynolds"
+      },
+      "freestream_length": {
+       "anyOf": [
+        {
+         "enum": [
+          "first_diameter",
+          "min_transverse"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "kinematic_viscosity": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "mach": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "molar_mass": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "prandtl": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": 0.71
+      },
+      "reference": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/CompressibleReferenceSpec"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "reynolds": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "specific_heat_ratio": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "specific_heat_ratio"
+     ],
+     "type": "object"
+    },
+    "CompressibleReferenceSpec": {
+     "additionalProperties": false,
+     "properties": {
+      "density": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": 1.0
+      },
+      "length": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "temperature": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "velocity": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "ForcingTermConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "LatticeConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "reference_temperature": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "shifts": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      },
+      "use_static_weights": {
+       "default": false,
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "forcing_term": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ForcingTermConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "parameters": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/CompressibleFluidsParameters"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "population_lattices": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "$ref": "#/$defs/LatticeConfig"
+       },
+       "propertyNames": {
+        "enum": [
+         "f",
+         "g"
+        ]
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "compressible_fluids",
+     "default": "compressible_fluids",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "CompressibleFluidsPhysicsParameters": {
+  "abstract": [],
+  "init": "(reference: CompressibleReferenceState, specific_heat_ratio: Tensor, R_specific: Tensor, prandtl: Tensor, dynamic_viscosity: Tensor, kinematic_viscosity: Tensor | None = None, reynolds: Tensor | None = None, mach: Tensor | None = None, freestream_hold: FreestreamHold | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "Cp": "property(self) -> Tensor",
+   "Cv": "property(self) -> Tensor",
+   "default_convection_velocity": "(self, *, lattice_temperature: float) -> float",
+   "eos_temperature_scale": "classmethod(cls, parameters: CompressibleFluidsParameters | None, *, length: float, time: float, units: UnitSystem | None = None) -> float | None",
+   "fluid_sound_speed": "property(self) -> Tensor | None",
+   "from_case_parameters": "classmethod(cls, parameters: CompressibleFluidsParameters, *, numeric: Numeric, reference_temperature: float | None = None, temperature_scale: float = 1.0, units: UnitSystem | None = None) -> CompressibleFluidsPhysicsParameters",
+   "resolved_gas_constant": "classmethod(cls, parameters: CompressibleFluidsParameters | None, units: UnitSystem | None) -> float",
+   "similarity": "(self) -> SimilarityParameters",
+   "velocity_init": "property(self) -> Tensor | None"
+  }
+ },
+ "CompressibleMhd": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "bind_stencil": "(self, stencil: LatticeStencil) -> None",
+   "divergence_symbols": "(self, waves: Sequence[Tensor]) -> tuple[Tensor, ...]",
+   "finish_parameters": "classmethod(cls, completed: BaseParameters, *, grid: SpatialGrid, logger: NeurdeProcessLog) -> BaseParameters",
+   "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "get_pressure": "(self, observables: Mapping[str, Tensor]) -> Tensor",
+   "moment_source": "(self, fields: Fields, moments: dict[str, Tensor]) -> MomentSource",
+   "physical_source": "(self, observables: Mapping[str, Tensor], gradient: Gradient) -> MomentSource",
+   "rollout_checks": "(self, fields: Fields) -> list[CheckResult]",
+   "setup_system_parameters": "(self, lattice: Lattice) -> None",
+   "solenoidal_field": "(self, potential: Tensor) -> Tensor",
+   "specific_heat_ratio": "property(self) -> Tensor",
+   "unit_dimensions": "classmethod(cls, D: int) -> dict[str, UnitDimension | None]",
+   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]",
+   "viscous_time": "(self, observables: Mapping[str, Tensor], *, dt: Tensor, node_variance: Tensor) -> Tensor",
+   "viscous_times": "(self, observables: Mapping[str, Tensor], *, dt: Tensor, node_variance: Tensor) -> dict[str, Tensor]"
+  }
+ },
+ "CompressibleMhdParameters": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CompressibleMhdReferenceSpec": {
+     "additionalProperties": false,
+     "properties": {
+      "length": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "velocity": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "cleaning_damping": {
+     "default": 1.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "cleaning_speed": {
+     "default": 0.75,
+     "exclusiveMaximum": 1.0,
+     "minimum": 0.0,
+     "type": "number"
+    },
+    "convection_velocity": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "dimension": {
+     "anyOf": [
+      {
+       "enum": [
+        1,
+        2,
+        3
+       ],
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "internal_energy_share": {
+     "default": 0.001,
+     "minimum": 0.0,
+     "type": "number"
+    },
+    "kinematic_viscosity": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "magnetic_relaxation_excess": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "magnetic_resistivity": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "magnetic_reynolds": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "prandtl_m": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "reference": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/CompressibleMhdReferenceSpec"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "relaxation_excess": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "reynolds": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "specific_heat_ratio": {
+     "exclusiveMinimum": 1.0,
+     "type": "number"
+    }
+   },
+   "required": [
+    "specific_heat_ratio"
+   ],
+   "type": "object"
+  }
+ },
+ "CompressibleMhdPhysicsConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CompressibleMhdParameters": {
+     "additionalProperties": false,
+     "properties": {
+      "cleaning_damping": {
+       "default": 1.0,
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      "cleaning_speed": {
+       "default": 0.75,
+       "exclusiveMaximum": 1.0,
+       "minimum": 0.0,
+       "type": "number"
+      },
+      "convection_velocity": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "dimension": {
+       "anyOf": [
+        {
+         "enum": [
+          1,
+          2,
+          3
+         ],
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "internal_energy_share": {
+       "default": 0.001,
+       "minimum": 0.0,
+       "type": "number"
+      },
+      "kinematic_viscosity": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "magnetic_relaxation_excess": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "magnetic_resistivity": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "magnetic_reynolds": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "prandtl_m": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "reference": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/CompressibleMhdReferenceSpec"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "relaxation_excess": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "reynolds": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "specific_heat_ratio": {
+       "exclusiveMinimum": 1.0,
+       "type": "number"
+      }
+     },
+     "required": [
+      "specific_heat_ratio"
+     ],
+     "type": "object"
+    },
+    "CompressibleMhdReferenceSpec": {
+     "additionalProperties": false,
+     "properties": {
+      "length": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "velocity": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "ForcingTermConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "forcing_term": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ForcingTermConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "parameters": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/CompressibleMhdParameters"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "compressible_mhd",
+     "default": "compressible_mhd",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "CompressibleMhdPhysicsParameters": {
+  "abstract": [],
+  "init": "(reference: CompressibleMhdReferenceState, specific_heat_ratio: Tensor, theta: Tensor, relaxation_excess: Tensor | None, magnetic_relaxation_excess: Tensor | None, viscosity: Tensor | None, resistivity: Tensor | None, internal_energy_share: Tensor, cleaning_speed: Tensor, cleaning_damping: Tensor) -> None",
+  "kind": "class",
+  "methods": {
+   "from_case_parameters": "classmethod(cls, parameters: CompressibleMhdParameters, *, numeric: Numeric, reference_temperature: float | None = None, temperature_scale: float = 1.0, units: UnitSystem | None = None) -> CompressibleMhdPhysicsParameters",
+   "magnetic_reynolds": "property(self) -> Tensor | None",
+   "magnetic_time": "(self, dt: float | Tensor, variance: Tensor) -> Tensor",
+   "prandtl_m": "property(self) -> Tensor | None",
+   "psi_energy_factor": "property(self) -> Tensor",
+   "reynolds": "property(self) -> Tensor | None",
+   "viscous_time": "(self, dt: float | Tensor, variance: Tensor) -> Tensor"
+  }
+ },
+ "CompressibleMhdReferenceSpec": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "length": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "velocity": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "CompressibleMhdReferenceState": {
+  "abstract": [],
+  "init": "(*, density: Tensor | None = None, temperature: Tensor | None = None, length: Tensor | None = None, velocity: Tensor | None = None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "CompressibleReferenceSpec": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "density": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": 1.0
+    },
+    "length": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "velocity": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "CompressibleReferenceState": {
+  "abstract": [],
+  "init": "(density: Tensor | None = None, temperature: Tensor | None = None, length: Tensor | None = None, velocity: Tensor | None = None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "FiniteVolumeCompressibleFluids": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "authored_population_lattices": "classmethod(cls, physics_config: PhysicsConfig) -> dict[str, LatticeConfig]",
+   "heat_flux": "(self, fields: Fields, kinetics: Kinetics, fluid: Tensor | None = None) -> HeatFlux | None",
+   "realizability": "(self) -> Realizability",
+   "validate_run": "classmethod(cls, run_cfg: SolverRunConfig) -> None"
+  }
+ },
+ "FiniteVolumeCompressibleMhd": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "advance_moments": "(self, moments: dict[str, Tensor], part: float) -> dict[str, Tensor]",
+   "realizability": "(self) -> Realizability",
+   "validate_run": "classmethod(cls, run_cfg: SolverRunConfig) -> None"
+  }
+ },
+ "FiniteVolumePhysics": {
+  "abstract": [
+   "get_observables",
+   "viscous_time"
+  ],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "advance_moments": "(self, moments: dict[str, Tensor], part: float) -> dict[str, Tensor]",
+   "authored_population_lattices": "classmethod(cls, physics_config: PhysicsConfig) -> dict[str, LatticeConfig]",
+   "get_frame_temperature": "(self, observables: Mapping[str, Tensor]) -> Tensor",
+   "heat_flux": "(self, fields: Fields, kinetics: Kinetics, fluid: Tensor | None = None) -> HeatFlux | None",
+   "realizability": "(self) -> Realizability | None",
+   "validate_run": "classmethod(cls, run_cfg: SolverRunConfig) -> None"
+  }
+ },
+ "FiniteVolumeShallowWater": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "get_frame_temperature": "(self, observables: Mapping[str, Tensor]) -> Tensor",
+   "validate_run": "classmethod(cls, run_cfg: SolverRunConfig) -> None"
+  }
+ },
+ "FiniteVolumeWeaklyCompressibleIsothermalFluids": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "get_frame_temperature": "(self, observables: Mapping[str, Tensor]) -> Tensor"
+  }
+ },
+ "FreestreamContext": {
+  "abstract": [],
+  "init": "(spatial_dim: int, density: float = 1.0, temperature: float = 1.0, velocity: float | None = None, mach: float | None = None, gamma: float | None = None, gas_constant: float = 1.0) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "GRID_OPTIMIZER_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "HeatFlux": {
+  "abstract": [],
+  "init": "(parts: Mapping[str, Tensor], tau: Tensor) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "IsothermalPhysics": {
+  "abstract": [
+   "get_observables"
+  ],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "constant_temperature": "(self, like: Tensor) -> Tensor",
+   "gas_constant": "property(self) -> Tensor",
+   "rollout_checks": "(self, fields: Fields) -> list[CheckResult]",
+   "solver_unit_numbers": "(self) -> dict[str, float]",
+   "validation_checks": "(self, plan: ScaleReport) -> list[CheckResult]"
+  }
+ },
+ "IsothermalPhysicsParameters": {
+  "abstract": [
+   "resolve_kinematic_viscosity"
+  ],
+  "init": "(reference: ReferenceState, mach: Tensor, temperature: Tensor, R_specific: Tensor, specific_heat_ratio: Tensor) -> None",
+  "kind": "class",
+  "methods": {
+   "default_convection_velocity": "(self, *, lattice_temperature: float) -> float",
+   "fluid_sound_speed": "property(self) -> Tensor",
+   "reference_temperature": "property(self) -> Tensor",
+   "similarity": "(self) -> SimilarityParameters",
+   "velocity_init": "property(self) -> Tensor"
+  }
+ },
+ "LBMAcoustic": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "after_stream": "(self, fields: Fields) -> None",
+   "bind_stream": "(self, stream: StandardStream) -> None",
+   "collide": "(self, fields: Fields, step: CollideStep) -> None",
+   "get_mass_from_riemann_invariant": "(self, invariant: Tensor) -> Tensor",
+   "get_riemann_invariant": "(self, mass: Tensor) -> Tensor",
+   "get_wave_speed": "(self, mass: Tensor) -> Tensor",
+   "link_geometry": "(self) -> MediumLinks | None",
+   "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool, conditions: Sequence[BaseBoundary]) -> None",
+   "rest_observables": "(self, fields: Fields) -> dict[str, Tensor] | None"
+  }
+ },
+ "LBMCompressibleFluids": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "after_equilibria": "(self, fields: Fields) -> None",
+   "collide": "(self, fields: Fields, step: CollideStep) -> None",
+   "energy_population_per_temperature_flux": "(self, density: Tensor) -> Tensor",
+   "get_collided_density_and_temperature": "(self, fields: Fields) -> tuple[Tensor, Tensor]",
+   "population_source": "(self, fields: Fields, source: MomentSource) -> dict[str, Tensor]"
+  }
+ },
+ "LBMCompressibleMhd": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "collide": "(self, fields: Fields, step: CollideStep) -> None",
+   "half_step_moments": "(self, fields: Fields, moments: dict[str, Tensor], external: SourceAt | None = None) -> dict[str, Tensor]",
+   "population_source": "(self, fields: Fields, source: MomentSource) -> dict[str, Tensor]",
+   "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool, conditions: Sequence[BaseBoundary]) -> None",
+   "source_time_scale": "(self, fields: Fields, label: str, momentum_time_scale: Tensor) -> Tensor"
+  }
+ },
+ "LBMMHD": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "collide": "(self, fields: Fields, step: CollideStep) -> None"
+  }
+ },
+ "LBMPhysics": {
+  "abstract": [
+   "collide",
+   "get_observables",
+   "viscous_time"
+  ],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "after_equilibria": "(self, fields: Fields) -> None",
+   "collide": "(self, fields: Fields, step: CollideStep) -> None",
+   "population_unit_entries": "classmethod(cls, units: Units, components: int) -> dict[str, UnitEntry]",
+   "population_variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]",
+   "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool, conditions: Sequence[BaseBoundary]) -> None",
+   "rest_observables": "(self, fields: Fields) -> dict[str, Tensor] | None",
+   "source_time_scale": "(self, fields: Fields, label: str, momentum_time_scale: Tensor) -> Tensor",
+   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
+  }
+ },
+ "LBMPorousPhysics": {
+  "abstract": [
+   "dynamic_viscosity",
+   "get_observables",
+   "pore_variables",
+   "rest_density",
+   "rest_temperature",
+   "superficial_variables",
+   "viscous_time",
+   "wall_force"
+  ],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "bind_rest": "(self, rest: Fields) -> None",
+   "bind_stencil": "(self, stencil: LatticeStencil) -> None",
+   "hold_rest": "(self, fields: Fields) -> None",
+   "medium_porosity": "(self) -> Tensor | None",
+   "rest_density": "(self) -> Tensor | float",
+   "rest_temperature": "(self) -> Tensor | float",
+   "setup_system_parameters": "(self, lattice: Lattice) -> None",
+   "wall_force": "(self, fields: Fields, mass: Tensor) -> MomentSource"
+  }
+ },
+ "LBMShallowWater": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "collide": "(self, fields: Fields, step: CollideStep) -> None",
+   "get_mass_from_riemann_invariant": "(self, invariant: Tensor) -> Tensor",
+   "get_riemann_invariant": "(self, mass: Tensor) -> Tensor",
+   "get_wave_speed": "(self, mass: Tensor) -> Tensor",
+   "population_source": "(self, fields: Fields, source: MomentSource) -> dict[str, Tensor]",
+   "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool, conditions: Sequence[BaseBoundary]) -> None"
+  }
+ },
+ "LBMWeaklyCompressibleIsothermalFluids": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "collide": "(self, fields: Fields, step: CollideStep) -> None",
+   "get_mass_from_riemann_invariant": "(self, invariant: Tensor) -> Tensor",
+   "get_riemann_invariant": "(self, mass: Tensor) -> Tensor",
+   "get_wave_speed": "(self, mass: Tensor) -> Tensor"
+  }
+ },
+ "MHD": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "get_density": "(self, pressure: Tensor, temperature: Tensor) -> Tensor",
+   "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "get_temperature_from_pressure": "(self, pressure: Tensor, mass: Tensor) -> Tensor",
+   "resistivity": "property(self) -> Tensor",
+   "solver_unit_numbers": "(self) -> dict[str, float]",
+   "unit_dimensions": "classmethod(cls, D: int) -> dict[str, UnitDimension | None]",
+   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]",
+   "viscous_times": "(self, observables: Mapping[str, Tensor], *, dt: Tensor, node_variance: Tensor) -> dict[str, Tensor]"
+  }
+ },
+ "MhdParameters": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "MhdReferenceSpec": {
+     "additionalProperties": false,
+     "properties": {
+      "density": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": 1.0
+      },
+      "length": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "R_specific": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "convection_velocity": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "dimension": {
+     "anyOf": [
+      {
+       "enum": [
+        1,
+        2,
+        3
+       ],
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "kinematic_viscosity": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mach": {
+     "type": "number"
+    },
+    "magnetic_resistivity": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "prandtl_m": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "reference": {
+     "$ref": "#/$defs/MhdReferenceSpec"
+    },
+    "reynolds": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "specific_heat_ratio": {
+     "default": 1.0,
+     "type": "number"
+    }
+   },
+   "required": [
+    "mach"
+   ],
+   "type": "object"
+  }
+ },
+ "MhdPhysicsConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "ForcingTermConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "MhdParameters": {
+     "additionalProperties": false,
+     "properties": {
+      "R_specific": {
+       "default": 1.0,
+       "type": "number"
+      },
+      "convection_velocity": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "dimension": {
+       "anyOf": [
+        {
+         "enum": [
+          1,
+          2,
+          3
+         ],
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "kinematic_viscosity": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "mach": {
+       "type": "number"
+      },
+      "magnetic_resistivity": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "prandtl_m": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "reference": {
+       "$ref": "#/$defs/MhdReferenceSpec"
+      },
+      "reynolds": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "specific_heat_ratio": {
+       "default": 1.0,
+       "type": "number"
+      }
+     },
+     "required": [
+      "mach"
+     ],
+     "type": "object"
+    },
+    "MhdReferenceSpec": {
+     "additionalProperties": false,
+     "properties": {
+      "density": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": 1.0
+      },
+      "length": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "forcing_term": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ForcingTermConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "parameters": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/MhdParameters"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "mhd",
+     "default": "mhd",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "MhdPhysicsParameters": {
+  "abstract": [],
+  "init": "(reference: MhdReferenceState, mach: Tensor, temperature: Tensor, R_specific: Tensor, specific_heat_ratio: Tensor, viscosity_mode: MhdViscosityMode, viscosity_quantity: Tensor, resistivity_mode: MhdResistivityMode, resistivity_quantity: Tensor) -> None",
+  "kind": "class",
+  "methods": {
+   "from_case_parameters": "classmethod(cls, parameters: MhdParameters, *, numeric: Numeric, reference_temperature: float | None = None, temperature_scale: float = 1.0, units: UnitSystem | None = None) -> MhdPhysicsParameters",
+   "kinematic_viscosity": "property(self) -> Tensor | None",
+   "magnetic_resistivity": "property(self) -> Tensor | None",
+   "prandtl_m": "property(self) -> Tensor | None",
+   "resolve_kinematic_viscosity": "(self, length: Tensor) -> Tensor",
+   "resolve_magnetic_resistivity": "(self, nu: Tensor) -> Tensor",
+   "reynolds": "property(self) -> Tensor | None"
+  }
+ },
+ "MhdReferenceSpec": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "density": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": 1.0
+    },
+    "length": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "MhdReferenceState": {
+  "abstract": [],
+  "init": "(density: Tensor | None = None, *, temperature: Tensor | None = None, length: Tensor | None = None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "MomentSource": {
+  "abstract": [],
+  "init": "(mass: Tensor | None = None, force: Tensor | None = None, response: Tensor | None = None, energy: Tensor | None = None, zeroth: Mapping[str, Tensor] = <factory>, implicit: bool = False) -> None",
+  "kind": "class",
+  "methods": {
+   "at_state": "(self, density: Tensor, velocity: Tensor) -> MomentSource",
+   "empty": "property(self) -> bool"
+  }
+ },
+ "PHYSICS_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "PHYSICS_FAMILIES": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "PHYSICS_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "POROUS_PHYSICS": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "ParametersHookContext": {
+  "abstract": [],
+  "init": "(case_id: str, parameters: BaseModel, obstacles: CaseObstacles, initial_conditions: Mapping[str, Any], physics_type: str, grid: SpatialGrid, members: int = 1, device: device | str | None = None, dtype: dtype | None = None, logger: NeurdeProcessLog | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "parameters_as": "(self, cls: type[ParametersT]) -> ParametersT"
+  }
+ },
+ "PhysicsBlockConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "BaseParameters": {
+     "properties": {
+      "convection_velocity": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "dimension": {
+       "anyOf": [
+        {
+         "enum": [
+          1,
+          2,
+          3
+         ],
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "ForcingTermConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "forcing_term": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ForcingTermConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "parameters": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/BaseParameters"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "PhysicsRunPolicies": {
+  "abstract": [],
+  "init": "(convection_velocity: str | float | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "from_case_parameters": "classmethod(cls, parameters: BaseParameters | None) -> PhysicsRunPolicies"
+  }
+ },
+ "PorousMedium": {
+  "abstract": [],
+  "init": "(porosity: Tensor) -> None",
+  "kind": "class",
+  "methods": {
+   "publish": "(self, observables: Mapping[str, FieldValue]) -> dict[str, FieldValue]",
+   "variables": "staticmethod(D: int) -> tuple[VariableSpec, ...]"
+  }
+ },
+ "PorousMediumConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "observable": {
+     "default": "porosity",
+     "type": "string"
+    },
+    "path": {
+     "anyOf": [
+      {
+       "format": "path",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "value": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "maximum": 1.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "PorousPhysics": {
+  "abstract": [
+   "dynamic_viscosity",
+   "pore_variables",
+   "superficial_variables"
+  ],
+  "init": "()",
+  "kind": "class",
+  "methods": {
+   "dynamic_viscosity": "(self, intrinsic_density: Tensor) -> Tensor",
+   "pore_variables": "(self, superficial_density: Tensor, superficial_velocity: Tensor, porosity: Tensor) -> tuple[Tensor, Tensor]",
+   "superficial_variables": "(self, bulk_mass: Tensor, pore_velocity: Tensor, porosity: Tensor) -> tuple[Tensor, Tensor]"
+  }
+ },
+ "PressureConvention": {
+  "kind": "enum",
+  "members": {
+   "ABSOLUTE": "'absolute'",
+   "FLUCTUATION": "'fluctuation_referenced'",
+   "NONE": "'none'"
+  }
+ },
+ "Realizability": {
+  "abstract": [
+   "admissible",
+   "entropy",
+   "flux",
+   "speed"
+  ],
+  "init": "()",
+  "kind": "class",
+  "methods": {
+   "admissible": "(self, state: State) -> Tensor",
+   "entropy": "(self, state: State) -> Tensor",
+   "flux": "(self, state: State, axis: int) -> dict[str, Tensor]",
+   "mirror": "(self, state: State, axis: int) -> dict[str, Tensor]",
+   "speed": "(self, state: State, axis: int) -> Tensor"
+  }
+ },
+ "ReferenceState": {
+  "abstract": [],
+  "init": "(*, density: Tensor | None = None, temperature: Tensor | None = None, length: Tensor | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "as_mapping": "(self) -> dict[str, Tensor]",
+   "converted": "(self, table: Units) -> Self",
+   "scales": "(self) -> dict[str, float]"
+  }
+ },
+ "ShallowWater": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "axis_derivatives": "(self, vector: Tensor) -> Tensor",
+   "bed_force": "(self, observables: Mapping[str, Tensor], gradient: Gradient) -> Tensor | None",
+   "bind_stencil": "(self, stencil: LatticeStencil) -> None",
+   "constant_temperature": "(self, like: Tensor) -> Tensor",
+   "gas_constant": "property(self) -> Tensor",
+   "get_hydrostatic_pressure": "(self, height: Tensor) -> Tensor",
+   "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "moment_source": "(self, fields: Fields, moments: dict[str, Tensor]) -> MomentSource",
+   "physical_source": "(self, observables: Mapping[str, Tensor], gradient: Gradient) -> MomentSource",
+   "pressure_remainder_force": "(self, height: Tensor) -> Tensor",
+   "reference_pressure_ratio": "(self, height: Tensor) -> Tensor",
+   "relaxation_temperature": "(self, observables: Mapping[str, Tensor]) -> Tensor",
+   "setup_system_parameters": "(self, lattice: Lattice) -> None",
+   "shifted_source": "(self, observables: Mapping[str, Tensor], force: Tensor) -> Tensor",
+   "solver_unit_numbers": "(self) -> dict[str, float]",
+   "startup_observables": "(self) -> dict[str, Tensor]",
+   "unit_dimensions": "classmethod(cls, D: int) -> dict[str, UnitDimension | None]",
+   "update_spatial_variables": "(self, grid: SpatialGrid) -> None",
+   "validation_checks": "(self, plan: ScaleReport) -> list[CheckResult]",
+   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
+  }
+ },
+ "ShallowWaterParameters": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "ShallowWaterReferenceSpec": {
+     "additionalProperties": false,
+     "properties": {
+      "height": {
+       "type": "number"
+      },
+      "length": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "required": [
+      "height"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "Fr": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "R_specific": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "bulk_viscosity_ratio": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "convection_velocity": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "coriolis": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "dimension": {
+     "anyOf": [
+      {
+       "enum": [
+        1,
+        2,
+        3
+       ],
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "gravity": {
+     "type": "number"
+    },
+    "kinematic_viscosity": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mach": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "pressure_split": {
+     "default": "lattice",
+     "enum": [
+      "lattice",
+      "hydrostatic"
+     ],
+     "type": "string"
+    },
+    "reference": {
+     "$ref": "#/$defs/ShallowWaterReferenceSpec"
+    },
+    "reynolds": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "specific_heat_ratio": {
+     "default": 1.0,
+     "type": "number"
+    }
+   },
+   "required": [
+    "gravity",
+    "reference"
+   ],
+   "type": "object"
+  }
+ },
+ "ShallowWaterPhysicsConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "ForcingTermConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "ShallowWaterParameters": {
+     "additionalProperties": false,
+     "properties": {
+      "Fr": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "R_specific": {
+       "default": 1.0,
+       "type": "number"
+      },
+      "bulk_viscosity_ratio": {
+       "anyOf": [
+        {
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "convection_velocity": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "coriolis": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "dimension": {
+       "anyOf": [
+        {
+         "enum": [
+          1,
+          2,
+          3
+         ],
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "gravity": {
+       "type": "number"
+      },
+      "kinematic_viscosity": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "mach": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "pressure_split": {
+       "default": "lattice",
+       "enum": [
+        "lattice",
+        "hydrostatic"
+       ],
+       "type": "string"
+      },
+      "reference": {
+       "$ref": "#/$defs/ShallowWaterReferenceSpec"
+      },
+      "reynolds": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "specific_heat_ratio": {
+       "default": 1.0,
+       "type": "number"
+      }
+     },
+     "required": [
+      "gravity",
+      "reference"
+     ],
+     "type": "object"
+    },
+    "ShallowWaterReferenceSpec": {
+     "additionalProperties": false,
+     "properties": {
+      "height": {
+       "type": "number"
+      },
+      "length": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "required": [
+      "height"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "forcing_term": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ForcingTermConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "parameters": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ShallowWaterParameters"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "shallow_water",
+     "default": "shallow_water",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "ShallowWaterPhysicsParameters": {
+  "abstract": [],
+  "init": "(reference: ShallowWaterReferenceState, gravity: Tensor, temperature: Tensor, R_specific: Tensor, specific_heat_ratio: Tensor, Fr: Tensor | None = None, reynolds: Tensor | None = None, mach: Tensor | None = None, kinematic_viscosity: Tensor | None = None, coriolis: Tensor | None = None, stated_velocity_init: Tensor | None = None, pressure_split: str = 'lattice', bulk_viscosity_ratio: Tensor | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "celerity": "property(self) -> Tensor",
+   "coriolis_response": "(self, D: int) -> Tensor | None",
+   "default_convection_velocity": "(self, *, lattice_temperature: float) -> float",
+   "from_case_parameters": "classmethod(cls, parameters: ShallowWaterParameters, *, numeric: Numeric, reference_temperature: float | None = None, temperature_scale: float = 1.0, units: UnitSystem | None = None) -> ShallowWaterPhysicsParameters",
+   "resolve_kinematic_viscosity": "(self, length: Tensor) -> Tensor",
+   "similarity": "(self) -> SimilarityParameters",
+   "velocity_init": "property(self) -> Tensor"
+  }
+ },
+ "ShallowWaterReferenceSpec": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "height": {
+     "type": "number"
+    },
+    "length": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "required": [
+    "height"
+   ],
+   "type": "object"
+  }
+ },
+ "ShallowWaterReferenceState": {
+  "abstract": [],
+  "init": "(height: Tensor, *, density: Tensor | None = None, temperature: Tensor | None = None, length: Tensor | None = None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "SolverFamily": {
+  "kind": "value",
+  "type": "_LiteralGenericAlias"
+ },
+ "StatedByPressure": {
+  "abstract": [
+   "get_density",
+   "get_temperature_from_pressure"
+  ],
+  "init": "()",
+  "kind": "class",
+  "methods": {
+   "get_density": "(self, pressure: Tensor, temperature: Tensor) -> Tensor",
+   "get_temperature_from_pressure": "(self, pressure: Tensor, mass: Tensor) -> Tensor"
+  }
+ },
+ "ViscousPhysics": {
+  "abstract": [
+   "get_observables"
+  ],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "kinematic_viscosity_lattice": "property(self) -> Tensor",
+   "relaxation_temperature": "(self, observables: Mapping[str, Tensor]) -> Tensor",
+   "relaxation_viscosity": "(self) -> Tensor",
+   "reynolds_length": "property(self) -> Tensor",
+   "rollout_checks": "(self, fields: Fields) -> list[CheckResult]",
+   "solver_unit_numbers": "(self) -> dict[str, float]",
+   "startup_observables": "(self) -> dict[str, Tensor]",
+   "validation_checks": "(self, plan: ScaleReport) -> list[CheckResult]",
+   "viscous_time": "(self, observables: Mapping[str, Tensor], *, dt: Tensor, node_variance: Tensor) -> Tensor",
+   "viscous_time_checks": "(self, observables: Mapping[str, Tensor], step: Mapping[str, Tensor]) -> list[CheckResult]"
+  }
+ },
+ "ViscousPhysicsParameters": {
+  "abstract": [
+   "resolve_kinematic_viscosity"
+  ],
+  "init": "(reference: ReferenceState) -> None",
+  "kind": "class",
+  "methods": {
+   "resolve_kinematic_viscosity": "(self, length: Tensor) -> Tensor"
+  }
+ },
+ "WeaklyCompressibleFluidsPhysicsParameters": {
+  "abstract": [],
+  "init": "(reference: WeaklyCompressibleReferenceState, mach: Tensor, temperature: Tensor, R_specific: Tensor, specific_heat_ratio: Tensor, reynolds: Tensor, p_ref: float | None = None, molar_mass: float | None = None, fluid: str | None = None, gas_temperature: float | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "from_case_parameters": "classmethod(cls, parameters: WeaklyCompressibleParameters, *, numeric: Numeric, reference_temperature: float | None = None, temperature_scale: float = 1.0, units: UnitSystem | None = None) -> WeaklyCompressibleFluidsPhysicsParameters",
+   "reference_offsets": "(self, *, units: UnitSystem, initial_conditions: Mapping[str, Any] = mappingproxy({}), conversion: ConversionFactors | None = None) -> dict[str, float]",
+   "resolve_kinematic_viscosity": "(self, length: Tensor) -> Tensor",
+   "resolve_pressure_reference": "(self, *, units: UnitSystem, initial_conditions: Mapping[str, Any] = mappingproxy({}), conversion: ConversionFactors | None = None) -> tuple[float, str] | None",
+   "similarity": "(self) -> SimilarityParameters"
+  }
+ },
+ "WeaklyCompressibleIsothermalFluids": {
+  "abstract": [],
+  "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
+  "kind": "class",
+  "methods": {
+   "bind_population_rest": "(self, rest: Tensor | None) -> None",
+   "derived_reference_offsets": "(self, units: UnitSystem, conversion: ConversionFactors) -> dict[str, tuple[float, str]]",
+   "get_density": "(self, pressure: Tensor, temperature: Tensor) -> Tensor",
+   "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "get_pressure": "(self, observables: Mapping[str, Tensor]) -> Tensor",
+   "get_temperature_from_pressure": "(self, pressure: Tensor, mass: Tensor) -> Tensor",
+   "moment_source": "(self, fields: Fields, moments: dict[str, Tensor]) -> MomentSource",
+   "moments": "(self, populations: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "peak_velocity_check": "(self, fields: Fields) -> CheckResult",
+   "rollout_checks": "(self, fields: Fields) -> list[CheckResult]",
+   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
+  }
+ },
+ "WeaklyCompressibleParameters": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "WeaklyCompressibleReferenceSpec": {
+     "additionalProperties": false,
+     "properties": {
+      "density": {
+       "default": 1.0,
+       "type": "number"
+      },
+      "length": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "convection_velocity": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "dimension": {
+     "anyOf": [
+      {
+       "enum": [
+        1,
+        2,
+        3
+       ],
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "fluid": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "gas_temperature": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "mach": {
+     "type": "number"
+    },
+    "molar_mass": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "p_ref": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "reference": {
+     "$ref": "#/$defs/WeaklyCompressibleReferenceSpec"
+    },
+    "reynolds": {
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    }
+   },
+   "required": [
+    "reynolds",
+    "mach"
+   ],
+   "type": "object"
+  }
+ },
+ "WeaklyCompressiblePhysicsConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "ForcingTermConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "WeaklyCompressibleParameters": {
+     "additionalProperties": false,
+     "properties": {
+      "convection_velocity": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "dimension": {
+       "anyOf": [
+        {
+         "enum": [
+          1,
+          2,
+          3
+         ],
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "fluid": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "gas_temperature": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "mach": {
+       "type": "number"
+      },
+      "molar_mass": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "p_ref": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "reference": {
+       "$ref": "#/$defs/WeaklyCompressibleReferenceSpec"
+      },
+      "reynolds": {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      }
+     },
+     "required": [
+      "reynolds",
+      "mach"
+     ],
+     "type": "object"
+    },
+    "WeaklyCompressibleReferenceSpec": {
+     "additionalProperties": false,
+     "properties": {
+      "density": {
+       "default": 1.0,
+       "type": "number"
+      },
+      "length": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "forcing_term": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ForcingTermConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "output_variables": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "parameters": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/WeaklyCompressibleParameters"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "weakly_compressible_isothermal_fluids",
+     "default": "weakly_compressible_isothermal_fluids",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "WeaklyCompressibleReferenceSpec": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "density": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "length": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    }
+   },
+   "type": "object"
+  }
+ },
+ "WeaklyCompressibleReferenceState": {
+  "abstract": [],
+  "init": "(density: Tensor, *, temperature: Tensor | None = None, length: Tensor | None = None) -> None",
+  "kind": "class",
+  "methods": {}
+ },
+ "apply_freestream_closure": {
+  "kind": "function",
+  "signature": "(vars: Any, *, hold: FreestreamHold | None = None) -> Any"
+ },
+ "build_optimal_plan": {
+  "kind": "function",
+  "signature": "(*, physics_name: str, lattice_name: str, dim: int, units: UnitSystem, grid: list[int], dx_p: float, dt_p: float, rho_ref: float, temperature_scale: float, lattice_block: dict[str, float], similarity: SimilarityParameters, pressure_policy: str | None = None, p_ref: float | None = None) -> ScaleReport"
+ },
+ "build_porous_medium": {
+  "kind": "function",
+  "signature": "(config: PorousMediumConfig, *, layout: DomainDecomposition, numeric: Numeric) -> PorousMedium"
+ },
+ "constant_temperature": {
+  "kind": "function",
+  "signature": "(physics: BasePhysics[Any], like: Tensor) -> Tensor"
+ },
+ "freestream_speed": {
+  "kind": "function",
+  "signature": "(physics: BasePhysics[Any]) -> float"
+ },
+ "get_grid_optimizer": {
+  "kind": "function",
+  "signature": "(physics_type: str) -> BaseGridOptimizer"
+ },
+ "get_physics_class": {
+  "kind": "function",
+  "signature": "(physics_type: str) -> type[BasePhysics[Any]]"
+ },
+ "get_physics_family": {
+  "kind": "function",
+  "signature": "(physics_type: str, solver_family: SolverFamily) -> type[BasePhysics[Any]]"
+ },
+ "lattice_variance": {
+  "kind": "function",
+  "signature": "(physics: BasePhysics[Any]) -> float"
+ },
+ "obstacle_characteristic_radius": {
+  "kind": "function",
+  "signature": "(obstacle: BaseObstacle, cell_size: float) -> float"
+ },
+ "register_grid_optimizer": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[type[TGridOptimizer]], type[TGridOptimizer]]"
+ },
+ "register_physics": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[TPhysics], TPhysics]"
+ },
+ "register_physics_family": {
+  "kind": "function",
+  "signature": "(solver_family: SolverFamily, name: str | None = None) -> Callable[[TPhysics], TPhysics]"
+ },
+ "register_porous_physics": {
+  "kind": "function",
+  "signature": "(physics_type: str) -> Callable[[TVariant], TVariant]"
+ },
+ "resolve_N": {
+  "kind": "function",
+  "signature": "(*, reynolds: float, u_l: float, lat_ref_temperature: float, char_length_p: float | None = None, optimal_cfg: OptimalDerivationConfig, stable_tau: float | None = None) -> tuple[int, str, list[str]]"
+ },
+ "with_reference_length": {
+  "kind": "function",
+  "signature": "(vars: Any, length: float) -> Any"
+ }
+}

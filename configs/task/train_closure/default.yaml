@@ -1,0 +1,11 @@
+# Training length of a single-step stage, and what a closure is trained to match: the
+# equilibrium of the population it learns (`task.population`).
+defaults:
+  - /dataloader@dataset: learned_closure_neurde
+  - _self_
+loop:
+  epochs: 300
+loss:
+  mse:
+    scale: 1.0
+    observables: ["${task.population}eq"]

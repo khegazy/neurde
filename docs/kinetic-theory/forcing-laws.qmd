@@ -1,0 +1,471 @@
+---
+title: "Forcing laws"
+date: 2026-11-25
+author:
+  - name: Antonio Lara Benitez
+    email: jlarabenitez@icsi.berkeley.edu
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+  - name: Kareem Hegazy
+---
+
+This page states the continuum forcing laws of Neurde: `linear`, `random_modes`, `sum` and `darcy_forchheimer`. It gives their parameters and the turbulence validation of the first two.
+
+Two simpler laws take one knob each. `constant` takes `force`, one component per axis. `uniform_energy` takes `rate`, an energy source in every cell that only the finite-volume step applies.
+
+It is a separate page, split from [Forcing terms](forcing.qmd), because a reader who sets a law needs its parameters and not the source contract. The LBM application of a law is on [Mechanical forcing](../lattice-boltzmann/forcing.qmd).
+
+**Forcing pages.**
+
+| Page | Read it for |
+| --- | --- |
+| [Forcing terms](forcing.qmd) | The contract: named sources, multipole sources, entropy balance, support table and MHD scope. |
+| [Forcing laws](forcing-laws.qmd) | The continuum laws `linear`, `random_modes`, `sum` and `darcy_forchheimer`, their parameters and turbulence validation. |
+| [Mechanical forcing](../lattice-boltzmann/forcing.qmd) | How the LBM applies a force: the forced step, the Guo source, what the solver accepts, the shipped cases. |
+| [DUGKS compressible forcing](dugks-compressible-forcing.qmd) | How the DUGKS applies the `momentum` and `energy` sources. |
+| [Forcing and immersed boundaries](../tutorials/forcing-and-ibm.qmd) | The operator guide to the case YAML keys. |
+
+## Linear forcing law
+
+The implemented physical law is
+
+$$
+\boldsymbol{F}=C A
+(\boldsymbol{u}-\overline{\boldsymbol{u}}_C),
+\qquad
+\overline{\boldsymbol{u}}_C=
+\frac{\sum C\boldsymbol{u}}{\sum C}.
+$$
+
+For fluids and MHD, $C=\rho$ and the mean is the Favre mean. For shallow
+water, $C=h$ and it is a height-weighted mean. In both cases the subtraction
+makes the domain-integrated force zero. The tensor calculation is
+dimension-independent, while each solver and dimension still requires its own
+validation. Select it with `forcing_term.type: linear`.
+
+The HIT papers below motivate the density-carrier law. They do not derive the
+height-carrier shallow-water extension. That extension is Neurde's explicit reuse of the
+same zero-net conservative formula. The shallow-water papers cited in
+[the shallow-water application](../lattice-boltzmann/forcing.qmd#flat-bottom-shallow-water-application)
+support the carrier and numerical source application, not a claim that this
+law maintains shallow-water turbulence.
+
+```yaml
+physics:
+  forcing_term:
+    type: linear
+    rate: 0.01
+```
+
+### Calibration, projection and rate policies
+
+The law above is the carrier-weighted, zero-net-force extension of the constant-density
+linear HIT forcing [@Lundgren2003]. Subtracting the carrier-weighted mean makes the
+global force sum to zero on a nonuniform carrier. This is a Neurde adaptation.
+The cited papers do not derive it.
+
+Calibration follows from the stationary balance \(\varepsilon = 2AK\) together
+with \(\varepsilon = u'^3/\ell\), which gives \(u' = 3A\ell\). With
+\(\ell \approx 0.19 L\) [@Rosales2005], the rate that matches a target
+single-component rms is \(A = u'/(3 \cdot 0.19 L)\).
+
+::: {.callout-important}
+## Set `solenoidal: true` for long runs
+
+Unprojected, this is a *feedback* law. The force is proportional to the
+velocity, so it amplifies whatever is present, including sound. The vortical
+modes saturate, because the cascade drains them faster than linearly. At low
+Mach the acoustic part has no cascade, and its only sink is viscous attenuation.
+So the dilatational energy obeys
+
+\[
+\frac{dE}{dt} = 2\,(A - \nu k^2)\,E,
+\]
+
+This grows exponentially for every mode below \(k=\sqrt{A/\nu}\). Incompressible
+spectral solvers never see this. They have no acoustic modes, and their pressure
+step projects every right-hand side for free.
+
+The measurement uses \(64^3\) D3Q27 BGK at \(Re=1000\) over 30000 steps at the same rate.
+Unprojected, the dilatational energy fraction ran \(1.6\times10^{-5} \to
+4.7\times10^{-1}\) with density excursions to \([0.83, 1.34]\). Projected, it
+stayed flat near \(2\times10^{-5}\) with density in \([0.97, 1.02]\). On
+\(128^3\) the unprojected growth rate was \(3.9\times10^{-4}\) per step, inside
+the band predicted above, with every mode below index 5 unstable. Raising
+Reynolds widens that band, so the problem grows in the direction large runs want
+to go.
+:::
+
+`solenoidal: true` projects the force onto divergence-free modes each step.
+An incompressible solver's pressure step does the same implicitly. It costs
+one forward and one inverse transform of the force per evaluation. It needs the
+whole periodic domain, so it is **rejected under domain decomposition**.
+
+The half-force velocity \(C\mathbf{u} = \sum_i f_i\mathbf{c}_i + \mathbf{F}(\mathbf{u})/2\)
+is implicit in \(\mathbf{u}\). The law solves it in closed form, with the projection too.
+The projector \(P\) is idempotent, and the rate \(A\) is the same in every cell. So the
+force at the half-step velocity \(\mathbf{u}^*\) is
+\(\mathbf{F}(\mathbf{u}^*) = \mathbf{F}(\mathbf{u})/(1 - \Delta t\,A/2)\). The law reports \(A\)
+as its response (`acceleration_response`), and the half step of the diagonal response gives
+that velocity. This holds for any carrier. The force that the step applies is
+\(\mathbf{F}(\mathbf{u}^*)\), and it is exactly divergence-free.
+
+The solvability condition \(1 - \Delta t\,A/2 > 0\) applies to every policy.
+`validate_time_step` checks it for `constant`. The other policies set \(A\) from the state
+and read no `rate`, so `validate_time_step` checks only that \(\Delta t\) is finite and not
+negative. The policy reads \(A\) at the state of the step, and the half step holds it fixed.
+`component_bassenne` has one rate for each component, and the projection mixes the
+components. Its half step then has a relative error of the order of \(\Delta t\,A/2\) times
+the spread of the rates.
+
+| Knob | Meaning |
+| --- | --- |
+| `rate` | Baseline \(A\) in the active solver time frame. Must be \(>0\). For `constant` it is the applied rate. For feedback policies it scales the controller or serves as a reference. |
+| `rate_policy` | `constant` (default), `k_feedback` [@Carroll2013], `bassenne`, or `component_bassenne` (the per-component extension [@Denev2026] of the Bassenne policy [@Bassenne2016]). |
+| `target_kinetic_energy` | Target \(K_\infty = \tfrac12\langle u_i' u_i'\rangle\). Required for adaptive policies unless `target_u_rms` is set. |
+| `target_u_rms` | Single-component rms target \(u'\). The law converts it to \(K_\infty = (D/2)\,u'^2\). |
+| `gain` | Bassenne proportional gain \(G\) (default `FORCING_BASSENNE_DEFAULT_GAIN` = 6.7, from [@Denev2026], which cites [@Bassenne2016]). |
+| `integral_time` | Optional override for \(t_\infty = u'^2/\varepsilon\). Without it, the law computes it each step. |
+| `solenoidal` | Project onto divergence-free modes (undecomposed domains only). The half step is solved in closed form, as for the unprojected law. |
+
+Adaptive policies reuse the same Guo half-force path. They only change the
+instantaneous rate \(A\). `k_feedback` applies the feedback law [@Carroll2013]
+\(A = A_0 K_\infty / \langle K\rangle\). `bassenne` applies the constant-energetics controller [@Bassenne2016]
+
+\[
+A = \frac{\langle\varepsilon\rangle - ( \langle K\rangle - K_\infty ) G / t_\infty}{2\langle K\rangle},
+\]
+
+Here \(\varepsilon = 2\nu\langle S_{ij}S_{ij}\rangle\) comes from spectral derivatives
+on the current velocity field. `component_bassenne` replaces \(\langle K\rangle\)
+by \((D/2)\langle u_i'^2\rangle\) independently on each momentum equation [@Denev2026]. Bassenne policies add one global spectral dissipation evaluation per
+step on top of any solenoidal projection cost.
+
+A lattice Boltzmann method [@Valino2010] uses the linear law.
+
+## Random low-mode forcing law
+
+The second law constructs a random acceleration from a small set of Fourier
+modes and then returns the conservative source $\boldsymbol{F}=C\boldsymbol{a}$.
+On the LBM it is available only through the weak-fluid path (polynomial
+or entropic equilibrium). LBM MHD and
+shallow-water configurations accept `constant` and `linear`. The finite-volume solver takes it on its three physics
+([DUGKS compressible forcing](dugks-compressible-forcing.qmd#which-laws-the-step-takes)).
+
+Let $\boldsymbol{n}$ be a nonzero integer mode vector. Neurde retains one member
+of each $\pm\boldsymbol{n}$ pair when
+
+$$
+\lVert\boldsymbol{n}\rVert_2\leq n_{\max},
+\qquad
+\boldsymbol{k}_{\boldsymbol{n},d}=\frac{2\pi n_d}{L_d}.
+$$
+
+Thus `maximum_mode` is a cutoff radius in integer Fourier-index space, not a
+physical wavenumber and not an integer-valued parameter. The cutoff itself can
+be noninteger. The retained mode-vector components are integers. It must be
+strictly below the Nyquist index $N_d/2$ on every grid axis. Physical
+wavevectors depend on the corresponding domain lengths $L_d$.
+
+For every retained mode, Neurde projects the real and imaginary random vector coefficients
+with
+
+$$
+P_{\boldsymbol{k}}=I-
+\frac{\boldsymbol{k}\boldsymbol{k}^{\mathsf T}}
+{\lVert\boldsymbol{k}\rVert_2^2}.
+$$
+
+The coefficients advance from accepted step $n$ with the exact finite-time
+Ornstein--Uhlenbeck update [@Uhlenbeck1930]
+
+$$
+\boldsymbol{q}_{n+1}=e^{-\Delta t/T}\boldsymbol{q}_n
++\sqrt{V\left(1-e^{-2\Delta t/T}\right)}\,
+P_{\boldsymbol{k}}\boldsymbol{\xi}_n.
+$$
+
+Here `correlation_time` is $T$, and `variance` is $V$, the variance parameter
+for each real, unprojected coefficient process. Counter-based draws use the
+seed, accepted step, and batch index. A rejected retry therefore reconstructs
+the same proposed coefficients. The checkpoint state saves only tensors and plain metadata.
+
+The sparse Fourier construction and solenoidal projection follow the method
+[@Eswaran1988]. A later paper [@Chouippe2015] presents it for direct
+physical-space evaluation. The first-order finite-difference recurrence is the
+Eswaran--Pope update [@Eswaran1988], and the later paper [@Chouippe2015] also documents it. Neurde replaces it with the exact finite-time update above. That
+replacement is a Neurde adaptation. Neurde also makes a separate carrier
+correction after reconstructing the uncorrected acceleration
+$\boldsymbol{a}_0$:
+
+$$
+\boldsymbol{a}=\boldsymbol{a}_0-
+\frac{\sum C\boldsymbol{a}_0}{\sum C},
+\qquad
+\boldsymbol{F}=C\boldsymbol{a}.
+$$
+
+This correction makes $\sum\boldsymbol{F}=0$ even when $C$ varies. It is not
+derived in the cited random-mode papers. The implementation does not rescale a
+realization to impose an instantaneous RMS acceleration or forcing power.
+The current validation does not claim a developed turbulent regime or an
+inertial-range spectrum.
+
+The coefficient and reconstruction calculations support two and three spatial
+dimensions. The cited HIT evidence is three-dimensional. Neurde's two-
+dimensional path is a numerical capability, not literature validation of a 2D
+turbulence model. Neurde supports rectangular periodic domains but does not claim statistical
+isotropy for them.
+
+```yaml
+physics:
+  forcing_term:
+    type: random_modes
+    seed: 1729
+    correlation_time: 4.0
+    variance: 1.0e-8
+    maximum_mode: 2.0
+```
+
+### Implementation and parameters
+
+`RandomModesForcingTerm` implements the law above. The physical-space field is
+one matrix product over per-axis phase tables (the phase \(\mathbf{k}\cdot\mathbf{x}\)
+split along the first axis). So peak storage scales with the local grid and not with
+modes × grid. The law computes the field once per coefficient state. So the half-step velocity
+that ends a step and the source that starts the next read the same field. The law
+reads nothing back from the device in a step. It draws its innovations on the host
+for 64 steps at a time and uploads them as one block. So a forced step costs about what a
+linear-forced one does.
+
+The exact finite-time transition preserves the
+stationary coefficient variance for any step size.
+
+| Knob | Meaning |
+| --- | --- |
+| `seed` | Nonnegative integer keying the coefficient innovations. |
+| `correlation_time` | OU correlation time in the active solver time. |
+| `variance` | Stationary variance of each **real, unprojected** coefficient. |
+| `maximum_mode` | Cutoff **radius in integer Fourier-index space**. Must be strictly below every grid Nyquist. |
+
+::: {.callout-warning}
+## `variance` is not a power target
+
+It is the stationary acceleration-squared variance of a single real coefficient
+before projection. It is not a prescribed power, Reynolds number or instantaneous
+rms. Take a complete global periodic grid, before the carrier-weighted mean
+correction. The expected spatial mean of the squared acceleration is then
+
+\(4 \cdot n_{\text{pairs}} \cdot (d-1) \cdot \texttt{variance}\). Instantaneous
+work is **signed**. Calibration in practice uses
+\(\varepsilon \sim \langle|\mathbf{a}|^2\rangle\,T_{\text{corr}}\) and
+\(u' = (\varepsilon \ell)^{1/3}\). So \(u' \propto \texttt{variance}^{1/3}\).
+:::
+
+This law is `stateful = True`. A rollout that continues from a checkpoint must receive
+its OU state back. The solver refuses to replay a stored rollout without that state, and
+does not reseed. The rollout format does not yet record
+`states["forcing_term"]["state"]`. So today you can simulate a `random_modes` rollout and resume it from its
+simulation checkpoints, but you can **not** evaluate, forecast or train on it. The LBM solver raises a `NotImplementedError` when the rollout begins
+(see [Limits](../lattice-boltzmann/forcing.qmd#limits)).
+
+Related prescribed-power methods, which `random_modes` does not implement, are those of [@Alvelius1999] and [@tenCate2006].
+
+## Several laws: `type: sum`
+
+A case has one `forcing_term`. `type: sum` makes that one several. Its `terms` are
+`constant`, `linear`, `random_modes`, `uniform_energy` or `darcy_forchheimer` laws.
+They act together on the LBM and on the finite-volume solver as one law. A sum has at least two terms. `multipole_sources` is not a term,
+because it puts a mass source and a stress on the grid and has its own application.
+
+```yaml
+physics:
+  forcing_term:
+    type: sum
+    terms:
+      - {type: darcy_forchheimer, grain_diameter: 40}
+      - {type: constant, force: [3.0e-5, 0.0]}
+```
+
+Sources add term by term (`merge_continuum_sources`, the merge that the finite-volume solver already did for its
+providers). So do the responses \(K = \partial(F/\rho)/\partial\mathbf u\). The slope of a
+sum is the sum of the slopes, so the half step reads the total exactly as it reads one law.
+A nonlinear term makes the whole sum iterate. The sum holds what each stateful term carries,
+one entry per term (`carry: {terms: [...]}`). So a refused trial, a checkpoint and
+a resume treat the sum as they treat a term. A case states `force_centering` on the sum, not on
+a term. A runtime-control `forcing.params.<knob>` goes to the one term that
+has the knob, and is refused when two terms have it. The sum reads from the terms' classes what a class
+states before it is built. This covers its
+channels, whether a finite-volume step solves its half step, and what a training-time
+augmentation can do around it. So one term that the LBM or the finite-volume solver
+refuses refuses the sum, with the term's name.
+
+## Darcy-Forchheimer drag of a porous medium
+
+`DarcyForchheimer` (`type: darcy_forchheimer`) is the drag of a homogenized medium on
+the flow through it, for the `porosity` \(\epsilon\) of each cell
+([`porous_medium`](../api/calculators.qmd#calculators-of-a-porous-medium)). With
+\(\mathbf{u}\) the volume-averaged velocity, the acceleration is that of [@Guo2002b, Eq. 2],
+
+$$
+\mathbf{F} = -\frac{\epsilon\nu}{K}\,\mathbf{u}
+  - \frac{\epsilon F_\epsilon}{\sqrt{K}}\,|\mathbf{u}|\,\mathbf{u}
+  + \epsilon\,\mathbf{G},
+\qquad
+K = \frac{\epsilon^3 d^2}{C\,(1-\epsilon)^2},
+\qquad
+F_\epsilon = \frac{1.75}{\sqrt{150\,\epsilon^3}},
+$$
+
+Here \(K\) is the Kozeny-Carman permeability for grains of diameter \(d\), and \(F_\epsilon\)
+is the Ergun inertial coefficient [@Guo2002b].
+The constant \(C\) is 180 for Carman and 150 for Ergun, see
+[@Rehman2024]. \(\nu\) is the
+physics' own viscosity. So an [effective viscosity](../lattice-boltzmann/homogenized-media.qmd) of the medium
+(`subgrid.effective: bruggeman`) composes with it. The drag keeps the fluid's \(\nu\), and the closure scales the
+Brinkman term. The law reads the stated (superficial) variables of a run with a `porous_medium`,
+and its force is the force on the momentum that the cells carry ([the pore variables](../lattice-boltzmann/homogenized-media.qmd#the-pore-variables)).
+A gas takes the kinematic viscosity \(\mu/\rho\) of each cell, and the power that the drag takes from it is the
+law's energy source, so that the heat of the drag stays in the gas ([the gas](../lattice-boltzmann/homogenized-media.qmd#compressible-gas)).
+
+It is a momentum sink and not a relaxation time. Whatever \(\tau\) a cell has, a
+collision conserves momentum, and a uniform flow in a periodic box loses none of it.
+The law states its slope \(K = \partial(F/\rho)/\partial\mathbf{u}\) as an
+`acceleration_response`, a matrix. For the two drags it is \(-(a + b|\mathbf{u}|)\,I - b\,\mathbf{u}\mathbf{u}^T/|\mathbf{u}|\),
+with \(a = \epsilon\nu/K\) and \(b = \epsilon F_\epsilon/\sqrt{K}\). The half step
+of the populations solves for the velocity at which it applies,
+\(\mathbf{u} = (I - K/2)^{-1}(m_j + F_0/2)/m\) with \(F_0 = F - \rho K\mathbf{u}\). A drag of the
+order of a step or stronger holds the flow near rest where an explicit force would
+reverse it. The decay of a flow under it is \((1 - a/2)/(1 + a/2)\) a step, \(e^{-a}\) to
+\(a^3/12\).
+
+The quadratic term makes that solve nonlinear (`nonlinear_response`), so the half step
+does not stop at one pass. It reads the law again at the velocity it found and solves again
+([`settle_half_step`](physics.qmd#the-half-step-of-a-source)). This is Newton's
+method on \(\mathbf{u} = \mathbf{u}_{\rm pop} + \tfrac12 F(\mathbf{u})/\rho\), because \(K\) is
+the slope. It stops when a pass moves the state by less than \(\sqrt{\varepsilon}\) of
+the moments' size (the next pass is at roundoff). That takes five or six passes at drags of several
+steps. The result is the trapezoid rule on the drag solved exactly, not lagged by
+the coefficient's change across the step. The mechanism is generic: any law that states
+`nonlinear_response` and its slope (a learned drag, a power law) gets it. The slope
+only sets the speed (a response that is not the slope converges linearly). A step of
+the drag law costs about 13 % more with it on a 256² CPU channel, and the passes are
+eager, outside `torch.compile`.
+
+| Knob | Meaning |
+| --- | --- |
+| `grain_diameter` | \(d\), in cells. The law applies a body force in lattice units. |
+| `kozeny_constant` | \(C\), default 150. The inertial coefficient pairs with it. |
+| `forchheimer` | `false` keeps Darcy's law alone. Default `true`. |
+| `porosity_floor` | A cell below it is taken at it, so a blocked cell has a large finite drag. |
+| `force` | \(\mathbf{G}\), an optional uniform driving acceleration. A case has one `forcing_term`, so this is the one force that can accompany the drag. |
+
+The tests in `tests/solver/lbm/forcing/test_darcy_forchheimer.py` check the law against three references:
+
+- The generalized Poiseuille flow [@Guo2002b, Eq. 20], solved by
+  Newton on a fine grid. The channel reaches it to 1 % at 16 rows, and the error falls by four
+  on each doubling of them. The Forchheimer term is 17 % of the peak. The same holds with
+  `bruggeman` (\(\nu_e = \nu/\epsilon\)).
+- The exact balance
+  \(\epsilon G = (\epsilon\nu/K)u + (\epsilon F_\epsilon/\sqrt{K})u^2\) of a uniform flow, to
+  roundoff, at rates from \(10^{-2}\) to 10 a step.
+- The implicit trapezoid
+  recursion of a stiff quadratic drag (\(a = 0.77\), \(b = 1.2\)), to \(10^{-9}\) at every step.
+
+::: {.callout-warning}
+## The drag and the rest of the medium
+
+The drag is the third of the terms of the volume-averaged momentum equation that
+carry \(\epsilon\). The inertia \(\nabla\cdot(\mathbf{u}\mathbf{u}/\epsilon)\) is in the
+pore variables that the step carries. The pressure force \(-\epsilon\nabla p\) is the force of the walls
+of the pores, \(p\nabla\epsilon\), with the pressure of the populations. Both come with a `porous_medium`
+and have no key to set
+([the pore variables](../lattice-boltzmann/homogenized-media.qmd#the-pore-variables)). The drag runs where a body force does ([what the solver accepts](../lattice-boltzmann/forcing.qmd#what-the-solver-accepts)), with the fluid's viscosity stated as a kinematic one. A finite-volume step takes it too
+([the drag on the finite-volume step](https://github.com/khegazy/kinet/blob/main/docs/notes/research/porous_medium_on_finite_volume.md)). It follows the
+velocity stiffly, so the step solves its half step through the law's acceleration response, which needs
+`force_centering: explicit`.
+:::
+
+## Turbulence validation
+
+Operator-level checks (source formula, solenoidal projection, state and retry
+behaviour, checkpoint round trip, eager/compiled parity, distributed parity)
+run in the pytest suite. Beyond those checks, both laws run to a statistically
+stationary state on 128³ D3Q27 BGK for 30000 steps. The unforced case is a
+decaying control.
+
+A first campaign with the **unprojected** linear law and a random-mode
+`variance = 1.0e-8` motivated the shipped settings. The unprojected law
+accumulated acoustic energy: its dilatational fraction grew approximately
+exponentially, while the random-mode law held near 1.5e-2. The larger
+variance drove density to \([0.425, 2.103]\). The repository does not keep its raw artifacts (see
+[Limits](../lattice-boltzmann/forcing.qmd#limits) on the LBM forcing page),
+so this page does not reproduce its numbers. The shipped
+cases encode the lessons (`solenoidal: true`, `variance: 1.4e-9`).
+
+The validation establishes three things, with numbers recorded on the
+[LBM forcing page](../lattice-boltzmann/forcing.qmd#shipped-cases) and
+reproduced independently on Frontier:
+
+- both laws reach a statistically stationary state sustained by the forcing (the unforced
+  control decays),
+- the projected linear law's integral scale settles at
+  `l/L = 0.166` against 0.19 [@Rosales2005],
+- the balance [@Lundgren2003] `eps = 2*A*K` is the linear-law stationarity identity checked by the HIT
+  statistics tooling.
+
+There is no
+inertial range at `Re = 1000`. The compensated spectrum peaks well below a
+`C_K = 1.5` plateau, as expected at these Reynolds numbers.
+
+The measured scales of the two shipped cases are in [Shipped cases](../lattice-boltzmann/forcing.qmd#shipped-cases). That section also has the constant-rate undershoot and the [rate-policy calibration table](../lattice-boltzmann/forcing.qmd#linear-rate-policy-calibration).
+
+These runs establish stationarity and the integral-scale ratio. They do not
+establish grid convergence, an inertial range, or multi-axis distributed
+scaling. The entropic path rests on a 64³ side-by-side comparison with Guo (the HIT
+statistics script), not on a separate 128³ campaign. The unit tests cover its single-precision
+build and the rejection of an unknown `application`. They also cover the momentum that a constant force adds through the entropic collision (`tests/solver/lbm/forcing/test_collision_rule.py`). They do not cover
+its turbulence statistics.
+
+The diagnostics that record these scales are on [Mechanical forcing](../lattice-boltzmann/forcing.qmd#recording-the-turbulence-scales). Their rms differs from the one that `target_u_rms` uses.
+
+::: {.callout-warning}
+## Two rms conventions
+
+`total_rms_velocity` and `turbulent_mach` use the **all-component** rms
+\(\sqrt{\langle u_iu_i\rangle}\), while `simulations/homogeneous_isotropic_turbulence/scripts/hit_forced_statistics.py` and
+the `target_u_rms` of the shipped linear case use the **single-component** \(u' = \sqrt{2K/D}\). The Mach
+numbers therefore differ by \(\sqrt{D}\). Do not compare them directly.
+`re_lambda` and `taylor_microscale` use the single-component \(u'\) in both
+places, so those are directly comparable.
+:::
+
+## Compressible turbulence and shocklets
+
+For compressible flow, select the total-energy source explicitly:
+
+$$
+\partial_t(\rho E)+\cdots
+=\boldsymbol{u}_{*}\!\cdot\!\boldsymbol{F}+Q.
+$$
+
+The named-source interface can represent `energy`, but Neurde does not yet map
+that source into its thermal-compressible `F`/`G` populations. One analysis [@Li2023] shows why the force requires third-order information.
+
+Stationary compressible HIT generally needs separate control of solenoidal and
+dilatational injection and a stated thermal policy. One study [@Petersen2010] uses
+such separate control. It also discusses an internal-energy source that cancels the
+mechanical work when total energy is to remain constant. Shocklets emerge
+from nonlinear steepening. They are not a separate force. A second study [@Wang2017]
+reports solenoidally forced shocklet statistics.
+A third study [@Watanabe2021] examines a solenoidal linear forcing that reduces the
+oscillation of the turbulent Mach number and the associated temporarily stronger shocklets.
+A fourth work [@Johnsen2010] assesses the separate numerical
+problem of resolving turbulence and shocks without excessive dissipation.

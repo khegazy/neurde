@@ -1,0 +1,10 @@
+# Lion from pytorch_optimizer. Good lightweight preset for optimizer experiments.
+type: Lion
+
+# The peak rate, as in adamw.yaml.
+lr: 1.0e-4
+# Lion's two coefficients: the interpolation of the update and the momentum's decay.
+betas: [0.9, 0.99]
+weight_decay: 0.0
+# Decay the weights directly, as AdamW does, instead of adding the decay to the gradient.
+weight_decouple: true

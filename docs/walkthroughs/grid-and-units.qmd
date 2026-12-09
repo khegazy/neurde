@@ -1,0 +1,557 @@
+---
+title: "Grid and units: how tau, dx and dt trade off"
+date: 2026-11-27
+author:
+  - name: Alexander Kiefer
+    id: akiefer3
+    orcid: 0000-0002-5398-8740
+    email: akiefer3@vols.utk.edu
+    affiliation:
+      - name: University of Tennessee
+        city: Knoxville
+        state: TN
+        url: https://www.utk.edu
+execute:
+  echo: true
+  warning: false
+jupyter: python3
+---
+
+A lattice Boltzmann run needs three numbers that depend on each other: the relaxation time tau, the cell size dx and the time step dt.
+At a fixed Reynolds and Mach number, every extra cell across the flow raises the viscosity in lattice units, and that viscosity sets tau.
+This page follows that chain for a weakly compressible flow and shows what the `optimize_grid` derivation of Neurde picks from it.
+It then shows what the startup validation says about a grid that you guess.
+You run nothing. The site runs the cells when it builds, and a test runs them too.
+
+## What you will see
+
+- The first figure (@fig-trade) shows the lattice viscosity, tau, the lattice speed and dt against the cells N. A menu selects the Mach number.
+- The second figure (@fig-target) shows the grid that a target tau asks for and what the grid costs.
+- The third figure (@fig-validation) lists the startup checks of three grids. A menu selects the grid.
+
+Every figure is interactive. Hover for values and drag to zoom.
+
+## Step 1: set up and state the relations
+
+The first cell loads the packages and sets the look of every figure on the page once.
+Plotly draws the figures. The site theme is dark, so the template is `plotly_dark` on a transparent background.
+
+```{python}
+#| label: setup
+import math
+
+import numpy as np
+import plotly.graph_objects as go
+import plotly.io as pio
+import torch
+from plotly.subplots import make_subplots
+
+import neurde
+from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
+from neurde.api.closures import PolynomialClosure
+from neurde.api.collisions import BGKCollision
+from neurde.api.config import (
+    CaseConfig,
+    DiscretizationConfig,
+    LatticeConfig,
+    OptimalDerivationConfig,
+    SolverRunConfig,
+    SpatialDiscretizationConfig,
+    TemporalDiscretizationConfig,
+    UnitsConfig,
+)
+from neurde.api.core import (
+    FlowReference,
+    Lattice,
+    NormalizationValidationError,
+    Numeric,
+    ObstacleSpeeds,
+    ToleranceConfig,
+    UnitSystem,
+    ValidationReport,
+    bgk_stable_tau,
+    velocity_set,
+)
+from neurde.api.physics import (
+    WeaklyCompressibleParameters,
+    WeaklyCompressiblePhysicsConfig,
+    WeaklyCompressibleReferenceSpec,
+    get_grid_optimizer,
+    resolve_N,
+)
+from neurde.api.runtime import NeurdeProcessLog, single_process_config
+from neurde.api.solvers import LBMSolverConfig
+
+# One look for every figure of the page: the dark template of the site theme on a
+# transparent background, so that a figure sits on the page.
+pio.templates["neurde"] = go.layout.Template(
+    layout={
+        "paper_bgcolor": "rgba(0,0,0,0)",
+        "plot_bgcolor": "rgba(0,0,0,0)",
+        "margin": {"l": 55, "r": 20, "t": 95, "b": 45},
+        "title": {"x": 0.0, "xanchor": "left", "y": 0.97, "yanchor": "top"},
+    }
+)
+pio.templates.default = "plotly_dark+neurde"
+```
+
+Two relations tie the grid to the physics [@Krueger2017, Ch. 7].
+The lattice viscosity follows from the matched Reynolds number, and tau follows from the viscosity.
+The time step follows from the lattice speed, the acoustic scaling [@Latt2008].
+
+$$ \nu_l = \frac{u_l N}{\mathrm{Re}}, \qquad \tau = \frac{1}{2} + \frac{\nu_l}{\theta}, \qquad \Delta t = \frac{u_l \,\Delta x}{U_0}. $$ {#eq-triad}
+
+Here $N$ counts the cells across the reference length $L_0$, so $\Delta x = L_0 / N$.
+The velocity $U_0$ is the reference velocity, and $\theta = c_s^2$ is the reference temperature of the lattice.
+Mach matching sets $u_l = \mathrm{Ma}\sqrt{\gamma\theta}$, and the isothermal flow has $\gamma = 1$.
+The cell below states the three relations as functions for a Reynolds number of 1000, with $L_0 = 1$ m and $U_0 = 1$ m/s.
+The lattice is `D2Q9`, which gives $\theta = 1/3$.
+
+```{python}
+#| label: relations
+RE = 1000.0
+TARGET = 0.55
+MACHS = (0.08, 0.2)
+
+numeric = Numeric(dtype=torch.float64, device=torch.device("cpu"))
+lattice = Lattice(velocity_set("d2q9"), numeric)
+THETA = lattice.reference_temperature
+
+
+def lattice_speed(mach):
+    return mach * math.sqrt(THETA)
+
+
+def lattice_viscosity(cells, mach):
+    return lattice_speed(mach) * cells / RE
+
+
+def relaxation_time(cells, mach):
+    return 0.5 + lattice_viscosity(cells, mach) / THETA
+
+
+def time_step(cells, mach):
+    return lattice_speed(mach) * (1.0 / cells)
+
+
+print(f"theta = {THETA:.5f}, sound speed {lattice.reference_sound_speed:.5f}")
+for mach in MACHS:
+    print(
+        f"Ma {mach}: u_l = {lattice_speed(mach):.5f}, at N = 100: nu_l = {lattice_viscosity(100, mach):.5f}, "
+        f"tau = {relaxation_time(100, mach):.5f}, dt = {time_step(100, mach):.3e}"
+    )
+```
+
+At Ma 0.08 the lattice speed is 0.04619 cells per step. At Ma 0.2 it is 0.11547.
+A grid of 100 cells gives tau = 0.51386 at the first Mach number and tau = 0.53464 at the second.
+Both values lie close to 1/2, where the viscosity vanishes.
+
+## Step 2: ask `optimize_grid` for a grid
+
+The `optimize_grid` app calls the grid optimizer of the physics, and the cell calls it from Python.
+`get_grid_optimizer` returns the optimizer of the tag `weakly_compressible_isothermal_fluids`.
+`OptimalDerivationConfig` holds the knobs of the derivation. The knob `tau_target` states one constraint: the grid must reach tau = 0.55.
+The target is a design choice with no error attached. The optimizer also bounds N from below by the stability of BGK.
+It takes the largest lower bound and rounds it up to a whole number of cells.
+The stability bound holds the flow to the `stability_margin` of `ToleranceConfig`, a fraction of the stable speed [@Sterling1996].
+The audit of the result lists every bound. The third cell below asks `bgk_stable_tau` for the least stable tau of each flow.
+It turns that tau into a bound on N with @eq-triad, and the bound matches the line of the audit.
+
+```{python}
+#| label: derive
+SI = {"mass": "kg", "length": "m", "time": "s", "temperature": "K", "pressure": "Pa", "energy": "J"}
+optimizer = get_grid_optimizer("weakly_compressible_isothermal_fluids")
+reference = FlowReference.from_mapping({"length": 1.0, "velocity": 1.0, "density": 1.0})
+
+
+def derive(mach, target=TARGET):
+    return optimizer.optimize(
+        optimal_cfg=OptimalDerivationConfig(tau_target=target),
+        domain_length=None,
+        obstacle_speeds=ObstacleSpeeds(),
+        lattice=lattice,
+        dim=2,
+        parameters={"reynolds": RE, "mach": mach},
+        reference=reference,
+        units=UnitSystem(name="SI", symbols=SI, conversion_to_SI=None),
+    )
+
+
+derived = {MACHS[0]: derive(MACHS[0])}
+```
+
+Each call scans the stability of BGK and takes a few seconds. A second cell makes the call for the second Mach number.
+
+```{python}
+#| label: derive-second
+derived[MACHS[1]] = derive(MACHS[1])
+```
+
+The third cell reads the results.
+
+```{python}
+#| label: derive-read
+stable_tau = {mach: bgk_stable_tau(lattice, lattice_speed(mach), ToleranceConfig()) for mach in MACHS}
+stable_cells = {mach: (stable_tau[mach] - 0.5) * THETA * RE / lattice_speed(mach) for mach in MACHS}
+for mach, result in derived.items():
+    plan = result.plan
+    print(
+        f"Ma {mach}: N = {plan.grid.counts[0]}, dx = {plan.grid.dx:.4e}, dt = {plan.time.dt:.4e}, "
+        f"tau = {plan.lattice['tau1']:.5f}, N_stable = {stable_cells[mach]}, tau_stable = {stable_tau[mach]:.5f}"
+    )
+    conversion = plan.conversion
+    print(f"   C_x = {conversion.C_x:.4e} m, C_t = {conversion.C_t:.4e} s, C_u = {conversion.C_u:.4f} m/s")
+print(derived[0.08].audit[2:4])
+try:
+    derive(0.4)
+except ValueError as error:
+    print(error)
+```
+
+The audit of the Ma 0.08 run holds two bounds. The stability bound is 9.911 cells, and the target bound is 360.844 cells, which binds.
+So the optimizer takes N = 361, dx = 2.7701e-3 m and dt = 1.2794e-4 s. The relaxation time lands at 0.55002.
+At Ma 0.2 the target needs 145 cells, and the stability bound is 118.402 cells. The stable tau is 0.54102 against 0.50137 at Ma 0.08.
+
+The plan also holds the units. The conversion factors are the cell size $C_x = \Delta x$ and the step $C_t = \Delta t$.
+The speed factor is $C_u = \Delta x / \Delta t$. It converts a speed in cells per step into metres per second.
+At Ma 0.08 one lattice speed unit equals 21.65 m/s, and the reference speed of 1 m/s is the lattice speed 0.04619.
+The optimizer refuses Mach 0.4. A flow of 0.2309 cells per step is above half of the stable speed 0.4226, and the error says so.
+
+## Step 3: see the trade-off against N
+
+The next figure plots @eq-triad against N on log axes at Re = 1000. Four panels show $\nu_l$, $\tau - 1/2$, $u_l$ and $\Delta t$.
+The menu selects the Mach number.
+Teal marks the cells at or above the stability bound of the previous step, and red marks the cells below it.
+The dashed line in the second panel is the stable $\tau - 1/2$. The dotted lines in the third panel are the speed limits of the startup validation.
+The diamond is the grid that `optimize_grid` chose.
+
+```{python}
+#| label: fig-trade
+#| fig-cap: "The lattice viscosity, the relaxation time, the speed and the time step against the cells across the reference length."
+#| fig-alt: "Four log-log panels against the number of cells N at Reynolds number 1000. They show the lattice viscosity, tau minus one half with the stability bound, the lattice speed in cells per step and the time step. A menu selects the Mach number. Red marks N below the stability bound and teal marks N above it. A diamond marks the grid that the optimizer derives."
+cells = np.unique(np.round(np.logspace(0, 4, 100)).astype(int))
+PANELS = {
+    (1, 1): ("lattice viscosity ν_l", lambda n, m: lattice_viscosity(n, m)),
+    (1, 2): ("τ − 1/2", lambda n, m: relaxation_time(n, m) - 0.5),
+    (2, 1): ("u_l (cells per step)", lambda n, m: lattice_speed(m) + 0 * n),
+    (2, 2): ("time step dt (s)", lambda n, m: time_step(n, m)),
+}
+fig_trade = make_subplots(
+    rows=2, cols=2, subplot_titles=[title for title, _ in PANELS.values()],
+    horizontal_spacing=0.12, vertical_spacing=0.2,
+)  # fmt: skip
+owner = []
+for mach in MACHS:
+    below = cells < stable_cells[mach]
+    for (row, col), (title, law) in PANELS.items():
+        for part, color, name in ((below, "#ef553b", "N below the stability bound"), (~below, "#00cc96", "N at or above it")):
+            fig_trade.add_scatter(
+                x=cells[part], y=law(cells[part], mach), mode="lines+markers", marker={"size": 4},
+                line={"color": color}, name=name, legendgroup=name,
+                showlegend=(row, col) == (1, 1), visible=mach == MACHS[0], row=row, col=col,
+            )  # fmt: skip
+            owner.append(mach)
+        plan = derived[mach].plan
+        fig_trade.add_scatter(
+            x=[plan.grid.counts[0]], y=[law(plan.grid.counts[0], mach)], mode="markers",
+            marker={"symbol": "diamond", "size": 12, "color": "#ffa15a"}, name=f"optimizer choice for τ target {TARGET}",
+            legendgroup="choice", showlegend=(row, col) == (1, 1), visible=mach == MACHS[0], row=row, col=col,
+        )  # fmt: skip
+        owner.append(mach)
+    fig_trade.add_scatter(
+        x=[cells[0], cells[-1]], y=[stable_tau[mach] - 0.5] * 2, mode="lines",
+        line={"dash": "dash", "color": "#ab63fa"}, name="stable τ − 1/2 at this Mach number", legendgroup="bound",
+        visible=mach == MACHS[0], row=1, col=2,
+    )  # fmt: skip
+    owner.append(mach)
+tolerance = ToleranceConfig()
+limits = {
+    "stable speed (√3 − 1) c_s": (math.sqrt(3) - 1) * math.sqrt(THETA),
+    "margin × stable speed": tolerance.stability_margin * (math.sqrt(3) - 1) * math.sqrt(THETA),
+    "density variation at the tolerance": math.sqrt(2 * tolerance.compressibility * THETA),
+}
+for name, speed in limits.items():
+    fig_trade.add_scatter(
+        x=[cells[0], cells[-1]], y=[speed] * 2, mode="lines", line={"dash": "dot", "width": 1}, name=name,
+        showlegend=False, hovertemplate=f"{name}: {speed:.4f}<extra></extra>", row=2, col=1,
+    )  # fmt: skip
+    owner.append(None)
+menu = [
+    {"label": f"Ma = {mach}", "method": "update", "args": [{"visible": [m in (mach, None) for m in owner]}]}
+    for mach in MACHS
+]
+fig_trade.update_layout(
+    height=700, margin={"b": 130},
+    updatemenus=[{"buttons": menu, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+    legend={"orientation": "h", "y": -0.2},
+)  # fmt: skip
+fig_trade.update_xaxes(type="log", title_text="N (cells across L0 = 1 m, dx = 1/N)")
+fig_trade.update_yaxes(type="log")
+fig_trade.update_yaxes(type="linear", range=[0, 0.5], row=2, col=1)
+fig_trade
+```
+
+Choose Ma 0.2 in the menu. The red segment now ends at 115 cells, the last sampled N below the bound of 118.402, and the diamond sits above it.
+The speed panel stays flat because $u_l$ depends on the Mach number alone. The time step falls as $1/N$.
+
+## Step 4: read the grid off a target tau
+
+Step 3 fixes N and reads tau. The design question runs the other way: you pick tau and ask for the grid.
+`resolve_N` is the shared solver of the optimizers. It takes the ceiling of the largest active lower bound.
+The next cell calls it with the stable tau of step 2, so it makes the same choice as the optimizer.
+It prints the choice for five targets, and the binding bound shows which constraint decides.
+
+```{python}
+#| label: targets
+TARGETS = np.round(np.linspace(0.505, 2.0, 60), 4)
+
+
+def choose(mach, target, reynolds=RE):
+    return resolve_N(
+        reynolds=reynolds,
+        u_l=lattice_speed(mach),
+        lat_ref_temperature=THETA,
+        optimal_cfg=OptimalDerivationConfig(tau_target=float(target)),
+        stable_tau=stable_tau[mach],
+    )
+
+
+for mach in MACHS:
+    plan = derived[mach].plan
+    cells_now, binding, _ = choose(mach, TARGET)
+    print(f"Ma {mach}: resolve_N gives {cells_now}, binding {binding}, the plan has {plan.grid.counts[0]}")
+    for target in (0.505, 0.52, 0.55, 0.809, 2.0):
+        cells_t, binding_t, _ = choose(mach, target)
+        print(f"   tau target {target}: N = {cells_t}, binding {binding_t}")
+```
+
+At Ma 0.08 the targets 0.505, 0.52, 0.55, 0.809 and 2.0 ask for 37, 145, 361, 2231 and 10826 cells. The target always binds.
+At Ma 0.2 they ask for 119, 119, 145, 893 and 4331 cells. The two lowest targets fall below the stable tau, so the stability bound binds.
+The value 0.809 is the target [@Zhao2013], a design balance and not an error optimum.
+
+The next figure plots three quantities against the target tau.
+The first is N. The second is the number of steps for one flow-through time $L_0/U_0$, which is $N/u_l$.
+The third is the number of cell updates for that time, $N^2 \cdot N/u_l$. The hover text gives dx, dt and the binding bound.
+
+```{python}
+#| label: fig-target
+#| fig-cap: "The grid that a target relaxation time asks for, and what it costs."
+#| fig-alt: "Three curves against the target tau at Reynolds number 1000 on a log axis. They show the cells across the reference length, the steps for one flow-through time and the cell updates for it. A menu selects the Mach number. A diamond marks the optimizer choice at a target of 0.55."
+fig_target = go.Figure()
+owner = []
+for mach in MACHS:
+    chosen = [choose(mach, target) for target in TARGETS]
+    n = np.array([count for count, _, _ in chosen], dtype=float)
+    u_l = lattice_speed(mach)
+    series = {
+        "cells across L0 (N)": n,
+        "steps for L0 / U0 (N / u_l)": n / u_l,
+        "cell updates for L0 / U0 (N³ / u_l)": n**3 / u_l,
+    }
+    for name, values in series.items():
+        fig_target.add_scatter(
+            x=TARGETS, y=values, mode="lines+markers", marker={"size": 4}, name=name, legendgroup=name,
+            customdata=[[1.0 / count, u_l / count, binding] for count, binding, _ in chosen],
+            hovertemplate="τ target %{x}<br>%{y:.4g}<br>dx %{customdata[0]:.3e} m, dt %{customdata[1]:.3e} s"
+            "<br>binding: %{customdata[2]}<extra></extra>",
+            visible=mach == MACHS[0],
+        )  # fmt: skip
+        owner.append(mach)
+    plan = derived[mach].plan
+    fig_target.add_scatter(
+        x=[TARGET], y=[plan.grid.counts[0]], mode="markers", marker={"symbol": "diamond", "size": 12, "color": "#ffa15a"},
+        name="optimizer choice", legendgroup="choice", visible=mach == MACHS[0],
+    )  # fmt: skip
+    owner.append(mach)
+menu = [
+    {"label": f"Ma = {mach}", "method": "update", "args": [{"visible": [m == mach for m in owner]}]}
+    for mach in MACHS
+]
+fig_target.update_layout(
+    xaxis_title="target τ", yaxis_type="log", height=460, margin={"t": 70},
+    updatemenus=[{"buttons": menu, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+    legend={"orientation": "h", "y": -0.2},
+)  # fmt: skip
+fig_target
+```
+
+Move the pointer along the lowest curve and compare the two Mach numbers. At the same target, the faster flow needs fewer cells.
+
+## Step 5: read what the startup validation says
+
+A case that authors the grid skips the derivation. The solver then checks the grid when it starts.
+The check mode is `units.validation`, and `warn` is the default. In `warn` mode the solver keeps the rows in `solver.normalization_report`.
+Each row is a `CheckResult` with a `name`, a `status` of `PASS`, `WARN` or `FAIL`, a `value`, a `threshold`, a `message` and a `remediation`.
+The next cells build three runs on a given grid with `units: SI`. They build them and take no step.
+One grid comes from the optimizer at Ma 0.2. The second grid has 64 cells at Ma 0.2, a guess below the stability bound of step 2.
+The third grid has Ma 0.8. A strict run of that grid refuses to start.
+The `normalization_report` of a solver is a `ValidationReport`, and its `warned` and `failed` flags summarize the rows.
+The `bgk_stability` row runs the same scan of BGK stability as the optimizer, so a build takes several seconds.
+
+```{python}
+#| label: validation
+def run_of(cells, dx, dt, mach, validation="warn"):
+    case = CaseConfig(
+        id="grid_and_units_walkthrough",
+        group=None,
+        units=UnitsConfig(system="SI", validation=validation),
+        discretization=DiscretizationConfig(
+            spatial=SpatialDiscretizationConfig(grid=[cells, cells], resolution=dx, unit="m"),
+            temporal=TemporalDiscretizationConfig(grid=1, resolution=dt, unit="s"),
+        ),
+        physics=WeaklyCompressiblePhysicsConfig(
+            parameters=WeaklyCompressibleParameters(
+                reynolds=RE, mach=mach, fluid="air", gas_temperature=293.15,
+                reference=WeaklyCompressibleReferenceSpec(density=1.0, length=1.0),
+            )
+        ),
+        lattice=LatticeConfig(type="D2Q9"),
+        solver=LBMSolverConfig(),
+        collision=BGKCollision(),
+        equilibrium_closure={"F": PolynomialClosure()},
+        boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=["x", "y"])),
+    )  # fmt: skip
+    return SolverRunConfig(case=case)
+
+
+def startup(cells, mach, dx=None, dt=None, validation="warn"):
+    run_cfg = run_of(cells, dx or 1.0 / cells, dt or time_step(cells, mach), mach, validation)
+    return neurde.build_solver(
+        run_cfg, logger=NeurdeProcessLog.null("grid"), process_config=single_process_config(device="cpu")
+    )
+
+
+def report_of(solver):
+    report = solver.normalization_report
+    assert isinstance(report, ValidationReport)
+    return report
+
+
+def show(name, solver):
+    report = report_of(solver)
+    print(f"{name}: warned {report.warned}, failed {report.failed}")
+    for row in report.results:
+        print(f"   {row.name:22s} {row.status}  {row.message}")
+
+
+SCENARIOS = {}
+plan = derived[0.2].plan
+SCENARIOS[f"optimizer grid, Ma 0.2, N = {plan.grid.counts[0]}"] = startup(plan.grid.counts[0], 0.2, plan.grid.dx, plan.time.dt)
+show(*list(SCENARIOS.items())[-1])
+```
+
+The next cell builds the guessed grid.
+
+```{python}
+#| label: validation-guess
+SCENARIOS["guessed grid, Ma 0.2, N = 64"] = startup(64, 0.2)
+show(*list(SCENARIOS.items())[-1])
+row = next(row for row in report_of(SCENARIOS["guessed grid, Ma 0.2, N = 64"]).results if row.name == "bgk_stability")
+print("accepted:", row.threshold)
+print("fix:", row.remediation)
+```
+
+The last cell builds the grid at Ma 0.8 in `warn` mode and in `strict` mode.
+
+```{python}
+#| label: validation-speed
+SCENARIOS["guessed speed, Ma 0.8, N = 145"] = startup(145, 0.8)
+show(*list(SCENARIOS.items())[-1])
+row = next(row for row in report_of(SCENARIOS["guessed speed, Ma 0.8, N = 145"]).results if row.name == "u_l")
+print("fix:", row.remediation)
+try:
+    startup(145, 0.8, validation="strict")
+except NormalizationValidationError as error:
+    failed = [line.strip() for line in str(error).splitlines() if line.strip().startswith("u_l")]
+    print(type(error).__name__, "|", failed[0])
+print(f"u_l at Ma 0.8: {lattice_speed(0.8):.4f}, for every N")
+```
+
+The next figure shows each table. Choose a grid in the menu.
+
+```{python}
+#| label: fig-validation
+#| fig-cap: "The startup checks of three grids at Reynolds number 1000."
+#| fig-alt: "A table of the startup checks of one run, with a menu of three grids. Each row gives the check, its value, the accepted range, its status and what it found. The grid that the optimizer derived passes, apart from one warning on speed. The guessed coarse grid passes tau and warns on speed and on BGK stability. The grid at Mach 0.8 fails the speed check and prints a fix."
+STATUS_COLORS = {"PASS": "#1f6f4a", "WARN": "#8a6d1f", "FAIL": "#8f2d2d"}
+CLEAR = "rgba(0,0,0,0)"
+fig_validation = go.Figure()
+for index, (name, solver) in enumerate(SCENARIOS.items()):
+    rows = report_of(solver).results
+    fig_validation.add_trace(
+        go.Table(
+            columnwidth=[2.0, 1.0, 2.4, 0.9, 3.6, 3.0],
+            header={"values": ["check", "value", "accepted", "status", "what it found", "fix"], "align": "left"},
+            cells={
+                "values": [
+                    [row.name for row in rows],
+                    [f"{row.value:.5g}" for row in rows],
+                    [row.threshold for row in rows],
+                    [row.status for row in rows],
+                    [row.message for row in rows],
+                    [row.remediation or "" for row in rows],
+                ],
+                "align": "left",
+                "fill_color": [[CLEAR] * len(rows)] * 3 + [[STATUS_COLORS[row.status] for row in rows]] + [[CLEAR] * len(rows)] * 2,
+            },
+            visible=index == 0,
+        )
+    )
+menu = [
+    {"label": name, "method": "update", "args": [{"visible": [i == index for i in range(len(SCENARIOS))]}]}
+    for index, name in enumerate(SCENARIOS)
+]
+fig_validation.update_layout(
+    height=420, margin={"t": 90},
+    updatemenus=[{"buttons": menu, "active": 0, "x": 1.0, "xanchor": "right", "y": 1.0, "yanchor": "bottom"}],
+)  # fmt: skip
+fig_validation
+```
+
+The optimizer grid passes `tau1`, `Re round-trip`, `grid`, `openlb_parity`, `isothermal_consistency` and `bgk_stability`.
+Its `u_l` row warns: the speed 0.1155 drives a density variation of 0.02, above the tolerance 0.005. The fix is to lower the Mach number.
+The guessed grid has $\tau = 0.5222$ and passes `tau1`, which only tests $\tau > 1/2$. The optimizer needs 118.402 cells, so the grid is below the stability bound.
+The `bgk_stability` row closes that gap. It warns that $\tau$ is below 0.5410, the least that holds half of the stable speed.
+The row accepts $\tau$ from 0.5410 and fails below 0.5033, where BGK is unstable at any margin. The fix asks for at least 119 cells.
+At Ma 0.8 the `u_l` row fails: 0.4619 is above the stable speed 0.423. No $\tau$ stabilizes that speed, so the table has no `bgk_stability` row.
+In strict mode the build raises `NormalizationValidationError`. The fix is to lower the Mach number, because $u_l = \mathrm{Ma}\, c_s$ is 0.4619 for every N.
+
+## What to look for
+
+- **One chain.** The viscosity $\nu_l$ is a straight line in N, and $\tau - 1/2$ is three times $\nu_l$. The lattice speed does not change with N, and $\Delta t \cdot N = u_l$.
+- **The stable window.** The stability bound is 9.9 cells at Ma 0.08 and 118.4 cells at Ma 0.2. It grows 11.9 times for a flow 2.5 times faster.
+- **The choice.** The optimizer's grid is 36.4 times above the stability bound at Ma 0.08 and 1.2 times above it at Ma 0.2.
+- **The cost.** At the target 0.809 the faster flow needs 893 cells, and the slower one needs 2231. The ratio is 2.5, the ratio of the lattice speeds.
+- **The checks.** A BGK run has seven rows. They test $\tau > 1/2$, the Reynolds round trip, the grid size, the OpenLB relation, the speed, the sound speed and the BGK stability bound.
+  The last row warns on the guessed grid and passes on the optimizer grid.
+
+## Try it
+
+The cell below doubles the Reynolds number from 500 to 4000 at Ma 0.08 and the target 0.55.
+It prints the cells, the steps for one flow-through time and the cell updates.
+To try another Mach number, change `MACHS` in the relations cell and run the page again.
+
+```{python}
+#| label: refine
+print(f"{'Re':>6s} {'N':>6s} {'steps':>9s} {'cell updates':>13s}")
+history = {}
+for reynolds in (500.0, 1000.0, 2000.0, 4000.0):
+    count = choose(0.08, TARGET, reynolds)[0]
+    history[reynolds] = (count, count / lattice_speed(0.08), count**3 / lattice_speed(0.08))
+    print(f"{reynolds:6.0f} {count:6d} {history[reynolds][1]:9.0f} {history[reynolds][2]:13.4g}")
+ratios = [history[b][2] / history[a][2] for a, b in ((500.0, 1000.0), (1000.0, 2000.0), (2000.0, 4000.0))]
+print("cell updates grow by", " and ".join(f"{ratio:.1f}" for ratio in ratios), "as Re doubles")
+```
+
+The cells double with the Reynolds number, from 181 to 1444. The steps double too, from 3919 to 31264.
+The cell updates grow by a factor of 7.9, 8.0 and 8.0 for each doubling, which is $2^{D+1}$ for $D = 2$.
+
+## Where this lives in Neurde
+
+- [Optimize the grid](../campaigns/optimize-grid.qmd) shows the app, the knobs and the file that it writes.
+- [Discretization](../units/discretization.qmd) lists the constraints on N and the time-step scaling laws.
+- [Startup validation and remediation](../units/validation.qmd) lists every check, its threshold and its fix.
+- [Physics in Python](../api/physics.qmd) lists `get_grid_optimizer`, `resolve_N` and `build_optimal_plan`.
+- [Building blocks in Python](../api/core.qmd) lists `ScaleReport`, `CheckResult`, `OptimalScalesResult` and `UnitSystem`.
+- [Units reference](../units/index.qmd) explains the frames and the conversion factors.
+- [Using Neurde from Python](../tutorials/library.qmd) explains how the page builds and steps a run.

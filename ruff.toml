@@ -1,0 +1,65 @@
+# Ruff. See https://docs.astral.sh/ruff/configuration/
+
+line-length = 88
+src = ["neurde", "simulations", "mesh_editor"]
+
+[lint]
+# Preview unlocks PYI033 on .py files (implicit Any in type aliases).
+preview = true
+ignore = [
+  "E501", # https://docs.astral.sh/ruff/faq/#is-the-ruff-linter-compatible-with-black
+  "N803", # https://docs.astral.sh/ruff/rules/invalid-argument-name
+  "N806", # https://docs.astral.sh/ruff/rules/non-lowercase-variable-in-function
+  # docs/contributing/writing.qmd: a constructor's `Args:` is in the class docstring,
+  # a dunder method needs a summary only, and the summary starts on the second line (D213).
+  "D105",
+  "D107",
+  "D212",
+]
+select = [
+  # pyflakes
+  "F",
+  # pycodestyle
+  "E",
+  "W",
+  # isort
+  "I",
+  # pep8-naming
+  "N",
+  # pyupgrade
+  "UP",
+  # flake8-annotations: missing param/return annotations (mypy's
+  # disallow_untyped_defs lives here; ty deliberately does not).
+  "ANN",
+  # flake8-pyi: typing hygiene for stubs and aliases
+  "PYI",
+  # pydocstyle (Google convention below) and pydoclint: docs/contributing/writing.qmd.
+  "D",
+  "D213",
+  "DOC",
+  # flake8-copyright: every file opens with `# Copyright (c) <years> <holder>`; the
+  # `# SPDX-License-Identifier:` line under it is held by tests/contracts/test_license.py.
+  "CPY",
+]
+
+[lint.pydocstyle]
+convention = "google"
+
+[lint.pydoclint]
+# A summary-only docstring on a private helper needs no `Returns:`/`Raises:`. A name
+# without a leading underscore gets them from tests/contracts/test_docstrings.py.
+ignore-one-line-docstrings = true
+
+[format]
+indent-style = "space"
+quote-style = "double"
+
+[lint.per-file-ignores]
+"__init__.py" = ["F401"]
+# Cv and Cp are the thermodynamic symbols, and the names the parameter dict
+# they replace used; spelling them lowercase would hide what they are.
+"neurde/physics_schemes/compressible_fluids/parameters.py" = ["N802"]
+"mesh_editor/canvas.py" = ["N802", "N815"]
+"mesh_editor/app.py" = ["N802", "N815"]
+"tests/**" = ["ANN", "ARG", "D", "DOC", "E402", "PTH", "S101"]
+"simulations/**/initialize.py" = ["N801", "N802", "N815", "N816"]

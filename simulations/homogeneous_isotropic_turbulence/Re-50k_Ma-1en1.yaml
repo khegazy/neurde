@@ -1,0 +1,38 @@
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: entropic_bgk
+  - /lattice: d2q9
+  - /collision/stabilizer@collision.stabilizer: entropic
+  - /forecast: very_long
+equilibrium_closure:
+  F: entropic
+id: Re-50k_Ma-1en1
+group: homogeneous_isotropic_turbulence
+features: [turbulence]
+units: lattice
+N_simulations: 1
+discretization:
+  spatial:
+    grid:
+      - 128
+      - 128
+    resolution: 1
+  temporal:
+    grid: 5000
+    resolution: 1
+physics:
+  parameters:
+    mach: 0.1
+    reynolds: 50000
+    reference:
+      density: 1.0
+  output_variables:
+    - vorticity
+boundary_conditions:
+  Periodic:
+    axes:
+      - x
+      - y
+initial_conditions:
+  k0: 4
+  random_seed: 42

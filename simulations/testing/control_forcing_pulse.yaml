@@ -1,0 +1,58 @@
+# A runtime-control track whose function is defined by the group.
+#
+# `type: gaussian_pulse` is `track_gaussian_pulse` in `simulations/testing/initialize.py`:
+# a group's track functions are found there by name, like `init_<case>`. The
+# function is code the config does not contain, so the run's identity carries a
+# fingerprint of its syntax tree as well as its parameters.
+#
+# Run: python -m neurde.apps.simulate case=testing/control_forcing_pulse
+
+defaults:
+  - /physics: weakly_compressible_isothermal_fluids
+  - /collision: bgk
+  - /lattice: d2q9
+  - /forecast: short
+
+equilibrium_closure:
+  F: polynomial
+id: control_forcing_pulse
+group: testing
+units: lattice
+N_simulations: 1
+
+discretization:
+  spatial:
+    grid: [48, 48]
+    resolution: 1
+  temporal:
+    grid: 40
+    resolution: 1
+
+physics:
+  parameters:
+    mach: 0.1
+    reynolds: 1000
+    reference:
+      density: 1.0
+  forcing_term:
+    type: linear
+    rate: 0.001
+
+runtime_control:
+  tracks:
+    rate_pulse:
+      type: gaussian_pulse
+      time: accepted_step
+      peak: 10
+      width: 3
+      height: 0.002
+  bindings:
+    - target: forcing.params.rate
+      track: rate_pulse
+
+boundary_conditions:
+  Periodic:
+    axes: [x, y]
+
+initial_conditions:
+  k: 1
