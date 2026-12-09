@@ -1,0 +1,118 @@
+name: Deploy Docs to Cloudflare
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      # Only run this workflow if docs, source code, or dependencies change
+      - "docs/**"
+      - "neurde/**"
+      - "scripts/docs_*.py"
+      - "pyproject.toml"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Render every page, not only the pages that changed"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies (CPU Optimized)
+        env:
+          UV_INDEX_URL: "https://download.pytorch.org/whl/cpu"
+          UV_EXTRA_INDEX_URL: "https://pypi.org/simple"
+        run: |
+          uv venv
+          # Install your package with the docs extra, plus quartodoc
+          uv pip install -e ".[docs]" quartodoc
+
+      - name: Set up Quarto
+        uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          # Quarto 1.11 bundles Typst 0.15, which the diagrams (Fletcher 0.6) need.
+          version: 1.11.9
+          tinytex: false
+
+      - name: Set up Typst
+        uses: typst-community/setup-typst@v4
+
+      - name: Install the Quarto extensions
+        run: |
+          cd docs
+          quarto add --no-prompt mcanouil/quarto-typst-render@0.19.0
+          quarto add --no-prompt machow/quartodoc
+
+      - name: Compile the Slang shaders of the hero demo
+        run: |
+          uv run python scripts/install_slang.py
+          make -C docs shaders
+
+      - name: Download the gallery videos
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: uv run python scripts/gallery_videos.py fetch --repo "$GITHUB_REPOSITORY"
+
+      - name: Check the links of the sources
+        run: uv run python scripts/docs_linkcheck.py
+
+      - name: Check the API plan against neurde/public.py
+        run: uv run python scripts/docs_api.py --check
+
+      - name: Build API Reference (quartodoc)
+        run: |
+          cd docs
+          uv run quartodoc build --config _quartodoc.yml
+          uv run quartodoc interlinks
+
+      # The site that the last build rendered, with the manifest of the sources it shows.
+      # A build of the same week renders the pages that changed and merges them into it
+      # (scripts/docs_incremental.py); the first build of a week, and a build whose cache
+      # has gone, render the whole site.
+      - name: Name the week of the cache
+        id: week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the rendered site
+        uses: actions/cache@v4
+        with:
+          path: |
+            docs/_site
+            docs/.quarto
+          key: docs-site-${{ runner.os }}-${{ steps.week.outputs.week }}-${{ github.sha }}
+          restore-keys: |
+            docs-site-${{ runner.os }}-${{ steps.week.outputs.week }}-
+
+      - name: Render Quarto Website
+        run: |
+          cd docs
+          source ../.venv/bin/activate
+          python ../scripts/docs_incremental.py ${{ inputs.full && '--full' || '' }}
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/pages-action@v1
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          projectName: "kinet"
+          directory: "docs/_site"
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
