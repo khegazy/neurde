@@ -11,8 +11,7 @@ integer-shell kinetic-energy spectrum of
 
 The file is separate from ``numerics`` because it scores one prediction against a
 reference, and the numerics describe one field.
-``experiments/entropic_learned_closure/tables.py`` imports it, and ``neurde.public`` lists
-``ForecastScores`` and ``forecast_scores``.
+``neurde.public`` lists ``ForecastScores`` and ``forecast_scores``.
 
 The scores are:
 

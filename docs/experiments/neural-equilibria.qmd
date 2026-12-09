@@ -89,8 +89,21 @@ The pipeline gives this run the closure of its `pretrain` stage and the dataset 
 
 ## What it writes
 
-The layout is as in [Entropic learned closure](entropic-learned-closure.qmd#what-it-writes). Datasets sit under `paths.data_root`,
-runs sit under `{run_root}/neural_equilibria/{stage}/{point id}/`, and each stage has a `results.csv`.
+Datasets sit under `paths.data_root`, and runs sit under `run_root`:
+
+```text
+{paths.data_root}/{group}/{case_id}/{identity_key}/        a dataset: one per distinct run
+    config.yaml  manifest.yaml
+    tiers/full/rollout.h5  rollout.vtkhdf                  the reference, every step, compressed
+{paths.data_root}/{group}/{case_id}/index.csv              which identity key holds which physics
+
+{run_root}/neural_equilibria/{stage}/manifest.json         the planned points and their jobs
+{run_root}/neural_equilibria/{stage}/results.csv           parameters, state, identity_key, metrics
+{run_root}/neural_equilibria/{stage}/{point id}/           one run: logs, metrics/run_result.json,
+    resolved_config.yaml  checkpoints/
+```
+
+`{point id}` and `{identity_key}` are hashes. Look a run up in `results.csv` of its stage, and a dataset up in `index.csv`, which sits beside the dataset directories.
 
 ## Against the paper
 

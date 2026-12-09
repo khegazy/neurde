@@ -71,26 +71,6 @@ class FlatRun:
 
 
 RUNS: dict[str, FlatRun] = {
-    "entropic_learned_closure": FlatRun(
-        stage="solver",
-        point={
-            "case": "doubly_periodic/shear_layer",
-            "case.physics.parameters.reynolds": 50000,
-            "data_tier": 256,
-            "launch.seed": 2025,
-        },
-        what=(
-            "The learned-stabilizer solver of the doubly periodic shear layer at Re = 5e4, "
-            "on the 256^2 tier, seed 2025: the paper's rollout training (a curriculum of "
-            "17 horizons, IPTA, the entropic-root loss)."
-        ),
-        needs=(
-            "weights.stabilizer: the run directory of the `stabilizer` stage with the same "
-            "case, Reynolds number and seed.",
-            "The 256^2 tier of the reference simulation (the `coarse_grain` stage), "
-            "under paths.data_root.",
-        ),
-    ),
     "neural_equilibria": FlatRun(
         stage="learned_closure",
         point={"case": "sod/subsonic"},

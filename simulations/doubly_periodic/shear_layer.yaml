@@ -6,9 +6,7 @@
 # an override: the Reynolds number (`case.physics.parameters.reynolds`), the grid
 # (`case.discretization.spatial.grid`) and the number of steps
 # (`case.discretization.temporal.grid`), which scales with the grid at fixed Mach number
-# (acoustic scaling, ~39 N steps). `experiments/entropic_learned_closure/` runs it at Re = 50k and
-# 100k on 512^2 (20000 steps), the resolution of its reference data, and at the grids its
-# stabilizer pretraining reads.
+# (acoustic scaling, ~39 N steps).
 #
 # The stabilizer reads the non-equilibrium part of F (`neq`, norm L2), so the
 # closure computes it on the live fields. A rollout file does not record it.

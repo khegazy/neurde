@@ -106,8 +106,8 @@ The work that Neurde is built around.
 :::
 
 ::: {.g-col-12 .g-col-md-6 .g-col-lg-3}
-[Experiments](experiments/entropic-learned-closure.qmd) \
-Entropic learned closure and neural equilibria results.
+[Experiments](experiments/neural-equilibria.qmd) \
+Neural equilibria results.
 :::
 
 ::: {.g-col-12 .g-col-md-6 .g-col-lg-3}
