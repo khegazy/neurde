@@ -59,7 +59,14 @@ uv pip install "torch==2.15.0" --index-url https://download.pytorch.org/whl/test
 
 After that install, run with `UV_NO_SYNC=1`. Then `uv run` does not put torch 2.14 back.
 
-On an HPC cluster, use the environment modules and scripts that `slurm_scripts/submit_*.sh` names. The Perlmutter and Frontier scripts export the environment before they launch Python.
+On Perlmutter and Frontier, build the environment with the script of the machine instead of the `uv sync` lines above. Run it from the repository root on a login node:
+
+```bash
+source scripts/dependencies/frontier/create_env.sh     # Python 3.15, ROCm torch, MPI mpi4py and h5py, AWS-OFI-RCCL plugin
+source scripts/dependencies/perlmutter/create_env.sh   # Python 3.12, CUDA torch, MPI mpi4py and h5py
+```
+
+The script loads the modules of the machine, runs `uv sync` with the GPU extra, and builds `mpi4py` and `h5py` from source against the Cray MPICH and the parallel HDF5 module. The Frontier script also builds the AWS-OFI-RCCL plugin. `slurm_scripts/submit_frontier.sh` and `submit_perlmutter.sh` load the same modules, export the environment of the machine and use the `.venv` of the checkout before they launch Python. The install paths in `scripts/dependencies/frontier/set_vars.sh` (the scratch of the `geo163` project) and the default Slurm account of `submit_perlmutter.sh` (`m4790`, or `SLURM_ACCOUNT`) are the maintainers': set your own. `scripts/dependencies/perlmutter/set_vars.sh` expects the checkout at `$PSCRATCH/neurde`.
 
 ## A project to run in
 

@@ -26,6 +26,15 @@ mamba activate neurde
 pip install -e .
 ```
 
+On **Perlmutter** and **Frontier**, the `uv sync` lines do not build what the batch jobs need: an MPI-enabled `mpi4py` and `h5py` on the Cray MPICH and the parallel HDF5 module. Each machine has a script that loads its modules and builds the environment. Run it from the repository root on a login node:
+
+```bash
+source scripts/dependencies/frontier/create_env.sh     # Frontier: Python 3.15, ROCm torch, MPI mpi4py and h5py, AWS-OFI-RCCL plugin
+source scripts/dependencies/perlmutter/create_env.sh   # Perlmutter: Python 3.12, CUDA torch, MPI mpi4py and h5py
+```
+
+`slurm_scripts/submit_frontier.sh` and `submit_perlmutter.sh` then load the same modules and use the `.venv` of the checkout. The install paths in `scripts/dependencies/frontier/set_vars.sh` (the scratch of the `geo163` project) and the default Slurm account of `submit_perlmutter.sh` (`m4790`, or `SLURM_ACCOUNT`) are the maintainers': set your own. `scripts/dependencies/perlmutter/set_vars.sh` expects the checkout at `$PSCRATCH/neurde`.
+
 [Quickstart](docs/tutorials/quickstart.qmd#install) has the details.
 
 ## What it is
