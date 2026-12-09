@@ -4,6 +4,30 @@ A framework for **kinetic theory** solvers and **machine-learning hybrids**—La
 
 Built around the work on [neural equilibria for long-term prediction of nonlinear conservation laws](https://arxiv.org/abs/2501.06933).
 
+## Install
+
+With [uv](https://docs.astral.sh/uv/). Pick one `uv sync` line. The GPU extra selects the torch wheel, so a CPU-only machine or a Mac takes `uv sync` with no extra.
+
+```bash
+git clone https://github.com/khegazy/neurde.git && cd neurde
+uv sync --extra nvidia                # NVIDIA GPU: CUDA torch
+uv sync --extra amd                   # AMD GPU: ROCm torch
+uv sync --extra nvidia --extra dev    # NVIDIA plus the dev tools (pytest, ruff, ty, pre-commit)
+source .venv/bin/activate             # or put `uv run` before a command
+```
+
+The `nvidia` and `amd` extras exclude each other. The dev line takes `--extra amd` in place of `--extra nvidia` on an AMD GPU, and `pre-commit install` sets up the hooks. Other extras: `--extra tracking` (W&B / MLflow), `--extra hyperopt`, `--extra scaling`. The Sedov analytic reference also needs `pip install "exactpack @ git+https://github.com/alexk101/ExactPack@cf6d826"` (a checkout's `uv sync` installs it).
+
+Conda / mamba is also supported via [`environment.yaml`](environment.yaml):
+
+```bash
+mamba env create -f environment.yaml -y
+mamba activate neurde
+pip install -e .
+```
+
+[Quickstart](docs/tutorials/quickstart.qmd#install) has the details.
+
 ## What it is
 
 Neurde separates **physics** (compressible fluids, acoustics, shallow water, …) from **numerics** (solvers: LBM collide–stream, or finite-volume populations on the lattice nodes, moved by DUGKS face fluxes or by a semi-Lagrangian read). Learnable pieces—learned closure equilibria, entropy-based stabilizers—are trained as components and composed into a full solver.
@@ -150,28 +174,6 @@ Full tutorials, theory, and API live in the Quarto site under [`docs/`](docs/):
 | **[Simulations](simulations/README.md)**            | Case YAML layout                                                      |
 
 Render locally: `cd docs && quarto render` (see [`docs/README.md`](docs/README.md)).
-
-## Install
-
-Prefer [uv](https://docs.astral.sh/uv/):
-
-```bash
-git clone https://github.com/khegazy/kinet.git && cd neurde
-uv sync --extra nvidia   # CUDA torch; --extra amd for ROCm, none for CPU/macOS
-source .venv/bin/activate   # or: uv run …
-uv pip install -e .
-pre-commit install          # optional
-```
-
-The `nvidia` and `amd` extras are exclusive and pick the torch wheel. Other extras: `--extra tracking` (W&B / MLflow), `--extra hyperopt`, `--extra scaling`. The Sedov analytic reference also needs `pip install "exactpack @ git+https://github.com/alexk101/ExactPack@cf6d826"` (a checkout's `uv sync` installs it).
-
-Conda / mamba is also supported via [`environment.yaml`](environment.yaml):
-
-```bash
-mamba env create -f environment.yaml -y
-mamba activate neurde
-pip install -e .
-```
 
 ## Quick example
 

@@ -23,7 +23,7 @@ This page is a quickstart for newcomers. It shows how to install Neurde, run a c
 From the repo root with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-git clone https://github.com/khegazy/kinet.git && cd neurde
+git clone https://github.com/khegazy/neurde.git && cd neurde
 uv sync --extra nvidia   # CUDA torch; --extra amd for ROCm, none for CPU/macOS
 source .venv/bin/activate   # or: uv run …
 uv pip install -e .
