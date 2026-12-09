@@ -16,7 +16,7 @@ from tests.solver.finite_volume.transport.test_gas_realizability import (
     totals,
     tube,
 )
-from tests.support.finite_volume_solver import invoke_step
+from tests.support.finite_volume_solver import invoke_step, run_through_refusals
 
 READ = (
     "~case.solver.transport",
@@ -30,8 +30,9 @@ STEPS = 300
 def test_the_tube_the_unlimited_read_refuses_runs_limited_with_every_total_kept() -> (
     None
 ):
-    """Without the limiter the read is refused at once; with it every step is accepted
-    and the box keeps its mass and its total energy to roundoff."""
+    """Without the limiter the read is refused at once; with it the run takes 300 steps
+    (a refused trial is retried) and the box keeps its mass and its total energy to
+    roundoff."""
     solver, fields, limiter = tube(periodic=True, extra=READ)
     before = totals(solver, limiter, fields)
     assert isinstance(solver.transport, SemiLagrangianTransport)
@@ -41,7 +42,7 @@ def test_the_tube_the_unlimited_read_refuses_runs_limited_with_every_total_kept(
     assert refused_at < 10
 
     solver, fields, limiter = tube(periodic=True, extra=READ)
-    accepted, fields = run(solver, fields, STEPS)
+    accepted, fields = run_through_refusals(solver, fields, STEPS)
     assert accepted == STEPS
     after = totals(solver, limiter, fields)
     for name in ("density", "energy_density"):

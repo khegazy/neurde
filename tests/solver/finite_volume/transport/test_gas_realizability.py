@@ -220,8 +220,10 @@ def test_the_limited_tube_is_the_mirror_image_of_the_tube_mirrored(
         assert accepted == steps
         assert blends
         results.append(fields.observables["density"])
-    # the sums of the two runs run in opposite orders
-    torch.testing.assert_close(results[0], results[1].flip(-1), rtol=1e-5, atol=1e-6)
+    # The sums of the two runs run in opposite orders, and the rounding of the CPU decides
+    # the first blend: a change of the last bit of the start makes the runs differ by up
+    # to 4e-6 over 60 steps. The mirror image shifted by one cell differs by 8e-2.
+    torch.testing.assert_close(results[0], results[1].flip(-1), rtol=1e-5, atol=1e-4)
 
 
 def end_states(
