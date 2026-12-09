@@ -163,6 +163,14 @@ override-dependencies = [
   "rocm[libraries,device-gfx90a,device-gfx942,device-gfx950]==10.0.*; sys_platform == 'linux'",
 ]
 
+# mpi4py-fft is published as source only and its setup.py needs the FFTW C library, so uv cannot
+# read its metadata (and so cannot lock any extra) on a machine without FFTW. This is the metadata
+# of that release (PyPI JSON `requires_dist`), so only `--extra spectral` ever builds it.
+[[tool.uv.dependency-metadata]]
+name = "mpi4py-fft"
+version = "2.0.6"
+requires-dist = ["mpi4py", "numpy"]
+
 [tool.uv.sources]
 torch = [
   { index = "pytorch-cu134", extra = "nvidia", marker = "sys_platform == 'linux'" },
