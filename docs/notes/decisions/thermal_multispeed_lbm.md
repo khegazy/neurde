@@ -63,14 +63,14 @@ on F+G,” and point readers here rather than reopening Phase 3.
 
 ## Dual-pop vs single-pop multi-speed (why this might return)
 
-|                    | Dual-pop D2Q9 (`F`+`G`)        | Single-pop D2Q17/37                                             |
-| ------------------ | ------------------------------ | --------------------------------------------------------------- |
-| Cost / streaming   | Cheap, halo width 1            | Q = 17–37, \(M = 3\) layers                                     |
-| Prandtl / τ        | Separable (momentum vs energy) | Often \(\mathrm{Pr}=1\) under pure BGK unless MRT / corrections |
-| Thermal moments    | Limited by `G` model           | Higher-order heat flux / NSF recovery                           |
-| CBC \(\mathbb{V}\) | FD Laplacians only (Phase 3)   | Mesoscopic stress / heat-flux \(\mathbb{V}\)                    |
-| BCs                | One face plane; existing CBC   | Layerwise CBC + fat corners                                     |
-| Fit today          | Current scheme + learned closure        | New scheme + lattice + Hermite EQ                               |
+|                    | Dual-pop D2Q9 (`F`+`G`)          | Single-pop D2Q17/37                                             |
+| ------------------ | -------------------------------- | --------------------------------------------------------------- |
+| Cost / streaming   | Cheap, halo width 1              | Q = 17–37, \(M = 3\) layers                                     |
+| Prandtl / τ        | Separable (momentum vs energy)   | Often \(\mathrm{Pr}=1\) under pure BGK unless MRT / corrections |
+| Thermal moments    | Limited by `G` model             | Higher-order heat flux / NSF recovery                           |
+| CBC \(\mathbb{V}\) | FD Laplacians only (Phase 3)     | Mesoscopic stress / heat-flux \(\mathbb{V}\)                    |
+| BCs                | One face plane; existing CBC     | Layerwise CBC + fat corners                                     |
+| Fit today          | Current scheme + learned closure | New scheme + lattice + Hermite EQ                               |
 
 **Pros of revisiting multi-speed later:** paper-faithful thermal LBM at
 \(T_0 = 1\); **mesoscopic** CBC \(\mathbb{V}\) (above); closer match to Klass

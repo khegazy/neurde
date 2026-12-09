@@ -27,12 +27,12 @@ constants (`Cv`, `gamma`) are read from the physics' context at the call, not co
 
 ## What is still open
 
-| Item                                                                                                                                                               | Where it is tracked                                                               |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| The face-flux and reframe code names the mass and energy populations by role (`f`, `g`)                                                                            | [`dugks_fg_population_contract.md`](dugks_fg_population_contract.md)              |
-| DUGKS populations are declared dimensionless and unrecorded (`passthrough`), not derived from the physics as the LBM's are; physical-unit runs work and are tested | [`dugks_finite_volume_population_units.md`](../decisions/dugks_finite_volume_population_units.md)   |
-| A finite-volume face cannot be driven                                                                                                                              | [`driving_a_finite_volume_face.md`](../decisions/driving_a_finite_volume_face.md) |
-| A decomposed run is refused                                                                                                                                        | [`dugks_domain_decomposition.md`](../decisions/dugks_domain_decomposition.md)     |
+| Item                                                                                                                                                               | Where it is tracked                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| The face-flux and reframe code names the mass and energy populations by role (`f`, `g`)                                                                            | [`dugks_fg_population_contract.md`](dugks_fg_population_contract.md)                              |
+| DUGKS populations are declared dimensionless and unrecorded (`passthrough`), not derived from the physics as the LBM's are; physical-unit runs work and are tested | [`dugks_finite_volume_population_units.md`](../decisions/dugks_finite_volume_population_units.md) |
+| A finite-volume face cannot be driven                                                                                                                              | [`driving_a_finite_volume_face.md`](../decisions/driving_a_finite_volume_face.md)                 |
+| A decomposed run is refused                                                                                                                                        | [`dugks_domain_decomposition.md`](../decisions/dugks_domain_decomposition.md)                     |
 
 Without an issue of their own:
 

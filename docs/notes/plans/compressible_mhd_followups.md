@@ -334,7 +334,7 @@ Each was built, measured and taken out of the code; the outcome is what stays.
   switch on the share of the energy the internal energy holds). It cured the collapse: the face-flux step ran at
   $\varepsilon$ 0.02 and 0.01 up to Mach 12 and at Mach 8 the errors were 0.097 / 0.0034 / 0.0085 against 0.213 / 0.0114 / 0.0237 at the smallest $\varepsilon$ (0.15) the step completed at.
   Unswitched it cost 37 % to 3 times at Mach 1, and as an explicit diffusion it was itself unstable once $\beta |u|\,dt/dx$ passed 1
- . The limiter does the same with no coefficient,
+  . The limiter does the same with no coefficient,
   no switch and no step bound.
 - **A longer relaxation time for the internal energy** (`internal_energy_relaxation_excess`): kept the pressure positive by adding
   energy, was not conservative and made $p$ and $u$ 2 to 5 times worse.

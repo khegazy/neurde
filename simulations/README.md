@@ -73,27 +73,27 @@ turns it into the middle of that cell (`docs/config/case-blocks.qmd`, "Where thi
 
 **Finite-volume config names (easy to conflate):**
 
-| Name                              | Where                                        | Role                                                                                                                                                                                                                                   |
-| --------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name                                       | Where                                                 | Role                                                                                                                                                                                                                                                  |
+| ------------------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `defaults: [/solver: finite_volume_dugks]` | case YAML → `configs/solver/finite_volume_dugks.yaml` | Sets `solver.type = "finite_volume"` and the DUGKS transport preset (CFL, `transport:` reconstruction, diagnostics) → `case.solver`; `/solver: finite_volume_semi_lagrangian` (also `finite_volume_semi_lagrangian_tvd`) are the semi-Lagrangian ones |
-| `solver:` on the case YAML        | inline                                       | Per-case transport and policy overrides (CFL, `transport:` knobs, `vacuum_density`); a case's block overrides what differs for it                                                                                             |
+| `solver:` on the case YAML                 | inline                                                | Per-case transport and policy overrides (CFL, `transport:` knobs, `vacuum_density`); a case's block overrides what differs for it                                                                                                                     |
 
 Hydra merges the solver preset + inline into composed `case.solver`.
 
 **Finite-volume validation smoke cases** (`simulations/testing/`):
 
-| Case                           | Role                                                                    |
-| ------------------------------ | ----------------------------------------------------------------------- |
-| `testing/finite_volume_raw_sod`         | Raw finite-volume Sod smoke (`/solver: finite_volume_dugks`, D2Q16, 64 cells)             |
-| `testing/finite_volume_3d_uniform`      | 3D periodic uniform box with `d3q64` — compose / IC / manifest path     |
-| `sod/finite_volume_3d`                  | Planar Sod along x (`128×32×32` default), open x + periodic y/z         |
-| `oblique_riemann/default`      | Sod at 30° to the mesh, 2-D; exact: the 1-D solution along the normal   |
-| `oblique_riemann/boosted`      | The same carried by a velocity along neither the front nor its normal   |
-| `oblique_riemann/strong_shock` | The pressure-ratio-1e5 tube at 45°, 2-D                                 |
-| `oblique_riemann/diagonal_3d`  | Sod along the body diagonal, D3Q64 (`48³`, ~7 min on the GPU)           |
-| `isentropic_vortex/default`    | Shu's vortex carried once round a periodic box, Mach 1.2; exact: itself |
-| `isentropic_vortex/fast`       | The same at Mach 3 (three and two times round)                          |
-| `isentropic_vortex/finite_volume_3d`    | The vortex uniform along z, carried obliquely in a D3Q64 box            |
+| Case                                 | Role                                                                          |
+| ------------------------------------ | ----------------------------------------------------------------------------- |
+| `testing/finite_volume_raw_sod`      | Raw finite-volume Sod smoke (`/solver: finite_volume_dugks`, D2Q16, 64 cells) |
+| `testing/finite_volume_3d_uniform`   | 3D periodic uniform box with `d3q64` — compose / IC / manifest path           |
+| `sod/finite_volume_3d`               | Planar Sod along x (`128×32×32` default), open x + periodic y/z               |
+| `oblique_riemann/default`            | Sod at 30° to the mesh, 2-D; exact: the 1-D solution along the normal         |
+| `oblique_riemann/boosted`            | The same carried by a velocity along neither the front nor its normal         |
+| `oblique_riemann/strong_shock`       | The pressure-ratio-1e5 tube at 45°, 2-D                                       |
+| `oblique_riemann/diagonal_3d`        | Sod along the body diagonal, D3Q64 (`48³`, ~7 min on the GPU)                 |
+| `isentropic_vortex/default`          | Shu's vortex carried once round a periodic box, Mach 1.2; exact: itself       |
+| `isentropic_vortex/fast`             | The same at Mach 3 (three and two times round)                                |
+| `isentropic_vortex/finite_volume_3d` | The vortex uniform along z, carried obliquely in a D3Q64 box                  |
 
 The case tests live in `tests/simulations/test_finite_volume_cases.py`. Use `defaults: [/solver: finite_volume_dugks]` and `solver: {cfl: 0.15}` with
 `[/lattice: d3q64]` for 3D finite-volume cases. **Not yet:** 3D Sod/DMR/RMI benchmark
@@ -114,15 +114,15 @@ These cases need a frame that moves with the fluid, not in this release. The fix
 They stay here unchanged, and `tests/simulations/test_case_smokes.py` skips them
 ([the note](../docs/notes/issues/finite_volume_cases_that_need_a_moving_frame.md) holds the measured rejects).
 
-| Case                                  | What the fixed nodes do                        |
-| ------------------------------------- | ---------------------------------------------- |
-| `sedov/default`                       | fails                                          |
-| `sedov/kallikounis_2022`              | fails                                          |
-| `strong_shock/default`                | blows up or rejects many trials                |
-| `oblique_riemann/strong_shock`        | blows up or rejects many trials                |
-| `double_mach_reflection/default`      | blows up or rejects many trials                |
-| `lax/default`                         | blows up or rejects many trials                |
-| `shu_osher/default`                   | blows up or rejects many trials                |
-| `rmi_heavy_to_light/default`          | blows up or rejects many trials                |
-| `isentropic_vortex/fast`              | blows up or rejects many trials                |
-| `flow_around_objects/cylinder_sl`     | blows up or rejects many trials                |
+| Case                              | What the fixed nodes do         |
+| --------------------------------- | ------------------------------- |
+| `sedov/default`                   | fails                           |
+| `sedov/kallikounis_2022`          | fails                           |
+| `strong_shock/default`            | blows up or rejects many trials |
+| `oblique_riemann/strong_shock`    | blows up or rejects many trials |
+| `double_mach_reflection/default`  | blows up or rejects many trials |
+| `lax/default`                     | blows up or rejects many trials |
+| `shu_osher/default`               | blows up or rejects many trials |
+| `rmi_heavy_to_light/default`      | blows up or rejects many trials |
+| `isentropic_vortex/fast`          | blows up or rejects many trials |
+| `flow_around_objects/cylinder_sl` | blows up or rejects many trials |

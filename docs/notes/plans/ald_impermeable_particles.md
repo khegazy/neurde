@@ -29,10 +29,10 @@ velocity.
 
 All under `neurde/solver/lbm/boundaries/walls/`:
 
-| ALD concern                         | Implementation                                                                                                                                                               |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Inactive solid volume               | `interior: fixed_equilibrium` on `solid_wall` (`WallManager.settle_ghost_cells`, `apply_post_stream`)                                                                        |
-| Gas of the cells an obstacle passes | `CellTransfer` (`neurde/obstacles/transfer.py`: `hand_over`, `spread`), driven by `WallManager.remask`; shared with the finite-volume wall obstacles                          |
+| ALD concern                         | Implementation                                                                                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inactive solid volume               | `interior: fixed_equilibrium` on `solid_wall` (`WallManager.settle_ghost_cells`, `apply_post_stream`)                                                |
+| Gas of the cells an obstacle passes | `CellTransfer` (`neurde/obstacles/transfer.py`: `hand_over`, `spread`), driven by `WallManager.remask`; shared with the finite-volume wall obstacles |
 
 Stationary fixed-obstacle cases stay on the existing `solid_wall` path unless
 an experiment opts into prescribed motion. Moving no-slip walls remain in the

@@ -103,13 +103,13 @@ stamped with the temperature unit label.
 
 ## Scope
 
-| physics                                 | `temperature` declared                                                                                                                  | value emitted                                      | source of the value           | affected |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------- | -------- |
-| `shallow_water`                         | `ShallowWater.variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/shallow_water/physics.py))            | `ConstantTemperature.constant_temperature`              | lattice `theta_0`             | **yes**  |
-| `weakly_compressible_isothermal_fluids` | `variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/weakly_compressible_isothermal_fluids/physics.py)) | `ConstantTemperature.constant_temperature`              | lattice `theta_0`             | **yes**  |
-| `mhd`                                   | `variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/mhd/physics.py))                                   | `ConstantTemperature.constant_temperature`              | lattice `theta_0`             | **yes**  |
-| `acoustic`                              | `variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/acoustic/physics.py))                              | `Acoustic.get_observables` (`physics.py`) | `full_like(density, theta_0)` | **yes**  |
-| `compressible_fluids`                   | `variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/compressible_fluids/physics.py))                   | genuine macroscopic field                          | the energy moment             | no       |
+| physics                                 | `temperature` declared                                                                                                                   | value emitted                              | source of the value           | affected |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------- | -------- |
+| `shallow_water`                         | `ShallowWater.variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/shallow_water/physics.py))            | `ConstantTemperature.constant_temperature` | lattice `theta_0`             | **yes**  |
+| `weakly_compressible_isothermal_fluids` | `variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/weakly_compressible_isothermal_fluids/physics.py)) | `ConstantTemperature.constant_temperature` | lattice `theta_0`             | **yes**  |
+| `mhd`                                   | `variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/mhd/physics.py))                                   | `ConstantTemperature.constant_temperature` | lattice `theta_0`             | **yes**  |
+| `acoustic`                              | `variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/acoustic/physics.py))                              | `Acoustic.get_observables` (`physics.py`)  | `full_like(density, theta_0)` | **yes**  |
+| `compressible_fluids`                   | `variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/compressible_fluids/physics.py))                   | genuine macroscopic field                  | the energy moment             | no       |
 
 MHD is the one physics where a real scale is conceivable but unfinished rather
 than absent in principle: a physical temperature scale would have to be derived
