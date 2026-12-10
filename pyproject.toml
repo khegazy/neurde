@@ -138,10 +138,11 @@ changelog = "https://github.com/khegazy/neurde/blob/main/CHANGELOG.md"
 # applies to a direct dependency, and torch's ROCm wheel requires rocm[device-all,libraries]
 # (itself the rocm-sdk-* wheels) and triton-rocm from the ROCm index, so the amd extra lists
 # each of them and each is pinned below. These wheels carry their own ROCm runtime
-# (rocm-sdk-core), not the system rocm module.
+# (rocm-sdk-core). A machine with a system ROCm that Cray MPICH links (Frontier) installs the
+# extra without the rocm-sdk wheels (`create_env.sh`) and runs on its rocm module.
 [[tool.uv.index]]
-name = "pytorch-cu134"
-url = "https://download.pytorch.org/whl/cu134"
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
 explicit = true
 
 [[tool.uv.index]]
@@ -176,7 +177,7 @@ requires-dist = ["mpi4py", "numpy"]
 
 [tool.uv.sources]
 torch = [
-  { index = "pytorch-cu134", extra = "nvidia", marker = "sys_platform == 'linux'" },
+  { index = "pytorch-cu132", extra = "nvidia", marker = "sys_platform == 'linux'" },
   { index = "pytorch-rocm10", extra = "amd", marker = "sys_platform == 'linux'" },
 ]
 triton-rocm = { index = "pytorch-rocm10", extra = "amd", marker = "sys_platform == 'linux'" }
