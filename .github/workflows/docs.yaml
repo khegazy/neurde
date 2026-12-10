@@ -66,9 +66,6 @@ jobs:
           uv run python scripts/install_slang.py
           make -C docs shaders
 
-      - name: Check the links of the sources
-        run: uv run python scripts/docs_linkcheck.py
-
       - name: Check the API plan against neurde/public.py
         run: uv run python scripts/docs_api.py --check
 
@@ -77,6 +74,11 @@ jobs:
           cd docs
           uv run quartodoc build --config _quartodoc.yml
           uv run quartodoc interlinks
+
+      # After the API reference: the pages of docs/reference are generated and not tracked, and
+      # the links of docs/api point at them.
+      - name: Check the links of the sources
+        run: uv run python scripts/docs_linkcheck.py
 
       # After the API reference: `quarto add` reads the whole project, and docs/reference/index.qmd
       # includes _api_index.qmd, which `quartodoc build` writes and git does not track.
