@@ -590,7 +590,7 @@ the way the [case blocks page](../config/case-blocks.qmd#dispatch-pattern) shows
 ## See also
 
 - [Case blocks](../config/case-blocks.qmd#initial-conditions): how the `initialize.py` of a group serves its cases, and the frame of positions.
-- [finite-volume solver initial conditions](../config/finite-volume.qmd#finite-volume-initial-conditions): the painter of a finite-volume solver benchmark.
+- [finite-volume solver initial conditions](../config/finite-volume.qmd#the-finite-volume-solver-initial-conditions): the painter of a finite-volume solver benchmark.
 - [Fields](../kinetic-theory/fields.qmd): the carrier that a painter returns.
 - [Parameters](../kinetic-theory/parameters.qmd): the `parameters` hook of an initializer.
 - [Verification](../utils/verification.qmd): the `verify.py` of a group, where `verifier` registers.

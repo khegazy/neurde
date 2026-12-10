@@ -90,7 +90,7 @@ obstacles:
 
 Finite-volume DUGKS also accepts an obstacle with `enforcement: link_wall`. The solver reads it as ghost-cell
 walls on the cell faces, and not as an immersed obstacle
-([Solid obstacles on the finite-volume solver](../config/finite-volume.qmd#solid-obstacles-on-finite_volume)).
+([Solid obstacles on the finite-volume solver](../config/finite-volume.qmd#solid-obstacles-on-the-finite-volume-solver)).
 
 LBM Couette / thermal verify cases live under `simulations/ibm/`
 (`thermal_couette`, …). The deferred campaign items are

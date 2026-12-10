@@ -62,7 +62,7 @@ Orszag–Tang to $t_{end}$, relative $L_1$ of ρ against the lattice physics at 
 
 ## On the finite-volume solver
 
-Built ([Physics](../../kinetic-theory/compressible-mhd.qmd#compressible-mhd-on-finite_volume)): the
+Built ([Physics](../../kinetic-theory/compressible-mhd.qmd#compressible-mhd-on-the-finite-volume-solver)): the
 vectorial physics steps on D2Q16 (D3Q64 in three dimensions, a z-uniform state checked
 against the plane) in the fixed gauge with the face-flux transport and beats
 every lattice variant measured on Orszag–Tang (0.0103 at 256², $\varepsilon = 0.02$; the

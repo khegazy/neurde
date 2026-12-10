@@ -67,7 +67,7 @@ the semi-Lagrangian one (`solver.transport.type`).
 | `weakly_compressible_isothermal_fluids` | `F`/`Feq` (`f`) | `ft`/`feq` (`f`) |
 | `shallow_water` | `F`/`Feq` (`f`) | `ft`/`feq` (`f`) |
 | `mhd` | `F`/`Feq` (`f`), `Gmag`/`Gmageq` (2 components) | none |
-| `compressible_mhd` | `F`/`Feq` (density), `Gmom`/`Gmomeq` (momentum, $D$ components), `G`/`Geq` (total energy), `Gmag`/`Gmageq` (field, $D$ components) | `ft`/`feq`, `mt`/`meq` (momentum, $D$ components), `gt`/`geq`, `ht`/`heq` (field, $D$ components) and `pt`/`peq` (the cleaning scalar $\psi$), all with `flux_*` closures ([Compressible MHD on the finite-volume solver](compressible-mhd.qmd#compressible-mhd-on-finite_volume)) |
+| `compressible_mhd` | `F`/`Feq` (density), `Gmom`/`Gmomeq` (momentum, $D$ components), `G`/`Geq` (total energy), `Gmag`/`Gmageq` (field, $D$ components) | `ft`/`feq`, `mt`/`meq` (momentum, $D$ components), `gt`/`geq`, `ht`/`heq` (field, $D$ components) and `pt`/`peq` (the cleaning scalar $\psi$), all with `flux_*` closures ([Compressible MHD on the finite-volume solver](compressible-mhd.qmd#compressible-mhd-on-the-finite-volume-solver)) |
 
 A population of a finite-volume model also names its **closure** (`Population.equilibrium_closure`).
 The closure is the equilibrium component that the solver builds for the population. The closure has a closed form, because the step asks for
