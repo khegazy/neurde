@@ -103,7 +103,7 @@ at runtime). The compressible physics refuses `u_lattice` outright.
 
 ## The shared constraint solver: `resolve_N`
 
-[`neurde/units/optimal.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/optimal.py). `N` is the maximum
+[`neurde/units/optimal.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/optimal.py). `N` is the maximum
 over every active lower bound. The audit names the binding constraint
 (no silent caps):
 
@@ -130,7 +130,7 @@ to the compressible physics. Shallow water reads `u_lattice` as its target celer
 
 ## Time-step scaling laws
 
-[`neurde/units/anchoring.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/anchoring.py) implements the laws, following Latt
+[`neurde/units/anchoring.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/anchoring.py) implements the laws, following Latt
 2008:
 
 - **acoustic** (`δt ∝ δx` at fixed `u_l`): `δt_p = u_l·δx_p/U0_p`. The scaling is mandatory

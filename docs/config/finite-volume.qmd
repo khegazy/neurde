@@ -99,7 +99,7 @@ The transport takes staged sources (a `forcing_term`, the own bed and rotation o
 The midpoint and the trapezoid corrector belong to the face-flux transport, and the semi-Lagrangian transport refuses them.
 It takes no IBM obstacles. It takes stationary no-slip wall obstacles as ghost cells.
 `/solver: finite_volume_semi_lagrangian` is the preset (CFL 0.5, no limiter), and `/solver: finite_volume_semi_lagrangian_tvd` is the one with the limiter of the paper. See
-[the plan](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/semi_lagrangian_finite_volume.md) and `simulations/testing/finite_volume_sl_periodic.yaml`.
+[the plan](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/semi_lagrangian_finite_volume.md) and `simulations/testing/finite_volume_sl_periodic.yaml`.
 
 ```yaml
 defaults:
@@ -169,7 +169,7 @@ obstacles:
   - Domain decomposition.
 
   A wall obstacle on the semi-Lagrangian transport is
-  no slip (it refuses a free-slip wall, see [the plan](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/semi_lagrangian_finite_volume.md#walls)).
+  no slip (it refuses a free-slip wall, see [the plan](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/semi_lagrangian_finite_volume.md#walls)).
 - **A wall can move** when a runtime-control track drives the obstacle, as it does on the LBM. The
   wall takes the velocity of the driven value (the change over the step). The solver drops the cells the obstacle
   covers, and the cells it uncovers take the state of their neighbours. The face passes the gas that the wall sweeps. Only a

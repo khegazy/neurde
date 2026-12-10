@@ -330,6 +330,6 @@ website:
           - text: "Working notes (GitHub)"
             href: https://github.com/khegazy/kinet/tree/main/docs/notes
     right:
-      - icon: github
+      - icon: github/neurde/
         href: https://github.com/khegazy/kinet
         aria-label: Neurde on GitHub

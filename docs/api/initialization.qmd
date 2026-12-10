@@ -596,5 +596,5 @@ the way the [case blocks page](../config/case-blocks.qmd#dispatch-pattern) shows
 - [Verification](../utils/verification.qmd): the `verify.py` of a group, where `verifier` registers.
 - [Using Neurde from Python](../tutorials/library.qmd): the run that this page builds, and `initial_state`.
 - [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
-- [The simulations README](https://github.com/khegazy/kinet/blob/main/simulations/README.md): the layout of a group.
+- [The simulations README](https://github.com/khegazy/neurde/blob/main/simulations/README.md): the layout of a group.
 - [API reference](../reference/index.qmd): the page of each name of `neurde.api.initialization`.

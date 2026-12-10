@@ -682,7 +682,7 @@ a bump, `uv sync` again so that the installed metadata agrees (`tests/contracts/
   `python scripts/notes_index.py` after adding, moving or retitling one (a contract test
   fails on a stale index). A lasting fact goes in a regular `.qmd`, not in a note. The site
   does not render the notes (`project.render` in `docs/_quarto.yml`): a page links to a note
-  with its GitHub URL (`https://github.com/khegazy/kinet/blob/main/docs/notes/...`), not a
+  with its GitHub URL (`https://github.com/khegazy/neurde/blob/main/docs/notes/...`), not a
   relative path.
 
 ### Numerical constants (no magic numbers)

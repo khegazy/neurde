@@ -48,7 +48,7 @@ two Xia cases with a closed-form medium; see
 when there is no closed form (e.g. `doubly_periodic`).
 
 **Initializers:** `initialize.py` registers what paints each case with the `initializer`
-decorator. [Initial states in Python](https://github.com/khegazy/kinet/blob/main/docs/api/initialization.qmd)
+decorator. [Initial states in Python](https://github.com/khegazy/neurde/blob/main/docs/api/initialization.qmd)
 holds the recipe that a test runs. The model of the decorator declares the `initial_conditions` keys the
 case may state, and a contract test checks every case file against it. Thin engines live in `neurde.reference`.
 The group module keeps the case binding and the Sedov ExactPack wrap.

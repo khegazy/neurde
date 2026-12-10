@@ -79,7 +79,7 @@ tape. Console output is the live signal.
 
 ## Group API
 
-The discovery mirrors that of `initialize.py` under [`simulations/`](https://github.com/khegazy/kinet/blob/main/simulations/README.md):
+The discovery mirrors that of `initialize.py` under [`simulations/`](https://github.com/khegazy/neurde/blob/main/simulations/README.md):
 
 ```text
 simulations/<group>/
@@ -149,7 +149,7 @@ Integral-only checks (Cd, mass) can score entirely inside `verify_<case>`.
 | `neurde/verification/` | Load hooks, run protocol, emit report |
 | `neurde.apps.verify` | Hydra compose spine |
 
-The [developer guide](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/developer_guide.md) has the contributor conventions: verify-first acceptance, paper deviations, caveat
+The [developer guide](https://github.com/khegazy/neurde/blob/main/docs/notes/decisions/developer_guide.md) has the contributor conventions: verify-first acceptance, paper deviations, caveat
 logging and repo hygiene. Neurde recovered it as a note from an earlier version of the docs. Parts of it no longer match the code.
 
 ## Adding a new verify case
@@ -160,16 +160,16 @@ logging and repo hygiene. Neurde recovered it as a note from an earlier version 
 3. Add `simulations/<group>/verify.py` with `verify_<case_id>` (and
    `prepare_hold_analytic(solver, fields)` if useful).
 4. Emit paper caveats through YAML and `logger.warning` (see
-   [developer guide](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/developer_guide.md), section "Runtime caveats").
+   [developer guide](https://github.com/khegazy/neurde/blob/main/docs/notes/decisions/developer_guide.md), section "Runtime caveats").
 5. Run `python -m neurde.apps.verify case=<group>/<case> …` and record
    measured results next to the gates.
 6. Link the case from the relevant Quarto method page.
 
 ## Related
 
-- [Developer guide](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/developer_guide.md)
+- [Developer guide](https://github.com/khegazy/neurde/blob/main/docs/notes/decisions/developer_guide.md)
 - [Quickstart — tasks](../tutorials/quickstart.qmd#tasks-reference)
-- [Simulations layout](https://github.com/khegazy/kinet/blob/main/simulations/README.md)
+- [Simulations layout](https://github.com/khegazy/neurde/blob/main/simulations/README.md)
 - [Conservation monitoring](conservation.qmd) (co-required for IBM and for closed domains in many cases)
 - [Continuum IBM](../lattice-boltzmann/continuum-ibm.qmd)
 - [Fields](../kinetic-theory/fields.qmd)

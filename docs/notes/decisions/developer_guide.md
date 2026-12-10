@@ -10,7 +10,7 @@ opened: 2026-07-24
 **Status:** decided, recovered unchanged from `docs/tutorials/developer.qmd` of commit `ca526f82c` (2026-07-24). The body is outdated. It says `experiments/<group>/` where the cases are now `simulations/<group>/`, and `docs/issues/` where the notes are now `docs/notes/issues/`. The conventions stand as they were written.
 
 Conventions for contributing physics and infrastructure to neurde. Command
-cheat sheet and environment setup: [CLAUDE.md](https://github.com/khegazy/kinet/blob/main/CLAUDE.md). Configuration
+cheat sheet and environment setup: [CLAUDE.md](https://github.com/khegazy/neurde/blob/main/CLAUDE.md). Configuration
 and apps: [Quickstart](../../tutorials/quickstart.qmd), [Configuration](../../config/index.qmd).
 
 ## Verify-first feature work
@@ -111,7 +111,7 @@ When implementing or extending features, match existing project conventions:
 - **Cite sources** in the Quarto page and/or function docstring when
   implementing from a paper or algorithm.
 - **Numerical constants** — shared floors / epsilons in
-  [`neurde/constants.py`](https://github.com/khegazy/kinet/blob/main/neurde/constants.py); reuse an existing named
+  [`neurde/constants.py`](https://github.com/khegazy/neurde/blob/main/neurde/constants.py); reuse an existing named
   constant when the _role_ matches; do not invent a local `1e-12` for the
   same job. YAML / Pydantic knobs stay configurable; constants supply shared
   policy only.
@@ -131,7 +131,7 @@ When implementing or extending features, match existing project conventions:
 
 ## Related
 
-- [CLAUDE.md](https://github.com/khegazy/kinet/blob/main/CLAUDE.md) — env setup, common commands, architecture map
+- [CLAUDE.md](https://github.com/khegazy/neurde/blob/main/CLAUDE.md) — env setup, common commands, architecture map
 - [Experiment verification](../../utils/verification.qmd)
-- [Experiments layout](https://github.com/khegazy/kinet/blob/main/experiments/README.md)
+- [Experiments layout](https://github.com/khegazy/neurde/blob/main/experiments/README.md)
 - [Quickstart](../../tutorials/quickstart.qmd) · [Configuration](../../config/index.qmd)

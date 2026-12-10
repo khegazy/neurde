@@ -221,7 +221,7 @@ The `compressible_mhd` physics moved to [Compressible MHD](compressible-mhd.qmd)
 A case authors some of its physics parameters and leaves others to follow from
 them. `build_context` completes them first, through
 `complete_parameters`
-([`neurde/physics_schemes/base/parameters.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics_schemes/base/parameters.py)). So every
+([`neurde/physics_schemes/base/parameters.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics_schemes/base/parameters.py)). So every
 model is built from one complete set, and a case that cannot run fails before
 anything is constructed. The steps run in this order:
 
@@ -236,7 +236,7 @@ anything is constructed. The steps run in this order:
    A lattice Boltzmann lattice must match the grid. A finite-volume grid can be
    narrower than its velocity set.
 2. **The freestream closure** (`inline_freestream` in
-   [`neurde/physics_schemes/base/parameters.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics_schemes/base/parameters.py)).
+   [`neurde/physics_schemes/base/parameters.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics_schemes/base/parameters.py)).
    A Mach and a Reynolds number with a reference length give the freestream
    speed and the viscosity. The length is `reference.length` when authored. Otherwise it is
    what the obstacles give: the first obstacle's diameter, or the narrowest transverse

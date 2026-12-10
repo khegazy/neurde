@@ -157,13 +157,13 @@ the higher-order kernels apart. The table above can.
   Mach 1.8 cylinder. A cubic kernel adds none. Where the shift carries a
   supersonic flow, that diffusion is part of what keeps the run stable. So the shift comes from
   the window in which the run is stable at the Mach number of the case, not from
-  accuracy alone. See [the shift and its dissipation](https://github.com/khegazy/kinet/blob/main/docs/notes/research/lattice_shift_dissipation.md).
+  accuracy alone. See [the shift and its dissipation](https://github.com/khegazy/neurde/blob/main/docs/notes/research/lattice_shift_dissipation.md).
 - **Domain decomposition.** The halo is one cell wide. That fits the linear stencil
   and not a wider one. Neurde refuses `degree > 1` under domain decomposition.
 
 The kernel also interpolates a per-node displacement: a heterogeneous sound speed, with
 the stencil centred on each departure point and cut at interfaces and faces.
-[Acoustic media](acoustic.qmd) describes it. [The interpolated streaming issue](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/interpolated_streaming.md)
+[Acoustic media](acoustic.qmd) describes it. [The interpolated streaming issue](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/interpolated_streaming.md)
 tracks what is not done yet.
 
 The interpolation-based ("semi-Lagrangian") streaming step comes from [@Kramer2017].

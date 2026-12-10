@@ -90,7 +90,7 @@ first compiled step pays the compile, and the rollout log reports it.
 
 ## How a run's context is built, in five stages
 
-A `NeurdeContext` ([`neurde/context/context.py`](https://github.com/khegazy/kinet/blob/main/neurde/context/context.py))
+A `NeurdeContext` ([`neurde/context/context.py`](https://github.com/khegazy/neurde/blob/main/neurde/context/context.py))
 holds what a run resolved to, one value per fact. The facts are:
 
 - the numeric policy,
@@ -105,7 +105,7 @@ holds what a run resolved to, one value per fact. The facts are:
 
 Nothing else from the configuration reaches it: no run, no config object, no reloaded dataset's
 raw attributes. One function, `build_context`
-([`neurde/context/build.py`](https://github.com/khegazy/kinet/blob/main/neurde/context/build.py)), builds it once, when
+([`neurde/context/build.py`](https://github.com/khegazy/neurde/blob/main/neurde/context/build.py)), builds it once, when
 `build_solver` or `get_model` constructs a model. A model is built for one grid and is never
 moved to another. The models are the fifth stage: each is constructed on the
 finished context and binds it.
@@ -293,7 +293,7 @@ Two families implement the trial layer today:
   proposes a CFL time step and can refuse the candidate.
 
 The difference between them, as the trial loop sees it, is one object: the
-[`TimeSteppingPolicy`](https://github.com/khegazy/kinet/blob/main/neurde/solver/base/protocols.py). Lattice Boltzmann uses
+[`TimeSteppingPolicy`](https://github.com/khegazy/neurde/blob/main/neurde/solver/base/protocols.py). Lattice Boltzmann uses
 `FixedStep` (`base/timestepping.py`, the default of every solver). The finite-volume family uses `FiniteVolumeTimeStepping`, which
 snapshots, judges and recovers. The run half never sees a trial. It reads the
 `rejects` and `stop_reason` that a step reports.
@@ -301,7 +301,7 @@ snapshots, judges and recovers. The run half never sees a trial. It reads the
 ### A refined patch is a trial of its own
 
 A kinetic solver can carry a `refinement`
-([`Refinement`](https://github.com/khegazy/kinet/blob/main/neurde/solver/base/protocols.py)): a refined patch of its grid and the
+([`Refinement`](https://github.com/khegazy/neurde/blob/main/neurde/solver/base/protocols.py)): a refined patch of its grid and the
 solver that steps it. Its composite step is a trial. Without a refinement, `BaseSolver.step` takes its trials from
 the solver's own `trial`. With one, it takes them from the refinement's. It
 asks the refinement, not the policy, what a refusal means. The hierarchy calls each level's own
@@ -331,7 +331,7 @@ Neither family separates the two inside a step. The lattice streams over the lat
 The DUGKS face flux reconstructs at the half step, and the semi-Lagrangian read takes its
 departure points over the step. Solvers share no time integrator. The
 size of an accepted step is the one thing that the `TimeSteppingPolicy` decides. The note on
-[dual-time stepping](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/dual_time_stepping.md) covers a step that is
+[dual-time stepping](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/dual_time_stepping.md) covers a step that is
 not the lattice step, with the spatial operator kept as it is.
 
 ### The velocity set lives on the kinetic solver
@@ -396,8 +396,8 @@ concrete case that prompted this rule.
 
 | Member                   | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `grid`                   | The frozen `SpatialGrid` ([`neurde/grid/grid.py`](https://github.com/khegazy/kinet/blob/main/neurde/grid/grid.py)): counts over the **whole** domain, lengths, cell size, the unit label and the `link_frame` (the length of each cell's links). In the case's units outside a bracket, and in the solver's inside one. `grid.D` is its dimension, and it sets every field's layout, including the number of velocity components. The _physics_ dimension sets how a volumetric quantity converts. It is `physics_parameters.dimension` (`units.conversion.dim`) and can be smaller, as in a one-dimensional problem on a two-dimensional strip. The lattice class's `D` is read only to check the two. |
-| `time`                   | The frozen `TimeAxis` ([`neurde/grid/time.py`](https://github.com/khegazy/kinet/blob/main/neurde/grid/time.py)): steps, duration, step, unit and type, in the same units as `grid`. `time.fixed_dt` is the step, refused for an adaptive axis.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `grid`                   | The frozen `SpatialGrid` ([`neurde/grid/grid.py`](https://github.com/khegazy/neurde/blob/main/neurde/grid/grid.py)): counts over the **whole** domain, lengths, cell size, the unit label and the `link_frame` (the length of each cell's links). In the case's units outside a bracket, and in the solver's inside one. `grid.D` is its dimension, and it sets every field's layout, including the number of velocity components. The _physics_ dimension sets how a volumetric quantity converts. It is `physics_parameters.dimension` (`units.conversion.dim`) and can be smaller, as in a one-dimensional problem on a two-dimensional strip. The lattice class's `D` is read only to check the two. |
+| `time`                   | The frozen `TimeAxis` ([`neurde/grid/time.py`](https://github.com/khegazy/neurde/blob/main/neurde/grid/time.py)): steps, duration, step, unit and type, in the same units as `grid`. `time.fixed_dt` is the step, refused for an adaptive axis.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `layout`                 | This rank's view of the grid under domain decomposition (`DomainDecomposition`); the one-rank layout otherwise. It is built from `grid` (`for_grid`), and a decomposed layout of another grid is refused. `layout.local_grid` is this rank's brick, `layout.global_grid` the extent it partitions.                                                                                                                                                                                                                                                                                                                                                                                             |
 | `grid.case`, `time.case`, `physics_parameters.case` | The records as authored, in the case's units, at any time: what the bracket restores to, and what the recorder writes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `geometry`               | The rank's brick with its global start and the domain's lengths, as a `SpatialGeometry`, for forcing, sponges and anything that needs global coordinates.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |

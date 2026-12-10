@@ -490,9 +490,9 @@ This page does not cover these step by step:
 | Question                                  | Document                                                                                                                |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | How do case YAMLs and `configs/` compose? | [config.qmd](../config/index.qmd)                                                                                       |
-| Where are case files?                     | [simulations/README.md](https://github.com/khegazy/kinet/blob/main/simulations/README.md)                               |
+| Where are case files?                     | [simulations/README.md](https://github.com/khegazy/neurde/blob/main/simulations/README.md)                               |
 | Sweeps / scaling                          | [sweeps.qmd](../campaigns/sweeps.qmd), [scaling.qmd](../campaigns/scaling.qmd), [campaigns.qmd](../campaigns/index.qmd) |
-| Agent / dev command reference             | [CLAUDE.md](https://github.com/khegazy/kinet/blob/main/CLAUDE.md)                                                       |
+| Agent / dev command reference             | [CLAUDE.md](https://github.com/khegazy/neurde/blob/main/CLAUDE.md)                                                       |
 
 ## Common recipes (copy-paste)
 

@@ -8,7 +8,7 @@ opened: 2026-09-03
 # Isothermal physics record a lattice constant as a physical temperature
 
 **Status:** open. Under a lattice run the recorded value is θ₀ = 0.333 labelled `T0`
-(`LATTICE_SYMBOLS` in [`neurde/config/common/units.py`](https://github.com/khegazy/kinet/blob/main/neurde/config/common/units.py)),
+(`LATTICE_SYMBOLS` in [`neurde/config/common/units.py`](https://github.com/khegazy/neurde/blob/main/neurde/config/common/units.py)),
 which says "one third of the lattice temperature unit". Under a physical unit system
 (SI/CGS/custom) the isothermal physics record a per-cell copy of a constant: `θ₀ C_u²`, a
 velocity² in the run's units, under a `K` label. The temperature unit of these physics is
@@ -70,46 +70,46 @@ Two independent facts combine.
 1. **The four physics have no thermodynamic temperature.** The hook that pins a
    temperature scale, `PhysicsParameters.eos_temperature_scale`
    (`BasePhysicsParameters.eos_temperature_scale` in
-   [`neurde/physics/base/physics_parameters.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/base/physics_parameters.py)),
+   [`neurde/physics/base/physics_parameters.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/base/physics_parameters.py)),
    returns `None` by default, and only the compressible parameters override it
    (`CompressibleFluidsPhysicsParameters` in
-   [`neurde/physics/compressible_fluids/parameters.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/compressible_fluids/parameters.py)).
+   [`neurde/physics/compressible_fluids/parameters.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/compressible_fluids/parameters.py)).
    The shallow-water, weakly compressible, MHD and acoustic parameters do not, so
    `BasePhysics.pins_lattice_temperature` is false for them
-   (`BasePhysics.__init__` in [`neurde/physics/base/physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/base/physics.py)) and
+   (`BasePhysics.__init__` in [`neurde/physics/base/physics.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/base/physics.py)) and
    `build_context` leaves `C_T` at the free gauge
-   ([`neurde/context/build.py`](https://github.com/khegazy/kinet/blob/main/neurde/context/build.py)). Shallow water has
+   ([`neurde/context/build.py`](https://github.com/khegazy/neurde/blob/main/neurde/context/build.py)). Shallow water has
    no thermodynamic temperature at all, only a formal placeholder for the lattice
    weights (`ShallowWaterPhysicsParameters.temperature` in
-   [`neurde/physics/shallow_water/parameters.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/shallow_water/parameters.py)).
+   [`neurde/physics/shallow_water/parameters.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/shallow_water/parameters.py)).
 2. **They nonetheless publish `temperature` as a core observable**, whose value is
    the lattice constant. Shallow water, weakly compressible and MHD emit it from
    `ConstantTemperature.constant_temperature`
-   ([`neurde/physics/common/isothermal.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/common/isothermal.py)):
+   ([`neurde/physics/common/isothermal.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/common/isothermal.py)):
    `physics_parameters.temperature`, the lattice reference temperature, which the
    frame transform leaves alone because it is lattice-native
    (`IsothermalPhysicsParameters.temperature` in
-   [`neurde/physics/base/physics_parameters.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/base/physics_parameters.py);
+   [`neurde/physics/base/physics_parameters.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/base/physics_parameters.py);
    `ISOTHERMAL_NATIVE_PARAM_SPECS` in
    `neurde/units/param_frame.py`). Acoustic
    skips the parameter and emits the constant directly (the `temperature` entry of
    `Acoustic.get_observables` in
-   [`neurde/physics/acoustic/physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/acoustic/physics.py)).
+   [`neurde/physics/acoustic/physics.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/acoustic/physics.py)).
 
 At recording time the observable is denormalized by the `temperature` scale
 factor (the core quantity is declared with dimension `TEMPERATURE`,
-the core quantity table in [`neurde/units/quantities.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/quantities.py), so its factor is `C_T`) and
+the core quantity table in [`neurde/units/quantities.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/quantities.py), so its factor is `C_T`) and
 stamped with the temperature unit label.
 
 ## Scope
 
 | physics                                 | `temperature` declared                                                                                                                   | value emitted                              | source of the value           | affected |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------- | -------- |
-| `shallow_water`                         | `ShallowWater.variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/shallow_water/physics.py))            | `ConstantTemperature.constant_temperature` | lattice `theta_0`             | **yes**  |
-| `weakly_compressible_isothermal_fluids` | `variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/weakly_compressible_isothermal_fluids/physics.py)) | `ConstantTemperature.constant_temperature` | lattice `theta_0`             | **yes**  |
-| `mhd`                                   | `variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/mhd/physics.py))                                   | `ConstantTemperature.constant_temperature` | lattice `theta_0`             | **yes**  |
-| `acoustic`                              | `variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/acoustic/physics.py))                              | `Acoustic.get_observables` (`physics.py`)  | `full_like(density, theta_0)` | **yes**  |
-| `compressible_fluids`                   | `variables` ([`physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/compressible_fluids/physics.py))                   | genuine macroscopic field                  | the energy moment             | no       |
+| `shallow_water`                         | `ShallowWater.variables` ([`physics.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/shallow_water/physics.py))            | `ConstantTemperature.constant_temperature` | lattice `theta_0`             | **yes**  |
+| `weakly_compressible_isothermal_fluids` | `variables` ([`physics.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/weakly_compressible_isothermal_fluids/physics.py)) | `ConstantTemperature.constant_temperature` | lattice `theta_0`             | **yes**  |
+| `mhd`                                   | `variables` ([`physics.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/mhd/physics.py))                                   | `ConstantTemperature.constant_temperature` | lattice `theta_0`             | **yes**  |
+| `acoustic`                              | `variables` ([`physics.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/acoustic/physics.py))                              | `Acoustic.get_observables` (`physics.py`)  | `full_like(density, theta_0)` | **yes**  |
+| `compressible_fluids`                   | `variables` ([`physics.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/compressible_fluids/physics.py))                   | genuine macroscopic field                  | the energy moment             | no       |
 
 MHD is the one physics where a real scale is conceivable but unfinished rather
 than absent in principle: a physical temperature scale would have to be derived
@@ -119,9 +119,9 @@ to density).
 ## Why it matters: three consumers, not one
 
 1. **Written to disk.** the recorder's `RecordPolicy` defaults to
-   `("all",)` ([`neurde/fields/recording.py`](https://github.com/khegazy/kinet/blob/main/neurde/fields/recording.py); fed
+   `("all",)` ([`neurde/fields/recording.py`](https://github.com/khegazy/neurde/blob/main/neurde/fields/recording.py); fed
    by `record_observables` in
-   [`neurde/simulation/rollout_control.py`](https://github.com/khegazy/kinet/blob/main/neurde/simulation/rollout_control.py)), so the channel lands
+   [`neurde/simulation/rollout_control.py`](https://github.com/khegazy/neurde/blob/main/neurde/simulation/rollout_control.py)), so the channel lands
    in every rollout file with its temperature label. Anyone reading a
    shallow-water dataset months later gets a temperature column for a physics with
    no temperature.
@@ -134,19 +134,19 @@ to density).
    feature at another.
 3. **Dataset reconstruction.** `get_physics_core_observables` also drives
    `equilibrium_reconstruction_observables`
-   ([`neurde/data/rollout/dataset.py`](https://github.com/khegazy/kinet/blob/main/neurde/data/rollout/dataset.py)).
+   ([`neurde/data/rollout/dataset.py`](https://github.com/khegazy/neurde/blob/main/neurde/data/rollout/dataset.py)).
 
 ## Why no test caught it
 
 The temperature-gauge tests in
-[test_unit_invariance.py](https://github.com/khegazy/kinet/blob/main/tests/normalization/test_unit_invariance.py)
+[test_unit_invariance.py](https://github.com/khegazy/neurde/blob/main/tests/normalization/test_unit_invariance.py)
 (`test_a_user_temperature_scale_is_ignored_bit_exactly` and
 `test_the_temperature_scale_is_eos_derived`) run the compressible sod
 case, where the EOS overrides the gauge. The gauge-invariance tests of that file
 vary the **density** gauge only (`test_density_gauge_invariance_is_bit_exact`). Among the isothermal physics only
 acoustic varies the temperature gauge: the `xia-temperature-300` anchor of
 `test_a_run_in_physical_units_is_its_lattice_twin` in
-[`tests/physics/acoustic/test_units_free_space.py`](https://github.com/khegazy/kinet/blob/main/tests/physics/acoustic/test_units_free_space.py)
+[`tests/physics/acoustic/test_units_free_space.py`](https://github.com/khegazy/neurde/blob/main/tests/physics/acoustic/test_units_free_space.py)
 ("a temperature gauge of 300 moves nothing but the temperature channel") runs the
 gauge and compares the pressure, so it pins the physics against the gauge but does
 not compare the `temperature` channel. For weakly compressible, MHD and shallow
@@ -166,7 +166,7 @@ option below is chosen.
    dimension `None` in each physics' `quantities()` (a pure number, as
    `tau_thermal` is in
    `CompressibleFluids.quantities` in
-   [`neurde/physics/compressible_fluids/physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/compressible_fluids/physics.py)).
+   [`neurde/physics/compressible_fluids/physics.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/compressible_fluids/physics.py)).
    Keeps the channel available, stops the false unit and the gauge multiplication.
    Note a _label-only_ fix is **not** available: the unit table renders the label
    and the factor from one dimension per quantity name, and `temperature` is a
@@ -193,7 +193,7 @@ Whichever is chosen, add the temperature-gauge test leg described above.
 Run two rollouts of the same isothermal case under a physical system (SI), differing
 only in `units.characteristic_scales.temperature` (read by
 `UnitsConfig.temperature_gauge`,
-[`neurde/config/common/units.py`](https://github.com/khegazy/kinet/blob/main/neurde/config/common/units.py)), 1.0 and 300.0.
+[`neurde/config/common/units.py`](https://github.com/khegazy/neurde/blob/main/neurde/config/common/units.py)), 1.0 and 300.0.
 The recorded `temperature` is `theta_0 * C_T` everywhere (0.333333 versus 100.0),
 while `height` / `density` are bit-identical between the runs. This is the
 measurement in the table above, not yet repeated on the current tree.

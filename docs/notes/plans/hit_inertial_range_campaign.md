@@ -98,11 +98,11 @@ roughly 20 h. That exceeds the 2 h batch cap, so either the `extended` partition
 (<= 24 h) in one shot or two jobs with checkpoint/restart — forced resume uses
 the half-force contract: `ForcingLaw.applied_half_force` is checkpointed
 (`ForcingLaw.checkpoint_state` in
-[law.py](https://github.com/khegazy/kinet/blob/main/neurde/forcing/law.py)), and
+[law.py](https://github.com/khegazy/neurde/blob/main/neurde/forcing/law.py)), and
 `prepare_forced_forward`
-([forcing/step.py](https://github.com/khegazy/kinet/blob/main/neurde/solver/lbm/forcing/step.py))
+([forcing/step.py](https://github.com/khegazy/neurde/blob/main/neurde/solver/lbm/forcing/step.py))
 raises on a forced resume whose law does not carry it (called from
-`LBMSolver.begin_rollout` in [solver.py](https://github.com/khegazy/kinet/blob/main/neurde/solver/lbm/solver.py)). If Phase 0 finds \(k_{\max}\eta \approx 1\) too marginal,
+`LBMSolver.begin_rollout` in [solver.py](https://github.com/khegazy/neurde/blob/main/neurde/solver/lbm/solver.py)). If Phase 0 finds \(k_{\max}\eta \approx 1\) too marginal,
 \(768^3\) instead: ~44 h across two extended jobs.
 
 **Phase 3, the two pieces of missing code.**

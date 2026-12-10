@@ -21,28 +21,28 @@ validation in §5, and time-dependent viscosity (§6).
 
 A compressible case authors exactly one of `dynamic_viscosity`, `kinematic_viscosity`
 and `reynolds` (with `mach`); two are refused at compose
-([parameters.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/compressible_fluids/parameters.py), `_one_viscosity_input`),
+([parameters.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/compressible_fluids/parameters.py), `_one_viscosity_input`),
 and a non-positive viscosity, Reynolds number or Prandtl number is refused. The
 freestream closure derives the rest: `freestream_hold: reynolds` sets `nu = u L / Re`
 and `mu = rho_ref nu`; `freestream_hold: viscosity` derives `reynolds`
-(`_closed_freestream` in [freestream.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/base/freestream.py)).
+(`_closed_freestream` in [freestream.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/base/freestream.py)).
 The compose-closed block carries all of them and is not held to one. A kinematic
 viscosity without a closure gives `mu = rho_ref nu` the same way
-([parameters.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/compressible_fluids/parameters.py),
+([parameters.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/compressible_fluids/parameters.py),
 `from_case_parameters`); a case with no viscosity at all raises there.
 `testing/control_steady_stop` authors `kinematic_viscosity: 0.01` with
 `freestream_hold: viscosity` and no Reynolds number.
 
 | Physics                                 | Natural variable                                                                                                                                                                                                                          | Accepts                                                                                                                                                                                                                                                                                                                      | Rule on the input                                                                                                                                                                                                                                                                                                                                                |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `compressible_fluids`                   | dynamic (`tau = 1/2 + mu/p`, [Saadat2019] Eq. 40; [physics.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/compressible_fluids/physics.py), `relaxation_time`; the DUGKS solver reads the same `mu/p` as `relaxation_time`) | `dynamic_viscosity`, `kinematic_viscosity` or `reynolds`                                                                                                                                                                                                                                                                     | Exactly one is authored; the closure derives the rest.                                                                                                                                                                                                                                                                                                           |
-| `weakly_compressible_isothermal_fluids` | kinematic                                                                                                                                                                                                                                 | `reynolds` only, a required positive field ([parameters.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/weakly_compressible_isothermal_fluids/parameters.py), `WeaklyCompressibleParameters`)                                                                                                                  | `nu_l = velocity_init · N_x / reynolds`                                                                                                                                                                                                                                                                                                                          |
-| `shallow_water`                         | kinematic                                                                                                                                                                                                                                 | `kinematic_viscosity` or `reynolds`; `bulk_viscosity_ratio` $\eta/\nu$ optional; `tau = 1/2 + nu/(P0/h)`, constant for `pressure_split: lattice`, per cell for `hydrostatic`                                                                                                                                                 | Rejects both at once (`_one_viscosity_input` in [parameters.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/shallow_water/parameters.py)); with neither, the composed config carries `DEFAULT_KINEMATIC_VISCOSITY = 0.01` (same file), by design, so what runs is what the config says (`test_a_case_with_no_viscosity_composes_the_default_one`). |
-| `mhd`                                   | kinematic                                                                                                                                                                                                                                 | `kinematic_viscosity` or `reynolds`                                                                                                                                                                                                                                                                                          | Exactly one, enforced with the magnetic pair (`MhdParameters._mhd_transport_one_of` in [parameters.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/mhd/parameters.py)).                                                                                                                                                                            |
-| `acoustic`                              | kinematic                                                                                                                                                                                                                                 | `kinematic_viscosity` only: required and positive, unless the medium is a field (`AcousticFieldMedium`), where it must be unset and each cell's viscosity follows from the field's relaxation time ([parameters.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/acoustic/parameters.py), `AcousticParameters`) | Lattice value, independent of the grid.                                                                                                                                                                                                                                                                                                                          |
+| `compressible_fluids`                   | dynamic (`tau = 1/2 + mu/p`, [Saadat2019] Eq. 40; [physics.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/compressible_fluids/physics.py), `relaxation_time`; the DUGKS solver reads the same `mu/p` as `relaxation_time`) | `dynamic_viscosity`, `kinematic_viscosity` or `reynolds`                                                                                                                                                                                                                                                                     | Exactly one is authored; the closure derives the rest.                                                                                                                                                                                                                                                                                                           |
+| `weakly_compressible_isothermal_fluids` | kinematic                                                                                                                                                                                                                                 | `reynolds` only, a required positive field ([parameters.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/weakly_compressible_isothermal_fluids/parameters.py), `WeaklyCompressibleParameters`)                                                                                                                  | `nu_l = velocity_init · N_x / reynolds`                                                                                                                                                                                                                                                                                                                          |
+| `shallow_water`                         | kinematic                                                                                                                                                                                                                                 | `kinematic_viscosity` or `reynolds`; `bulk_viscosity_ratio` $\eta/\nu$ optional; `tau = 1/2 + nu/(P0/h)`, constant for `pressure_split: lattice`, per cell for `hydrostatic`                                                                                                                                                 | Rejects both at once (`_one_viscosity_input` in [parameters.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/shallow_water/parameters.py)); with neither, the composed config carries `DEFAULT_KINEMATIC_VISCOSITY = 0.01` (same file), by design, so what runs is what the config says (`test_a_case_with_no_viscosity_composes_the_default_one`). |
+| `mhd`                                   | kinematic                                                                                                                                                                                                                                 | `kinematic_viscosity` or `reynolds`                                                                                                                                                                                                                                                                                          | Exactly one, enforced with the magnetic pair (`MhdParameters._mhd_transport_one_of` in [parameters.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/mhd/parameters.py)).                                                                                                                                                                            |
+| `acoustic`                              | kinematic                                                                                                                                                                                                                                 | `kinematic_viscosity` only: required and positive, unless the medium is a field (`AcousticFieldMedium`), where it must be unset and each cell's viscosity follows from the field's relaxation time ([parameters.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/acoustic/parameters.py), `AcousticParameters`) | Lattice value, independent of the grid.                                                                                                                                                                                                                                                                                                                          |
 
 WCI, shallow water, acoustic and MHD share `ViscousPhysics`
-([common/viscous.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/common/viscous.py)): the viscous time `nu_l / theta_0`
+([common/viscous.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/common/viscous.py)): the viscous time `nu_l / theta_0`
 is stated from the parameters in the solver's units at each collision, never kept, and
 `tau = 1/2 +` that on the lattice. A viscosity that asks for a time below the floor is
 kept at the floor by the collision and warned about by a `viscous time` row
@@ -95,9 +95,9 @@ At the reference state with $\rho_{\mathrm{ref},l} = 1$ the conversions
 $\mu_l = \rho_{\mathrm{ref},l}\,\nu_l$ and $\nu_l = \mu_l/\rho_{\mathrm{ref},l}$ are
 multiplications by one, so mu = nu is exact there. The compressible planner uses
 the same convention: `nu_l = u_l · n_x / reynolds`, `tau_f = 0.5 + nu_l / θ`
-(`CompressibleGridOptimizer.optimize` in [optimize_grid.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/compressible_fluids/optimize_grid.py)),
+(`CompressibleGridOptimizer.optimize` in [optimize_grid.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/compressible_fluids/optimize_grid.py)),
 and the freestream closure sets `mu = rho_ref nu`
-(`_closed_freestream` in [freestream.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/base/freestream.py)).
+(`_closed_freestream` in [freestream.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/base/freestream.py)).
 The code takes $\mu = \rho_{\mathrm{ref}}\,\nu$ with `reference.density` in the case's
 units, so the relation is exact in any unit system and equals the lattice-frame one
 at $\rho_{\mathrm{ref}} = 1$; a case that states no reference density is taken at
@@ -120,17 +120,17 @@ error. The relation between the dimensionless numbers and the tau laws is in
 
 The scale-factor registry has `kinematic_viscosity` (L²/t) and `dynamic_viscosity`
 (m·L^(2−D)/t) and deliberately no bare `viscosity`
-(the core quantity table in [neurde/units/quantities.py](https://github.com/khegazy/kinet/blob/main/neurde/units/quantities.py)).
+(the core quantity table in [neurde/units/quantities.py](https://github.com/khegazy/neurde/blob/main/neurde/units/quantities.py)).
 
 ## 4. The `kinematic_viscosity_lattice` attribute
 
 **Decision taken** (commit b872552ac): the lattice kinematic viscosity ν_l is readable on
 every physics as `kinematic_viscosity_lattice`, a read-only property of `BasePhysics`
-([base/physics.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/base/physics.py)). It is stated when asked, from
+([base/physics.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/base/physics.py)). It is stated when asked, from
 the parameters now in force in the solver's units and the grid, never kept, and is `None`
 for a physics with no kinematic viscosity.
 `test_the_lattice_viscosity_is_declared_on_every_physics`
-([test_physics_contract.py](https://github.com/khegazy/kinet/blob/main/tests/physics/test_physics_contract.py)) pins that. It
+([test_physics_contract.py](https://github.com/khegazy/neurde/blob/main/tests/physics/test_physics_contract.py)) pins that. It
 is a property of the physics, not a parameter, because for a Reynolds-specified case it
 depends on the grid (ν_l = u_l · N / Re). The earlier plan to delete it in favor of one
 global viscosity variable is not pursued. The physical stake of a single global μ-versus-ν
@@ -140,28 +140,28 @@ choice stays as recorded in §3.
 
 | Site                                                                                                                                            | Value                                                                                                                                                     | Read by that physics?                                                                                                    |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `ViscousPhysics` (WCI, shallow water, acoustic, MHD), [viscous.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/common/viscous.py) | `resolve_kinematic_viscosity(length)` of the solver-unit parameters, on `reynolds_length`                                                                 | Yes: `viscous_times` takes `nu / theta_0` of it (the acoustic medium states its per-node one in `relaxation_viscosity`). |
-| MHD, [physics.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/mhd/physics.py)                                                     | the BGK one for the hydrodynamic population; `resistivity` (from `resolve_magnetic_resistivity`) is stated beside it for `Gmag` (`companion_viscosities`) | Yes: both relax by their viscous time.                                                                                   |
-| Compressible override, [physics.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/compressible_fluids/physics.py)                   | the physics parameters' `kinematic_viscosity` (the case's, or the freestream closure's), `None` otherwise                                                 | No: tau reads `dynamic_viscosity`.                                                                                       |
+| `ViscousPhysics` (WCI, shallow water, acoustic, MHD), [viscous.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/common/viscous.py) | `resolve_kinematic_viscosity(length)` of the solver-unit parameters, on `reynolds_length`                                                                 | Yes: `viscous_times` takes `nu / theta_0` of it (the acoustic medium states its per-node one in `relaxation_viscosity`). |
+| MHD, [physics.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/mhd/physics.py)                                                     | the BGK one for the hydrodynamic population; `resistivity` (from `resolve_magnetic_resistivity`) is stated beside it for `Gmag` (`companion_viscosities`) | Yes: both relax by their viscous time.                                                                                   |
+| Compressible override, [physics.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/compressible_fluids/physics.py)                   | the physics parameters' `kinematic_viscosity` (the case's, or the freestream closure's), `None` otherwise                                                 | No: tau reads `dynamic_viscosity`.                                                                                       |
 | `BasePhysics` default                                                                                                                           | `None`                                                                                                                                                    | —                                                                                                                        |
 
 **Readers outside the physics.**
 
 1. Linear (Bassenne) forcing, `LinearForcingTerm._kinematic_viscosity` in
-   [linear.py](https://github.com/khegazy/kinet/blob/main/neurde/forcing/laws/linear.py).
+   [linear.py](https://github.com/khegazy/neurde/blob/main/neurde/forcing/laws/linear.py).
 2. The analytic f_neq seed of the Taylor-Green vortex and of the HIT initializers, on one rank and on several,
    `non_equilibrium_from_strain` in
-   [non_equilibrium.py](https://github.com/khegazy/kinet/blob/main/neurde/initialization/non_equilibrium.py),
+   [non_equilibrium.py](https://github.com/khegazy/neurde/blob/main/neurde/initialization/non_equilibrium.py),
    and `main` in `simulations/homogeneous_isotropic_turbulence/scripts/hit_forced_statistics.py`.
 3. Tests:
-   [test_compressible_fluids.py](https://github.com/khegazy/kinet/blob/main/tests/physics/compressible_fluids/test_compressible_fluids.py)
+   [test_compressible_fluids.py](https://github.com/khegazy/neurde/blob/main/tests/physics/compressible_fluids/test_compressible_fluids.py)
    (`test_the_lattice_viscosity_is_the_kinematic_one_the_case_states`),
-   [test_viscous.py](https://github.com/khegazy/kinet/blob/main/tests/physics/common/test_viscous.py),
-   [test_shallow_water.py](https://github.com/khegazy/kinet/blob/main/tests/physics/shallow_water/test_shallow_water.py),
-   [test_linear.py](https://github.com/khegazy/kinet/blob/main/tests/forcing/laws/test_linear.py).
+   [test_viscous.py](https://github.com/khegazy/neurde/blob/main/tests/physics/common/test_viscous.py),
+   [test_shallow_water.py](https://github.com/khegazy/neurde/blob/main/tests/physics/shallow_water/test_shallow_water.py),
+   [test_linear.py](https://github.com/khegazy/neurde/blob/main/tests/forcing/laws/test_linear.py).
 
 `resolve_kinematic_viscosity_lattice`
-([parameter_resolvers.py](https://github.com/khegazy/kinet/blob/main/neurde/solver/lbm/boundaries/parameter_resolvers.py))
+([parameter_resolvers.py](https://github.com/khegazy/neurde/blob/main/neurde/solver/lbm/boundaries/parameter_resolvers.py))
 does not consult the attribute: the viscous characteristic outflow computes
 `dynamic_viscosity / <ρ>` from the current observables.
 
@@ -175,11 +175,11 @@ parameters are checked in three places:
 
 1. **Pydantic `model_validator`s** on `<Physics>Parameters` run when the YAML is
    parsed. `validate_compose_closed`
-   ([base/schema.py](https://github.com/khegazy/kinet/blob/main/neurde/config/physics/base.py)) re-runs them after
+   ([base/schema.py](https://github.com/khegazy/neurde/blob/main/neurde/config/physics/base.py)) re-runs them after
    the freestream closure fills fields in.
 2. **`BasePhysics.validation_checks(plan)`**
-   ([base/physics.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/base/physics.py), called from
-   `startup_validation` in [simulator/scales.py](https://github.com/khegazy/kinet/blob/main/neurde/simulation/scales.py)) returns
+   ([base/physics.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/base/physics.py), called from
+   `startup_validation` in [simulator/scales.py](https://github.com/khegazy/neurde/blob/main/neurde/simulation/scales.py)) returns
    `CheckResult` rows for the startup validation. It runs after the grid is known,
    so it can check grid-dependent values such as tau.
 3. **`BasePhysics.rollout_checks(fields)`**, for what only the step knows: on a
@@ -189,10 +189,10 @@ parameters are checked in three places:
 | Physics                                 | Has                                                                                                                                                                                                                                                                                                                                  | Lacks                                                                                |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
 | `compressible_fluids`                   | Warns when several gas-constant inputs are set. Exactly one of `dynamic_viscosity` / `kinematic_viscosity` / `reynolds`. Positive viscosities, Reynolds number and Prandtl number. Compose-closed model requires `prandtl` and a viscosity.                                                                                          | Positivity of γ − 1. tau_F > 1/2 at the reference state.                             |
-| `weakly_compressible_isothermal_fluids` | `reynolds` and `mach` are required fields. Rejects `fluid` / `molar_mass` without `gas_temperature`. `validation_checks` runs the isothermal c_s² guard (`IsothermalPhysics.validation_checks` in [isothermal.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/common/isothermal.py)); `reynolds` is positive.          | A floored viscous time is warned about (`viscous time` row), not raised.             |
+| `weakly_compressible_isothermal_fluids` | `reynolds` and `mach` are required fields. Rejects `fluid` / `molar_mass` without `gas_temperature`. `validation_checks` runs the isothermal c_s² guard (`IsothermalPhysics.validation_checks` in [isothermal.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/common/isothermal.py)); `reynolds` is positive.          | A floored viscous time is warned about (`viscous time` row), not raised.             |
 | `shallow_water`                         | Rejects `fluid` / `molar_mass` and both viscosity inputs at once. `validation_checks` override: `wave celerity limit` and `reference velocity limit` rows, on top of the viscous-time rows.                                                                                                                                          | A raised error for a viscous time below the floor instead of the warning.            |
 | `mhd`                                   | Exactly one of `reynolds` / `kinematic_viscosity` and one of `prandtl_m` / `magnetic_resistivity`. Rejects `fluid` / `molar_mass`. `validation_checks` runs the isothermal c_s² guard. Positive transport inputs. One `viscous time` WARN row for the hydrodynamic population and one for `Gmag`.                                    | A raised error, instead of the warning, for a viscous time below the floor.          |
-| `acoustic`                              | `kinematic_viscosity` required and positive (unset for a field medium, whose `relaxation_time` must exceed 1/2); the grid optimizer raises for tau <= 1/2 (`AcousticGridOptimizer.optimize` in [optimize_grid.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/acoustic/optimize_grid.py)); viscous-time rows as above. | Positivity of the reference density and sound speed, if the user wants them checked. |
+| `acoustic`                              | `kinematic_viscosity` required and positive (unset for a field medium, whose `relaxation_time` must exceed 1/2); the grid optimizer raises for tau <= 1/2 (`AcousticGridOptimizer.optimize` in [optimize_grid.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/acoustic/optimize_grid.py)); viscous-time rows as above. | Positivity of the reference density and sound speed, if the user wants them checked. |
 
 **Suggested shape (not decided).** Put each rule where its information first
 exists. Input-shape rules (exactly one viscosity form, required companions such as
@@ -207,14 +207,14 @@ dependent, like compressible."
 
 **Compressible.** The collision already uses the time-dependent value:
 $\tau_F = 1/2 + \mu_l / p_l$ is evaluated per cell and per step
-(`CompressibleFluids.relaxation_time` in [physics.py](https://github.com/khegazy/kinet/blob/main/neurde/physics/compressible_fluids/physics.py)),
+(`CompressibleFluids.relaxation_time` in [physics.py](https://github.com/khegazy/neurde/blob/main/neurde/physics/compressible_fluids/physics.py)),
 with μ constant. The kinematic viscosity ν(x, t) = μ / ρ(x, t) therefore varies in
 space and time. The scalar `kinematic_viscosity_lattice` is the case's ν, stated from the
 parameters when asked, and is only the reference-state value. Readers that need ν
 get it inconsistently:
 
 - The viscous characteristic outflow recomputes μ / ⟨ρ⟩ (a domain mean) on every
-  call (`resolve_kinematic_viscosity_lattice` in [parameter_resolvers.py](https://github.com/khegazy/kinet/blob/main/neurde/solver/lbm/boundaries/parameter_resolvers.py)).
+  call (`resolve_kinematic_viscosity_lattice` in [parameter_resolvers.py](https://github.com/khegazy/neurde/blob/main/neurde/solver/lbm/boundaries/parameter_resolvers.py)).
 - The linear forcing reads the physics' reference-state scalar. That is
   correct for WCI, where ν is constant. It would be wrong for a compressible case.
 

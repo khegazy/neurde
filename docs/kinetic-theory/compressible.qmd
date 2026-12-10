@@ -187,7 +187,7 @@ at box Reynolds numbers above $2\times10^4$. The cases use the product-form clos
 (`extended`), which has no such band. With it the run stays finite to a turbulent Mach number of 0.4 at a base temperature of
 0.2, and to 0.3 at 0.25 only at a high viscosity. A cold and fast cell is where it diverges. The entropic BGK with its stabilizer is
 the only collision that completes every run of the window.
-[the note on the window](https://github.com/khegazy/kinet/blob/main/docs/notes/research/compressible_hit_stability_window.md).
+[the note on the window](https://github.com/khegazy/neurde/blob/main/docs/notes/research/compressible_hit_stability_window.md).
 
 # Convective time axis (`time_convection`)
 
@@ -370,9 +370,9 @@ the gas is cold and fast. This is why the supersonic cases use the positive maxi
 A maximum-entropy closure with $R$ also fixed (six multipliers in 2-D) is positive where it is realizable. It
 conducts exactly, with no defect left for the physics to compensate. It was tried and dropped. It is unstable in a moving
 gas and unrealizable where the gas is cold and fast
-([the issue](https://github.com/khegazy/kinet/blob/main/docs/notes/research/levermore_g_bulk_instability.md#the-r-carrying-closure-in-a-flow-and-why-it-was-dropped)).
+([the issue](https://github.com/khegazy/neurde/blob/main/docs/notes/research/levermore_g_bulk_instability.md#the-r-carrying-closure-in-a-flow-and-why-it-was-dropped)).
 
-[The cell-scale note](https://github.com/khegazy/kinet/blob/main/docs/notes/research/levermore_g_bulk_instability.md) holds the numbers of the next paragraphs, except the two eigenvalues of the checkerboard. It characterized them on 2026-10-21 for D2Q9 (`compressible_fluids`, float64) and closed on 2026-10-22.
+[The cell-scale note](https://github.com/khegazy/neurde/blob/main/docs/notes/research/levermore_g_bulk_instability.md) holds the numbers of the next paragraphs, except the two eigenvalues of the checkerboard. It characterized them on 2026-10-21 for D2Q9 (`compressible_fluids`, float64) and closed on 2026-10-22.
 
 The default's omission of $R$ costs more than conduction. Linearized about a gas at rest, the one-step operator
 of the energy-and-flux closure has a band of propagating waves at $k\Delta x$ 2.1 to 2.9. The band grows by up to 1.2 per
@@ -390,7 +390,7 @@ $$
 This value is exact for $D = 1$ and fitted to five digits for $D = 2$, 3. It is 0.3333 for D2Q9 at $\gamma = 1.4$, 0.1835 at $\gamma = 2$, and 0.2615
 for D3Q27 at $\gamma = 1.4$. Above it a real pair leaves the circle at $k = (\pi, k_y)$. The earlier statement here that the
 product form is valid below $0.85\,T^*$ came from the checkerboard $(\pi, \pi)$ alone. The first mode to leave the circle is
-elsewhere on that line, and $T_c$ is lower. [The issue](https://github.com/khegazy/kinet/blob/main/docs/notes/research/levermore_g_bulk_instability.md) holds:
+elsewhere on that line, and $T_c$ is lower. [The issue](https://github.com/khegazy/neurde/blob/main/docs/notes/research/levermore_g_bulk_instability.md) holds:
 
 - the default's band,
 - the closed form,

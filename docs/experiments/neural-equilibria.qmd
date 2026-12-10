@@ -131,7 +131,7 @@ The second stage of the shock tubes differs from what the authors wrote. These p
 - **One setup supports the scale.** The runs of 1e8 and 1e9 used the subsonic shock tube and a fixed window
   of 25 steps. The right density was 1.8, with two starts and forecasts in fp64. The curricula of
   `pipeline.yaml` have no run with it.
-- **The scale depends on the grid.** The term is a mean over space. A case with another grid, or a scale
+- **The scale depends on the grid.** The term /neurde/an over space. A case with another grid, or a scale
   from another case, needs its own value. A weight that does not depend on the grid is future work.
 - **The transonic scale is a conversion.** It is the authors' weight 15 written in this term's units.
   The transonic case has no run with it.

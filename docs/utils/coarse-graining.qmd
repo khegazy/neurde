@@ -14,7 +14,7 @@ author:
   - name: Kareem Hegazy
 ---
 
-Code: [`neurde/data/coarse_graining/`](https://github.com/khegazy/kinet/tree/main/neurde/data/coarse_graining). Run-level usage and SLURM recipes: [Configuration](../config/run.qmd#coarse-graining).
+Code: [`neurde/data/coarse_graining/`](https://github.com/khegazy/neurde/tree/main/neurde/data/coarse_graining). Run-level usage and SLURM recipes: [Configuration](../config/run.qmd#coarse-graining).
 
 Neurde coarse-grains ND HDF5 and ADIOS2 rollouts in space and in time. The default
 operator is a box (block) mean. A Fourier cutoff is available for

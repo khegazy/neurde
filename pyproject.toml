@@ -128,8 +128,8 @@ scaling = ["vpnls[scipy]"]
 [project.scripts]
 neurde = "neurde.apps.cli:main"
 neurde-analyze-flow = "neurde.apps.analyze_periodic_flow:entry"
-
-[project.urls]
+/neurde/
+[project.urls]/neurde/
 repository = "https://github.com/khegazy/kinet"
 documentation = "https://khegazy.github.io/kinet/"
 changelog = "https://github.com/khegazy/kinet/blob/main/CHANGELOG.md"

@@ -25,7 +25,7 @@ Only the discrete kernels differ.
 Related: [Forcing terms](forcing.qmd), [Compressible fluids](compressible.qmd),
 [Immersed boundary](immersed-boundary.qmd),
 [The finite-volume solver](../finite-volume/solver.qmd).
-Deferred work: [DUGKS forcing follow-ups](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/dugks_compressible_forcing_followups.md).
+Deferred work: [DUGKS forcing follow-ups](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/dugks_compressible_forcing_followups.md).
 
 ## Continuum contract
 

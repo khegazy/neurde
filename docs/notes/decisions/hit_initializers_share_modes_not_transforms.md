@@ -10,15 +10,15 @@ opened: 2026-12-02
 **Status:** decided.
 
 The homogeneous isotropic turbulence initial condition has a serial implementation
-([initialize.py](https://github.com/khegazy/kinet/blob/main/simulations/homogeneous_isotropic_turbulence/initialize.py))
+([initialize.py](https://github.com/khegazy/neurde/blob/main/simulations/homogeneous_isotropic_turbulence/initialize.py))
 on `torch.fft` over the whole grid, and a distributed one
-([initialize_distributed.py](https://github.com/khegazy/kinet/blob/main/simulations/homogeneous_isotropic_turbulence/initialize_distributed.py))
+([initialize_distributed.py](https://github.com/khegazy/neurde/blob/main/simulations/homogeneous_isotropic_turbulence/initialize_distributed.py))
 on mpi4py-fft slabs, remapped onto each rank's LBM brick.
 
 ## What is shared
 
 - The random velocity. `rogallo_modes` in
-  [modes.py](https://github.com/khegazy/kinet/blob/main/simulations/homogeneous_isotropic_turbulence/modes.py)
+  [modes.py](https://github.com/khegazy/neurde/blob/main/simulations/homogeneous_isotropic_turbulence/modes.py)
   gives the Fourier coefficients of any hyperslab of the spectrum: the Passot-Pouquet spectrum, the Rogallo basis, the
   Hermitian pairing and the zero modes. A mode depends on the seed and its global index. The draw of a mode is a
   SplitMix64 output keyed by the seed, the stream and the flat index. The velocity is therefore the same on one rank

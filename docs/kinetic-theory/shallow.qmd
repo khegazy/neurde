@@ -336,7 +336,7 @@ build (`ShallowWater.require_domain`, `update_spatial_variables`):
 
 The open items
 are in
-[shifted_equilibrium_shallow_water_followups](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/shifted_equilibrium_shallow_water_followups.md).
+[shifted_equilibrium_shallow_water_followups](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/shifted_equilibrium_shallow_water_followups.md).
 
 ## The stability envelope
 

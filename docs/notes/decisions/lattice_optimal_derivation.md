@@ -28,23 +28,23 @@ before any run exists:
 The derivation is a preprocessing step
 ([`docs/campaigns/optimize-grid.qmd`](../../campaigns/optimize-grid.qmd)), and the
 refusal is the `units.system == "lattice"` guard in the optimize-grid entry point in
-[`neurde/runtime/optimize_grid.py`](https://github.com/khegazy/kinet/blob/main/neurde/runtime/optimize_grid.py).
+[`neurde/runtime/optimize_grid.py`](https://github.com/khegazy/neurde/blob/main/neurde/runtime/optimize_grid.py).
 
 ## Why
 
 `units: lattice` asserts every characteristic scale is exactly 1, which is what
 makes "the numbers in the config are the numbers the solver computes with" true
 (`Simulator._check_lattice_unit_system` in
-[`neurde/simulation/simulator.py`](https://github.com/khegazy/kinet/blob/main/neurde/simulation/simulator.py)).
+[`neurde/simulation/simulator.py`](https://github.com/khegazy/neurde/blob/main/neurde/simulation/simulator.py)).
 
 The `optimal` mode derives the grid from the physics instead. With no physical
 characteristic length the planners fall back to `L0 = U0 = 1` and return
 `dx_p = 1/N`, `dt_p = u_l/N` — for example the weakly compressible planner, where
 `resolve_char_length` returns 1.0 for an unauthored `reference.length`
-(`resolve_char_length` in [`neurde/units/optimal.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/optimal.py))
+(`resolve_char_length` in [`neurde/units/optimal.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/optimal.py))
 and the reference velocity falls back to 1.0
 (`WeaklyCompressibleGridOptimizer.optimize` in
-[`neurde/physics/weakly_compressible_isothermal_fluids/optimize_grid.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/weakly_compressible_isothermal_fluids/optimize_grid.py)).
+[`neurde/physics/weakly_compressible_isothermal_fluids/optimize_grid.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/weakly_compressible_isothermal_fluids/optimize_grid.py)).
 Those are not 1, so such a run is never at the fixed point.
 
 ## What it would take to support

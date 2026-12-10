@@ -33,7 +33,7 @@ bug.
 
 - **Stationary inertial range.** Shipped HIT cases at \(Re=1000\) on \(128^3\)
   are numerical validation only. A Kolmogorov range needs a higher-\(Re\)
-  campaign (see [HIT inertial-range campaign](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/hit_inertial_range_campaign.md)).
+  campaign (see [HIT inertial-range campaign](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/hit_inertial_range_campaign.md)).
 - **Two-dimensional linear forcing.** Tensor math is dimension-independent. The cited
   HIT evidence is three-dimensional. The 2D path is unit-tested, not physics-validated.
 - **Rectangular domains** work for random modes but are not claimed isotropic.

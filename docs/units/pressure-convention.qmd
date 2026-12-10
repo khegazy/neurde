@@ -85,7 +85,7 @@ Three ingestion-quality checks run on the offset paths:
   Then a field dropping below the liquid's vapor pressure warns of incipient
   cavitation.
   The vapor pressure is `FLUID_VAPOR_PRESSURE_SI` in
-  [`fluids.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/fluids.py),
+  [`fluids.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/fluids.py),
   at the same reference conditions as the density table.
   The single-phase assumption is breaking and the run has left
   the solver's validity envelope.

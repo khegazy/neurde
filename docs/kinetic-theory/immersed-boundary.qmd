@@ -18,8 +18,8 @@ bounce-back ([LBM boundary conditions](../lattice-boltzmann/boundary-conditions.
 | This page                                                                                                                       | Shared continuum contract; LBM vs DUGKS application    |
 | [LBM continuum IBM](../lattice-boltzmann/continuum-ibm.qmd)                                                                     | Kernels, thermal modes, hybrid Neumann, Couette verify |
 | [DUGKS compressible forcing](dugks-compressible-forcing.qmd)                                                                    | Population $S^f$/$S^g$ after IBM assemble              |
-| [Continuum IBM leftovers](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/continuum_ibm.md)                         | DD assemble, 3D cylinder ghosts, soft-$T$ notes        |
-| [DUGKS forcing follow-ups](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/dugks_compressible_forcing_followups.md) | Dual lattices, HIT, campaign cylinder                  |
+| [Continuum IBM leftovers](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/continuum_ibm.md)                         | DD assemble, 3D cylinder ghosts, soft-$T$ notes        |
+| [DUGKS forcing follow-ups](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/dugks_compressible_forcing_followups.md) | Dual lattices, HIT, campaign cylinder                  |
 
 Primary method reference: [@Lerogeron2025].
 Classic surveys: [@Peskin2002; @Mittal2005].
@@ -129,6 +129,6 @@ as any other force (`W+Q` on `gt`). The LBM Couette verification is
 ## Open leftovers
 
 Open work on the continuum method is in two notes:
-[Continuum IBM leftovers](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/continuum_ibm.md) and
-[DUGKS forcing follow-ups](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/dugks_compressible_forcing_followups.md).
+[Continuum IBM leftovers](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/continuum_ibm.md) and
+[DUGKS forcing follow-ups](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/dugks_compressible_forcing_followups.md).
 The [LBM continuum IBM page](../lattice-boltzmann/continuum-ibm.qmd) states the current limits.

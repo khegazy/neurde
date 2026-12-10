@@ -27,9 +27,9 @@ Analytic `Cylinder`, `Sphere` and `Box` obstacles can move.
 [LBM obstacle walls](obstacle-walls.qmd#moving-obstacles) describes their prescribed
 motion, with remask and refill of newly uncovered fluid cells. Contact and
 lubrication between obstacles remain unbuilt
-([ALD impermeable particles](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/ald_impermeable_particles.md)). The
+([ALD impermeable particles](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/ald_impermeable_particles.md)). The
 corrected momentum-exchange force on an obstacle also remains unbuilt
-([the plan](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/mea_lorenz_2009.md) follows [@Lorenz2009]).
+([the plan](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/mea_lorenz_2009.md) follows [@Lorenz2009]).
 [LBM boundary conditions](boundary-conditions.qmd) documents the
 boundary-condition architecture and the order of one step.
 

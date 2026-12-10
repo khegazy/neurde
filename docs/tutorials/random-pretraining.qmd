@@ -383,7 +383,7 @@ No model or train file belongs to it. A randomized run uses the case and the mod
 The cylinder case states `reynolds` and `mach`. The dataset builds the physics of the case from them. A one-step run on the CPU trains. `testing/minimal_compressible` states `dynamic_viscosity` instead.
 
 Isoflop width scaling on the cylinder synthetic case:
-[`campaigns/scaling/cylinder_learned_closure_g_synthetic.yaml`](https://github.com/khegazy/kinet/blob/main/campaigns/scaling/cylinder_learned_closure_g_synthetic.yaml).
+[`campaigns/scaling/cylinder_learned_closure_g_synthetic.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g_synthetic.yaml).
 
 See [Randomizing system parameters](#randomizing-system-parameters) for the randomized system-parameter preset.
 

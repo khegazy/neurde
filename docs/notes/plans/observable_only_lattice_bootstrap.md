@@ -32,20 +32,20 @@ default “reconstruction” parallel to `reconstruct_equilibria`.
 | (automatic)             |         | A `*eq` label the file lacks, and the case has an analytic `simulate_equilibrium_closure` for, is rebuilt from the observables wherever the sample is consumed (train, eval, forecast, snapshots) |
 
 Defaults: `IOConfig.record_equilibria` and `IOConfig.record_populations`
-([io.py](https://github.com/khegazy/kinet/blob/main/neurde/config/components/io.py)); the labels a training dataloader asks
+([io.py](https://github.com/khegazy/neurde/blob/main/neurde/config/components/io.py)); the labels a training dataloader asks
 for are `DatasetTrainConfig.input_dists` and `target_dists`
-([training.py](https://github.com/khegazy/kinet/blob/main/neurde/config/components/training.py)).
+([training.py](https://github.com/khegazy/neurde/blob/main/neurde/config/components/training.py)).
 
 With `record_populations=false`, rollouts can still keep observables (and
 optionally equilibria). Loading a solver dataset that asks for `input_dists: [F]`
 fails with an explicit `KeyError` pointing at this issue
 (`NeurdeDataset._missing_dist_message` in
-[datasets.py](https://github.com/khegazy/kinet/blob/main/neurde/data/rollout/dataset.py)) — by
+[datasets.py](https://github.com/khegazy/neurde/blob/main/neurde/data/rollout/dataset.py)) — by
 design until a bootstrap policy is chosen.
 
 **The initial-condition half is already done, at the solver, not the dataset.**
 `KineticSolver.seed_populations_from_observables`
-([kinetic_solver.py](https://github.com/khegazy/kinet/blob/main/neurde/solver/base/kinetic_solver.py)) builds the
+([kinetic_solver.py](https://github.com/khegazy/neurde/blob/main/neurde/solver/base/kinetic_solver.py)) builds the
 initial populations from observablescopic observables alone: `F = Feq` for each
 advected label, plus a non-equilibrium part: the analytic one that the case initializer's
 registered population corrector supplies, or else the iterated step of the solver, see

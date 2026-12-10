@@ -125,7 +125,7 @@ Not built:
 The semi-Lagrangian transport takes stationary no-slip walls as ghost
 cells (one cell reflected from the fluid beside the wall, found once per obstacle). The flux read
 removes the mass flux of every wall face. So a staircase obstacle keeps the mass of its box to roundoff
-([Semi-Lagrangian finite-volume solver, "Walls"](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/semi_lagrangian_finite_volume.md#walls)). The code does not resolve a one-cell sliver of solid. It does not model the
+([Semi-Lagrangian finite-volume solver, "Walls"](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/semi_lagrangian_finite_volume.md#walls)). The code does not resolve a one-cell sliver of solid. It does not model the
 temperature jump of an isothermal wall beyond what the reflection gives. The jump is a kinetic effect of the order of the Knudsen number.
 
 ### Moving walls

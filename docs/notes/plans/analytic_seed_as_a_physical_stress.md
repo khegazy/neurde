@@ -13,7 +13,7 @@ opened: 2026-12-01
 A registered `population_corrector` returns an `F` correction for the lattice Boltzmann population. The Taylor-Green
 corrector writes it through `nu` and not through `tau - 1/2`
 (`non_equilibrium_from_strain` in
-[non_equilibrium.py](https://github.com/khegazy/kinet/blob/main/neurde/initialization/non_equilibrium.py)),
+[non_equilibrium.py](https://github.com/khegazy/neurde/blob/main/neurde/initialization/non_equilibrium.py)),
 so the formula is solver-neutral in the BGK Chapman-Enskog sense. The populations it corrects are not. The transformed
 distribution of the finite-volume solver is not the lattice `F`, and the finite-volume solver refuses a corrector for that reason
 (`FiniteVolumeSolver.takes_population_corrector`).

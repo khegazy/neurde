@@ -280,7 +280,7 @@ A case that needs a quiet gas beside a wall uses an unshifted lattice.
 
 With a shift across the plates, the interpolation adds a viscosity
 $s(1 - s)/2$ per step to every population along the shifted axis
-([lattice shift dissipation](https://github.com/khegazy/kinet/blob/main/docs/notes/research/lattice_shift_dissipation.md)). So a viscous flow
+([lattice shift dissipation](https://github.com/khegazy/neurde/blob/main/docs/notes/research/lattice_shift_dissipation.md)). So a viscous flow
 there is the flow of $\nu + s(1-s)/2$.
 
 ### Interpolated bounce-back (Bouzidi)
@@ -565,7 +565,7 @@ $d = 0.05$, $\tau = 0.501$), but its flux term is not. With the shared increment
 stands, it delivers $[1 + (\tfrac12 - d)/(\tau - \tfrac12)]^{-1} F$ for $d < \tfrac12$ (a
 fit that held at $\tau = 0.6, 0.8, 1.2$ and $d = 0.05$ to $0.45$). That wants the
 relaxation time of `G` in the closure. Neurde does not adopt this. See
-[the plan note](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/thermal_robin_face_and_link_walls.md). Link walls with
+[the plan note](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/thermal_robin_face_and_link_walls.md). Link walls with
 $q < \tfrac12$ use the same M scheme and have the same low-$\tau$ edge. The analysis does not cover them with
 the wall's own geometry.
 
@@ -668,12 +668,12 @@ The finite-volume solver moves walls ([Moving walls](../finite-volume/walls.qmd#
 Three items are not built, and the project tracks them separately:
 
 - Contact and lubrication treatment between obstacles
-  ([ALD impermeable particles](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/ald_impermeable_particles.md)).
+  ([ALD impermeable particles](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/ald_impermeable_particles.md)).
 - The corrected momentum-exchange force and torque on an obstacle
   ([@Lorenz2009; @Chen2013], with the notes on
-  [Lorenz](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/mea_lorenz_2009.md) and
-  [Chen](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/mea_chen_2013.md)).
-- Bulk shear without Couette walls ([Lees–Edwards](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/lees_edwards_shear.md)).
+  [Lorenz](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/mea_lorenz_2009.md) and
+  [Chen](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/mea_chen_2013.md)).
+- Bulk shear without Couette walls ([Lees–Edwards](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/lees_edwards_shear.md)).
 
 ## Known limitations
 
