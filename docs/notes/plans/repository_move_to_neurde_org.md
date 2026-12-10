@@ -10,8 +10,8 @@ opened: 2026-12-07
 The package, the command line, the environment variables, the config and the docs say
 `neurde`. The strings below still name the old repository, because they point at
 something that exists only under the old name. This note lists each one, the value it
-takes after the move, and how to check that nothing is left. `<org>` is the new
-organization.
+takes after the move, and how to check that nothing is left. The new
+repository is `khegazy/neurde`.
 
 Every `kinet` that is not part of the words `kinetic`, `kinetics` or `kinetically` is
 `neurde`, except the entries in sections 1 to 3.
@@ -20,16 +20,16 @@ Every `kinet` that is not part of the words `kinetic`, `kinetics` or `kineticall
 
 | Where                                                       | Now                                                           | After the move                                               |
 | ----------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------ |
-| `pyproject.toml`, `[project.urls]` `repository`             | `https://github.com/khegazy/kinet`                            | `https://github.com/<org>/neurde`                            |
+| `pyproject.toml`, `[project.urls]` `repository`             | `https://github.com/khegazy/kinet`                            | `https://github.com/khegazy/neurde`                            |
 | `pyproject.toml`, `documentation`                           | `https://khegazy.github.io/kinet/`                            | the address of the site (section 2)                          |
-| `pyproject.toml`, `changelog`                               | `https://github.com/khegazy/kinet/blob/main/CHANGELOG.md`     | `https://github.com/<org>/neurde/blob/main/CHANGELOG.md`     |
-| `docs/_quarto.yml`, `repo-url` and two navbar links         | `https://github.com/khegazy/kinet[/tree/main/docs/notes]`     | the same paths under `<org>/neurde`                          |
-| `docs/index.qmd`, "Source on GitHub"                        | `https://github.com/khegazy/kinet`                            | `https://github.com/<org>/neurde`                            |
+| `pyproject.toml`, `changelog`                               | `https://github.com/khegazy/kinet/blob/main/CHANGELOG.md`     | `https://github.com/khegazy/neurde/blob/main/CHANGELOG.md`     |
+| `docs/_quarto.yml`, `repo-url` and two navbar links         | `https://github.com/khegazy/kinet[/tree/main/docs/notes]`     | the same paths under `khegazy/neurde`                          |
+| `docs/index.qmd`, "Source on GitHub"                        | `https://github.com/khegazy/kinet`                            | `https://github.com/khegazy/neurde`                            |
 | `README.md`, "Theory site" row                              | `https://khegazy.github.io/kinet/`                            | the address of the site (section 2)                          |
-| `README.md`, install block                                  | `git clone https://github.com/khegazy/kinet.git && cd neurde` | `git clone https://github.com/<org>/neurde.git && cd neurde` |
-| `AGENTS.md`, the rule for links to notes                    | `https://github.com/khegazy/kinet/blob/main/docs/notes/...`   | the same path under `<org>/neurde`                           |
-| `docs/references.bib`, entry `Neurde2026`, `url`            | `https://github.com/khegazy/kinet`                            | `https://github.com/<org>/neurde`                            |
-| About 250 `.../blob/main/...` links in docs pages and notes | `https://github.com/khegazy/kinet/blob/main/...`              | `https://github.com/<org>/neurde/blob/main/...`              |
+| `README.md`, install block                                  | `git clone https://github.com/khegazy/kinet.git && cd neurde` | `git clone https://github.com/khegazy/neurde.git && cd neurde` |
+| `AGENTS.md`, the rule for links to notes                    | `https://github.com/khegazy/kinet/blob/main/docs/notes/...`   | the same path under `khegazy/neurde`                           |
+| `docs/references.bib`, entry `Neurde2026`, `url`            | `https://github.com/khegazy/kinet`                            | `https://github.com/khegazy/neurde`                            |
+| About 250 `.../blob/main/...` links in docs pages and notes | `https://github.com/khegazy/kinet/blob/main/...`              | `https://github.com/khegazy/neurde/blob/main/...`              |
 
 The links in the last row are in 87 files. Twenty of them are in `docs/notes/`, and the
 others are mostly pages of `docs/kinetic-theory/`, `docs/lattice-boltzmann/`,
@@ -47,7 +47,7 @@ site is known:
 
 ```bash
 git grep -l -I -E 'github\.com[/:](khegazy|alexk101)/kinet' \
-  | xargs sed -i -E 's#github\.com([/:])(khegazy|alexk101)/kinet#github.com\1<org>/neurde#g'
+  | xargs sed -i -E 's#github\.com([/:])(khegazy|alexk101)/kinet#github.com\1khegazy/neurde#g'
 ```
 
 GitHub redirects the old repository address to the new one after a transfer or a
@@ -95,11 +95,11 @@ What the guide leaves to the repository:
 
 The checkouts of the developers point at the old repositories.
 
-| Remote     | Now                                     |
-| ---------- | --------------------------------------- |
-| `origin`   | `git@github.com:alexk101/kinet.git`     |
-| `upstream` | `git@github.com:khegazy/kinet.git`      |
-| `randy`    | `git@github.com:randyharsuko/kinet.git` |
+| Remote     | Now                                     | After the move                         |
+| ---------- | --------------------------------------- | -------------------------------------- |
+| `origin`   | `git@github.com:alexk101/kinet.git`     | `git@github.com:khegazy/neurde.git`    |
+| `upstream` | `git@github.com:khegazy/kinet.git`      | `git@github.com:khegazy/neurde.git`    |
+| `randy`    | `git@github.com:randyharsuko/kinet.git` | the fork keeps its own name             |
 
 After the move, each developer runs `git remote set-url <name> <new address>` for
 each remote that they keep. A fork keeps its own name.
