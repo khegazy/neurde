@@ -79,10 +79,10 @@ the PyPI JSON, which lists only the newest tags.
 ## How to measure
 
 Run the real app with I/O on and read the telemetry block (`I/O main thread`, `I/O background writer thread`,
-`Simulation step compute`; [telemetry.py](https://github.com/khegazy/kinet/blob/main/neurde/io/gather/telemetry.py)) with a warm
+`Simulation step compute`; [telemetry.py](https://github.com/khegazy/neurde/blob/main/neurde/io/gather/telemetry.py)) with a warm
 `TORCHINDUCTOR_CACHE_DIR`. Separate CPU from disk by writing to `/dev/shm` with a fixed queue
 (`io.async_queue_memory_fraction=null io.async_queue_depth=8`): a memory-sized queue hides a slow writer until the
 final drain. Time writer variants on the real shapes in a scratch script, creating datasets with
-`create_chunked_dataset` ([dataset_creation.py](https://github.com/khegazy/kinet/blob/main/neurde/io/rollout/backends/hdf5/dataset_creation.py)). Do
+`create_chunked_dataset` ([dataset_creation.py](https://github.com/khegazy/neurde/blob/main/neurde/io/rollout/backends/hdf5/dataset_creation.py)). Do
 not use cProfile in the worker thread: on 3.12+ it rides `sys.monitoring`, which is global, so it profiles the main
 thread too.

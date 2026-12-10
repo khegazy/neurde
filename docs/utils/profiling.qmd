@@ -13,7 +13,7 @@ author:
         url: https://www.utk.edu
 ---
 
-Code: [`neurde/utils/nvtx.py`](https://github.com/khegazy/kinet/blob/main/neurde/utils/nvtx.py), [`scripts/nsys_profile.sh`](https://github.com/khegazy/kinet/blob/main/scripts/nsys_profile.sh).
+Code: [`neurde/utils/nvtx.py`](https://github.com/khegazy/neurde/blob/main/neurde/utils/nvtx.py), [`scripts/nsys_profile.sh`](https://github.com/khegazy/neurde/blob/main/scripts/nsys_profile.sh).
 
 A compiled run launches different kernels from an eager one (fused Triton kernels
 instead of one ATen kernel per operation). So profile a step in the mode that it runs in.
@@ -37,7 +37,7 @@ not its mean. Or run enough steps for the compile to be a small share.
 
 ## Stages
 
-`NEURDE_NVTX=1` (the script sets it) turns on [`nvtx_range`](https://github.com/khegazy/kinet/blob/main/neurde/utils/nvtx.py),
+`NEURDE_NVTX=1` (the script sets it) turns on [`nvtx_range`](https://github.com/khegazy/neurde/blob/main/neurde/utils/nvtx.py),
 which labels a stage on the thread that ran it. `nsys` projects each range onto the GPU
 rows, so you can read the kernels that the stage launched off the stage.
 

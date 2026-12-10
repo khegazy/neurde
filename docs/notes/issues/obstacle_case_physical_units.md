@@ -17,13 +17,13 @@ from a fluid or the default (air).
 ## The defect
 
 The obstacle cases close the freestream through `apply_freestream_closure`
-([`neurde/physics/base/freestream.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/base/freestream.py)):
+([`neurde/physics/base/freestream.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/base/freestream.py)):
 the case hooks call it directly (for example
 `parameters_calculator_cylinder_acoustic` in
-[`flow_around_objects/initialize.py`](https://github.com/khegazy/kinet/blob/main/simulations/flow_around_objects/initialize.py)),
+[`flow_around_objects/initialize.py`](https://github.com/khegazy/neurde/blob/main/simulations/flow_around_objects/initialize.py)),
 and `complete_parameters` runs it for every case that authors `mach`
 through `inline_freestream`
-([`neurde/physics/base/parameters.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/base/parameters.py)).
+([`neurde/physics/base/parameters.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/base/parameters.py)).
 The closure computes the freestream speed from the ideal-gas sound speed
 (`_closed_freestream` in `freestream.py`):
 
@@ -51,12 +51,12 @@ two places:
 
 The physics' resolved gas constant,
 `CompressibleFluidsPhysicsParameters.resolved_gas_constant`
-([`neurde/physics/compressible_fluids/parameters.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/compressible_fluids/parameters.py)),
+([`neurde/physics/compressible_fluids/parameters.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/compressible_fluids/parameters.py)),
 with precedence `R_specific` > `molar_mass` > named `fluid` > air, resolved
 against the unit system. The physics side already uses it correctly:
 `default_convection_velocity` computes `sqrt(gamma * R_specific * T_ref)` from the
 resolved parameters
-([`neurde/physics/compressible_fluids/physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics/compressible_fluids/physics.py)).
+([`neurde/physics/compressible_fluids/physics.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/compressible_fluids/physics.py)).
 
 ## Open decision
 

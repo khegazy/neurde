@@ -11,7 +11,7 @@ A run that starts on `F = Feq` loses amplitude in its first steps, and the loss 
 run. The loss grows with `dt / tau`. This note holds what was measured to find the source, to
 choose a seed, and to build the consistent initialization. It was `initialization_policy: mei2006` and is now the only start
 ([the decision](../decisions/initial_populations_have_no_policy.md)). The method and its limits are in
-[the consistent initialization](https://github.com/khegazy/kinet/blob/main/docs/utils/normalization.qmd).
+[the consistent initialization](https://github.com/khegazy/neurde/blob/main/docs/utils/normalization.qmd).
 
 ## The loss and its source
 

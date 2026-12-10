@@ -7,7 +7,13 @@ source "${_FRONTIER_ENV_DIR}/load_modules.sh"
 
 export UV_PYTHON_PREFERENCE=managed
 uv python install 3.15.2
-uv sync --python 3.15.2 --extra dev --extra docs --extra amd --extra tracking
+# The system ROCm (the rocm module) replaces the rocm-sdk wheels of the amd extra. With both,
+# the process loads two HIP runtimes (h5py pulls in the system one through Cray MPICH) and
+# Triton refuses to compile.
+uv sync --python 3.15.2 --extra dev --extra docs --extra amd --extra tracking \
+    --no-install-package rocm --no-install-package rocm-sdk-core --no-install-package rocm-sdk-libraries \
+    --no-install-package rocm-sdk-device-gfx90a --no-install-package rocm-sdk-device-gfx942 \
+    --no-install-package rocm-sdk-device-gfx950
 source .venv/bin/activate
 
 module unload  \

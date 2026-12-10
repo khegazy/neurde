@@ -175,12 +175,12 @@ See [Boundary conditions](docs/lattice-boltzmann/boundary-conditions.qmd),
 
 Full tutorials, theory, and API live in the Quarto site under [`docs/`](docs/):
 
-| Start here                                          |                                                                       |
-| --------------------------------------------------- | --------------------------------------------------------------------- |
-| **[Quickstart](docs/tutorials/quickstart.qmd)**     | Install, smoke test, simulate → train → eval, SLURM                   |
-| **[Configuration](docs/config/index.qmd)**          | Hydra `case=` / presets / tasks                                       |
-| **[Theory site](https://khegazy.github.io/kinet/)** | Kinetic theory, LBM, learned closure, finite-volume solver, IO, units |
-| **[Simulations](simulations/README.md)**            | Case YAML layout                                                      |
+| Start here                                           |                                                                       |
+| ---------------------------------------------------- | --------------------------------------------------------------------- |
+| **[Quickstart](docs/tutorials/quickstart.qmd)**      | Install, smoke test, simulate → train → eval, SLURM                   |
+| **[Configuration](docs/config/index.qmd)**           | Hydra `case=` / presets / tasks                                       |
+| **[Theory site](https://khegazy.github.io/neurde/)** | Kinetic theory, LBM, learned closure, finite-volume solver, IO, units |
+| **[Simulations](simulations/README.md)**             | Case YAML layout                                                      |
 
 Render locally: `cd docs && quarto render` (see [`docs/README.md`](docs/README.md)).
 

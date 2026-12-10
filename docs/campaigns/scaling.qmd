@@ -82,7 +82,7 @@ Submit and complete **all seed jobs** before the cooldown jobs. Each cooldown ro
 
 ## Campaign spec
 
-Example: [`campaigns/scaling/cylinder_learned_closure_g.yaml`](https://github.com/khegazy/kinet/blob/main/campaigns/scaling/cylinder_learned_closure_g.yaml)
+Example: [`campaigns/scaling/cylinder_learned_closure_g.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g.yaml)
 
 ```yaml
 name: cylinder_learned_closure_G
@@ -162,7 +162,7 @@ Learned closure `reference.scaling_mode`:
 | `basis_only` | φ width                                    | λ width and rank      |
 | `rank_only`  | shared output rank \(p\)                   | λ and φ hidden widths |
 
-Examples: [`cylinder_learned_closure_g_rank_only.yaml`](https://github.com/khegazy/kinet/blob/main/campaigns/scaling/cylinder_learned_closure_g_rank_only.yaml), [`dp_stabilizer_deq.yaml`](https://github.com/khegazy/kinet/blob/main/campaigns/scaling/dp_stabilizer_deq.yaml), [`cylinder_learned_closure_g_coeff_only.yaml`](https://github.com/khegazy/kinet/blob/main/campaigns/scaling/cylinder_learned_closure_g_coeff_only.yaml), [`cylinder_learned_closure_g_synthetic.yaml`](https://github.com/khegazy/kinet/blob/main/campaigns/scaling/cylinder_learned_closure_g_synthetic.yaml).
+Examples: [`cylinder_learned_closure_g_rank_only.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g_rank_only.yaml), [`dp_stabilizer_deq.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/dp_stabilizer_deq.yaml), [`cylinder_learned_closure_g_coeff_only.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g_coeff_only.yaml), [`cylinder_learned_closure_g_synthetic.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g_synthetic.yaml).
 
 Stabilizer DEQ campaigns must set `training.stabilizer_feature_channels`, the feature count before the +3 α/residual/Newton hints. They also need a model whose stabilizer is the plain `deq` type (`model=stabilizer_deq_mlp`). `entropy_root_deq` has no `layer_widths` to scale.
 

@@ -94,5 +94,5 @@ walls on the cell faces, and not as an immersed obstacle
 
 LBM Couette / thermal verify cases live under `simulations/ibm/`
 (`thermal_couette`, …). The deferred campaign items are
-[DUGKS forcing follow-ups](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/dugks_compressible_forcing_followups.md)
-and [continuum IBM leftovers](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/continuum_ibm.md).
+[DUGKS forcing follow-ups](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/dugks_compressible_forcing_followups.md)
+and [continuum IBM leftovers](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/continuum_ibm.md).

@@ -37,10 +37,10 @@ Forcing is split into two layers on purpose:
 | Layer          | Module                                                                                                                                                                | Responsibility                                                                                                 |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Continuum law  | Shared [`ForcingLaw`](../kinetic-theory/forcing.qmd) plugins under `neurde/forcing/`                                                                                   | Named continuum sources computed from the observables.                                                         |
-| Discrete Guo   | [`forcing/guo.py`](https://github.com/khegazy/kinet/blob/main/neurde/solver/lbm/forcing/guo.py)                                                                        | Peculiar-frame Guo projection (IBM + mechanical).                                                              |
-| Collision rule | [`solver.py`](https://github.com/khegazy/kinet/blob/main/neurde/solver/lbm/solver.py) (`populations_equilibrium`), `collisions/{kbc/kbc,mrt/mrt,entropic/entropic}.py` | The equilibrium of the populations' own moments, for a collision that measures the departure from equilibrium. |
-| Rollout hooks  | [`forcing/step.py`](https://github.com/khegazy/kinet/blob/main/neurde/solver/lbm/forcing/step.py)                                                                      | Post-collide add, IC shift, endpoint observables and replay.                                                   |
-| Build gates    | [`forcing/build.py`](https://github.com/khegazy/kinet/blob/main/neurde/solver/lbm/forcing/build.py)                                                                    | Solver capability checks at `build_forcing_term`.                                                              |
+| Discrete Guo   | [`forcing/guo.py`](https://github.com/khegazy/neurde/blob/main/neurde/solver/lbm/forcing/guo.py)                                                                        | Peculiar-frame Guo projection (IBM + mechanical).                                                              |
+| Collision rule | [`solver.py`](https://github.com/khegazy/neurde/blob/main/neurde/solver/lbm/solver.py) (`populations_equilibrium`), `collisions/{kbc/kbc,mrt/mrt,entropic/entropic}.py` | The equilibrium of the populations' own moments, for a collision that measures the departure from equilibrium. |
+| Rollout hooks  | [`forcing/step.py`](https://github.com/khegazy/neurde/blob/main/neurde/solver/lbm/forcing/step.py)                                                                      | Post-collide add, IC shift, endpoint observables and replay.                                                   |
+| Build gates    | [`forcing/build.py`](https://github.com/khegazy/neurde/blob/main/neurde/solver/lbm/forcing/build.py)                                                                    | Solver capability checks at `build_forcing_term`.                                                              |
 
 This is **not** an immersed-boundary or mesh-obstacle force (see
 [Mesh Obstacles](meshes.qmd)). It is also **not** a turbulence model, because nothing here
@@ -229,7 +229,7 @@ projection on purpose, because its energy equation needs higher force moments [@
 
 ## Limits
 
-Neurde raises at build or forward time on every path below and does not approximate an underived one. The [open-gaps note](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/lbm_forcing_open_gaps.md) lists the work that would lift each limit.
+Neurde raises at build or forward time on every path below and does not approximate an underived one. The [open-gaps note](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/lbm_forcing_open_gaps.md) lists the work that would lift each limit.
 
 - Neurde refuses forcing against a learned closure equilibrium.
 - The LBM solver has no population positivity clipping, so a forced run has none to combine with the force.

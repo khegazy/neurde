@@ -101,7 +101,7 @@ The implemented application is currently restricted to `units: lattice`,
 and the numeric `mhd_f` and `mhd_g` equilibria. MHD transport scales now come from
 the global grid. So the missing distributed parity run holds back distributed MHD forcing,
 and a physics defect does not. The parity run is against the single-rank reference
-([Refused today](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/lbm_forcing_open_gaps.md)). `build_forcing_term` refuses distributed MHD forcing
+([Refused today](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/lbm_forcing_open_gaps.md)). `build_forcing_term` refuses distributed MHD forcing
 (`neurde/solver/lbm/forcing/build.py`). It also refuses the forcing in three
 dimensions. That keeps
 three-dimensional MHD HIT out of reach. The physics itself runs in three dimensions.

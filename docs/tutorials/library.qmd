@@ -19,7 +19,7 @@ jupyter: python3
 
 The apps, such as `python -m neurde.apps.simulate`, compose a run with Hydra from
 `simulations/`, `models/` and `configs/`. Underneath, a run is a typed
-[`SolverRunConfig`](https://github.com/khegazy/kinet/blob/main/neurde/config/run_models.py). Its `case` is a [`CaseConfig`](https://github.com/khegazy/kinet/blob/main/neurde/config/case_models.py).
+[`SolverRunConfig`](https://github.com/khegazy/neurde/blob/main/neurde/config/run_models.py). Its `case` is a [`CaseConfig`](https://github.com/khegazy/neurde/blob/main/neurde/config/case_models.py).
 Everything that builds and steps a solver takes a `SolverRunConfig`, not the
 `NeurdeRunConfig` of the apps. A `NeurdeRunConfig` is a `SolverRunConfig` with the task, the
 data, the process layout, the paths, the launch and the plots of one app invocation added.

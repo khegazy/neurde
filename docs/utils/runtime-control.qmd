@@ -9,7 +9,7 @@ threshold. Nothing here is a callback in Python. A case states the schedule, and
 the solver applies it between accepted steps.
 
 The schema is
-[`neurde/config/components/runtime_control.py`](https://github.com/khegazy/kinet/blob/main/neurde/config/components/runtime_control.py).
+[`neurde/config/components/runtime_control.py`](https://github.com/khegazy/neurde/blob/main/neurde/config/components/runtime_control.py).
 The engine is `neurde/runtime/control/`.
 
 ## The shape of a block

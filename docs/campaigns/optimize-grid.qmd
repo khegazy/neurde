@@ -18,7 +18,7 @@ of the solver would make the units depend on themselves.
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Constraint set, scaling laws, remediation    | [`docs/units/discretization.qmd`](../units/discretization.qmd)                                                                                        |
 | How the coefficients follow from the physics | [`docs/units/normalization-coefficients.qmd`](../units/normalization-coefficients.qmd)                                                                |
-| Why `units: lattice` cannot use it           | [`docs/notes/decisions/lattice_optimal_derivation.md`](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/lattice_optimal_derivation.md) |
+| Why `units: lattice` cannot use it           | [`docs/notes/decisions/lattice_optimal_derivation.md`](https://github.com/khegazy/neurde/blob/main/docs/notes/decisions/lattice_optimal_derivation.md) |
 
 ## Quick start
 
@@ -351,7 +351,7 @@ the point (`paths.preprocessing_dir`), so the points do not overwrite the file o
 | Message starts with | Cause | Fix |
 | --- | --- | --- |
 | `optimize_grid: <physics> cannot derive a grid for case …; missing: …` | Required physics not authored | Add every listed key under `physics.parameters` (`reference.*` under `parameters.reference`) or `discretization.optimal` |
-| `optimize_grid needs a physical unit system` | `units: lattice` | Use `SI`, `CGS` or `custom`. See [the issue page](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/lattice_optimal_derivation.md) |
+| `optimize_grid needs a physical unit system` | `units: lattice` | Use `SI`, `CGS` or `custom`. See [the issue page](https://github.com/khegazy/neurde/blob/main/docs/notes/decisions/lattice_optimal_derivation.md) |
 | `optimize_grid: case … has no discretization.optimal block` | The case authors its grid | Add `discretization.optimal: {}` or run simulate directly |
 | `optimal N = … exceeds max_grid` | The budget is too small for Re | Raise `max_grid`, relax `tau_target`, or reduce the resolved Re |
 | `a flow of … cells per step is above …` | The Mach number is too high for the lattice | Lower `mach`, or raise `units.tolerances.stability_margin` |

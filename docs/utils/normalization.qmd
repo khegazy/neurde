@@ -83,7 +83,7 @@ normalization: none # the machine-learning normalization of model inputs
 Every model carries both as targets. It applies only what its input does not
 already have. A component embedded in a converted rollout therefore does nothing.
 The same component trained standalone converts the dataset itself
-([`neurde/normalization/normalize.py`](https://github.com/khegazy/kinet/blob/main/neurde/normalization/normalize.py)).
+([`neurde/normalization/normalize.py`](https://github.com/khegazy/neurde/blob/main/neurde/normalization/normalize.py)).
 
 ```python
 SOLVER_UNITS   # "lattice": the tag a model puts on what it hands over
@@ -248,7 +248,7 @@ follow as `sqrt(θ₀) C_u` and `Ma sqrt(θ₀) C_u`. An initializer reads them 
 
 ### Where the scales are settled
 
-`build_context` ([`neurde/context/build.py`](https://github.com/khegazy/kinet/blob/main/neurde/context/build.py))
+`build_context` ([`neurde/context/build.py`](https://github.com/khegazy/neurde/blob/main/neurde/context/build.py))
 settles all four in its second stage, before any model exists, so there is no
 runtime setter. In a physical system (SI, CGS, custom), mass is the density gauge
 times `length^D` (`D` is the physics dimension). Length is `dx` and time is `dt`
@@ -321,7 +321,7 @@ against an independent dimension table (`tests/support/dimensional_oracle.py`).
 
 `to_solver_units` / `to_case_units` / `value_in_case_units` classify every key
 by its entry in the context's table (`convert_mapping` in
-[`neurde/normalization/units_norm.py`](https://github.com/khegazy/kinet/blob/main/neurde/normalization/units_norm.py)).
+[`neurde/normalization/units_norm.py`](https://github.com/khegazy/neurde/blob/main/neurde/normalization/units_norm.py)).
 The code first reduces the key to its **basename**. A full grouped HDF5 path such as
 `observables/density` or `initial_conditions/observables/density` therefore resolves to
 `density`, mirroring `write_dataset_unit_label`. Then:
@@ -468,7 +468,7 @@ makes the map affine rather than multiplicative. A physics declares such offsets
 through `reference_offsets` (pressure, through its reference pressure). A density
 is per $D$-volume, $C_\rho = m/L^{D}$. One therefore cannot recover the mass scale from
 $C_\rho$ alone, which is why `ConversionFactors.from_characteristic_scales`
-([`neurde/units/conversion.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/conversion.py)) carries both.
+([`neurde/units/conversion.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/conversion.py)) carries both.
 A test checks the exponent table against an independent second implementation in
 `tests/support/dimensional_oracle.py`.
 
@@ -499,7 +499,7 @@ is frame-agnostic provided $U$ and $L$ share a frame. In the lattice frame
 $\delta x_l = 1$, so a count of grid cells *is* the length. Pairing a cell count
 with a physical speed is wrong by exactly $C_x$. The Reynolds-to-viscosity
 derivation is the freestream closure (`apply_freestream_closure`,
-[`neurde/physics_schemes/base/freestream.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics_schemes/base/freestream.py)).
+[`neurde/physics_schemes/base/freestream.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics_schemes/base/freestream.py)).
 It runs on the case's numbers before the bracket. `reference.length` and the
 speed share the case's frame, and under `units: lattice` the length is a count of
 cells. The physics keeps the result as `kinematic_viscosity_lattice`, which the
@@ -532,7 +532,7 @@ from the result. A resumed carrier is complete and passes through. `KineticSolve
 is the hook for what a fresh start begins cold in one family (the DUGKS's half-step force
 offset, telemetry counters and stashed face corrections).
 `seed_populations_from_observables`
-([`neurde/solver/base/kinetic_solver.py`](https://github.com/khegazy/kinet/blob/main/neurde/solver/base/kinetic_solver.py))
+([`neurde/solver/base/kinetic_solver.py`](https://github.com/khegazy/neurde/blob/main/neurde/solver/base/kinetic_solver.py))
 builds $F = F^{eq}$ for every advected population from the converted observables and then
 adds a non-equilibrium part. There is one rule and no option:
 
@@ -752,7 +752,7 @@ p_l = \rho_l R_\mathrm{lat} T_l
 $$ {#eq-tau-compressible}
 
 This is [@Saadat2019, Eq. 40]. `BasePhysics.get_collision_time_scale` is `1/2 +` the `viscous_time`, which
-[`neurde/physics_schemes/compressible_fluids/physics.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics_schemes/compressible_fluids/physics.py) defines as `mu_l / p_l`.
+[`neurde/physics_schemes/compressible_fluids/physics.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics_schemes/compressible_fluids/physics.py) defines as `mu_l / p_l`.
 $\mu_l$ is the authored $\mu_p$ divided by $C_\mu = C_\rho C_x^2/C_t$, and the
 denominator is the lattice pressure. The density and temperature gauges therefore enter
 $\tau$ through the lattice state, and the code needs no physics-specific division. Writing
@@ -764,7 +764,7 @@ A case that authors a Reynolds number or a kinematic viscosity reaches the same
 relation through `dynamic_viscosity`. `apply_freestream_closure` with
 `freestream_hold: reynolds` writes `kinematic_viscosity` $= u_\infty L/\mathrm{Re}$
 and sets `dynamic_viscosity` $= \rho_{\mathrm{ref}}\,\nu$
-([`neurde/physics_schemes/base/freestream.py`](https://github.com/khegazy/kinet/blob/main/neurde/physics_schemes/base/freestream.py)).
+([`neurde/physics_schemes/base/freestream.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics_schemes/base/freestream.py)).
 The parameter resolution takes $\mu = \rho_{\mathrm{ref}}\,\nu$ when the case
 authors no dynamic viscosity (`CompressibleFluidsPhysicsParameters.from_case_parameters`).
 $\rho_{\mathrm{ref}}$ is `reference.density` in the case's units, so the relation holds
@@ -802,7 +802,7 @@ z-scores every floating tensor of every partition that a model consumes, which i
 populations breaks moment identities (`Σ_q F_q ≠ ρ`) before collide and observables
 projection. Multi-step compressible rollouts (for example sod with Levermore on `G`)
 abort with nonfinite observables.
-[Batch normalization and full LBM rollouts](https://github.com/khegazy/kinet/blob/main/docs/notes/issues/batch_normalization_full_rollout.md) documents this.
+[Batch normalization and full LBM rollouts](https://github.com/khegazy/neurde/blob/main/docs/notes/issues/batch_normalization_full_rollout.md) documents this.
 
 A test covers observable-only IC seeding under batch at `pred_length=1` only
 (`tests/solver/lbm/test_solver.py::test_batch_normalization_tolerates_an_observable_only_ic`).
@@ -810,7 +810,7 @@ Multi-step batch + compressible physics is not a required invariant.
 
 The author infers that restricting the per-step bracket to **observables only** is the fix, and that
 no equilibrium needs tuning per case. The repository neither builds nor tests it.
-[The issue note](https://github.com/khegazy/kinet/blob/main/docs/notes/issues/batch_normalization_full_rollout.md) lists it as move 2, open and deferred
+[The issue note](https://github.com/khegazy/neurde/blob/main/docs/notes/issues/batch_normalization_full_rollout.md) lists it as move 2, open and deferred
 until a training workflow needs batch-normalized fields through a multi-step forward.
 
 ## Summary
@@ -819,7 +819,7 @@ until a training workflow needs batch-normalized fields through a multi-step for
 - **The unit conversion** normalizes observables and populations, each by its own
   constant factor, and mesoscopic scalars stay unitless throughout. **`normalization: batch`**
   z-scores all floating tensors in the transform dict (including `dists`) — see
-  [batch + full rollout](https://github.com/khegazy/kinet/blob/main/docs/notes/issues/batch_normalization_full_rollout.md).
+  [batch + full rollout](https://github.com/khegazy/neurde/blob/main/docs/notes/issues/batch_normalization_full_rollout.md).
 - `length`/`time` come from the discretization. `density` (mass) is the free
   user gauge. The compressible thermal LBM derives `temperature` from the equation of state (not free), and the
   derivation is **physics-specific**. It does not transfer to

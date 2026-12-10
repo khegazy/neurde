@@ -63,7 +63,7 @@ The pages of the cluster:
   arrays).
 - **Lattice (l):** the solver's internal units (δx = δt = ρ₀ = 1, R_l = 1).
 
-The conversion factors ([`conversion.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/conversion.py)) are
+The conversion factors ([`conversion.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/conversion.py)) are
 the base factors `C_x = δx_p`, `C_t = δt_p`, `C_ρ = ρ₀_p` and `C_T`, with the mass scale
 `C_m = C_ρ·C_x^D`. The derived factors are `C_u = C_x/C_t`, `C_ν = C_x²/C_t` and `C_p = C_ρ·C_u²`.
 The dynamic-viscosity factor `C_ρ·C_ν` is not a property of `ConversionFactors`: the
@@ -127,8 +127,8 @@ use a `given` grid. The two axes are otherwise independent.
 
 ## `ScaleReport` — what the resolved scales came out as
 
-[`scale_report.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/scale_report.py). `build_context`
-([`neurde/context/build.py`](https://github.com/khegazy/kinet/blob/main/neurde/context/build.py)) settles the scales once and holds
+[`scale_report.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/scale_report.py). `build_context`
+([`neurde/context/build.py`](https://github.com/khegazy/neurde/blob/main/neurde/context/build.py)) settles the scales once and holds
 them on the context's `ConversionFactors` (`ctx.units.conversion`). The solver reads them from there,
 so the builder and the solver cannot disagree about a case. `ScaleReport` records the result for
 everything downstream that wants to read it back. One frozen object per run holds the
@@ -157,7 +157,7 @@ The report has no provenance tracking, by design. A reader finds the computation
 ## Relaxation time is per-physics (not one `tau(ν)` map)
 
 All athermal and magnetic regimes share one discrete BGK relation
-([`relaxation.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/relaxation.py)). The viscous time is `t = coeff/θ`
+([`relaxation.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/relaxation.py)). The viscous time is `t = coeff/θ`
 and the time scale is `time_scale_of(t) = ½ + t`. What differs is the
 transport coefficient and which lattice owns `θ`, not a second formula or a
 reciprocal twin kept for IEEE bit-identity:
@@ -229,7 +229,7 @@ family: 1/3, Gauss–Hermite D1Q4/D2Q16: 1). **Nothing hardcodes 1/3**. The
 flow temperature `T` is a separate field. The two meet only at the anchor.
 The compressible EOS pins `C_T = T_ref_p/θ₀`, `C_u = √(R_p·T_ref_p/θ₀)` and `Δt_p = Δx_p/C_u`.
 This follows the convention `R_lat = 1` [@Frapolli2020, Sec. 2.1], made constructive in
-[`anchoring.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/anchoring.py).
+[`anchoring.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/anchoring.py).
 `lattice.temperature_window()` computes the admissible flow-temperature band of a
 lattice numerically, with a weight-positivity scan. It returns (0, 1) for D2Q9/D3Q27
 and `None` for Gauss–Hermite lattices. The code trusts no closed-form constants.
@@ -307,10 +307,10 @@ The text of every remediation loop that the validator prints is in [Remediation 
 | `scale_report.py`   | `ScaleReport` — the record of the resolved characteristic scales (`build_context` settles them), with JSON/HDF5/W&B serialization.                                                                                                                                                                                             |
 | `validation.py`     | startup check registry + `ValidationReport` + `run_startup_validation`.                                                                                                                                                                                                                                                        |
 
-The runtime seam is [`neurde/units/quantities.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/quantities.py).
+The runtime seam is [`neurde/units/quantities.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/quantities.py).
 It renders every label and factor from one dimension table.
-[`neurde/units/table.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/table.py) holds that table per run, and
-[`neurde/normalization/`](https://github.com/khegazy/kinet/tree/main/neurde/normalization) applies the factors.
+[`neurde/units/table.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/table.py) holds that table per run, and
+[`neurde/normalization/`](https://github.com/khegazy/neurde/tree/main/neurde/normalization) applies the factors.
 No code derives a factor twice.
 
 ## Design choices {#design-choices}
@@ -335,6 +335,6 @@ No code derives a factor twice.
 ## Status
 
 The list of what the units package implements and tests is in
-[the units status note](https://github.com/khegazy/kinet/blob/main/docs/notes/research/units_package_status.md).
+[the units status note](https://github.com/khegazy/neurde/blob/main/docs/notes/research/units_package_status.md).
 
 Physics gates use tolerances. Float-graph identity is not a units requirement.

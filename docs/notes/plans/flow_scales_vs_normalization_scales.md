@@ -15,13 +15,13 @@ confused with the scales used for _normalization_.
 
 The word "characteristic" names two unrelated things:
 
-| Name                                                               | Meaning                                                                                                                | Lives in                                                                                                                                                                               | On disk?                                                                                   |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `characteristic_scales`                                            | **normalization**: the four divisors `{mass, length, time, temperature}` that convert physical values to lattice units | `CharacteristicScalesConfig` ([`neurde/config/common/units.py`](https://github.com/khegazy/kinet/blob/main/neurde/config/common/units.py)), the run's `characteristic_scales`          | **yes** — JSON file-level attr (`run_attributes` in `neurde/io/rollout/run_attributes.py`) |
-| `char_length`, `char_velocity`, `char_density`, `char_temperature` | **flow definition**: `L0_p`, `U0_p`, `rho0_p`, `T_ref_p`, the physical scales that say what problem is being solved    | each physics' authored `parameters.reference` block (`BaseReferenceSpec`, [`neurde/config/physics/base.py`](https://github.com/khegazy/kinet/blob/main/neurde/config/physics/base.py)) | only inside the `config.yaml` written beside the file; no rollout attribute                |
+| Name                                                               | Meaning                                                                                                                | Lives in                                                                                                                                                                                | On disk?                                                                                   |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `characteristic_scales`                                            | **normalization**: the four divisors `{mass, length, time, temperature}` that convert physical values to lattice units | `CharacteristicScalesConfig` ([`neurde/config/common/units.py`](https://github.com/khegazy/neurde/blob/main/neurde/config/common/units.py)), the run's `characteristic_scales`          | **yes** — JSON file-level attr (`run_attributes` in `neurde/io/rollout/run_attributes.py`) |
+| `char_length`, `char_velocity`, `char_density`, `char_temperature` | **flow definition**: `L0_p`, `U0_p`, `rho0_p`, `T_ref_p`, the physical scales that say what problem is being solved    | each physics' authored `parameters.reference` block (`BaseReferenceSpec`, [`neurde/config/physics/base.py`](https://github.com/khegazy/neurde/blob/main/neurde/config/physics/base.py)) | only inside the `config.yaml` written beside the file; no rollout attribute                |
 
 The `char_*` names are the fields of `FlowReference` in
-[`neurde/units/flow_reference.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/flow_reference.py), which the grid
+[`neurde/units/flow_reference.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/flow_reference.py), which the grid
 derivation reads from `reference.{length,velocity,temperature,density,height}`.
 The reference block is physics-specific: `CompressibleReferenceSpec` carries
 `density`, `temperature`, `length`, `velocity`; `MhdReferenceSpec` only
@@ -48,8 +48,8 @@ bookkeeping, not the flow definition, and nothing in the name says so.
 in `physics.parameters.reference` and consumed by the optimal-grid derivation
 (and by physics that read `reference.density` as the physical reference). The rollout
 writer records, as file-level attributes
-(`run_attributes` in [`neurde/io/rollout/run_attributes.py`](https://github.com/khegazy/kinet/blob/main/neurde/io/rollout/run_attributes.py);
-names in [`neurde/io/rollout/attrs.py`](https://github.com/khegazy/kinet/blob/main/neurde/io/rollout/attrs.py)):
+(`run_attributes` in [`neurde/io/rollout/run_attributes.py`](https://github.com/khegazy/neurde/blob/main/neurde/io/rollout/run_attributes.py);
+names in [`neurde/io/rollout/attrs.py`](https://github.com/khegazy/neurde/blob/main/neurde/io/rollout/attrs.py)):
 
 - `characteristic_scales` (`CHARACTERISTIC_SCALES_ATTR`);
 - the `normalization_plan` report (`NORMALIZATION_PLAN_ATTR`, the serialized

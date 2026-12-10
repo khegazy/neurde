@@ -16,7 +16,7 @@ author:
 This page lists what a project, a plugin or a script can import from Neurde and rely on.
 Everything else is internal. Any release can change it, whatever its name.
 
-The list is `PUBLIC_API` in [`neurde/public.py`](https://github.com/khegazy/kinet/blob/main/neurde/public.py). It gives the
+The list is `PUBLIC_API` in [`neurde/public.py`](https://github.com/khegazy/neurde/blob/main/neurde/public.py). It gives the
 module to import each public name from. The package root holds the factories. Each concept has a
 module in `neurde.api`, as in `from neurde.api.forcing import ForcingLaw`. Neurde promises only that
 path. The module that defines a name can move, because the module of `neurde.api` only imports it.

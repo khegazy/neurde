@@ -10,6 +10,8 @@ set -x
 # Set up AWS OFI NCCL plugin for distributed training (unified repo supports ROCm/RCCL)
 export LD_LIBRARY_PATH=${AWS_OFI_NCCL_INSTALL_DIR}/aws-ofi-nccl-rocm-${ROCM_VERSION}/lib:${LD_LIBRARY_PATH:-}
 export LD_LIBRARY_PATH=${CRAY_LD_LIBRARY_PATH}:${LD_LIBRARY_PATH}
+# torch links librocm_sysdeps_numa.so.1; the rocm module does not put its directory on the path.
+export LD_LIBRARY_PATH=/opt/rocm-${ROCM_VERSION}/lib/rocm_sysdeps/lib:${LD_LIBRARY_PATH}
 export LD_LIBRARY_PATH=/opt/cray/libfabric/${LIBFABRIC_VERSION}/lib64:${LD_LIBRARY_PATH}
 # Host MPI: pin libmpi so Darshan cannot also load libmpi_gnu_123 from pe/lib64
 # (that symlink still targets cray-mpich 8.1.31 next to 9.1.0's libmpi_gnu).

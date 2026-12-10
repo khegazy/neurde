@@ -11,7 +11,7 @@ opened: 2026-10-14
 F closure, learned `entropy_root_deq` stability), fp64 teacher of 3000 steps, RTX 5090. Raw rows and scripts: probes that are not part of the repository. Rows that ran an AMP arm
 before `37ee48fa0` (the 98 ms and cosine-0.99999 figures below) used a path in which `Normalize.to(dtype=float32)`
 rewrote the model's `numeric.dtype`, so hints, alpha and the DEQ state ran in float32 despite `precision.dtype`; re-measure
-them under [`PrecisionPolicy`](https://github.com/khegazy/kinet/blob/main/neurde/context/precision.py) before quoting them.
+them under [`PrecisionPolicy`](https://github.com/khegazy/neurde/blob/main/neurde/context/precision.py) before quoting them.
 Related: [stability_training_loss_gradients.md](stability_training_loss_gradients.md) (loss and gradient behaviour).
 
 ## What is true
@@ -42,7 +42,7 @@ Related: [stability_training_loss_gradients.md](stability_training_loss_gradient
 - **Solver loss at 2-step rollouts is the spectral term alone** (valid 2.07 = 1.34 + 0.45 + 0.28; every other term
   about 1e-9). `relative_spectral_error` is `log(|FFT| + dtype_eps)`, a noise-floor measure, so its value moves with
   dtype (2.07 in fp64, 9.7 with the old AMP path, 16 in fp32): judge precision effects on the physical terms.
-- **Float32 matmul precision is `high` (TF32)** in [compile.py](https://github.com/khegazy/kinet/blob/main/neurde/solver/compile.py): an fp32 arm run
+- **Float32 matmul precision is `high` (TF32)** in [compile.py](https://github.com/khegazy/neurde/blob/main/neurde/solver/compile.py): an fp32 arm run
   under compile is contaminated; set `highest` for precision experiments.
 
 ## Weakly compressible flow in single precision: shifted populations (2026-11)

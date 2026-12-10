@@ -149,7 +149,7 @@ its module has a recipe that a test runs, under "Extend it".
 
 A block that selects its model by `type` needs a config model. The config model registers
 with the `Variants` of the block, as the third column names
-([`Variants`](https://github.com/khegazy/kinet/blob/main/neurde/config/variants.py) holds the
+([`Variants`](https://github.com/khegazy/neurde/blob/main/neurde/config/variants.py) holds the
 mechanism). A part with `none` there has no config model in a `Variants`. A metric term
 takes a `MetricParams` model in its decorator, and an initial state takes an
 `InitialConditions` model. The `initializer` decorator registers nothing in a global

@@ -388,7 +388,7 @@ pore variables that the step carries. The pressure force \(-\epsilon\nabla p\) i
 of the pores, \(p\nabla\epsilon\), with the pressure of the populations. Both come with a `porous_medium`
 and have no key to set
 ([the pore variables](../lattice-boltzmann/homogenized-media.qmd#the-pore-variables)). The drag runs where a body force does ([what the solver accepts](../lattice-boltzmann/forcing.qmd#what-the-solver-accepts)), with the fluid's viscosity stated as a kinematic one. A finite-volume step takes it too
-([the drag on the finite-volume step](https://github.com/khegazy/kinet/blob/main/docs/notes/research/porous_medium_on_finite_volume.md)). It follows the
+([the drag on the finite-volume step](https://github.com/khegazy/neurde/blob/main/docs/notes/research/porous_medium_on_finite_volume.md)). It follows the
 velocity stiffly, so the step solves its half step through the law's acceleration response, which needs
 `force_centering: explicit`.
 :::

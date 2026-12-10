@@ -58,7 +58,7 @@ One object, `ModalRelaxation`
 $f - f^{eq}$ mode by mode by a factor $g(\omega_k)$ of the mode's rate, with $\omega_k$ a
 fraction of the step. The LBM's relaxation is $g(\omega) = \omega$ at a step of unit
 length. A step of any length, or a different map of the same departure, is another $g$.
-In the plan of [the DUGKS port](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/dugks_solver_port.md), the collide,
+In the plan of [the DUGKS port](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/dugks_solver_port.md), the collide,
 bar-plus and face recovery of the finite-volume step are examples.
 
 A mode is _hydrodynamic_ when its Hermite order is at most 2. These modes are mass,

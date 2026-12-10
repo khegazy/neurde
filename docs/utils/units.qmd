@@ -283,7 +283,7 @@ fundamentals (`L`, `t`, `T`, `m`, `p`, `E`). Representative entries (SI shown):
 
 The populations are **not** in this table at all (see the next section).
 `h_function` and `hellinger` are functions OF the populations, and they keep `"-"`.
-[`docs/notes/issues/h_function_units.md`](https://github.com/khegazy/kinet/blob/main/docs/notes/issues/h_function_units.md) records a
+[`docs/notes/issues/h_function_units.md`](https://github.com/khegazy/neurde/blob/main/docs/notes/issues/h_function_units.md) records a
 caveat.
 
 ### Population units are physics-derived {#population-units-are-physics-derived}
@@ -403,7 +403,7 @@ On disk, everything unit-string-related therefore lives under `units`.
 Because the table is non-voiding, a stored (even fully custom) system reloads intact.
 
 `Reload.from_dataset`
-([`neurde/context/reload.py`](https://github.com/khegazy/kinet/blob/main/neurde/context/reload.py)) decides which system a reloaded solver adopts.
+([`neurde/context/reload.py`](https://github.com/khegazy/neurde/blob/main/neurde/context/reload.py)) decides which system a reloaded solver adopts.
 It is the build input that training and evaluation hand `build_solver` and `get_model`:
 
 - `units: inherit` → adopt the dataset's stored system (error if none stored).

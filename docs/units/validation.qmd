@@ -20,7 +20,7 @@ Its siblings are the [time channels](time-channels.qmd) and the [pressure conven
 
 ## Startup validation
 
-[`validation.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/validation.py) runs at solver
+[`validation.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/validation.py) runs at solver
 construction against the plan.
 The mode comes from `units.validation` (`strict | warn | off`). Unset, the mode is `warn`.
 A derived grid was already
@@ -36,8 +36,8 @@ gamma=R=1, T=lat_ref_temperature satisfy this`.
 ### Checks and thresholds
 
 A bound is a law (a viscosity is positive), a model of
-[`error_models.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/error_models.py) inverted at a tolerance of
-`units.tolerances` ([`tolerances.py`](https://github.com/khegazy/kinet/blob/main/neurde/units/tolerances.py)), or an
+[`error_models.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/error_models.py) inverted at a tolerance of
+`units.tolerances` ([`tolerances.py`](https://github.com/khegazy/neurde/blob/main/neurde/units/tolerances.py)), or an
 internal invariant. `θ` is the lattice's reference temperature and `c_s = √θ`.
 
 | Check                          | FAIL                                         | WARN                                                 | Source                                                                                                       |
@@ -164,7 +164,7 @@ precision question.
 Hence FAIL rather than WARN.
 
 The reference relations live in
-[`tests/support/openlb_ref.py`](https://github.com/khegazy/kinet/blob/main/tests/support/openlb_ref.py).
+[`tests/support/openlb_ref.py`](https://github.com/khegazy/neurde/blob/main/tests/support/openlb_ref.py).
 The module is an independent
 re-derivation of the OpenLB 1.8.1 `UnitConverter` formulas
 ([@OpenLB_1_8_1_unitConverter], [@Krueger2017, Ch. 7], [@Latt2008]).

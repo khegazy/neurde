@@ -7,6 +7,7 @@ module load PrgEnv-gnu \
             craype-x86-trento \
             craype-network-ofi \
             cudatoolkit/${CUDA_VERSION} \
+            craype-accel-nvidia80 \
             cray-hdf5-parallel/${PARALLEL_HDF5_VERSION} \
             libfabric/${LIBFABRIC_VERSION} \
             cray-mpich/${CRAY_MPICH_VERSION}

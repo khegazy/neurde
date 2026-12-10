@@ -15,7 +15,7 @@ author:
 # Authoring Configs
 
 This page shows where a config goes, what it looks like, and when to write one file instead of composing.
-[`configs/README.md`](https://github.com/khegazy/kinet/blob/main/configs/README.md) maps every preset group.
+[`configs/README.md`](https://github.com/khegazy/neurde/blob/main/configs/README.md) maps every preset group.
 [Neurde Configuration](../config/index.qmd) is the reference for what each block means. This page is the
 short path: run something other than the default, then add a preset, a recipe, a model or a case.
 
@@ -124,7 +124,7 @@ equilibrium_closure:
 ## Add a case
 
 A case is `simulations/<group>/<id>.yaml` beside the group's `initialize.py`, which builds the
-initial state ([simulations/README.md](https://github.com/khegazy/kinet/blob/main/simulations/README.md)).
+initial state ([simulations/README.md](https://github.com/khegazy/neurde/blob/main/simulations/README.md)).
 Copy the nearest case and change its `id`. A case names its physics, lattice, boundary conditions
 and I/O as presets in its `defaults:` list, and it states only what is its own.
 The group's `initialize.py` must also list the new `id` in an `@initializer("<id>")`. A run of an unlisted `id` fails with `registers no initializer for case`, and so does `neurde.apps.check case=<group>/<id> task=simulate`, which asks the loader for the initializer before it builds anything.

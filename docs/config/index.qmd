@@ -70,7 +70,7 @@ bash slurm_scripts/submit_perlmutter.sh simulate --nodes 1 --time 06:00:00 --qos
 
 ## The config tree
 
-Hydra composable presets live under `configs/` of the **project** a run reads. The project is `$NEURDE_PROJECT`, else the nearest directory at or above the working directory with a `configs/config.yaml`. This repository is a project, and `neurde init <dir>` makes another (see the [quickstart](../tutorials/quickstart.qmd#a-project-to-run-in)). [`configs/README.md`](https://github.com/khegazy/kinet/blob/main/configs/README.md) maps every group: what a preset is, who selects it, and how. To add a preset, a recipe, a model or a case, see [Authoring configs](../tutorials/authoring-configs.qmd).
+Hydra composable presets live under `configs/` of the **project** a run reads. The project is `$NEURDE_PROJECT`, else the nearest directory at or above the working directory with a `configs/config.yaml`. This repository is a project, and `neurde init <dir>` makes another (see the [quickstart](../tutorials/quickstart.qmd#a-project-to-run-in)). [`configs/README.md`](https://github.com/khegazy/neurde/blob/main/configs/README.md) maps every group: what a preset is, who selects it, and how. To add a preset, a recipe, a model or a case, see [Authoring configs](../tutorials/authoring-configs.qmd).
 
 ```
 configs/
@@ -489,7 +489,7 @@ A preset that looks broken can be a preset that the physics refuses. Multipole s
 
 ## Sweeps and scaling campaigns
 
-Multi-run studies (hyperparameter sweeps, isoflop scaling campaigns) live outside the Hydra case tree. Specs are under [`campaigns/`](https://github.com/khegazy/kinet/tree/main/campaigns), orchestration code is under [`neurde/campaigns/`](https://github.com/khegazy/kinet/tree/main/neurde/campaigns), and operator scripts are under [`scripts/campaigns/`](https://github.com/khegazy/kinet/tree/main/scripts/campaigns).
+Multi-run studies (hyperparameter sweeps, isoflop scaling campaigns) live outside the Hydra case tree. Specs are under [`campaigns/`](https://github.com/khegazy/neurde/tree/main/campaigns), orchestration code is under [`neurde/campaigns/`](https://github.com/khegazy/neurde/tree/main/neurde/campaigns), and operator scripts are under [`scripts/campaigns/`](https://github.com/khegazy/neurde/tree/main/scripts/campaigns).
 
 - **[Neurde Quickstart](../tutorials/quickstart.qmd)** — install, SLURM, single-case simulate → train → eval
 - **[Hyperparameter Sweeps](../campaigns/sweeps.qmd)** — `campaigns/sweep/`, `python -m neurde.campaigns.sweep.run`

@@ -153,4 +153,4 @@ simulate run (`case:<id>`, `task:<name>`, group the case id). The eval does not 
 The file of that training is the one that a resume or the scaling export reads.
 
 Neurde does not use the Eval Table of W&B (`wandb.EvalTable`):
-[why](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/wandb_eval_tables_not_used.md).
+[why](https://github.com/khegazy/neurde/blob/main/docs/notes/decisions/wandb_eval_tables_not_used.md).

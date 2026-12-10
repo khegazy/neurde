@@ -25,7 +25,7 @@ link-walls and domain faces.
 Primary reference: [@Lerogeron2025].
 
 The acceptance and verify app is [Case verification](../utils/verification.qmd)
-(`case=ibm/thermal_couette`). [continuum_ibm.md](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/continuum_ibm.md) lists
+(`case=ibm/thermal_couette`). [continuum_ibm.md](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/continuum_ibm.md) lists
 the leftovers.
 
 ## Physics coverage
@@ -170,7 +170,7 @@ moments). Strict \(\Psi\ge0\) can be infeasible on a shallow fluid half-space
 (Case 4 [@Bhalla2021]). Prefer Case 3 bounds (`mls_psi_min: -0.07`, `mls_psi_max: 0.5`)
 when mollifying. `neurde/ibm/dd.py` holds the halo width that a window needs.
 Multi-rank assemble is still deferred
-([continuum IBM leftovers](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/continuum_ibm.md)).
+([continuum IBM leftovers](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/continuum_ibm.md)).
 
 Smoke / acceptance: `simulations/ibm/thermal_couette.yaml` via
 `python -m neurde.apps.verify case=ibm/thermal_couette …`
@@ -470,5 +470,5 @@ applies to it.
 
 ## Remaining work
 
-See [continuum IBM leftovers](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/continuum_ibm.md) for the tracker
+See [continuum IBM leftovers](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/continuum_ibm.md) for the tracker
 list (DD assemble, 3D cylinder ghosts, soft-$T$ / Case 2–3 campaign items).

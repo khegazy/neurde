@@ -95,7 +95,7 @@ above 0.1, FAIL at the sound speed, see [the units README](../units/index.qmd)).
 the finite-volume step it is also at rest between any two faces (wall, outflow, a stated state, an
 inlet of `mass: free`). The face flux of a cell at rest is zero, so no reconstruction, limiter or
 boundary has anything to cancel. The measurements and the forms that did not work are in
-[porous_medium_on_finite_volume](https://github.com/khegazy/kinet/blob/main/docs/notes/research/porous_medium_on_finite_volume.md).
+[porous_medium_on_finite_volume](https://github.com/khegazy/neurde/blob/main/docs/notes/research/porous_medium_on_finite_volume.md).
 These results come from the DUGKS face pass. The semi-Lagrangian transport has not been run in a medium.
 
 **Open.** These items are open:

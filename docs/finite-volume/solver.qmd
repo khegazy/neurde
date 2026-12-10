@@ -226,7 +226,7 @@ $\varepsilon$ of the mass. A cap on one cell alone engages on the one-cell
 undershoot at the foot of the expansion of Leblanc and makes that run 2 % worse, so the box is what keeps a run without a vacuum unchanged. Where the gas is
 rarefied for real (a hypersonic wake), the cap is wrong physics below $\varepsilon$. The wave-particle
 and micro-macro schemes would hold that gas instead
-([`collisionless_vacuum_and_multiscale_kinetics.md`](https://github.com/khegazy/kinet/blob/main/docs/notes/plans/collisionless_vacuum_and_multiscale_kinetics.md)).
+([`collisionless_vacuum_and_multiscale_kinetics.md`](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/collisionless_vacuum_and_multiscale_kinetics.md)).
 
 ## Configuration
 

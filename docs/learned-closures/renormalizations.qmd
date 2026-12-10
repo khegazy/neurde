@@ -37,7 +37,7 @@ the data. The one exception is `zscore`, which reads the training split and is t
 : The maps of this page. {#tbl-maps}
 
 The networks themselves are on the page [Learned architectures](architectures.qmd). The
-measurements of the closure maps are in a [research note](https://github.com/khegazy/kinet/blob/main/docs/notes/research/closure_representation_study.md).
+measurements of the closure maps are in a [research note](https://github.com/khegazy/neurde/blob/main/docs/notes/research/closure_representation_study.md).
 The one-step measurements of the step representations are on the page
 [Population representation](representation.qmd).
 

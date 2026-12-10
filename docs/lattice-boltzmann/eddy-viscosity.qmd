@@ -528,7 +528,7 @@ BGK only near its stability cap. It did nothing for `recursive_regularized` at $
 $64^2$, at any constant, even a constant $\nu_h$ at the cap everywhere. What blows up
 there is in the kinetic modes, which a force on the velocity does not reach. The details, the
 design, and where the code was kept are in
-[the note on Yamamoto's model](https://github.com/khegazy/kinet/blob/main/docs/notes/decisions/yamamoto_kinetic_sgs_model.md).
+[the note on Yamamoto's model](https://github.com/khegazy/neurde/blob/main/docs/notes/decisions/yamamoto_kinetic_sgs_model.md).
 
 ## Not done
 
