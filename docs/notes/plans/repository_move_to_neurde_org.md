@@ -18,14 +18,14 @@ Every `kinet` that is not part of the words `kinetic`, `kinetics` or `kineticall
 
 ## 1. Repository addresses in the files
 
-| Where                                                       | Now                                                           | After the move                                               |
-| ----------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------ |
+| Where                                                       | Now                                                           | After the move                                                 |
+| ----------------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------- |
 | `pyproject.toml`, `[project.urls]` `repository`             | `https://github.com/khegazy/kinet`                            | `https://github.com/khegazy/neurde`                            |
-| `pyproject.toml`, `documentation`                           | `https://khegazy.github.io/kinet/`                            | the address of the site (section 2)                          |
+| `pyproject.toml`, `documentation`                           | `https://khegazy.github.io/kinet/`                            | the address of the site (section 2)                            |
 | `pyproject.toml`, `changelog`                               | `https://github.com/khegazy/kinet/blob/main/CHANGELOG.md`     | `https://github.com/khegazy/neurde/blob/main/CHANGELOG.md`     |
 | `docs/_quarto.yml`, `repo-url` and two navbar links         | `https://github.com/khegazy/kinet[/tree/main/docs/notes]`     | the same paths under `khegazy/neurde`                          |
 | `docs/index.qmd`, "Source on GitHub"                        | `https://github.com/khegazy/kinet`                            | `https://github.com/khegazy/neurde`                            |
-| `README.md`, "Theory site" row                              | `https://khegazy.github.io/kinet/`                            | the address of the site (section 2)                          |
+| `README.md`, "Theory site" row                              | `https://khegazy.github.io/kinet/`                            | the address of the site (section 2)                            |
 | `README.md`, install block                                  | `git clone https://github.com/khegazy/kinet.git && cd neurde` | `git clone https://github.com/khegazy/neurde.git && cd neurde` |
 | `AGENTS.md`, the rule for links to notes                    | `https://github.com/khegazy/kinet/blob/main/docs/notes/...`   | the same path under `khegazy/neurde`                           |
 | `docs/references.bib`, entry `Neurde2026`, `url`            | `https://github.com/khegazy/kinet`                            | `https://github.com/khegazy/neurde`                            |
@@ -95,11 +95,11 @@ What the guide leaves to the repository:
 
 The checkouts of the developers point at the old repositories.
 
-| Remote     | Now                                     | After the move                         |
-| ---------- | --------------------------------------- | -------------------------------------- |
-| `origin`   | `git@github.com:alexk101/kinet.git`     | `git@github.com:khegazy/neurde.git`    |
-| `upstream` | `git@github.com:khegazy/kinet.git`      | `git@github.com:khegazy/neurde.git`    |
-| `randy`    | `git@github.com:randyharsuko/kinet.git` | the fork keeps its own name             |
+| Remote     | Now                                     | After the move                      |
+| ---------- | --------------------------------------- | ----------------------------------- |
+| `origin`   | `git@github.com:alexk101/kinet.git`     | `git@github.com:khegazy/neurde.git` |
+| `upstream` | `git@github.com:khegazy/kinet.git`      | `git@github.com:khegazy/neurde.git` |
+| `randy`    | `git@github.com:randyharsuko/kinet.git` | the fork keeps its own name         |
 
 After the move, each developer runs `git remote set-url <name> <new address>` for
 each remote that they keep. A fork keeps its own name.

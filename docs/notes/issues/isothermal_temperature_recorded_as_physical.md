@@ -103,8 +103,8 @@ stamped with the temperature unit label.
 
 ## Scope
 
-| physics                                 | `temperature` declared                                                                                                                   | value emitted                              | source of the value           | affected |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------- | -------- |
+| physics                                 | `temperature` declared                                                                                                                    | value emitted                              | source of the value           | affected |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------- | -------- |
 | `shallow_water`                         | `ShallowWater.variables` ([`physics.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/shallow_water/physics.py))            | `ConstantTemperature.constant_temperature` | lattice `theta_0`             | **yes**  |
 | `weakly_compressible_isothermal_fluids` | `variables` ([`physics.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/weakly_compressible_isothermal_fluids/physics.py)) | `ConstantTemperature.constant_temperature` | lattice `theta_0`             | **yes**  |
 | `mhd`                                   | `variables` ([`physics.py`](https://github.com/khegazy/neurde/blob/main/neurde/physics/mhd/physics.py))                                   | `ConstantTemperature.constant_temperature` | lattice `theta_0`             | **yes**  |
