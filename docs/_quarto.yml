@@ -59,7 +59,7 @@ website:
   title: "Neurde"
   llms-txt: true
   description: "A framework for exploring kinetic theory/machine learning hybrid models."
-  repo-url: https://github.com/<org>/neurde
+  repo-url: https://github.com/khegazy/neurde
   repo-actions: [issue]
   page-navigation: true
   navbar:
@@ -328,8 +328,8 @@ website:
           - text: "Writing documentation"
             href: contributing/writing.qmd
           - text: "Working notes (GitHub)"
-            href: https://github.com/<org>/neurde/tree/main/docs/notes
+            href: https://github.com/khegazy/neurde/tree/main/docs/notes
     right:
-      - icon: github/neurde/
-        href: https://github.com/<org>/neurde
+      - icon: github
+        href: https://github.com/khegazy/neurde
         aria-label: Neurde on GitHub

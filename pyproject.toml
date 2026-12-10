@@ -130,9 +130,9 @@ neurde = "neurde.apps.cli:main"
 neurde-analyze-flow = "neurde.apps.analyze_periodic_flow:entry"
 
 [project.urls]
-repository = "https://github.com/<org>/neurde"
+repository = "https://github.com/khegazy/neurde"
 documentation = "https://khegazy.github.io/neurde/"
-changelog = "https://github.com/<org>/neurde/blob/main/CHANGELOG.md"
+changelog = "https://github.com/khegazy/neurde/blob/main/CHANGELOG.md"
 
 # Torch wheels per GPU backend, picked by `uv sync --extra nvidia|amd`. A source only
 # applies to a direct dependency, and torch's ROCm wheel requires rocm[device-all,libraries]

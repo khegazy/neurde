@@ -109,10 +109,9 @@ jobs:
           python ../scripts/docs_incremental.py ${{ inputs.full && '--full' || '' }}
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/pages-action@v1
+        uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          projectName: "neurde"
-          directory: "docs/_site"
+          command: pages deploy docs/_site --project-name=neurde
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
