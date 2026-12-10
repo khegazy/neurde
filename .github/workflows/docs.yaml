@@ -66,11 +66,6 @@ jobs:
           uv run python scripts/install_slang.py
           make -C docs shaders
 
-      - name: Download the gallery videos
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: uv run python scripts/gallery_videos.py fetch --repo "$GITHUB_REPOSITORY"
-
       - name: Check the links of the sources
         run: uv run python scripts/docs_linkcheck.py
 

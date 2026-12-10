@@ -4,7 +4,7 @@ subtitle: "Cases that Neurde runs, and the quantity that shows each one best"
 toc: true
 ---
 
-Each entry is one case of `simulations/`, rendered from its own rollout. A picture is a still from the video beside it.
+Each entry is one case of `simulations/`, rendered from its own rollout. A picture is a still from that rollout.
 The page picks the view by the physics of the case.
 A shock shows best as a Schlieren picture, a vortex as vorticity, and a wave as a pressure field about its ambient value.
 `docs/gallery/gallery.yaml` lists the run and the render command of every entry.
@@ -21,7 +21,7 @@ A shock shows best as a Schlieren picture, a vortex as vorticity, and a wave as 
 | `q` | The Q-criterion. It is positive where rotation wins over strain. | Vortex cores of a low-Mach flow |
 | `field:<name>` | A recorded field, with `@colormap`, `#lo,hi` limits and `^level` iso-lines | Anything else, for example Mach with its sonic line |
 
-The renderer fixes the color limits of a view over the whole rollout, so a video does not flicker. The renderer draws the obstacle where each frame had it.
+The renderer fixes the color limits of a view over the whole rollout, so the frames of a rollout share one scale. The renderer draws the obstacle where each frame had it.
 
 ## Supersonic flow past a cylinder
 
@@ -32,43 +32,42 @@ Each shows a detached bow shock and a wake.
 
 ![Schlieren picture of density on the D2Q9 lattice, 500 by 300 cells.](media/cylinder_lbm.png)
 
-Case `flow_around_objects/cylinder`. [Video](media/cylinder_lbm.mp4).
+Case `flow_around_objects/cylinder`.
 
 ### Semi-Lagrangian
 
 ![Schlieren picture of density with the semi-Lagrangian scheme, 500 by 300 cells.](media/cylinder_sl.png)
 
-Case `flow_around_objects/cylinder_sl`. [Video](media/cylinder_sl.mp4).
+Case `flow_around_objects/cylinder_sl`.
 
 ### Discrete unified gas kinetic scheme
 
 ![Schlieren picture of density with the DUGKS scheme, 500 by 300 cells.](media/cylinder_dugks.png)
 
-Case `flow_around_objects/cylinder_dugks`. [Video](media/cylinder_dugks.mp4). The run starts impulsively and stops at $t = 101$ of the case's $t = 450$, so the shock is still moving out and the wake is still forming.
+Case `flow_around_objects/cylinder_dugks`. The run starts impulsively and stops at $t = 101$ of the case's $t = 450$, so the shock is still moving out and the wake is still forming.
 
 ### Other views of the lattice run
 
 ![Mach number with its sonic line in black.](media/cylinder_mach_sonic.png)
 
-The Mach number with the sonic line (`field:mach@inferno#0,2^1`). [Video](media/cylinder_mach_sonic.mp4).
+The Mach number with the sonic line (`field:mach@inferno#0,2^1`).
 
 ![Divergence of the velocity.](media/cylinder_divergence.png)
 
-The divergence of the velocity. It isolates the shock and shows no halo around the obstacle. [Video](media/cylinder_divergence.mp4).
+The divergence of the velocity. It isolates the shock and shows no halo around the obstacle.
 
 ## Mach 2 flow with an immersed cylinder
 
 ![Mach number with its sonic line (top) and velocity divergence (bottom) around an immersed-boundary cylinder.](media/cylinder_ma2.png)
 
 Case `ibm/cylinder_ma2`, on a 1600 by 1600 grid at the resolution of Case 3 [@Lerogeron2025, Case 3]. The run gives a drag coefficient of 1.55 and a shock standoff of 0.745 diameters, against 1.60 and 0.72 in the paper.
-The picture shows 1000 by 800 cells around the cylinder. [Video](media/cylinder_ma2.mp4).
+The picture shows 1000 by 800 cells around the cylinder.
 
 ## Blast wave
 
 ![Density (left) and Schlieren picture of density (right) of a magnetohydrodynamic blast wave.](media/blast_wave.png)
 
 Case `compressible_mhd/blast_wave`, the strong-field blast wave [@Gardiner2005]. The field holds the gas back across its lines, so the front is not round.
-[Video](media/blast_wave.mp4).
 
 ## Orszag-Tang vortex
 
@@ -76,62 +75,62 @@ The compressible magnetohydrodynamic vortex [@Bukreev2026] on a 256 by 256 grid.
 
 ![Density on the lattice, regularized collision.](media/orszag_tang.png)
 
-Case `compressible_mhd/orszag_tang_vortex`. [Video](media/orszag_tang.mp4).
+Case `compressible_mhd/orszag_tang_vortex`.
 
 ![Density with the DUGKS scheme.](media/orszag_tang_dugks.png)
 
-Case `compressible_mhd/orszag_tang_dugks`. [Video](media/orszag_tang_dugks.mp4).
+Case `compressible_mhd/orszag_tang_dugks`.
 
 ![Density with the semi-Lagrangian scheme.](media/orszag_tang_sl.png)
 
-Case `compressible_mhd/orszag_tang_sl`. [Video](media/orszag_tang_sl.mp4).
+Case `compressible_mhd/orszag_tang_sl`.
 
 ## Waves
 
 ![Pressure of a wave from a source that diffracts through two slits.](media/double_slit.png)
 
-Case `acoustic/double_slit`. A monopole drives a wall with two slits of 16 cells. The video stops before the wave wraps around the periodic box. [Video](media/double_slit.mp4).
+Case `acoustic/double_slit`. A monopole drives a wall with two slits of 16 cells.
 
 ![Pressure of a rotating acoustic dipole.](media/rotating_dipole.png)
 
-Case `acoustic/rotating_dipole`. The dipole radiates a spiral wave. [Video](media/rotating_dipole.mp4).
+Case `acoustic/rotating_dipole`. The dipole radiates a spiral wave.
 
 ![Pressure of a lateral acoustic quadrupole.](media/acoustic_quadrupole.png)
 
-Case `acoustic/at_quadrupole`. A lateral quadrupole radiates four lobes that nodal lines separate. The video stops before the wave wraps around the periodic box. [Video](media/acoustic_quadrupole.mp4).
+Case `acoustic/at_quadrupole`. A lateral quadrupole radiates four lobes that nodal lines separate.
 
 ![Pressure of an acoustic dipole whose frequency rises.](media/chirp_dipole.png)
 
-Case `acoustic/chirp_dipole`. The frequency of the dipole rises during the run, so the rings get closer toward the source. The video stops before the wave wraps around the periodic box. [Video](media/chirp_dipole.mp4).
+Case `acoustic/chirp_dipole`. The frequency of the dipole rises during the run, so the rings get closer toward the source.
 
 ![Pressure of a line of fifteen acoustic dipoles.](media/line_source.png)
 
-Case `acoustic/line_source`. Fifteen dipoles, 20 cells apart, fill the periodic axis and radiate a plane wave to both sides. Absorbing layers at the two ends take the wave out. [Video](media/line_source.mp4).
+Case `acoustic/line_source`. Fifteen dipoles, 20 cells apart, fill the periodic axis and radiate a plane wave to both sides. Absorbing layers at the two ends take the wave out.
 
 ## Vortical flow
 
 ![Vorticity of the doubly periodic shear layer.](media/shear_layer.png)
 
-Case `doubly_periodic/shear_layer`, at Mach 0.1 on 512 by 512 cells. The two shear layers roll up into vortices. [Video](media/shear_layer.mp4).
+Case `doubly_periodic/shear_layer`, at Mach 0.1 on 512 by 512 cells. The two shear layers roll up into vortices.
 
 ![Q-criterion of the same shear layer.](media/shear_layer_q.png)
 
-The Q-criterion of the same run. A low-Mach flow shows its vortex cores. A compressible flow does not, because its shocks are strain that outweighs the vortices. [Video](media/shear_layer_q.mp4).
+The Q-criterion of the same run. A low-Mach flow shows its vortex cores. A compressible flow does not, because its shocks are strain that outweighs the vortices.
 
 ![Vorticity of Kolmogorov flow.](media/kolmogorov.png)
 
-Case `kolmogorov/Re-50k_Ma-1en1`, forced shear flow at Reynolds number 50,000 and Mach 0.1. [Video](media/kolmogorov.mp4).
+Case `kolmogorov/Re-50k_Ma-1en1`, forced shear flow at Reynolds number 50,000 and Mach 0.1.
 
 ## Moving obstacles
 
 ![Vorticity in the wake of a heaving cylinder.](media/cylinder_heaving.png)
 
 Case `flow_around_objects/cylinder_oscillating`, a cylinder of 40 cells diameter that heaves across the stream at Reynolds number 200 and Mach 0.2.
-The picture shows vorticity, because the wall that crosses cells radiates sound that hides the wake in density. [Video](media/cylinder_heaving.mp4).
+The picture shows vorticity, because the wall that crosses cells radiates sound that hides the wake in density.
 
 ![Pressure around an expanding cylinder.](media/cylinder_expand.png)
 
-Case `ibm/cylinder_expand`. A cylinder grows with the continuum immersed boundary, and its wall pushes a wave out. [Video](media/cylinder_expand.mp4).
+Case `ibm/cylinder_expand`. A cylinder grows with the continuum immersed boundary, and its wall pushes a wave out.
 
 ## One dimension
 
@@ -151,6 +150,6 @@ It vanishes at a shift of 0.12, at the price of a wider shock.
 
 Case `taylor_green_vortex/Re-1600_Ma-1en1_3d` on 128 by 128 by 128 cells, Mach 0.1, with the entropic collision on D3Q27.
 The surfaces lie where Q is 3 percent of its maximum in the frame. The color is the vorticity magnitude, scaled to each frame.
-The video shows the first 200 of 301 frames, up to $t / t_c = 2.7$. The enstrophy peaks at $t / t_c = 1.0$. [Video](media/taylor_green_3d.mp4).
+The enstrophy peaks at $t / t_c = 1.0$.
 
 The run sets the Reynolds number to 1600 on the length of the box. The Brachet benchmark [@Brachet1983] defines it on the box length over $2\pi$, so in the benchmark's terms the flow is at Reynolds number 255. The case itself states 1600 in the benchmark's terms.
