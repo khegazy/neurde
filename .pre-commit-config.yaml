@@ -1,0 +1,85 @@
+repos:
+  # ---------------------------------- docformatter ---------------------------------- #
+  - repo: https://github.com/PyCQA/docformatter
+    rev: v1.7.7
+    hooks:
+      - id: docformatter
+        args: ["--in-place"]
+        languages: [python]
+        # Its dependency `untokenize` does not build on Python 3.15 (it reads `ast.Str.s`),
+        # so the hook runs on the interpreter CI uses, whatever runs pre-commit.
+        language_version: python3.12
+
+  # ------------------------------- ruff + ruff-format ------------------------------- #
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.7
+    hooks:
+      - id: ruff
+        name: ruff (lint)
+        args: ["--fix", "--exit-non-zero-on-fix"]
+        types_or: [python, pyi]
+        require_serial: true
+
+      - id: ruff-format
+        name: ruff (format)
+        args: []
+        types_or: [python, pyi]
+        require_serial: true
+
+  # --------------------------------------- ty --------------------------------------- #
+  # Official hook: https://github.com/astral-sh/ty-pre-commit
+  # Enable once the typing backlog is small enough that local commits stay usable.
+  # Until then the GitHub Actions `types` job (`uv run ty check …`) is the gate.
+  # - repo: https://github.com/astral-sh/ty-pre-commit
+  #   rev: v0.0.84
+  #   hooks:
+  #     - id: ty
+  #       name: ty (type check)
+  #       args: ["--isolated"]
+  #       require_serial: true
+  #       exclude: (PDEBench|PDEgym|TheWell)/.*$
+
+  # --------------------------- prettier (markdown + yaml) --------------------------- #
+  - repo: https://github.com/pre-commit/mirrors-prettier
+    rev: v3.1.0
+    hooks:
+      - id: prettier
+        name: prettier
+        files: \.(md|yml|yaml)$
+        # scripts/flat_run.py writes these; a test holds them equal to its output.
+        exclude: ^experiments/[^/]+/train\.yaml$
+        types: [text]
+        args: ["--write", "--list-different", "--ignore-unknown"]
+
+  # ----------------------------- taplo (TOML formatter) ----------------------------- #
+  - repo: https://github.com/ComPWA/taplo-pre-commit
+    rev: v0.9.3
+    hooks:
+      - id: taplo-format
+
+  # ------------ pre-commit-hooks (whitespace, eof-fixer, merge conflict) ------------ #
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        name: trailing-whitespace-fixer
+        types: [text]
+
+      - id: end-of-file-fixer
+        name: end-of-file-fixer
+        types: [text]
+
+      - id: check-merge-conflict
+        name: check-merge-conflict
+        args: ["--assume-in-merge"]
+        types: [text]
+
+  # # ------------------------------ typos (spellchecker) ------------------------------ #
+  - repo: https://github.com/crate-ci/typos
+    rev: v1.40.0
+    hooks:
+      - id: typos
+        name: typos
+        args: ["--force-exclude"]
+        types: [text]
+        require_serial: true

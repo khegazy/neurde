@@ -9,7 +9,7 @@ opened: 2026-11-12
 
 **Status:** the physics cases live in `simulations/` (`case=<group>/<case>`, `case.group`), the
 grid and pipeline campaigns are built (`docs/campaigns/grids.qmd`), and the first paper directory
-is `experiments/entropic_learned_closure/` (`docs/experiments/entropic-learned-closure.qmd`). What this note still
+is `experiments/neural_equilibria/` (`docs/experiments/neural-equilibria.qmd`). What this note still
 holds: the other papers' directories, and the rest of the layout below.
 
 Reproducing a paper should mean opening one directory. Campaigns that generate data, tune or

@@ -1,0 +1,71 @@
+[default.extend-words]
+Commun = "Commun"
+Comput = "Comput"
+scOT = "scOT"
+OT = "OT"
+t0 = "t0"
+nd = "nd"
+ND = "ND"
+PNG = "PNG"
+PNGs = "PNGs"
+PN = "PN"
+arange = "arange"
+daa = "daa"
+graining = "graining"
+Ba = "Ba"
+HSA = "HSA"
+ein = "ein"
+TPE = "TPE"
+numer = "numer"
+iy = "iy"
+ix = "ix"
+# Surname of P. Sergent, co-author of the shallow-water body-force reference
+# cited in neurde/solver/lbm/forcing (DOI 10.1063/1.4825929).
+Sergent = "Sergent"
+# Academic journal / series abbreviations used in citation strings
+# (docs/references.bib and docs). These are correct abbreviations, not typos.
+Engrg = "Engrg"
+Contin = "Contin"
+Ser = "Ser"
+Modell = "Modell"
+TKE = "TKE"
+# Cited authors' surnames (citations must stay verbatim).
+Yiu = "Yiu"
+# Cited authors' surnames in the AMR and limiter references: D. Hanel (lattice-Boltzmann grid
+# refinement), P. MacNeice (PARAMESH; typos splits the name at the capital), J. B. Fromm
+# (Fromm's advection scheme).
+Hanel = "Hanel"
+Neice = "Neice"
+Fromm = "Fromm"
+# tests/obstacles/test_loader.py refuses a misspelled kind on purpose.
+Cylindre = "Cylindre"
+# M. Unser (B-spline interpolation) and G. Strang (operator splitting).
+Unser = "Unser"
+Strang = "Strang"
+# Shepard (inverse-distance) fallback in continuum-IBM MLS (standard numerics name).
+Shepard = "Shepard"
+SHEPARD = "SHEPARD"
+shepard = "shepard"
+
+# Misspelled keys that a test or a guide example passes on purpose, to show that the
+# config refuses an unknown key (resolutoin, wdth, ampitude), and a misspelled flag value
+# that tests/utils/test_env.py refuses (ture).
+resolutoin = "resolutoin"
+wdth = "wdth"
+ampitude = "ampitude"
+ture = "ture"
+# The Quarto cross-reference prefix of a theorem (tests/contracts/test_citations.py).
+thm = "thm"
+# Cited authors' given names (citations must stay verbatim): Vitaliy Gyrya, Si Bui Quang Tran.
+Vitaliy = "Vitaliy"
+Bui = "Bui"
+
+[files]
+extend-exclude = [
+  "*.csv",
+  "*.h5",
+  ".yml",
+  "configs/**/*.yml",
+  "configs/**/*.yaml",
+  "simulations/**/*.yaml",
+]

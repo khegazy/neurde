@@ -37,5 +37,4 @@ composes, and what a stage reads is what an earlier stage writes).
 
 | Paper                                                         | Directory                                  |
 | ------------------------------------------------------------- | ------------------------------------------ |
-| Learning the Entropic Relaxation (NeurIPS 2026)               | [`entropic_learned_closure/`](entropic_learned_closure/)     |
 | Neural Equilibria for Long-Term Prediction (arXiv:2501.06933) | [`neural_equilibria/`](neural_equilibria/) |

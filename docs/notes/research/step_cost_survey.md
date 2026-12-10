@@ -55,10 +55,10 @@ Cold compile (first steps): `sod` 28 to 44 s, the vortex 48 s,
 
 Kernel summaries of the compiled runs (ms a step, launches a step):
 
-| case                            | kernel                                                                                  | ms   | share |
-| ------------------------------- | --------------------------------------------------------------------------------------- | ---- | ----- |
-| `orszag_tang_dugks`             | the MP profile, `triton_poi_fused_abs_add_bitwise_or_eq_gt_le_maximum_minimum_...` (80) | 37.3 | 62 %  |
-| `cylinder_dugks`, `mp5`         | the MP profile (252)                                                                    | 173  | 16 %  |
+| case                    | kernel                                                                                  | ms   | share |
+| ----------------------- | --------------------------------------------------------------------------------------- | ---- | ----- |
+| `orszag_tang_dugks`     | the MP profile, `triton_poi_fused_abs_add_bitwise_or_eq_gt_le_maximum_minimum_...` (80) | 37.3 | 62 %  |
+| `cylinder_dugks`, `mp5` | the MP profile (252)                                                                    | 173  | 16 %  |
 
 The MP kernel is one fused function (`monotone_terms`: the polynomial, two `mp_limit`s, the profile terms) and
 runs at about 0.5 ms a launch on a million elements, which is fp64 flops, not bandwidth (the 5090 runs fp64 at
@@ -122,17 +122,17 @@ Kolmogorov flow 5x). The cases that are not:
 
 Same harness (`--start 300 --steps 100`, compiled, cold cache), ms a step, before (the tables above) and after:
 
-| case                                              | before | after    | what changed                                                                              |
-| ------------------------------------------------- | ------ | -------- | ----------------------------------------------------------------------------------------- |
-| `sod/default`, semi-Lagrangian, `mp5`             | 7.71   | 6.09     | the flux read of a population is compiled                                                 |
-| `compressible_mhd/orszag_tang_sl`                 | 24.05  | 19.19    | same                                                                                      |
-| `compressible_mhd/orszag_tang_dugks`              | 56.14  | 47.53    | the MP constraint shares its curvature bounds between the two faces of a cell             |
-| 3-D Taylor-Green, BGK                             | 1.14   | 1.03     | (noise)                                                                                   |
-| + Smagorinsky                                     | 1.67   | 1.53     |                                                                                           |
-| + WALE                                            | 3.97   | **1.84** | the invariants of the velocity gradient are products of its entries, one pointwise kernel |
-| + Vreman                                          | 2.29   | 1.77     | same                                                                                      |
-| + sigma                                           | 3.15   | 1.88     | same                                                                                      |
-| + dynamic gradient Smagorinsky                    | 2.50   | 2.28     | same, its reductions                                                                      |
+| case                                  | before | after    | what changed                                                                              |
+| ------------------------------------- | ------ | -------- | ----------------------------------------------------------------------------------------- |
+| `sod/default`, semi-Lagrangian, `mp5` | 7.71   | 6.09     | the flux read of a population is compiled                                                 |
+| `compressible_mhd/orszag_tang_sl`     | 24.05  | 19.19    | same                                                                                      |
+| `compressible_mhd/orszag_tang_dugks`  | 56.14  | 47.53    | the MP constraint shares its curvature bounds between the two faces of a cell             |
+| 3-D Taylor-Green, BGK                 | 1.14   | 1.03     | (noise)                                                                                   |
+| + Smagorinsky                         | 1.67   | 1.53     |                                                                                           |
+| + WALE                                | 3.97   | **1.84** | the invariants of the velocity gradient are products of its entries, one pointwise kernel |
+| + Vreman                              | 2.29   | 1.77     | same                                                                                      |
+| + sigma                               | 3.15   | 1.88     | same                                                                                      |
+| + dynamic gradient Smagorinsky        | 2.50   | 2.28     | same, its reductions                                                                      |
 
 - **The semi-Lagrangian read** is `FluxRead.population_flux`, compiled like the methods of the face pass
   (`compiled_method`); the compiled step is 1.2 times faster than before, not the 4 to 5 times of the face-flux

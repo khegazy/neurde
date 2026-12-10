@@ -16,18 +16,18 @@ lattice's reference temperature cannot resolve the gas on those nodes.
 Ten case files stay in `simulations/` and do not run to the end of a short rollout. The
 cases were run for 150 steps on the GPU.
 
-| Case | What happens in 150 steps |
-| --- | --- |
-| `sedov/default` | the step falls to its floor: 57 rejects, stop at step 92 |
-| `sedov/kallikounis_2022` | `ZeroDivisionError` in the matched moments before the first step |
-| `strong_shock/default` | 19 rejects |
-| `oblique_riemann/strong_shock` | 20 rejects |
-| `double_mach_reflection/default` | 17 rejects, then non-finite states |
-| `flow_around_objects/cylinder_sl` | 9 rejects, speed of 12 |
-| `isentropic_vortex/fast` | 7 rejects |
-| `lax/default` | 7 rejects |
-| `shu_osher/default` | 6 rejects |
-| `rmi_heavy_to_light/default` | 5 rejects |
+| Case                              | What happens in 150 steps                                        |
+| --------------------------------- | ---------------------------------------------------------------- |
+| `sedov/default`                   | the step falls to its floor: 57 rejects, stop at step 92         |
+| `sedov/kallikounis_2022`          | `ZeroDivisionError` in the matched moments before the first step |
+| `strong_shock/default`            | 19 rejects                                                       |
+| `oblique_riemann/strong_shock`    | 20 rejects                                                       |
+| `double_mach_reflection/default`  | 17 rejects, then non-finite states                               |
+| `flow_around_objects/cylinder_sl` | 9 rejects, speed of 12                                           |
+| `isentropic_vortex/fast`          | 7 rejects                                                        |
+| `lax/default`                     | 7 rejects                                                        |
+| `shu_osher/default`               | 6 rejects                                                        |
+| `rmi_heavy_to_light/default`      | 5 rejects                                                        |
 
 A reference run of the same cases with a frame that follows the gas gives 0 rejects, except
 `sedov/default` (7). The other finite-volume cases ran with 0 rejects in 150 steps.

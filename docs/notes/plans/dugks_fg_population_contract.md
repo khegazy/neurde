@@ -67,7 +67,7 @@ The model's declaration and the DUGKS gate (`tests/solver/finite_volume/`, `test
 The energy population is a **choice**, three of them, and the
 equilibrium of $g$ depends on it ([@Hosseini2024], Eq. 11; $v = u+\sqrt{RT}\,c_i$):
 
-| split                 | $g$ carries                          | $g^{eq}$                                                                                               | in neurde                          |
+| split                 | $g$ carries                          | $g^{eq}$                                                                                                                   | in neurde                         |
 | --------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
 | total (9a)            | $E=\sum g$                           | $(c_V T + \tfrac12 \lvert v\rvert^2)\,\rho w_i$, depends on $u$                                                            | the LBM's `G`, up to the factor 2 |
 | internal (9b)         | $E=\sum g + K$, $K=\tfrac12\rho u^2$ | $(c_V T + \tfrac12 T\lvert c_i\rvert^2)\,\rho w_i$, plus a nonlocal source $-f\,(v-u)\cdot(\partial_t u + v\cdot\nabla u)$ | none                              |

@@ -68,7 +68,7 @@ Dimensions follow from the moment relations of Kallikounis, Dorschner & Karlin,
 _Phys. Rev. E_ **106**, 015301 (2022),
 [doi:10.1103/PhysRevE.106.015301](https://doi.org/10.1103/PhysRevE.106.015301):
 
-| Name  | Relation (`Kinetics`)                                         | Dimension under `compressible_fluids` |
+| Name  | Relation (`Kinetics`)                                | Dimension under `compressible_fluids` |
 | ----- | ---------------------------------------------------- | ------------------------------------- |
 | `ft`  | `rho = Sum_i f_i`, Eqs. (6)–(9)                      | density                               |
 | `feq` | `f_i^eq = rho W_i`, Eq. (10)                         | density — same as `ft`                |

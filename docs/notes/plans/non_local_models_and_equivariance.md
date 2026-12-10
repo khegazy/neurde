@@ -65,7 +65,7 @@ dissipation that accumulates over a rollout.
 | Level                                             | What it is                                                                 | Status                       |
 | ------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------- |
 | Invariant features (local scalars)                | the departure moments are rotation-invariant scalars                       | done                         |
-| Augmentation                                      | a random group element per train sample (`neurde.data.augmentation`)        | built; approximate           |
+| Augmentation                                      | a random group element per train sample (`neurde.data.augmentation`)       | built; approximate           |
 | Frame averaging (Puny et al., ICLR 2022)          | average any network over the group: exact equivariance, 8x evaluation cost | idea; reuses `Isometry.move` |
 | Group convolutions (Cohen and Welling, ICML 2016) | D4 / O_h weight tying in plain torch, no dependency                        | idea; more work              |
 

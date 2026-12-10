@@ -25,10 +25,10 @@ default “reconstruction” parallel to `reconstruct_equilibria`.
 
 ## What exists today
 
-| Knob                    | Default | Effect                                                                                                                                                                                       |
-| ----------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `io.record_equilibria`  | `false` | Drop `*eq` keys under `mesoscopic/dists/` at write time                                                                                                                                      |
-| `io.record_populations` | `true`  | Keep non-eq lattice pops (`F`, `G`, `F_collided`, …)                                                                                                                                         |
+| Knob                    | Default | Effect                                                                                                                                                                                            |
+| ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `io.record_equilibria`  | `false` | Drop `*eq` keys under `mesoscopic/dists/` at write time                                                                                                                                           |
+| `io.record_populations` | `true`  | Keep non-eq lattice pops (`F`, `G`, `F_collided`, …)                                                                                                                                              |
 | (automatic)             |         | A `*eq` label the file lacks, and the case has an analytic `simulate_equilibrium_closure` for, is rebuilt from the observables wherever the sample is consumed (train, eval, forecast, snapshots) |
 
 Defaults: `IOConfig.record_equilibria` and `IOConfig.record_populations`

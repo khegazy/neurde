@@ -157,6 +157,37 @@ def invoke_step(
     return fields, accepted
 
 
+def run_through_refusals(
+    solver: FiniteVolumeSolver,
+    fields: Fields,
+    steps: int,
+    *,
+    most_refusals: int = 50,
+) -> tuple[int, Fields]:
+    """
+    Take *steps* accepted steps, and retry a refused trial as the run loop does.
+
+    A refused trial restores its backup and halves the CFL number. Which trial the
+    rounding of a front refuses differs from one CPU to another, so a run over a front
+    that the limiter keeps in the set counts its accepted steps and bounds its refusals.
+
+    Args:
+        solver: The solver.
+        fields: The carrier at the start.
+        steps: The accepted steps to take.
+        most_refusals: The refused trials after which the run stops.
+
+    Returns:
+        The accepted steps, which is *steps* unless the refusals ran out, and the carrier.
+    """
+    accepted = refused = 0
+    with torch.no_grad():
+        while accepted < steps and refused <= most_refusals:
+            fields, kept = invoke_step(solver, fields)
+            accepted, refused = accepted + kept, refused + (not kept)
+    return accepted, fields
+
+
 def single_cell_fields(
     density: float,
     temperature: float,

@@ -184,7 +184,7 @@ disk is a staircase of its cells.
 obstacles:
   - kind: Mask
     enforcement: link_wall
-    path: /global/cfs/cdirs/m1516/neurde-porosity/trajectories/seed_0500.h5
+    path: <rollout file>.h5
     wall:
       type: solid_wall
       momentum: stationary_noslip

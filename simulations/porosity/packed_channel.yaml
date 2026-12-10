@@ -30,7 +30,7 @@
 #
 # Run (one trajectory; the file sets both the geometry and the first frame):
 #   python -m neurde.apps.simulate case=porosity/packed_channel \
-#       ++case.initial_conditions.path=/global/cfs/cdirs/m1516/neurde-porosity/trajectories/seed_0500.h5
+#       ++case.initial_conditions.path=<trajectory file>.h5
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: bgk

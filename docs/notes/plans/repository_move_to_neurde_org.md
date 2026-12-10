@@ -18,18 +18,18 @@ Every `kinet` that is not part of the words `kinetic`, `kinetics` or `kineticall
 
 ## 1. Repository addresses in the files
 
-| Where                                                     | Now                                                | After the move                          |
-| --------------------------------------------------------- | -------------------------------------------------- | --------------------------------------- |
-| `pyproject.toml`, `[project.urls]` `repository`           | `https://github.com/khegazy/kinet`                 | `https://github.com/<org>/neurde`       |
-| `pyproject.toml`, `documentation`                         | `https://khegazy.github.io/kinet/`                 | the address of the site (section 2)     |
-| `pyproject.toml`, `changelog`                             | `https://github.com/khegazy/kinet/blob/main/CHANGELOG.md` | `https://github.com/<org>/neurde/blob/main/CHANGELOG.md` |
-| `docs/_quarto.yml`, `repo-url` and two navbar links       | `https://github.com/khegazy/kinet[/tree/main/docs/notes]` | the same paths under `<org>/neurde` |
-| `docs/index.qmd`, "Source on GitHub"                      | `https://github.com/khegazy/kinet`                 | `https://github.com/<org>/neurde`       |
-| `README.md`, "Theory site" row                            | `https://khegazy.github.io/kinet/`                 | the address of the site (section 2)     |
-| `README.md`, install block                                | `git clone https://github.com/khegazy/kinet.git && cd neurde` | `git clone https://github.com/<org>/neurde.git && cd neurde` |
-| `AGENTS.md`, the rule for links to notes                  | `https://github.com/khegazy/kinet/blob/main/docs/notes/...` | the same path under `<org>/neurde` |
-| `docs/references.bib`, entry `Neurde2026`, `url`          | `https://github.com/khegazy/kinet`                 | `https://github.com/<org>/neurde`       |
-| About 250 `.../blob/main/...` links in docs pages and notes | `https://github.com/khegazy/kinet/blob/main/...` | `https://github.com/<org>/neurde/blob/main/...` |
+| Where                                                       | Now                                                           | After the move                                               |
+| ----------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------ |
+| `pyproject.toml`, `[project.urls]` `repository`             | `https://github.com/khegazy/kinet`                            | `https://github.com/<org>/neurde`                            |
+| `pyproject.toml`, `documentation`                           | `https://khegazy.github.io/kinet/`                            | the address of the site (section 2)                          |
+| `pyproject.toml`, `changelog`                               | `https://github.com/khegazy/kinet/blob/main/CHANGELOG.md`     | `https://github.com/<org>/neurde/blob/main/CHANGELOG.md`     |
+| `docs/_quarto.yml`, `repo-url` and two navbar links         | `https://github.com/khegazy/kinet[/tree/main/docs/notes]`     | the same paths under `<org>/neurde`                          |
+| `docs/index.qmd`, "Source on GitHub"                        | `https://github.com/khegazy/kinet`                            | `https://github.com/<org>/neurde`                            |
+| `README.md`, "Theory site" row                              | `https://khegazy.github.io/kinet/`                            | the address of the site (section 2)                          |
+| `README.md`, install block                                  | `git clone https://github.com/khegazy/kinet.git && cd neurde` | `git clone https://github.com/<org>/neurde.git && cd neurde` |
+| `AGENTS.md`, the rule for links to notes                    | `https://github.com/khegazy/kinet/blob/main/docs/notes/...`   | the same path under `<org>/neurde`                           |
+| `docs/references.bib`, entry `Neurde2026`, `url`            | `https://github.com/khegazy/kinet`                            | `https://github.com/<org>/neurde`                            |
+| About 250 `.../blob/main/...` links in docs pages and notes | `https://github.com/khegazy/kinet/blob/main/...`              | `https://github.com/<org>/neurde/blob/main/...`              |
 
 The links in the last row are in 87 files. Twenty of them are in `docs/notes/`, and the
 others are mostly pages of `docs/kinetic-theory/`, `docs/lattice-boltzmann/`,
@@ -95,10 +95,10 @@ What the guide leaves to the repository:
 
 The checkouts of the developers point at the old repositories.
 
-| Remote     | Now                                  |
-| ---------- | ------------------------------------ |
-| `origin`   | `git@github.com:alexk101/kinet.git`  |
-| `upstream` | `git@github.com:khegazy/kinet.git`   |
+| Remote     | Now                                     |
+| ---------- | --------------------------------------- |
+| `origin`   | `git@github.com:alexk101/kinet.git`     |
+| `upstream` | `git@github.com:khegazy/kinet.git`      |
 | `randy`    | `git@github.com:randyharsuko/kinet.git` |
 
 After the move, each developer runs `git remote set-url <name> <new address>` for

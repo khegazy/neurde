@@ -30,7 +30,7 @@ bounce-back “IBM.”
 | Supersonic `ibm/cylinder_mesh`      | No wake and a hot rear surface against the link-wall twin; `blanked` is low Mach only (not impermeable); `isothermal` thermal stops within 10 steps at Mach 1.8 — see [lattice shift](../research/lattice_shift_dissipation.md) |
 | Case 2 unseeded spin-up             | Optional Table 2 protocol without analytic seed                                                                                                                                                                                 |
 | Case 3 `ibm/cylinder_ma2`           | Runs at \(D/\Delta x\) 20 and 40; paper resolution stops at step ~150 in the bulk (shock layer), not the IBM — see LBM page Case 3                                                                                              |
-| Campaign `cylinder_finite_volume`            | Unit W+Q staging done and finite-volume physics tests in `tests/solver/finite_volume/test_continuum_ibm_physics.py`; full rollouts need explicit approval                                                                                         |
+| Campaign `cylinder_finite_volume`   | Unit W+Q staging done and finite-volume physics tests in `tests/solver/finite_volume/test_continuum_ibm_physics.py`; full rollouts need explicit approval                                                                       |
 
 Related: [DUGKS forcing follow-ups](dugks_compressible_forcing_followups.md)
 (dual lattices, HIT, Hermite campaign work).

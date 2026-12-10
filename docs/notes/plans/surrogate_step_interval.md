@@ -45,16 +45,16 @@ clock of every frame of its horizon, two tables `horizon_time` and `horizon_inde
 (consecutive training), a chunked block (spaced targets) and a micro-batch all see the
 right interval with no write-back. A state past the last frame repeats the last interval.
 
-| Where                                    | What it does                                                                          |
-| ---------------------------------------- | ------------------------------------------------------------------------------------- |
+| Where                                     | What it does                                                                          |
+| ----------------------------------------- | ------------------------------------------------------------------------------------- |
 | `NeurdeDataset._horizon_clock`            | the tables of a sample, from `recorded_times` and `recorded_steps`                    |
-| `NetworkSurrogate.horizon_step`          | the time and the solver steps from the state to the next frame                        |
-| `NetworkSurrogate.courant`               | `step_dt * c / dx`, `c` the reference speed of the velocity set                       |
-| `output: tendency`                       | the correction is the network output times the Courant number                         |
-| `time_conditioning: channel`             | the Courant number as one more constant input channel                                 |
-| `time_step`                              | replaces the tables with one step                                                     |
+| `NetworkSurrogate.horizon_step`           | the time and the solver steps from the state to the next frame                        |
+| `NetworkSurrogate.courant`                | `step_dt * c / dx`, `c` the reference speed of the velocity set                       |
+| `output: tendency`                        | the correction is the network output times the Courant number                         |
+| `time_conditioning: channel`              | the Courant number as one more constant input channel                                 |
+| `time_step`                               | replaces the tables with one step                                                     |
 | `steps_to_targets` (`neurde/data/sample`) | the model steps to each target, in frames when the tables exist; plan, chunk and eval |
-| `write_predictions_onto`                 | a surrogate with no population gets the time axis on its recorded clocks              |
+| `write_predictions_onto`                  | a surrogate with no population gets the time axis on its recorded clocks              |
 
 Found on the way, all fixed at the root.
 

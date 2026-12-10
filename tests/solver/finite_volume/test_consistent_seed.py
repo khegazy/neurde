@@ -646,10 +646,10 @@ def test_the_gas_seed_keeps_the_energy_of_the_initial_observables_in_every_frame
     """
     from tests.solver.finite_volume.transport.test_gas_flux_read import READ
     from tests.solver.finite_volume.transport.test_gas_realizability import (
-        run,
         totals,
         tube,
     )
+    from tests.support.finite_volume_solver import run_through_refusals
 
     hot, cold = "{density: 1.0, pressure: 1.0}", "{density: 0.125, pressure: 0.1}"
     solver, fields, limiter = tube(periodic=True, hot=hot, cold=cold, extra=READ)
@@ -663,7 +663,7 @@ def test_the_gas_seed_keeps_the_energy_of_the_initial_observables_in_every_frame
 
     solver, fields, limiter = tube(periodic=True, extra=READ)
     seeded = totals(solver, limiter, fields)
-    accepted, fields = run(solver, fields, 20)
+    accepted, fields = run_through_refusals(solver, fields, 20)
     after = totals(solver, limiter, fields)
     assert accepted == 20
     for name in ("density", "energy_density"):

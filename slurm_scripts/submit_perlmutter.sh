@@ -11,13 +11,18 @@
 # Example:
 #   bash slurm_scripts/submit_perlmutter.sh train --nodes 1 --time 12:00:00 \
 #       --qos regular -- case=testing/minimal model=learned_closure_mlp_f task=train_solver
+#
+# Environment:
+#   SLURM_ACCOUNT      The Slurm account to charge, or pass --account. With neither, Slurm uses
+#                      the default account of the user.
+#   NEURDE_LIBS_DIR    The directory of the libraries that create_env.sh built (default $PSCRATCH).
 
 set -euo pipefail
 
 PROJ_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 usage() {
-    sed -n '2,11p' "$0" >&2
+    sed -n '2,/^$/p' "$0" >&2
 }
 
 print_command() {
@@ -109,7 +114,7 @@ case "${app}" in
         ;;
 esac
 
-account=${SLURM_ACCOUNT:-m4790}
+account=${SLURM_ACCOUNT:-}
 partition=${PARTITION:-regular}
 qos=${QOS:-regular}
 nodes=1
@@ -266,7 +271,6 @@ export STAMP NEURDE_RUN_DIR
 
 sbatch_args=(
     --job-name="${job_name}"
-    --account="${account}"
     --constraint="${constraint}"
     --qos="${qos}"
     --nodes="${nodes}"
@@ -277,6 +281,9 @@ sbatch_args=(
     --cpus-per-task="${cpus_per_task}"
     --gpus-per-node="${gpus_per_node}"
 )
+if [ -n "${account}" ]; then
+    sbatch_args+=(--account="${account}")
+fi
 
 if [ "${single_rank}" -eq 1 ]; then
     sbatch_args+=(--ntasks=1)

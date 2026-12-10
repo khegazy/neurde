@@ -1,12 +1,10 @@
 ################# PLEASE READ ################
-# Path to you python executable with mpi4py installed
-# With whatever environment (conda/uv) you are using,
-# activate it and run `which python` to get the path
-PYTHON_EXECUTABLE="${PSCRATCH}/neurde/.venv/bin/python"
-# This will be the directory where ADIOS2 is installed
-# Not recommend to be in your home directory, as that has limited space
-# By default, it is set to /pscratch/sd/a/akiefer/projects/adios2_install
-INSTALL_PREFIX=${PSCRATCH}/adios2
+# NEURDE_LIBS_DIR (optional): the directory that holds the libraries built for neurde
+# (ADIOS2). The default is $PSCRATCH. Do not use your home directory, which has limited
+# space.
+# The python that builds ADIOS2 is the one of the .venv of this checkout.
+PYTHON_EXECUTABLE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/.venv/bin/python"
+INSTALL_PREFIX=${NEURDE_LIBS_DIR:-${PSCRATCH}}/adios2
 ##############################################
 
 ADIOS2_VERSION=2.12.0

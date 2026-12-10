@@ -244,8 +244,6 @@ website:
             href: tutorials/plugins.qmd
           - text: "---"
           - text: "Experiments"
-          - text: "Entropic learned closure"
-            href: experiments/entropic-learned-closure.qmd
           - text: "Neural equilibria"
             href: experiments/neural-equilibria.qmd
       - text: "Tools"
