@@ -56,40 +56,21 @@ links in the files do not depend on it after this step.
 
 ## 2. The documentation site
 
-The workflow `.github/workflows/docs.yaml` deploys `docs/_site` to Cloudflare Pages
-with `projectName: "kinet"`. That project, its domain and the two secrets belong to
-the personal Cloudflare account of the current maintainer. No file of the repository
-names the domain. The README and `pyproject.toml` give a `github.io` address, which
-does not match a Cloudflare deployment. The coworker who makes the public repository
-sets up its own Cloudflare project and secrets. The maintainer's account stays as it
-is, and its secrets do not move.
+The site is served by GitHub Pages from the public repository. The workflow
+`.github/workflows/docs.yaml` renders `docs/_site` in the job `build`, uploads it with
+`actions/upload-pages-artifact`, and the job `deploy` publishes it with
+`actions/deploy-pages`. No secret is needed. Cloudflare Pages is not used, and the
+maintainer's Cloudflare project stays as it is.
 
-The Cloudflare guide for this set-up is
-[Use Direct Upload with continuous integration](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/).
-The related pages are
-[Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)
-and [Custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/). The guide covers creating the Pages project,
-the API token and the GitHub secrets. This note does not repeat it. The workflow here
-is a Direct Upload one, because it renders the site itself and uploads `docs/_site`.
-The Git integration of Pages is not used.
+The address is `https://khegazy.github.io/neurde/`. It is the one that `pyproject.toml`
+(`documentation`) and the README row "Theory site" already hold, so those two need no change.
 
-What the guide leaves to the repository:
+A private repository cannot publish a Pages site on a free account, so the order is:
 
-1. **Project name.** Put the name of the new Pages project in `projectName`, or in a
-   repository variable that the workflow reads.
-2. **Secrets.** Add `CLOUDFLARE_API_TOKEN` (permission "Cloudflare Pages: Edit") and
-   `CLOUDFLARE_ACCOUNT_ID` to the new repository, as the guide says. The workflow
-   also reads `GITHUB_TOKEN`, which Actions provides.
-3. **The action.** The workflow uses `cloudflare/pages-action@v1`. Cloudflare marks
-   that action as deprecated and points to `cloudflare/wrangler-action`, whose
-   `command` is `pages deploy docs/_site --project-name=<name>`. The guide above shows
-   the current form. Change it in the same pull request, so that the first deployment
-   from the new repository uses the maintained action.
-4. **Domain.** Add the custom domain of the project in the Cloudflare dashboard, or
-   use the `<project>.pages.dev` address. Put the address in `pyproject.toml`
-   (`documentation`) and in the README row "Theory site".
-5. **First deployment.** Run the workflow by hand with `full` set, so that the site
-   renders every page, and open the site to check the links of section 1.
+1. **Make the repository public.**
+2. **Settings, Pages, Source: "GitHub Actions".** Without it the `deploy` job fails.
+3. **First deployment.** Run the workflow by hand with `full` set, so that the site renders
+   every page, and open the site to check the links of section 1.
 
 ## 3. Git remotes
 
