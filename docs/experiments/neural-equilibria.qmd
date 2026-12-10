@@ -144,7 +144,7 @@ The second stage of the shock tubes differs from what the authors wrote. These p
   that is large against the term's effect.
 
 The measurements and the run set are in
-[the research note](https://github.com/khegazy/kinet/blob/main/docs/notes/research/sod_instabilizer_total_variation.md).
+[the research note](https://github.com/<org>/neurde/blob/main/docs/notes/research/sod_instabilizer_total_variation.md).
 
 ## Not yet
 
