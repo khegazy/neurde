@@ -33,6 +33,13 @@ source scripts/dependencies/frontier/create_env.sh     # Frontier: Python 3.15, 
 source scripts/dependencies/perlmutter/create_env.sh   # Perlmutter: Python 3.12, CUDA torch, MPI mpi4py and h5py
 ```
 
+Both scripts take the extras options of `uv sync` (`--extra`, `--all-extras`, `--no-extra`). The GPU extra of the machine (`nvidia` on Perlmutter, `amd` on Frontier) is always installed, and the other one never is. With no options, Perlmutter installs `tracking`, and Frontier installs `dev`, `docs` and `tracking`. For example, every extra except `spectral`, or only the `dev` and `docs` extras:
+
+```bash
+source scripts/dependencies/perlmutter/create_env.sh --all-extras --no-extra spectral
+source scripts/dependencies/frontier/create_env.sh --extra dev --extra docs
+```
+
 `slurm_scripts/submit_frontier.sh` and `submit_perlmutter.sh` then load the same modules and use the `.venv` of the checkout. Two environment variables configure them. `NEURDE_LIBS_DIR` is the directory for the libraries that the scripts build (the AWS-OFI-RCCL plugin and the optional ADIOS2, Kokkos and ParaView). Frontier requires it, for example `/lustre/orion/<project>/scratch/$USER/libs`, and Perlmutter defaults to `$PSCRATCH`. `SLURM_ACCOUNT`, or `--account`, is the account that the submit scripts charge. With neither, Slurm uses your default account.
 
 [Quickstart](docs/tutorials/quickstart.qmd#install) has the details.
