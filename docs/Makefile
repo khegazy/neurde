@@ -18,8 +18,10 @@ help:
 	@echo "make check      - Check the links and anchors of the docs sources"
 	@echo "make clean      - Delete all generated artifacts and build folders"
 
-# The extensions are not tracked (docs/_extensions is ignored): install them once.
-extensions:
+# The extensions are not tracked (docs/_extensions is ignored): install them once. `quarto add`
+# reads the whole project, and reference/index.qmd includes _api_index.qmd, which `make api`
+# writes and git does not track, so the API reference comes first.
+extensions: api
 	quarto add --no-prompt mcanouil/quarto-typst-render@0.19.0
 	quarto add --no-prompt machow/quartodoc
 

@@ -61,12 +61,6 @@ jobs:
       - name: Set up Typst
         uses: typst-community/setup-typst@v4
 
-      - name: Install the Quarto extensions
-        run: |
-          cd docs
-          quarto add --no-prompt mcanouil/quarto-typst-render@0.19.0
-          quarto add --no-prompt machow/quartodoc
-
       - name: Compile the Slang shaders of the hero demo
         run: |
           uv run python scripts/install_slang.py
@@ -88,6 +82,14 @@ jobs:
           cd docs
           uv run quartodoc build --config _quartodoc.yml
           uv run quartodoc interlinks
+
+      # After the API reference: `quarto add` reads the whole project, and docs/reference/index.qmd
+      # includes _api_index.qmd, which `quartodoc build` writes and git does not track.
+      - name: Install the Quarto extensions
+        run: |
+          cd docs
+          quarto add --no-prompt mcanouil/quarto-typst-render@0.19.0
+          quarto add --no-prompt machow/quartodoc
 
       # The site that the last build rendered, with the manifest of the sources it shows.
       # A build of the same week renders the pages that changed and merges them into it
