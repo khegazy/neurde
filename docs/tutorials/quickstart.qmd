@@ -66,6 +66,13 @@ source scripts/dependencies/frontier/create_env.sh     # Python 3.15, ROCm torch
 source scripts/dependencies/perlmutter/create_env.sh   # Python 3.12, CUDA torch, MPI mpi4py and h5py
 ```
 
+Both scripts take the extras options of `uv sync`: `--extra <name>`, `--all-extras` and `--no-extra <name>`. The GPU extra of the machine is always installed (`nvidia` on Perlmutter, `amd` on Frontier) and the other one never is, so `--all-extras` does not hit the conflict between them. uv does not accept `--extra` together with `--all-extras`, so give one or the other. With no options, Perlmutter installs the `tracking` extra and Frontier installs `dev`, `docs` and `tracking`. For example, every extra except `spectral` on Perlmutter, or the `dev` and `docs` extras on Frontier:
+
+```bash
+source scripts/dependencies/<machine>/create_env.sh --all-extras --no-extra spectral
+source scripts/dependencies/<machine>/create_env.sh --extra dev --extra docs
+```
+
 The script loads the modules of the machine, runs `uv sync` with the GPU extra, and builds `mpi4py` and `h5py` from source against the Cray MPICH and the parallel HDF5 module. The Frontier script also builds the AWS-OFI-RCCL plugin. `slurm_scripts/submit_frontier.sh` and `submit_perlmutter.sh` load the same modules, export the environment of the machine and use the `.venv` of the checkout before they launch Python. Two environment variables configure the scripts. `NEURDE_LIBS_DIR` is the directory for the libraries that the scripts build: the AWS-OFI-RCCL plugin and the optional ADIOS2, Kokkos and ParaView. Frontier requires it, for example `/lustre/orion/<project>/scratch/$USER/libs`, and Perlmutter defaults to `$PSCRATCH`. `SLURM_ACCOUNT`, or the `--account` flag of the submit scripts, is the account to charge. With neither, Slurm uses the default account of the user. Set both before `create_env.sh` and before a submit:
 
 ```bash
