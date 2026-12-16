@@ -246,6 +246,14 @@ If you use neurde, please cite:
   primaryClass={cs.LG},
   url={https://arxiv.org/abs/2501.06933},
 }
+
+@inproceedings{benitez2026entropic,
+  title={Learning the Entropic Relaxation: Stable Coarse-Grid Emulation with Neural Discrete Equilibrium},
+  author={Lara Benitez, J. Antonio and Hegazy, Kareem and Kratsios, Anastasis and Dokmani{\'c}, Ivan and de Hoop, Maarten V. and Mahoney, Michael W.},
+  booktitle={Advances in Neural Information Processing Systems},
+  year={2026},
+  url={https://neurips.cc/virtual/2026/poster/152770},
+}
 ```
 
 ## License
