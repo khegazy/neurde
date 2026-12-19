@@ -60,7 +60,6 @@ class Validation:
         process_config: The process of the run.
         results_dir: The directory of the by-dataset CSV files.
         logger: The logger of the run.
-        mask: The fluid-cell mask of the scoring. None until the trainer sets it.
     """
 
     def __init__(
@@ -81,7 +80,6 @@ class Validation:
         self.process_config = process_config
         self.results_dir = results_dir
         self.logger = logger
-        self.mask: torch.Tensor | None = None
 
     def resize(self, model: DistributedNeurdeModel) -> None:
         """
@@ -141,7 +139,6 @@ class Validation:
                 None,
                 loss_fxn=self.loss_fxn,
                 process_config=self.process_config,
-                eval_mask=self.mask,
                 equilibrium_reconstructor=self.reconstructor,
             )
             sampler = loader.sampler

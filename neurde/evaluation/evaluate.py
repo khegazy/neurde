@@ -23,6 +23,7 @@ from neurde.simulation.access import solver_of
 from neurde.solver.base import BaseSolver
 from neurde.solver.lbm.compile_layout import eager_solver_step
 from neurde.solver.surrogate.solver import SurrogateSolver
+from neurde.training.loss_mask import loss_mask_for_step
 
 if TYPE_CHECKING:
     from neurde import DistributedNeurdeModel
@@ -40,7 +41,6 @@ def evaluate(
     functions: Metrics | None,
     process_config: ProcessConfig,
     loss_fxn: Metrics | None = None,
-    eval_mask: torch.Tensor | None = None,
     equilibrium_reconstructor: EquilibriumReconstructor | None = None,
 ) -> dict[str, np.ndarray]:
     """
@@ -58,7 +58,6 @@ def evaluate(
             ``is_distributed`` flag sums the results over the ranks.
         loss_fxn: The loss metrics. ``None`` computes no loss. With a loss, the result
             has the key ``loss`` and one key for each term.
-        eval_mask: The mask passed to ``loss_fxn``. ``functions`` does not receive it.
         equilibrium_reconstructor: Completes each sample before the forward pass.
             ``None`` skips the completion.
 
@@ -82,7 +81,6 @@ def evaluate(
         functions,
         process_config,
         loss_fxn=loss_fxn,
-        eval_mask=eval_mask,
         equilibrium_reconstructor=equilibrium_reconstructor,
     ).values()
     return results
@@ -94,7 +92,6 @@ def evaluate_groups(
     functions: Metrics | None,
     process_config: ProcessConfig,
     loss_fxn: Metrics | None = None,
-    eval_mask: torch.Tensor | None = None,
     equilibrium_reconstructor: EquilibriumReconstructor | None = None,
 ) -> dict[int, dict[str, np.ndarray]]:
     """
@@ -127,7 +124,6 @@ def evaluate_groups(
             ``is_distributed`` flag sums the results over the ranks.
         loss_fxn: The loss metrics. ``None`` computes no loss. With a loss, each result
             has the key ``loss`` and one key for each term.
-        eval_mask: The mask passed to ``loss_fxn``. ``functions`` does not receive it.
         equilibrium_reconstructor: Completes each sample before the forward pass.
             ``None`` skips the completion.
 
@@ -228,7 +224,7 @@ def evaluate_groups(
                 loss, loss_batch_results = loss_fxn(
                     supervised,
                     model=model,
-                    mask=eval_mask,
+                    mask=loss_mask_for_step(model, supervised),
                     for_training=False,
                 )
                 eval_results["loss"] = eval_results["loss"] + loss * batch_size

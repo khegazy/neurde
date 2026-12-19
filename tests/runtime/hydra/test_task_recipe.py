@@ -210,6 +210,23 @@ def test_a_closure_task_is_scored_on_the_equilibrium_of_the_distribution_it_trai
         assert train_task(run_cfg).train.dataset.target_dists == expected
 
 
+@pytest.mark.parametrize(
+    ("case", "task", "masked"),
+    [
+        (CYLINDER, "train_closure", True),
+        (CYLINDER, "train_solver", False),
+        (TGV, "train_collision", False),
+    ],
+)
+def test_a_component_task_on_a_case_with_obstacles_counts_the_fluid_cells_only(
+    case: str, task: str, masked: bool
+) -> None:
+    """A component has no solver, so the dataset gives the loss the fluid cells."""
+    overrides = ["task.population=G"] if task == "train_closure" else []
+    dataset = train_task(compose_case(case, overrides, task=task)).train.dataset
+    assert (dataset.target_obstacles == ["fluid_mask"]) == masked
+
+
 def test_a_closure_task_refuses_a_distribution_the_model_does_not_learn() -> None:
     with pytest.raises(ValueError, match="does not learn"):
         compose_case(CYLINDER, ["task.population=F"], task="train_closure")
