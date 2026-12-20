@@ -246,7 +246,7 @@ def test_the_import_of_the_module_fills_the_class_registries_before_any_build() 
         cwd=REPO_ROOT,
     )
 
-    assert json.loads(done.stdout.splitlines()[-1]) == [True, True, 16, 6, 10]
+    assert json.loads(done.stdout.splitlines()[-1]) == [True, True, 16, 6, 11]
 
 
 def test_the_renormalizations_that_ship_are_the_ones_the_page_lists() -> None:
@@ -257,6 +257,7 @@ def test_the_renormalizations_that_ship_are_the_ones_the_page_lists() -> None:
         "density_exponential",
         "density_weighted_exponential",
         "energy_softmax",
+        "energy_softmax_flux_correction",
         "softmax_mass",
         "linear_mass_correction",
         "conservative_projection",

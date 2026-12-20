@@ -72,6 +72,7 @@ forms of the registry follow.
 | `linear_mass_correction` | $w_q\,(\rho + z_q - \sum_p w_p z_p)$ | the mass $\rho$, with no sign constraint |
 | `conservative_projection` | $\hat f_q + [M^\top (M M^\top)^{-1}(m - M \hat f)]_q$ | the mass and the momentum, with no sign constraint |
 | `softmax_momentum_correction` | $\rho\, \mathrm{softmax}_q(z_q + \log w_q) + w_q\, \mathbf{c}_q \cdot \Delta\mathbf{p} / T$ | the mass, with no sign constraint. The momentum too when $\sum_q w_q \mathbf{c}_q \mathbf{c}_q = T I$ |
+| `energy_softmax_flux_correction` | $s_q + [M^\top (M M^\top)^{-1}(m_E - M s)]_q$ | the energy $2\rho E$ and its flux $2(\rho E + p)\mathbf{u}$, with no sign constraint |
 
 : The other output forms. {#tbl-other-output-forms}
 
@@ -80,6 +81,14 @@ moment map of the lattice, with the rows $1$ and $\mathbf{c}_q$. $m = (\rho, \rh
 target moment. $\Delta\mathbf{p} = \rho\mathbf{u} - \sum_q \mathbf{c}_q f_q$ is the momentum that the softmax
 leaves. `conservative_projection` is the smallest correction in the Euclidean norm of the
 populations.
+
+In `energy_softmax_flux_correction`, $s_q$ is the output of `energy_softmax`. The target moment is
+$m_E = (2\rho E,\; 2(\rho E + p)\mathbf{u})$, with the pressure $p = \rho R T$. The softmax already
+has the sum, so the correction changes the first moment only. The energy equilibrium of the gas
+has that first moment. A closure that does not carry it moves energy between cells at the
+wrong rate. The error matters most in a cell where $\rho E$ is small.
+The correction is the same smallest one in the Euclidean norm as that of
+`conservative_projection`. It is a fixed matrix of the lattice, and it needs no solve.
 
 The last coefficient layer of the network starts at zero for every form but `identity` and
 `conservative_projection`. At $z = 0$ the output equals the last column of @tbl-output-forms for the forms of that table.

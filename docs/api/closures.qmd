@@ -123,7 +123,7 @@ type validates a mapping through the registry of its union and keeps the model t
 | `VECTOR_RENORMALIZATION_REGISTRY`             | The dict of the vector renormalization classes by name. `register_vector_equilibrium_renormalization` fills it.                        |
 
 The built-in scalar renormalizations are `identity`, `exponential`, `weighted_exponential`,
-`density_exponential`, `density_weighted_exponential`, `energy_softmax`, `softmax_mass`, `linear_mass_correction`, `conservative_projection` and `softmax_momentum_correction`.
+`density_exponential`, `density_weighted_exponential`, `energy_softmax`, `energy_softmax_flux_correction`, `softmax_mass`, `linear_mass_correction`, `conservative_projection` and `softmax_momentum_correction`.
 The only vector renormalization that ships is `identity`.
 
 The reference holds the fields and the docstring of each name: see the

@@ -12,6 +12,7 @@ from neurde.equilibrium_closures.learned.renormalization import (
     DensityExponential,
     DensityWeightedExponential,
     EnergySoftmax,
+    EnergySoftmaxFluxCorrection,
     SoftmaxMass,
 )
 from neurde.fields import Fields
@@ -213,3 +214,64 @@ def test_the_energy_softmax_is_finite_where_the_weights_of_the_lattice_are_not_p
     )
 
     assert torch.isfinite(populations).all()
+
+
+@pytest.mark.parametrize("gamma", [None, 1.4])
+def test_the_flux_correction_gives_the_sum_and_the_flux_of_the_gas(
+    gamma: float | None,
+) -> None:
+    """Whatever the network said, on a shifted lattice, the populations sum to
+    ``2 rho E`` and their first moment is ``2 (rho E + p) u`` with ``p = rho R T``."""
+    torch.manual_seed(0)
+    grid = (4, 3)
+    shifted = lattice("D2Q9", shifts=[0.55, 0.0], use_static_weights=False)
+    variables = _gas_variables(grid, gamma)
+    renormalization = EnergySoftmaxFluxCorrection(
+        lattice=shifted,
+        physics_parameters={"Cv": 2.5, "R_specific": 1.0},
+        numeric=CPU64,
+        label="G",
+        mass_observable="density",
+    )
+
+    populations, extra = renormalization(
+        torch.randn(2, 9, *grid, dtype=torch.float64), variables
+    )
+
+    heat_capacity = 2.5 if gamma is None else 1.0 / (gamma - 1.0)
+    density, velocity = variables["density"], variables["velocity"]
+    temperature = variables["temperature"]
+    energy = heat_capacity * temperature + 0.5 * velocity.square().sum(
+        dim=1, keepdim=True
+    )
+    assert extra == {}
+    torch.testing.assert_close(
+        populations.sum(dim=1, keepdim=True), 2.0 * density * energy
+    )
+    flux = torch.einsum("bq...,qd->bd...", populations, shifted.velocities.double())
+    torch.testing.assert_close(
+        flux, 2.0 * (density * energy + density * temperature) * velocity
+    )
+
+
+def test_the_flux_correction_moves_the_softmax_only_along_the_conserved_moments() -> (
+    None
+):
+    """The correction lies in the span of the rows ``1`` and ``c`` of the lattice, so the
+    network alone decides the part of the populations outside that span."""
+    torch.manual_seed(2)
+    grid = (4, 3)
+    variables = _gas_variables(grid)
+    raw = torch.randn(2, 9, *grid, dtype=torch.float64)
+    corrected = _renormalization(EnergySoftmaxFluxCorrection, Cv=2.5)
+    plain = _renormalization(EnergySoftmax, Cv=2.5)
+
+    difference = corrected(raw, variables)[0] - plain(raw, variables)[0]
+
+    d2q9 = lattice("D2Q9")
+    moment_map = torch.cat(
+        [torch.ones(1, 9, dtype=torch.float64), d2q9.velocities.double().T]
+    )
+    moments = torch.einsum("mq,bq...->bm...", moment_map, difference)
+    rebuilt = torch.einsum("qm,bm...->bq...", torch.linalg.pinv(moment_map), moments)
+    torch.testing.assert_close(rebuilt, difference)
