@@ -85,7 +85,9 @@ has this form. The network replaces the iterative solve with one forward pass.
 ### What the form assumes
 
 - The target is a function of the observables of one cell. The network reads no neighbour, and
-  every cell uses the same weights.
+  every cell uses the same weights. The equilibrium is therefore cell-local: a boundary or a
+  fixed region asks it for its own cells and does not evaluate the grid. A method that reads
+  neighbours, as `cnn_lambda` and `vit_lambda` do, is evaluated on the grid.
 - The basis branch runs once for each call, on the $Q$ lattice velocities. The cost for
   each cell is the cost of the coefficient branch.
 - The basis branch reads the lattice velocities of the run, with the shift added. The

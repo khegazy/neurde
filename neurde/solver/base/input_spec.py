@@ -112,6 +112,22 @@ class InputSpec:
     input_dist_calculator: Calculator | None
     input_variable_calculator: Calculator | None
 
+    @property
+    def pointwise(self) -> bool:
+        """
+        Whether the features of a cell are a function of the fields of that cell alone.
+
+        A calculator that differentiates reads the neighbours of the cell.
+        """
+        return all(
+            calculator.pointwise
+            for calculator in (
+                self.input_dist_calculator,
+                self.input_variable_calculator,
+            )
+            if calculator is not None
+        )
+
     def feature_channels(self, dims: ChannelDims) -> int:
         """
         Count the channels of the concatenated features.

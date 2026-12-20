@@ -14,7 +14,7 @@ others.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import torch
 from torch import nn
@@ -72,7 +72,16 @@ class EquilibriumMethod[ConfigT: MethodConfigBase](nn.Module, ABC):
 
     ``LearnedEquilibrium`` runs a method before the renormalization. A subclass
     implements ``forward``.
+
+    Attributes:
+        cell_local: Whether the output of a cell is a function of the features of that
+            cell alone. A network that reads neighbours, as a convolution or an
+            attention layer does, sets it to ``False``. So does one that reads
+            statistics of the batch. The equilibrium of a cell-local method can be
+            asked for a set of cells without being asked for the grid.
     """
+
+    cell_local: ClassVar[bool] = False
 
     def _align_features(self, features: torch.Tensor) -> torch.Tensor:
         """Move *features* to the device and dtype of the method's parameters."""

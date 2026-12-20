@@ -242,10 +242,15 @@ class BaseCalculator[C](ABC):
         label: The tag that a case names the calculator by. ``@register_calculator``
             sets it.
         Config: The config model that builds this calculator, tagged ``label``.
+        pointwise: Whether the output of a cell is a function of the inputs of that cell
+            alone. A calculator that differentiates by the host's spatial derivative
+            sets it to ``False``. A learned closure whose features come from such a
+            calculator is not cell-local.
     """
 
     label: ClassVar[str]
     Config: ClassVar[type[CalculatorConfig]]
+    pointwise: ClassVar[bool] = True
 
     config: C
     featurize: bool

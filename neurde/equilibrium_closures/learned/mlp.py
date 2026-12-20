@@ -13,7 +13,7 @@ imports it, so a new method adds a file and does not edit a switch.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import torch
 import torch.nn as nn
@@ -83,6 +83,7 @@ class MLPMethod(EquilibriumMethod[MLPMethodConfig]):
     """
 
     model_config: MLPMethodConfig
+    cell_local: ClassVar[bool] = True
 
     def __init__(
         self,

@@ -60,6 +60,10 @@ class LearnedEquilibrium(LearnedComponent, BaseEquilibrium[LearnedClosure]):
     selects the vector renormalization. An unknown method or renormalization name
     raises ``ValueError``.
 
+    The equilibrium is cell-local when the method is and the input features are pointwise
+    (``cell_local`` of the method, ``pointwise`` of the input spec). A fixed region then
+    asks it for its own cells and not for the grid.
+
     Args:
         population_label: Label of the population that the equilibrium belongs to.
         model_config: The learned closure config.
@@ -143,6 +147,7 @@ class LearnedEquilibrium(LearnedComponent, BaseEquilibrium[LearnedClosure]):
         )
         method.initialize_for_renormalization(self.renormalization_name)
         self.method = method
+        self.cell_local = method.cell_local and self.input_spec.pointwise
 
         if self.output_layout == "vector_2":
             self.renormalization = get_vector_equilibrium_renormalization(

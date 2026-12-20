@@ -11,6 +11,9 @@ import torch
 from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
 from neurde.equilibrium_closures.learned.mlp import MLPMethod
 from neurde.fields import Fields
+from neurde.utils.cell_set import CellSet
+from tests.support.ibm import varied_lattice_fields
+from tests.support.obstacles import cylinder
 from tests.support.solvers import learned_equilibrium_for
 
 COMPRESSIBLE = "testing/minimal_compressible"
@@ -152,3 +155,49 @@ def test_the_dimensionless_input_transform_reads_log_density_speed_over_sound_an
     torch.testing.assert_close(out, expected)
     with pytest.raises(ValueError, match="needs 4 channels"):
         compressible_dimensionless(features[:, :3], 2)
+
+
+def test_a_learned_equilibrium_of_pointwise_features_is_solved_on_its_cells_alone() -> (
+    None
+):
+    """A fixed region reads the equilibrium of a few solid cells. The network of a cell
+    does not see the others, so the cells give what the grid gives at the same cells."""
+    grid = (16, 16)
+    model = learned_equilibrium_for(COMPRESSIBLE, *SMALL_MLP, population="G", grid=grid)
+    cells = CellSet.from_mask(cylinder([8, 8], 3, grid=grid).mask)
+    assert model.cell_local
+
+    for seed in (0, 1):
+        fields = varied_lattice_fields(grid, seed=seed)
+        alone = model.at_cells(fields.observables, cells, like=fields, context="test")
+        model.cell_local = False
+        on_grid = model.at_cells(fields.observables, cells, like=fields, context="test")
+        model.cell_local = True
+
+        torch.testing.assert_close(alone, on_grid, rtol=1e-12, atol=1e-14)
+
+
+def test_a_learned_equilibrium_is_never_remembered_between_calls() -> None:
+    """The weights change, so the equilibrium of a cell that nothing else fixes is not
+    kept: ``fixed_by`` stays false whatever the caller holds."""
+    model = learned_equilibrium_for(COMPRESSIBLE, *SMALL_MLP, population="G")
+
+    assert model.cell_local
+    assert not model.fixed_by(["density", "velocity", "temperature"])
+
+
+def test_a_learned_equilibrium_that_differentiates_its_features_is_not_cell_local() -> (
+    None
+):
+    """A vorticity feature is a difference over the neighbours of the cell."""
+    model = learned_equilibrium_for(
+        COMPRESSIBLE,
+        *SMALL_MLP,
+        "~model.equilibrium_closure.G.input_observables",
+        "+model.equilibrium_closure.G.input_observables="
+        "[density,velocity,temperature,vorticity]",
+        population="G",
+    )
+
+    assert not model.input_spec.pointwise
+    assert not model.cell_local
