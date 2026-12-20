@@ -19,8 +19,8 @@ Per-step ordering:
 - ``advect``: fills the ghost cells of the walls, streams (``self.transport``), then lets
   the physics correct the stream.
 - The shared step template then calls ``_single_step_domain_faces`` for the domain-face
-  boundary conditions and ``_single_step_post_stream`` for the obstacles. Both are eager.
-  A case without any stays in the compiled step.
+  boundary conditions and ``_single_step_post_stream`` for the obstacles. Both are in the
+  compiled step. The continuum IBM manager keeps its own eager stages.
 """
 
 from __future__ import annotations
@@ -448,7 +448,8 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         """
         Apply the domain-face BCs, including the absorbing sponge.
 
-        The BCs run eager. A case without any stays in the compiled step.
+        The BCs are in the compiled step. A face BC that must run eagerly, as the halo
+        exchange and the absorbing sponge do, says so itself.
 
         Args:
             fields: The carrier after the stream.
@@ -460,9 +461,8 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
             return fields
         return self._apply_domain_faces(fields)
 
-    @torch.compiler.disable
     def _apply_domain_faces(self, fields: Fields) -> Fields:
-        """The face BCs, eager: they use ``equilibria``."""
+        """The face BCs."""
         assert self.boundary_conditions is not None
         self.compute_observables(fields)
         fields = self.boundary_conditions(self, fields)
@@ -474,7 +474,8 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         """
         Apply the link-wall obstacles and the continuum IBM fills after the stream.
 
-        They run eager. A case without obstacles stays in the compiled step.
+        They are in the compiled step. The continuum IBM manager has eager stages of its
+        own, and each is marked where it is defined.
 
         Args:
             fields: The carrier after the stream.
@@ -486,9 +487,8 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
             return fields
         return self._apply_obstacles(fields)
 
-    @torch.compiler.disable
     def _apply_obstacles(self, fields: Fields) -> Fields:
-        """The obstacle conditions after stream, eager."""
+        """The obstacle conditions after stream."""
         if (walls := self.obstacles.walls) is not None:
             self.compute_observables(fields)
             fields = walls.apply_post_stream(self, fields)

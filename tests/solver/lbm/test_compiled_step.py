@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """A compiled LBM step is whole: nothing a step does makes Dynamo split it into graphs
 (each split is a graph of its own, with eager code and a gradient sum between them), and
-the FLOPs it counts are the eager run's. Dynamo alone captures here, so no compiler
+the FLOPs it counts are the eager run's. A step with a wall obstacle is whole
+too, and so is one with domain faces. Dynamo alone captures here, so no compiler
 toolchain is needed (`tests.support.externals.dynamo_graphs`)."""
 
 from __future__ import annotations
@@ -20,6 +21,25 @@ CASES = {
     "shallow-water": ("testing/minimal_swe", *SMALL),
     "levermore-g": ("testing/minimal_compressible", *SMALL),
     "sod": ("sod/subsonic", "case.discretization.spatial.grid=[16,5]", SMALL[1]),
+    "cylinder-wall": (
+        "acoustic/flow_cylinder",
+        "case.discretization.spatial.grid=[100,60]",
+        "case.obstacles.0.center.cell=[30,30]",
+        "case.obstacles.0.radius=6",
+        "case.physics.forcing_term.sources.0.position.cell=[80,15]",
+        SMALL[1],
+    ),
+    "cylinder-faces": (
+        "flow_around_objects/cylinder_acoustic",
+        "case.discretization.spatial.grid=[120,80]",
+        "case.obstacles.0.center.cell=[40,40]",
+        "case.obstacles.0.radius=8",
+        "~case.boundary_conditions.x.high.absorbing",
+        "~case.boundary_conditions.x.low.absorbing",
+        "~case.boundary_conditions.y.high.absorbing",
+        "~case.boundary_conditions.y.low.absorbing",
+        SMALL[1],
+    ),
 }
 
 
@@ -73,7 +93,15 @@ def test_a_compiled_step_counts_the_flops_an_eager_one_does(
     assert compiled == eager
 
 
-@pytest.mark.parametrize("case", CASES.values(), ids=CASES.keys())
+# The obstacle and face stages read the integer clock (`time_index`) of the carrier through
+# `CellSet.gather_observables`. Dynamo guards on its value, and makes it dynamic after one
+# retrace. A step with those stages is therefore traced twice, and not more often: the
+# warm test above holds that.
+@pytest.mark.parametrize(
+    "case",
+    [v for k, v in CASES.items() if not k.startswith("cylinder")],
+    ids=[k for k in CASES if not k.startswith("cylinder")],
+)
 def test_a_compiled_step_is_traced_once(
     case: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
 ) -> None:
