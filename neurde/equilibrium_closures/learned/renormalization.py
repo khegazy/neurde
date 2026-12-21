@@ -5,9 +5,9 @@ Define the equilibrium renormalizations that map a method output to populations.
 
 ``EquilibriumRenormalization`` is the base, with its registry. The members are
 ``identity``, ``exponential``, ``weighted_exponential``, ``density_exponential``,
-``density_weighted_exponential``, ``energy_softmax``, ``softmax_mass``,
-``linear_mass_correction``, ``conservative_projection`` and
-``softmax_momentum_correction``.
+``density_weighted_exponential``, ``energy_softmax``,
+``energy_softmax_flux_correction``, ``softmax_mass``, ``linear_mass_correction``,
+``conservative_projection`` and ``softmax_momentum_correction``.
 
 The file is separate from the methods. The method and the renormalization are two stages
 that ``LearnedEquilibrium`` composes independently. Only ``learned.equilibrium`` imports
@@ -141,10 +141,9 @@ class EquilibriumRenormalization(nn.Module, ABC):
         return torch.cat([density, density * velocity], dim=1)
 
     def _project_onto_conserved_moments(
-        self, f_hat: Tensor, variables: Mapping[str, Tensor]
+        self, f_hat: Tensor, target_moments: Tensor
     ) -> Tensor:
         """Add the smallest correction that gives the populations the target moments."""
-        target_moments = self._get_target_moments(variables, f_hat)
         moment_matrix = self._conserved_moment_matrix.to(
             device=f_hat.device,
             dtype=f_hat.dtype,
@@ -402,6 +401,45 @@ class EnergySoftmax(EquilibriumRenormalization):
         return torch.softmax(raw_output + log_weights, dim=1) * scale, {}
 
 
+@register_equilibrium_renormalization("energy_softmax_flux_correction")
+class EnergySoftmaxFluxCorrection(EnergySoftmax):
+    """
+    The energy softmax plus an additive correction of the energy flux.
+
+    The softmax gives the sum ``2 rho E`` and leaves the first moment free. The
+    correction is the smallest one, in the Euclidean norm of the populations, that gives
+    the first moment its value ``2 (rho E + p) u`` at the equilibrium of the gas, with
+    the pressure ``p = rho R T``. It keeps the sum. The correction does not keep the
+    populations positive.
+    """
+
+    def forward(
+        self, raw_output: Tensor, variables: Mapping[str, Tensor]
+    ) -> tuple[Tensor, dict[str, Tensor]]:
+        """
+        Return the energy softmax with the energy flux corrected.
+
+        Args:
+            raw_output: The method output, shape ``(B, Q, *spatial)``.
+            variables: The observables, by name.
+
+        Returns:
+            The equilibrium populations, shape ``(B, Q, *spatial)``, and the extra
+            outputs of the renormalization. The extra outputs are empty here.
+        """
+        softmax, _ = super().forward(raw_output, variables)
+        density = self._get_density(variables, softmax)
+        velocity = self._get_velocity(variables, softmax)
+        temperature = self._get_temperature(variables, softmax)
+        gas_constant = self._to_reference(
+            self.physics_parameters.get("R_specific", 1.0), softmax
+        )
+        energy = softmax.sum(dim=1, keepdim=True)
+        flux = (energy + 2.0 * density * gas_constant * temperature) * velocity
+        target_moments = torch.cat([energy, flux], dim=1)
+        return self._project_onto_conserved_moments(softmax, target_moments), {}
+
+
 @register_equilibrium_renormalization("softmax_mass")
 class SoftmaxMass(EquilibriumRenormalization):
     """
@@ -485,7 +523,8 @@ class ConservativeProjection(EquilibriumRenormalization):
         """
         weights, _ = self._get_weights(variables, raw_output)
         f_hat = weights * torch.exp(raw_output)
-        return self._project_onto_conserved_moments(f_hat, variables), {}
+        target_moments = self._get_target_moments(variables, f_hat)
+        return self._project_onto_conserved_moments(f_hat, target_moments), {}
 
 
 @register_equilibrium_renormalization("softmax_momentum_correction")

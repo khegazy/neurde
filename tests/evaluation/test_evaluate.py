@@ -51,7 +51,6 @@ def _evaluate(
         None,
         trainer.process_config,
         loss_fxn=trainer.loss_fxn,
-        eval_mask=trainer.validation.mask,
     )
 
 
@@ -149,7 +148,6 @@ def test_a_mixture_loader_is_refused_by_evaluate_and_scored_by_evaluate_groups(
         None,
         trainer.process_config,
         loss_fxn=trainer.loss_fxn,
-        eval_mask=trainer.validation.mask,
     )
     assert sorted(groups) == [0, 1]
 

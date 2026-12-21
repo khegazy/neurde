@@ -57,7 +57,6 @@ from neurde.training.fitting import fit_learned_models
 from neurde.training.flop_tracking import TrainingFlops
 from neurde.training.forward_loss import MicroBatchGradEngine
 from neurde.training.gradient_clipping import GradientClipping
-from neurde.training.loss_mask import live_bulk_mask
 from neurde.training.optimizer_factory import build_optimizer
 from neurde.training.resume import (
     capture_rng_state,
@@ -364,10 +363,6 @@ class TrainerClass:
         core = model.module if isinstance(model, DistributedDataParallel) else model
         if isinstance(core, BaseSolver):
             core.runtime.suppress_rollout_logs = True
-
-        # Fluid cells only: loss uses the solver ``bulk_mask`` (from
-        # ``WallManager`` via ``fields.obstacles``), not dataset mesoscopic.
-        self.validation.mask = live_bulk_mask(model)
 
         # Get optimizer
         self.optimizer = build_optimizer(model, self.deps.train_config.optimizer)

@@ -89,7 +89,9 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
         The dataset keys ``conditions``, ``input_dists``, ``target_dists``,
         ``input_observables``, ``target_observables``, ``input_mesoscopic`` and
         ``target_mesoscopic``, and ``input_obstacles`` for a surrogate that reads
-        obstacle fields. The dict is empty for a finite-volume case.
+        obstacle fields. A component task on a case with obstacles also has
+        ``target_obstacles: [fluid_mask]``, because a component has no solver to give
+        the loss its fluid cells. The dict is empty for a finite-volume case.
 
     Raises:
         ValueError: If the model learns a closure for a population that the physics does
@@ -125,6 +127,10 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
         "input_mesoscopic": [],
         "target_mesoscopic": [],
     }
+    if label in ("train_closure", "train_collision") and OmegaConf.select(
+        cfg, "case.obstacles"
+    ):
+        keys["target_obstacles"] = ["fluid_mask"]
     if label in ("train_collision", "eval_collision"):
         keys |= {
             "target_dists": [],

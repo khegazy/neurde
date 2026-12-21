@@ -53,7 +53,6 @@ def test_a_surrogate_trains_and_evaluates_on_a_cfl_driven_rollout(
         None,
         trainer.process_config,
         loss_fxn=trainer.loss_fxn,
-        eval_mask=trainer.validation.mask,
     )
 
     assert math.isfinite(loss)

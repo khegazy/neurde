@@ -67,7 +67,6 @@ def test_a_trainer_without_recorded_equilibria_learns_what_it_would_have_with_th
             None,
             trainer.process_config,
             loss_fxn=trainer.loss_fxn,
-            eval_mask=trainer.validation.mask,
             equilibrium_reconstructor=trainer.equilibrium_reconstructor,
         )
 

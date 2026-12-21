@@ -28,6 +28,7 @@ _ZERO_INIT_COEFF_RENORMALIZATIONS = frozenset(
         "density_exponential",
         "density_weighted_exponential",
         "energy_softmax",
+        "energy_softmax_flux_correction",
         "linear_mass_correction",
         "softmax_mass",
         "weighted_exponential",
@@ -42,8 +43,8 @@ def renormalization_zero_inits_coeff_output(renormalization: str) -> bool:
 
     ``raw_output`` must start at zero before a positive renormalization. These are
     ``exponential``, ``density_exponential``, ``density_weighted_exponential``,
-    ``energy_softmax``, ``linear_mass_correction``, ``softmax_mass``,
-    ``weighted_exponential`` and ``softmax_momentum_correction``.
+    ``energy_softmax``, ``energy_softmax_flux_correction``, ``linear_mass_correction``,
+    ``softmax_mass``, ``weighted_exponential`` and ``softmax_momentum_correction``.
 
     Args:
         renormalization: Registered name of the renormalization.

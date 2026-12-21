@@ -429,6 +429,9 @@ def renormalization_forward_flops(
         return 4 * n * q
     if name == "energy_softmax":
         return 8 * n * q + 4 * n * d
+    if name == "energy_softmax_flux_correction":
+        m = 1 + d
+        return 8 * n * q + 4 * n * d + 2 * n * q + 4 * m * n * q + 4 * n * d
     if name == "softmax_mass":
         return 6 * n * q
     if name == "linear_mass_correction":

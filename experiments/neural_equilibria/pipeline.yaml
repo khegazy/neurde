@@ -121,7 +121,7 @@ definitions:
   # units, on the same 3001 cells, is about 1e8. On the subsonic shock tube the scales 1e8 and
   # 1e9 held the forecast finite to 1000 steps and smooth in every checkpoint of two starts,
   # where the stage without the term failed at 150 steps or noisier; 1e7 was too weak and 1e10
-  # smoothed away accuracy (docs/notes/research/sod_instabilizer_total_variation.md). That was
+  # smoothed away accuracy (docs/notes/research/sod_instability_total_variation.md). That was
   # measured on a fixed window of 25 steps at a right density of 1.8, not on the curricula
   # below, and the transonic scale is the authors' weight converted, not measured.
   tvd_on: &tvd_on
