@@ -250,14 +250,12 @@ stages:
 
   # Trained as the paper trains it: the same two stages, on the same steps, as LB+learned closure, the
   # network predicting the post-collision populations of F and of G (scored on the populations
-  # themselves), with the case's collision replaced by plain BGK (a learned F relaxes by
-  # itself).
+  # themselves). The network relaxes every population, so the case's collision is not
+  # built.
   - name: corbetta_static
     task: train_solver
     fixed_overrides: &corbetta
       - model=corbetta
-      - ++case.collision=null
-      - "++case.collision={type: BGK}"
       - scheduler=step_lr
       - optimizer.lr=1.0e-3
       - task.train.dataset.batch_size=8
@@ -277,8 +275,6 @@ stages:
     task: train_solver
     fixed_overrides:
       - model=corbetta
-      - ++case.collision=null
-      - "++case.collision={type: BGK}"
       - scheduler=step_lr
       - optimizer.lr=1.0e-4
       - task.train.loop.curriculum.pred_lengths=[25]
@@ -300,8 +296,6 @@ stages:
     task: eval
     fixed_overrides:
       - model=corbetta
-      - ++case.collision=null
-      - "++case.collision={type: BGK}"
     axes:
       - points:
           - { <<: *sod_subsonic, task.eval.forecast.times: *times_sod }

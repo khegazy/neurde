@@ -53,8 +53,8 @@ The [grid](#the-grid) cell shows it for a misspelt `resolution`.
 
 `SolverRunConfig` also checks the relations between its fields. A track must match its function. A
 binding on a source must name a declared `control_id`. A learned collision refuses a forcing term and
-a subgrid closure. Its properties `deploy`, `stabilizer`, `equilibrium_closures`,
-`learned_collisions` and `case_path` say what the run executes.
+a subgrid closure. Its properties `deploy`, `collision`, `equilibrium_closures` and
+`case_path` say what the run executes.
 
 A case has more blocks than this module holds. They are config models of other concepts:
 

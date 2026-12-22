@@ -111,6 +111,9 @@ from neurde.solver.lbm.collisions.kbc.kbc import (
     KBC,
     LearnedKBC,
 )
+from neurde.solver.lbm.collisions.learned.learned_collisions import (
+    LearnedCollisionBase,
+)
 from neurde.solver.lbm.collisions.learned_relaxation_rate.learned_relaxation_rate import (
     LearnedRelaxationRate,
 )
@@ -145,6 +148,7 @@ __all__ = [
     "KBCClosedFormCollision",
     "KBCCollision",
     "KBCMLPCollision",
+    "LearnedCollisionBase",
     "LearnedEntropicBGK",
     "LearnedEntropicBGKCollision",
     "LearnedKBC",

@@ -181,6 +181,7 @@ PUBLIC_API: Final[Mapping[str, tuple[str, ...]]] = {
         "KBCClosedFormCollision",
         "KBCCollision",
         "KBCMLPCollision",
+        "LearnedCollisionBase",
         "LearnedEntropicBGK",
         "LearnedEntropicBGKCollision",
         "LearnedKBC",

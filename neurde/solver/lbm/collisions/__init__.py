@@ -34,6 +34,7 @@ from neurde.solver.lbm.collisions.common.collision_registry import (
 )
 from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
+from neurde.solver.lbm.collisions.learned.learned_collisions import LearnedCollisionBase
 from neurde.solver.lbm.collisions.learned_relaxation_rate.learned_relaxation_rate import (
     LearnedRelaxationRate,
 )
@@ -81,7 +82,7 @@ def get_collision(
     config = with_resolved_observables(config, context.core_observables)
     key = (config.type, config.method)
     cls = COLLISION_REGISTRY.get(key)
-    if cls is None or not issubclass(cls, BaseCollision):
+    if cls is None:
         raise ValueError(
             unknown_tag_message(
                 "collision (type, method)",
@@ -89,7 +90,10 @@ def get_collision(
                 [f"({t}, {m})" for t, m in list_collision_types()],
             )
         )
-    if not issubclass(cls, LearnedEntropicBGK | LearnedKBC | LearnedRelaxationRate):
+    if not issubclass(
+        cls,
+        LearnedEntropicBGK | LearnedKBC | LearnedRelaxationRate | LearnedCollisionBase,
+    ):
         return cls(config, context=context, logger=logger, lattices=lattices)
     if lattice_config is None:
         raise ValueError(

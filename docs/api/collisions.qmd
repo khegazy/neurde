@@ -115,6 +115,7 @@ the learned relaxation rate and the fully learned collision train only inside th
 | `KBC`                | The KBC collision, `KBC[Config]`. A realization extends it and writes `entropic_scale`, which sets `gamma`.                                                                      |
 | `LearnedKBC`         | The base of a learned KBC realization, with its front end and its chart of `gamma`. A subclass writes `predict_scale`.                                                           |
 | `LearnedRelaxationRate` | The BGK collision at a learned rate. A subclass writes `predict_rate`, which sets the field `learned_rate`.                                                                   |
+| `LearnedCollisionBase` | The base of a collision that a network computes whole, `type: learned`, with its checkpoints. A subclass writes `forward` for the populations that its config's `populations` name; the case's collision relaxes the others. `Corbetta` is the one realization. |
 | `register_collision` | The decorator that registers a class under `(type, method)`: `register_collision(type, method=...)`. A class of the wrong kind raises `TypeError`, and a second class under the pair raises `ValueError`. |
 | `CollideStep`        | What a physics calls from `collide`. `relax(label, viscous_time, ...)` collides one population, `deliver_sources()` adds the sources, and `require_complete()` checks both happened.               |
 

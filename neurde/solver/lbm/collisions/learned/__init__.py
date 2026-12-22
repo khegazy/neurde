@@ -1,8 +1,8 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The learned collisions.
+The collisions that a network computes whole, ``type: learned``.
 
-Each module holds a network that replaces the relaxation of a population, or the solver
-component that wraps such a network.
+``learned_collisions.py`` holds their base, LearnedCollisionBase, and each other module
+holds one realization with its network.
 """

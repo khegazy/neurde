@@ -425,7 +425,7 @@ A component whose parameters a run trains is a `LearnedComponent`
 that. A caller asks `isinstance(x, LearnedComponent)` and never a flag, and a numeric
 component carries none of what follows. They are `LearnedEquilibrium` (a learned closure),
 the learned collisions (`LearnedEntropicBGK`, `LearnedKBC`, `LearnedRelaxationRate` and
-`LearnedCollision`) and `SurrogateSolver`. The numeric siblings of the first two are their base
+`LearnedCollisionBase`) and `SurrogateSolver`. The numeric siblings of the first two are their base
 classes (`BaseEquilibrium`, and `EntropicBGK` and `KBC`).
 
 What every learned component has, whatever it computes:

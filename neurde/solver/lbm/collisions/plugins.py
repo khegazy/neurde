@@ -5,12 +5,10 @@ Import every collision module so that each decorator registers its class.
 
 ``collisions/__init__.py`` imports this module, so the registry is full once any module
 of the package is imported. It is a separate file because the families import the
-registry. The learned collision registers here, because ``collision_registry.py``
-imports its module to check what it registers.
+registry.
 """
 
 from .bgk import bgk  # noqa: F401
-from .common.collision_registry import register_collision
 from .entropic.learned import (
     cnn,  # noqa: F401
     deq,  # noqa: F401
@@ -29,8 +27,6 @@ from .entropic.numeric import (
 )
 from .kbc.learned import mlp as kbc_mlp  # noqa: F401
 from .kbc.numeric import closed_form  # noqa: F401
-from .learned import collision
+from .learned import corbetta  # noqa: F401
 from .learned_relaxation_rate import tau_net  # noqa: F401
 from .mrt import mrt  # noqa: F401
-
-register_collision("learned", method="corbetta")(collision.LearnedCollision)

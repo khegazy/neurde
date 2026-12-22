@@ -4,7 +4,7 @@
 Define CorbettaCollision, registered as ``("learned", "corbetta")``.
 
 The network is the symmetric, conserving MLP of [@Corbetta2023]. See
-:mod:`neurde.solver.lbm.collisions.learned.relaxation` for what each choice does. One set
+:mod:`neurde.solver.lbm.collisions.learned.corbetta` for what each choice does. One set
 of settings holds for every population that the block names.
 """
 

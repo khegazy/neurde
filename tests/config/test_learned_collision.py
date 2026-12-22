@@ -12,7 +12,9 @@ collision through those is refused where the run is composed, not ignored.
 from __future__ import annotations
 
 import pytest
+from neurde.config.collisions.learned.corbetta import CorbettaCollision
 from pydantic import ValidationError
+from tests.support.assertions import narrow
 from tests.support.cases import compose_case
 
 COMPRESSIBLE = "testing/minimal_compressible"
@@ -28,15 +30,15 @@ def test_a_deploy_run_learns_the_collisions_the_model_names() -> None:
     assert run_cfg.model.collision is not None
     assert run_cfg.model.collision.type == "learned"
     assert run_cfg.model.collision.method == "corbetta"
-    assert run_cfg.learned_collisions is not None
-    assert set(run_cfg.learned_collisions) == {"F", "G"}
-    assert run_cfg.learned_collisions["F"].hidden == [50, 50, 50]
+    collision = narrow(run_cfg.collision, CorbettaCollision)
+    assert collision.populations == ["F", "G"]
+    assert collision.hidden == [50, 50, 50]
 
 
 def test_a_simulate_run_keeps_the_numeric_collision_of_its_case() -> None:
     run_cfg = compose_case(COMPRESSIBLE, (BGK, "model=corbetta"))
 
-    assert run_cfg.learned_collisions is None
+    assert run_cfg.collision is run_cfg.case.collision
 
 
 def test_a_model_that_only_learns_a_collision_has_something_to_train() -> None:
@@ -46,7 +48,7 @@ def test_a_model_that_only_learns_a_collision_has_something_to_train() -> None:
         task="train_solver",
     )
 
-    assert set(run_cfg.learned_collisions or {}) == {"F"}
+    assert narrow(run_cfg.collision, CorbettaCollision).populations == ["F"]
 
 
 def test_a_learned_collision_names_at_least_one_population() -> None:
@@ -64,7 +66,7 @@ def test_a_learned_collision_of_every_population_composes_on_a_case_with_a_metho
     """The case's collision relaxes no population, so its method is not used."""
     run_cfg = compose_case(COMPRESSIBLE, ("model=corbetta",), task="train_solver")
 
-    assert set(run_cfg.learned_collisions or {}) == {"F", "G"}
+    assert narrow(run_cfg.collision, CorbettaCollision).populations == ["F", "G"]
 
 
 def test_a_learned_mass_population_beside_a_case_collision_with_a_method_is_refused() -> (
@@ -134,6 +136,6 @@ def test_a_learned_collision_of_the_energy_population_may_keep_the_case_method()
         task="train_solver",
     )
 
-    assert set(run_cfg.learned_collisions or {}) == {"G"}
+    assert narrow(run_cfg.collision, CorbettaCollision).populations == ["G"]
     assert run_cfg.case.collision is not None
     assert run_cfg.case.collision.method == "piecewise"

@@ -1,12 +1,12 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold LearnedRelaxation, the learned collision of one population as a plain network.
+Hold Corbetta, the learned collision registered as ``("learned", "corbetta")``.
 
-The network takes the pre-collision populations of a cell in and gives the
-post-collision ones out. ``collision.py`` wraps it as a component of the solver. The
-file stays free of the solver and the checkpoint code. So tests and the wrapper can use
-the network alone.
+The file holds the network of one population, LearnedRelaxation, and the collision that
+holds one network for each population it names. The network takes the pre-collision
+populations of a cell in and gives the post-collision ones out. It is a plain module, so
+tests can use it alone.
 
 The network is the one of [@Corbetta2023]. Learned closure ([@LaraBenitez2025, App. H.1])
 takes it as its baseline. The network treats a cell alone, so the map is a
@@ -36,14 +36,26 @@ uniform draw, which is the default of the reference (Keras).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING
 
 import torch
 from torch import Tensor, nn
 
+from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.learned.corbetta import CorbettaCollision
+from neurde.config.common.lattice import LatticeConfig
 from neurde.context.numeric import Numeric
+from neurde.fields import Fields
 from neurde.lattice.isometry import Isometry
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.learned.learned_collisions import LearnedCollisionBase
 from neurde.utils.ml.layers import get_activation
+
+if TYPE_CHECKING:
+    from neurde.context.context import NeurdeContext
+    from neurde.lattice import Lattice
+    from neurde.logging import NeurdeProcessLog
 
 
 class LearnedRelaxation(nn.Module):
@@ -157,3 +169,93 @@ class LearnedRelaxation(nn.Module):
             out = out - ((out - images) @ self.moments.T) @ self.lift
         out = out.gather(-1, self.inverse_perms.expand_as(out)).mean(dim=1)
         return (out * scale).reshape(*f.movedim(1, -1).shape).movedim(-1, 1)
+
+
+@register_collision("learned", method="corbetta")
+class Corbetta(LearnedCollisionBase[CorbettaCollision]):
+    """
+    The learned collision of [@Corbetta2023]: one network for each population it names.
+
+    It reads ``fields.dists[label]`` and writes ``fields.dists[f"{label}_collided"]``
+    for each label of ``config.populations``. The network of the mass population
+    conserves the momentum as well as the sum of the populations.
+
+    Args:
+        config: The configuration of the collision. Its network settings hold for every
+            population it names.
+        context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label. Each named population
+            needs one.
+        lattice_config: The configuration of the lattice, which the checkpoints record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
+    """
+
+    supports_autocast = False
+    """
+    Whether the network can run under autocast. It cannot.
+
+    The correction that restores the moments is the part that reduced precision would
+    spoil. So the network stays in the dtype of the run.
+    """
+    networks: nn.ModuleDict
+    """The network of each population of ``config.populations``, by label."""
+
+    def __init__(
+        self,
+        config: CorbettaCollision,
+        *,
+        context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
+    ) -> None:
+        super().__init__(
+            config,
+            context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
+        )
+        self.networks = nn.ModuleDict(
+            {
+                label: LearnedRelaxation(
+                    self.lattices[label].velocities,
+                    numeric=self.numeric,
+                    conserve_momentum=label == self.mass_label,
+                    hidden=config.hidden,
+                    activation=config.activation,
+                    bias=config.bias,
+                    softmax=config.softmax,
+                    correct=config.correct,
+                    symmetrize=config.symmetrize,
+                )
+                for label in config.populations
+            }
+        )
+        self.to(self.numeric.device)
+
+    def forward(
+        self,
+        fields: Fields,
+        *,
+        dist_label: str,
+        state_equilibrium: torch.Tensor | None = None,
+    ) -> None:
+        """
+        Collide the population *dist_label* in ``fields`` by its network.
+
+        Args:
+            fields: The run's fields. The method writes ``{dist_label}_collided`` to
+                ``fields.dists``.
+            dist_label: The label of the population to collide, one of
+                ``config.populations``. Another label is a ``KeyError``.
+            state_equilibrium: Ignored: the network does not measure the departure from
+                equilibrium.
+        """
+        del state_equilibrium
+        fields.dists[f"{dist_label}_collided"] = self.networks[dist_label](
+            fields.dists[dist_label]
+        )

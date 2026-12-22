@@ -4,8 +4,8 @@
 The collide of one LBM step, as the physics that owns it sees it.
 
 The file holds ``CollideStep``, which collides the populations of one step for the
-``collide`` method of a physics. It carries the collision, the closures,
-the learned collisions and the floors of the run.
+``collide`` method of a physics. It carries the collisions, the closures and the
+floors of the run.
 
 The solver builds one ``CollideStep`` for each step, and every physics receives it in its
 ``collide`` method. The file is separate from ``solver.py``, which is over 1,300 lines,
@@ -34,8 +34,8 @@ class CollideStep:
     """
     What a physics calls from ``collide`` to collide its populations in one step.
 
-    The step is the collision component of the solver, with the closures,
-    the learned collisions and the floors of the run. The physics says what is collided, in
+    The step is the collisions of the solver, with the closures and the floors of the
+    run. The physics says what is collided, in
     what order, and what it adds to it (:meth:`relax` and :meth:`deliver_sources`). The
     solver says how a population is collided. A step is complete when every population has
     been relaxed and the sources delivered, which :meth:`require_complete` checks. See
@@ -50,14 +50,16 @@ class CollideStep:
     """
 
     def __init__(self, solver: LBMSolver, fields: Fields) -> None:
-        collision = solver.collision
-        if collision is None:
+        collisions = solver.collisions
+        if not collisions:
             raise RuntimeError("LBM collision is not initialized")
         self.solver = solver
         self.fields = fields
+        # Asked of every collision: beside a learned collision, the case's collision may
+        # measure the scale of the mass population against it.
         self.state_equilibrium = (
             solver.populations_equilibrium(fields)
-            if collision.reads_state_equilibrium
+            if any(collision.reads_state_equilibrium for collision in collisions)
             else None
         )
         self.labels = solver.physics.populations.labels
@@ -144,9 +146,9 @@ class CollideStep:
           ``momentum_time_scale``: the time a source and the compressible physics' Prandtl
           coupling are built with.
 
-        The case's collision collides the population. When the model learns the
-        collision, the learned one collides it. The learned collision sets no scale,
-        so its applied time is ``tau``.
+        The collision of the population (``solver.collision_of``) collides it: the
+        run's collision, or the case's for a population that a learned collision does
+        not name. A learned collision sets no scale, so its applied time is ``tau``.
 
         Args:
             label: The population to collide, one of the labels of the physics.
@@ -163,8 +165,6 @@ class CollideStep:
                 relaxed it.
         """
         solver, fields = self.solver, self.fields
-        collision = solver.collision
-        assert collision is not None
         if label not in self.labels:
             raise ValueError(
                 f"{type(solver.physics).__name__} has no population {label!r} to "
@@ -173,6 +173,7 @@ class CollideStep:
         if label in self.relaxed:
             raise ValueError(f"the population {label!r} was relaxed twice in one step")
         is_mass = label == self.mass_label
+        collision = solver.collision_of(label)
 
         # The time before the collision, recorded for the collision to read (the
         # piecewise top tier relaxes by it) and for the viscous time of the label.
@@ -183,9 +184,7 @@ class CollideStep:
         # The collision, one population at a time. The entropic BGK first measures
         # ``alpha`` (for the mass population; the others reuse it),
         # then relaxes by 2 tau / alpha.
-        if label in solver.learned_collisions:
-            solver.learned_collisions[label](fields, dist_label=label)
-        elif (n_components := self.vector_components.get(label)) is None:
+        if (n_components := self.vector_components.get(label)) is None:
             collision(
                 fields,
                 dist_label=label,
@@ -205,11 +204,7 @@ class CollideStep:
             fields.dists[f"{label}_collided"] = torch.stack(collided, dim=1)
 
         # What the collision applied, read back from it: after its scale.
-        applied_time_scale = (
-            time_scale
-            if label in solver.learned_collisions
-            else collision.collision_time_scale(fields)
-        )
+        applied_time_scale = collision.collision_time_scale(fields)
         if is_mass:
             fields.mesoscopic["momentum_time_scale"] = applied_time_scale
             self.momentum_time_scale = applied_time_scale

@@ -32,7 +32,6 @@ from neurde.config.collisions.common.base_collision import (
 )
 from neurde.config.collisions.entropic.entropic import LearnedEntropicBGKCollision
 from neurde.config.collisions.kbc.kbc import LearnedKBCCollision
-from neurde.config.collisions.learned.corbetta import CorbettaCollision
 from neurde.config.collisions.learned.learned_collisions import FullyLearnedCollision
 from neurde.config.common.normalization import NormalizationType
 from neurde.config.components.closure_base import ClosureConfig
@@ -46,7 +45,6 @@ from neurde.config.components.forcing import MultipoleSourcesForcingTermConfig
 from neurde.config.components.io import IOConfig
 from neurde.config.components.launch import DistributedConfig, LaunchConfig
 from neurde.config.components.learned_closure import LearnedClosure
-from neurde.config.components.learned_collision import learned_collision_name
 from neurde.config.components.model import ModelConfig
 from neurde.config.components.paths import PathsConfig, RequiredPath
 from neurde.config.components.plots import PlotsConfig
@@ -314,20 +312,6 @@ class SolverRunConfig(BaseModel):
         return merged or None
 
     @property
-    def learned_collisions(self) -> dict[str, CorbettaCollision] | None:
-        """
-        The learned collision of each population that this task runs.
-
-        It replaces the collision of the case for the populations that it names. On a
-        deploy task whose model states a fully learned collision, it maps each of them
-        to the model's block. Otherwise it is ``None``.
-        """
-        collision = self.collision
-        if not isinstance(collision, CorbettaCollision):
-            return None
-        return {label: collision for label in collision.populations}
-
-    @property
     def collision(self) -> CollisionConfigBase | None:
         """
         The collision block that this task runs.
@@ -523,10 +507,6 @@ class NeurdeRunConfig(SolverRunConfig):
                 self.collision, NumericCollision
             ):
                 names.add("collision")
-            names |= {
-                learned_collision_name(label)
-                for label in (self.learned_collisions or {})
-            }
         else:
             names = set()
         unknown = sorted(set(self.weights) - names)

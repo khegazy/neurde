@@ -193,6 +193,7 @@ quartodoc:
         - api.collisions.KBCClosedFormCollision
         - api.collisions.KBCCollision
         - api.collisions.KBCMLPCollision
+        - api.collisions.LearnedCollisionBase
         - api.collisions.LearnedEntropicBGK
         - api.collisions.LearnedEntropicBGKCollision
         - api.collisions.LearnedKBC

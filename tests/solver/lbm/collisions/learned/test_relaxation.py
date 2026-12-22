@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The learned collision of one population: `neurde/solver/lbm/collisions/learned/relaxation.py`.
+The learned collision of one population: `neurde/solver/lbm/collisions/learned/corbetta.py`.
 
 Each property is stated against an independent computation: equivariance against
 `Isometry.move` (a field moved in space and in its channels), conservation against the
@@ -14,7 +14,7 @@ import pytest
 import torch
 from neurde.context.numeric import Numeric
 from neurde.lattice.isometry import Isometry, Law
-from neurde.solver.lbm.collisions.learned.relaxation import LearnedRelaxation
+from neurde.solver.lbm.collisions.learned.corbetta import LearnedRelaxation
 from tests.support.physics import lattice
 
 NUMERIC = Numeric(dtype=torch.float64, device=torch.device("cpu"))

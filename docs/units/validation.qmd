@@ -65,7 +65,7 @@ A Mach number of 0.1 puts `Ma²/2` on the default tolerance 0.005. The last bit 
 The WARN is the least τ at the `stability_margin` of `units.tolerances`. The margin is a choice, so a τ below it only WARNs.
 The FAIL is the least τ at margin 1. Below it the flow is linearly unstable whatever the margin.
 A speed above the stable speed of the `u_l` row has no stable τ. The `u_l` row reports it, so `bgk_stability` does not run there.
-The bound holds for the plain BGK collision on the second-order polynomial equilibrium, with no stabilizer and no learned collision.
+The bound holds for the plain BGK collision on the second-order polynomial equilibrium. The row asks the collision of the mass population: beside a learned collision of `G` alone, BGK on `F` is checked.
 Any other run gets a PASS row that starts with `not applied:` and gives the reason. The row is absent where the plan has no `tau1` or no `u_l`.
 For example, a grid of 64 cells at Re 1000 and Ma 0.2 has τ = 0.5222. The least stable τ is 0.541, which needs 118.4 cells, so the row warns.
 
