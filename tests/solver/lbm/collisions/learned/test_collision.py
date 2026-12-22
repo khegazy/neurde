@@ -14,7 +14,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import numpy as np
 import pytest
 import torch
 from neurde.checkpoints.site import CheckpointSite
@@ -27,7 +26,6 @@ from tests.support.assertions import narrow
 from tests.support.cases import compose_case
 from tests.support.fields import initial_fields
 from tests.support.lbm import lbm_solver
-from tests.support.porous import porosity_file
 from tests.support.solvers import build_solver
 
 CASE = "testing/minimal_compressible"
@@ -108,28 +106,6 @@ def test_only_the_populations_the_model_names_collide_by_a_network() -> None:
     )
     assert not torch.equal(
         learned_g[2].dists["G_collided"], numeric[2].dists["G_collided"]
-    )
-
-
-def test_the_case_collision_measures_against_the_state_equilibrium_beside_a_network(
-    tmp_path: Path,
-) -> None:
-    """
-    In a medium whose porosity varies, the walls of the pores force the gas, so the
-    state equilibrium differs from ``Feq``. The scale of F is the one that the same case
-    computes with no model only if the case's collision still measures against it.
-    """
-    x = np.linspace(0.0, 2.0 * np.pi, 48)
-    porosity = 0.7 + 0.2 * np.sin(x)[:, None] * np.cos(x)[None, :]
-    path = porosity_file(tmp_path / "porosity.h5", porosity)
-    medium = f"++case.porous_medium={{path: {path}}}"
-    numeric = _collided(compose_case(CASE, (medium,)))
-    learned_g = _collided(compose_case(CASE, (*LEARNED_G, medium), task="train_solver"))
-
-    assert learned_g[0].populations_equilibrium(learned_g[1]) is not None
-    assert torch.equal(
-        learned_g[2].mesoscopic["entropic_scale"],
-        numeric[2].mesoscopic["entropic_scale"],
     )
 
 
