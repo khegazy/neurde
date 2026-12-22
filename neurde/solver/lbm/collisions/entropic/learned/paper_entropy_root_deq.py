@@ -18,7 +18,7 @@ out of it.
 * The encoder and the update block are convolution stacks. They have ``GroupNorm`` before
   the first convolution and after every one [@LaraBenitez2026, Table 3]. The features
   reach the encoder as they are. Compose the model with ``front_end.transform: none``
-  (``models/stabilizer_paper_entropy_root_deq.yaml``), because the group norm scales them.
+  (``models/entropic_paper_entropy_root_deq.yaml``), because the group norm scales them.
 * The model computes three physics hints from the current ``α`` without a graph:
 
   * The entropy residual ``G = H(α) − H_pre`` enters as ``sign(G) log(1 + 1e10 |G|)``.

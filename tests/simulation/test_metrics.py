@@ -17,7 +17,7 @@ from neurde.simulation.metrics import (
     format_item_lines,
     format_metric_value,
 )
-from neurde.simulation.statistics import SolverStepStats, StabilizerStepStats
+from neurde.simulation.statistics import CollisionStepStats, SolverStepStats
 
 
 @pytest.mark.parametrize(
@@ -59,11 +59,11 @@ def test_a_component_with_nothing_in_its_window_says_so() -> None:
 
 
 def test_a_share_is_written_as_a_percentage_whichever_way_it_is_reduced() -> None:
-    acc = MetricsAccumulator(StabilizerStepStats.kinds)
-    acc.update(StabilizerStepStats(eps_mean=0.5, active_frac=0.25))
+    acc = MetricsAccumulator(CollisionStepStats.kinds)
+    acc.update(CollisionStepStats(eps_mean=0.5, active_frac=0.25))
 
-    assert "active_frac=25.00%" in " ".join(acc.format_console_lines("lbm.stabilizer"))
-    summary = " ".join(acc.format_summary_lines("lbm.stabilizer"))
+    assert "active_frac=25.00%" in " ".join(acc.format_console_lines("lbm.collision"))
+    summary = " ".join(acc.format_summary_lines("lbm.collision"))
     assert "active_frac_avg=25.00%" in summary
     assert "active_frac_max=25.00%" in summary
     assert "eps_mean_avg=0.5000" in summary
@@ -94,10 +94,10 @@ def test_a_sample_reports_the_numbers_that_are_set() -> None:
 
 
 def test_a_pending_sample_resolves_its_device_vector_into_its_fields() -> None:
-    pending = StabilizerStepStats.pending(torch.tensor([0.1, 0.2, 0.3, 0.4]))
+    pending = CollisionStepStats.pending(torch.tensor([0.1, 0.2, 0.3, 0.4]))
 
     sample = pending.resolve(pending.values.tolist())
 
-    assert isinstance(sample, StabilizerStepStats)
+    assert isinstance(sample, CollisionStepStats)
     assert sample.eps_max == pytest.approx(0.2)
     assert sample.saturated_frac == pytest.approx(0.4)

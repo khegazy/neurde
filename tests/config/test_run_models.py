@@ -151,7 +151,7 @@ def test_a_learned_closure_takes_the_numeric_one_as_its_reference() -> None:
 def test_the_collision_follows_the_task(task: str, expected: str) -> None:
     """Simulate runs the case's collision; a deploy task the model's, when it states one."""
     run_cfg = compose_case(
-        "taylor_green_vortex/Re-50k_Ma-1en1", ["model=stabilizer_deq"], task=task
+        "taylor_green_vortex/Re-50k_Ma-1en1", ["model=entropic_deq"], task=task
     )
     collision = present(run_cfg.collision)
     assert (collision.type, collision.method) == ("entropic", expected)
@@ -220,7 +220,7 @@ def test_a_convection_selector_is_resolved_on_the_case() -> None:
     ("task", "extra"),
     [
         pytest.param("train_solver", [], id="train_solver"),
-        pytest.param("train_collision", ["model=stabilizer_mlp"], id="train_collision"),
+        pytest.param("train_collision", ["model=entropic_mlp"], id="train_collision"),
         pytest.param(
             "train_closure",
             ["model=learned_closure_mlp_g", "task.population=G"],

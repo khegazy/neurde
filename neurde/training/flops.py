@@ -41,11 +41,11 @@ from neurde.simulation.access import solver_of
 from neurde.simulation.flop_formulas import (
     branch_flop_log_metrics,
     count_parameters,
+    dense_scale_flops,
     estimate_deq_forward_flops,
     estimate_entropy_root_deq_forward_flops,
     learned_closure_cfg_with_resolved_vit_channels,
     learned_closure_forward_flops,
-    stabilizer_mlp_flops,
 )
 from neurde.solver.base import KineticSolver
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
@@ -432,7 +432,7 @@ class TrainingFlopEstimator:
                 lattice_q=self.lattice_q,
                 deq_max_iterations=core.max_iterations,
             )
-            components["stabilizer_entropy_root_deq"] = f
+            components["collision/entropic_entropy_root_deq"] = f
             return f, components
 
         if isinstance(core, NativeDEQ) and isinstance(cfg, EntropicNativeDEQCollision):
@@ -444,7 +444,7 @@ class TrainingFlopEstimator:
                 lattice_q=self.lattice_q,
                 deq_max_iterations=cfg.solver.max_iterations,
             )
-            components["stabilizer_native_deq"] = f
+            components["collision/entropic_native_deq"] = f
             return f, components
 
         if isinstance(cfg, EntropicDEQCollision):
@@ -462,7 +462,7 @@ class TrainingFlopEstimator:
                     cfg.deq_max_iterations if cfg.deq_max_iterations is not None else 10
                 ),
             )
-            components["stabilizer_deq"] = f
+            components["collision/entropic_deq"] = f
             return f, components
 
         if isinstance(cfg, EntropicMLPCollision | KBCMLPCollision):
@@ -471,11 +471,11 @@ class TrainingFlopEstimator:
             if in_ch == -1:
                 in_ch = core.input_feature_channels()
             layers = [in_ch, *list(widths[1:])]
-            f = stabilizer_mlp_flops(layers, n_samples=self.n_spatial_points)
+            f = dense_scale_flops(layers, n_samples=self.n_spatial_points)
             key = (
                 "collision/kbc_mlp"
                 if isinstance(cfg, KBCMLPCollision)
-                else "stabilizer_mlp"
+                else "collision/entropic_mlp"
             )
             components[key] = f
             return f, components

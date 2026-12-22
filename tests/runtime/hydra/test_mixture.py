@@ -106,7 +106,7 @@ def test_a_member_carries_its_own_physics_so_its_samples_are_of_its_own_case() -
 
 def test_the_run_records_what_the_models_networks_read_that_a_rollout_lacks() -> None:
     run_cfg = compose_case(
-        RE_1K, ["model=stabilizer_mlp_tau", f"data=[{RE_1K},{RE_5K}]"], task=TASK
+        RE_1K, ["model=entropic_mlp_tau", f"data=[{RE_1K},{RE_5K}]"], task=TASK
     )
 
     assert "viscous_time_F" in _train_dataset(run_cfg).conditions

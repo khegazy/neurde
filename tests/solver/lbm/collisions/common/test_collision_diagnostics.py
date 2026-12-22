@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-What the entropic collision reports about its own activity: ``lbm.stabilizer`` in the run's
+What the entropic collision reports about its own activity: ``lbm.collision`` in the run's
 statistics (the cadence log, the trackers, the rollout summary).
 """
 
@@ -82,16 +82,14 @@ def test_a_run_reports_how_hard_its_collision_worked() -> None:
     tracker = run_and_capture([])
     summary = tracker.run_scalars
 
-    stabilizer = [m for m in tracker.metrics if "sim_stats/lbm.stabilizer/eps_max" in m]
-    assert len(stabilizer) == 3
-    assert all(m["sim_stats/lbm.stabilizer/eps_max"] > 0.0 for m in stabilizer)
-    assert all(
-        0.0 <= m["sim_stats/lbm.stabilizer/active_frac"] <= 1.0 for m in stabilizer
-    )
-    assert summary["sim_stats_summary/lbm.stabilizer/steps"] == 30.0
+    logged = [m for m in tracker.metrics if "sim_stats/lbm.collision/eps_max" in m]
+    assert len(logged) == 3
+    assert all(m["sim_stats/lbm.collision/eps_max"] > 0.0 for m in logged)
+    assert all(0.0 <= m["sim_stats/lbm.collision/active_frac"] <= 1.0 for m in logged)
+    assert summary["sim_stats_summary/lbm.collision/steps"] == 30.0
     assert (
-        summary["sim_stats_summary/lbm.stabilizer/eps_max_max"]
-        >= summary["sim_stats_summary/lbm.stabilizer/eps_max_avg"]
+        summary["sim_stats_summary/lbm.collision/eps_max_max"]
+        >= summary["sim_stats_summary/lbm.collision/eps_max_avg"]
     )
 
 
@@ -99,8 +97,8 @@ def test_a_realization_that_reports_nothing_adds_no_component() -> None:
     """The entropic one reports its Newton solve (``lbm.entropic``), not an ``eps``."""
     tracker = run_and_capture(["collision@case.collision=entropic/numeric/newton"])
 
-    assert not any("lbm.stabilizer" in key for key in tracker.run_scalars)
-    assert not any("lbm.stabilizer" in key for m in tracker.metrics for key in m)
+    assert not any("lbm.collision" in key for key in tracker.run_scalars)
+    assert not any("lbm.collision" in key for m in tracker.metrics for key in m)
     assert any("lbm.entropic" in key for key in tracker.run_scalars)
 
 

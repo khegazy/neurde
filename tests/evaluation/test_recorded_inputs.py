@@ -30,10 +30,10 @@ VORTICITY = "case.physics.output_variables=[vorticity]"
 
 
 def _weights(tmp_path: Path) -> Path:
-    """The weights of a ``stabilizer_deq`` that trained on a rollout with vorticity."""
+    """The weights of an ``entropic_deq`` that trained on a rollout with vorticity."""
     trainer, model = trainer_for(
         CASE,
-        "model=stabilizer_deq",
+        "model=entropic_deq",
         VORTICITY,
         task="train_collision",
         tmp_path=tmp_path,
@@ -50,7 +50,7 @@ def _eval(tmp_path: Path, weights: Path, *overrides: str) -> None:
         [
             f"paths.data_root={tmp_path}",
             f"paths.run_dir={tmp_path / 'eval'}",
-            "model=stabilizer_deq",
+            "model=entropic_deq",
             f"weights.collision={weights}",
             "task.eval.dataset.min_time_index=0",
             "task.eval.evaluate.times=[1]",

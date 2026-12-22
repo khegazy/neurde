@@ -17,7 +17,7 @@ from neurde.training.fitting import fit_learned_models
 from neurde.training.train import TrainerClass
 from tests.support.training import trainer_for
 
-CASE = "testing/minimal_stabilizer"
+CASE = "testing/minimal_entropic"
 
 
 def collision_trainer(
@@ -163,7 +163,7 @@ def test_a_learned_collision_inside_a_solver_that_needs_a_fit_says_so(
     to pretrain it."""
     trainer, model = trainer_for(
         CASE,
-        "model=stabilizer_mlp",
+        "model=entropic_mlp",
         task="train_solver",
         tmp_path=tmp_path,
         steps=24,

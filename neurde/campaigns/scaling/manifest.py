@@ -51,7 +51,7 @@ class ManifestEntry(BaseModel):
         paths_run_dir: The run directory of the job.
         hydra_overrides: The Hydra overrides that launch the job.
         capacity: The layer stacks of the family.
-        hidden_width: The hidden width of a ``stabilizer_deq`` point. ``None`` for
+        hidden_width: The hidden width of an ``entropic_deq`` point. ``None`` for
             another family.
     """
 

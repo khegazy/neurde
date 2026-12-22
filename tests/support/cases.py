@@ -105,7 +105,7 @@ CPU_OVERRIDES = (
 def _default_model(case: str, task: str) -> str:
     """A model of the kind *task* trains that fits *case*'s physics."""
     if task == "train_collision":
-        return "stabilizer_mlp"
+        return "entropic_mlp"
     physics = compose_cfg(
         [f"case={case}", "task=simulate", *_derived_grid_override(case)]
     ).case.physics.type

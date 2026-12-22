@@ -238,7 +238,7 @@ def nonequilibrium_carrier(
     only ``F`` is moved, so ``F`` stays positive and ``Feq`` is the model's reference.
     """
     solver = solver_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         f"case.discretization.spatial.grid=[{grid[0]},{grid[1]}]",
     )
     seeded = uniform_lbm_fields(solver, velocity=0.02, temperature=1.0 / 3.0)

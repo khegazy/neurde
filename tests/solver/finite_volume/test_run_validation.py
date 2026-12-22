@@ -253,7 +253,7 @@ def test_a_finite_volume_run_is_refused_a_learned_collision_model() -> None:
     """A deployed model's collision is the run's collision, and the finite-volume step
     relaxes by BGK only, so an entropic learned method is refused."""
     with pytest.raises(ValueError, match="'entropic' \\(method 'mlp'\\).*BGK only"):
-        compose_case("sod/default", ["model=stabilizer_mlp"], task="eval_solver")
+        compose_case("sod/default", ["model=entropic_mlp"], task="eval_solver")
 
 
 @pytest.mark.parametrize("closure", ("wale", "vreman", "dynamic_gradient_smagorinsky"))

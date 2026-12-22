@@ -266,7 +266,7 @@ Examples:
 python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
 
 # TGV-style per-stage early advance (`recipe=long` sets it).
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq task=train_solver \
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq task=train_solver \
   task.train.loop.curriculum.patience=3
 
 # Global early stop after 20 validation checks without improvement (20 × every_n steps).
@@ -287,9 +287,9 @@ of the own splits of the cases by time, shuffled together. A batch therefore dra
 ```bash
 python -m neurde.apps.train \
     'data=[<group>/<case_a>,<group>/<case_b>]' \
-    model=stabilizer_mlp task=train_component task.target=collision
+    model=entropic_mlp task=train_component task.target=collision
 # one model, two Reynolds numbers (a case file each); evaluate it on each separately
-python -m neurde.apps.eval case=<group>/<case_b> model=stabilizer_mlp \
+python -m neurde.apps.eval case=<group>/<case_b> model=entropic_mlp \
     task=eval task.target=collision weights.collision=outputs/<group>/<case_a>/train_component/<job>
 ```
 
@@ -318,9 +318,9 @@ built with, as before.
 
 | Model                     | Reads besides `F`, density, velocity                                                                           |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `stabilizer_mlp`          | nothing: a state-only stabilizer                                                                               |
-| `stabilizer_mlp_tau`      | `viscous_time_F`: τ − ½ of the case once converted to lattice steps, which sets the viscosity in lattice units |
-| `stabilizer_mlp_reynolds` | `reynolds`                                                                                                     |
+| `entropic_mlp`            | nothing: a state-only stabilizer                                                                               |
+| `entropic_mlp_tau`        | `viscous_time_F`: τ − ½ of the case once converted to lattice steps, which sets the viscosity in lattice units |
+| `entropic_mlp_reynolds`   | `reynolds`                                                                                                     |
 
 At a fixed Mach number, τ − ½ = ν / c_s² = Ma N / (c_s Re) goes as the number of cells over the Reynolds number.
 Here ν = U N / Re and U = Ma c_s (`resolve_kinematic_viscosity`). The same Re on two grids therefore relaxes differently. Compare the τ and Re models

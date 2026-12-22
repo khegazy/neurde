@@ -25,7 +25,7 @@ from tests.support.fields import nonequilibrium_carrier, predicted_scale
 from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 from tests.support.training import backward_gradients
 
-CASE = "testing/minimal_stabilizer"
+CASE = "testing/minimal_entropic"
 ALPHA_MIN, ALPHA_MAX = 1.0, 3.0
 
 

@@ -22,7 +22,7 @@ The [stabilizer page](stabilizer.qmd) holds the table of types and what numeric 
 The first command trains the stabilizer alone, on a recorded rollout.
 
 ```bash
-python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_deq_fneq \
+python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq \
   "case.discretization.spatial.grid=[256,256]" case.discretization.temporal.grid=10000 \
   task=train_component task.target=collision
 ```
@@ -30,7 +30,7 @@ python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_de
 To train the solver with a pretrained stabilizer checkpoint, name the run directory of the first command in `weights.collision`:
 
 ```bash
-python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_deq_fneq \
+python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq \
   "case.discretization.spatial.grid=[256,256]" case.discretization.temporal.grid=10000 \
   task=train_solver weights.collision=<run directory of the train_component run>
 ```
@@ -53,7 +53,7 @@ channel on a fixed-Re case is allowed but unused capacity.
 Example (Hydra override):
 
 ```bash
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq task=train_component task.target=collision \
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq task=train_component task.target=collision \
   '+model.collision.input_observables=[density,velocity,vorticity,reynolds]'
 ```
 
@@ -62,7 +62,7 @@ automatically. It does so once `get_model` or the LBM solver wires
 `parameters` into the stabilizer module.
 
 A stabilizer that `train_component` trains alone has no grid, so it cannot take a derivative. A model that
-reads `vorticity` (`stabilizer_deq*`, `stabilizer_paper_entropy_root_deq`, `stabilizer_mlp_fneq`) needs a rollout that
+reads `vorticity` (`entropic_deq*`, `entropic_paper_entropy_root_deq`, `entropic_mlp_fneq`) needs a rollout that
 recorded it. The trainer refuses a rollout without it when it opens the data, with a `ValueError` that names the field.
 List `vorticity` under `physics.output_variables` of the case and simulate again. The same models take the
 vorticity from the solver inside `train_solver`. `eval` of the collision has no grid either and refuses the same rollout the
@@ -212,7 +212,7 @@ Appendix C [@LaraBenitez2026, App. C]. The appendix has the encoder of equation 
 initialisation, solver and precision of its Table 4 [@LaraBenitez2026, Table 4]. It can be compared with `entropy_root_deq`
 and `native_deq`, which grew out of it. The code is in `entropic/learned/paper_entropy_root_deq.py`. The preset is
 `configs/collision/entropic/learned/paper_entropy_root_deq.yaml`, and the model is
-`models/stabilizer_paper_entropy_root_deq.yaml`. Where it differs from `entropy_root_deq`:
+`models/entropic_paper_entropy_root_deq.yaml`. Where it differs from `entropy_root_deq`:
 
 |                | `paper_entropy_root_deq`                                                                      | `entropy_root_deq`                                                      |
 | -------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
@@ -231,7 +231,7 @@ solver and $\alpha$ stay in `precision.dtype`. Both train with `weighted_mse` an
 The paper's Algorithm 1 [@LaraBenitez2026, Algorithm 1] lists $[f, f_{\mathrm{eq}}, \rho, u,\dots]$ as the encoder's input. The
 model preset therefore takes $F$, $F_{\mathrm{eq}}$, density, velocity and vorticity (22 channels on D2Q9).
 Table 4's 14 channels [@LaraBenitez2026, Table 4], with $\|f_{\mathrm{neq}}\|_2$ in place of $F_{\mathrm{eq}}$, are
-the ones of `models/stabilizer_deq_fneq.yaml`. Its solver is Broyden forward and backward with the implicit
+the ones of `models/entropic_deq_fneq.yaml`. Its solver is Broyden forward and backward with the implicit
 gradient: 18 iterations, tolerance $10^{-3}$, hidden width 64, five layers, ReLU.
 
 The ICML draft in which this model first appeared trained it on the 256² Re-50k run. It used `relative_mse`
@@ -342,7 +342,7 @@ preset therefore sets `min_time_index: 20` (absolute input-index floor after
 `data_split`). Override per case or on the CLI:
 
 ```bash
-python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_deq_fneq \
+python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq \
   "case.discretization.spatial.grid=[256,256]" case.discretization.temporal.grid=10000 \
   task=train_component task.target=collision task.train.dataset.min_time_index=50
 ```

@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Define the stabilizer DEQ scaling family: width ladders and its FLOP estimate.
+Define the learned entropic DEQ scaling family: width ladders and its FLOP estimate.
 
 ``DeqScalePoint`` is a hidden width with its learning rate, and ``scale_point_deq``
 builds one. The update network has the layers ``[input, w, w // 2, 1]``, and the FLOP
@@ -40,7 +40,7 @@ LAYERS_PREFIX = "model.collision.layer_widths"
 @dataclass(frozen=True)
 class DeqScalePoint:
     """
-    One hidden width and learning rate of a stabilizer DEQ isoflop study.
+    One hidden width and learning rate of a learned entropic DEQ isoflop study.
 
     Args:
         hidden_width: The first hidden width of the update network.
@@ -76,7 +76,7 @@ def deq_layer_stack(width: int, *, input_dim: int) -> list[int]:
 
     Args:
         width: The first hidden width: an even integer of at least 8.
-        input_dim: The input size of the update network: the stabilizer feature channels
+        input_dim: The input size of the update network: the feature channels of the collision
             plus the three DEQ hints.
 
     Returns:
@@ -126,7 +126,7 @@ def scale_point_deq(
     label: str | None = None,
 ) -> DeqScalePoint:
     """
-    Build a point of the stabilizer DEQ ladder.
+    Build a point of the learned entropic DEQ ladder.
 
     The layer sizes come from :func:`deq_layer_stack`, which raises ``ValueError`` for a
     width that is odd or below 8.
@@ -156,46 +156,46 @@ def scale_point_deq(
     )
 
 
-class StabilizerDEQFamily(ScalingFamily[DeqScalePoint]):
+class EntropicDEQFamily(ScalingFamily[DeqScalePoint]):
     """
-    The scaling family of the stabilizer DEQ.
+    The scaling family of the learned entropic DEQ.
 
     Attributes:
-        name: The family name, ``stabilizer_deq``.
+        name: The family name, ``entropic_deq``.
     """
 
-    name = "stabilizer_deq"
+    name = "entropic_deq"
 
     def validate_campaign(self, campaign: CampaignSpec) -> None:
         """
-        Check the sweep and the feature channels of the stabilizer.
+        Check the sweep and the feature channels of the collision.
 
         Args:
             campaign: The campaign spec.
 
         Raises:
             ValueError: If neither ``axes.hidden_width`` nor ``axes.width`` is set, or
-                ``training.stabilizer_feature_channels`` is unset or below 1.
+                ``training.collision_feature_channels`` is unset or below 1.
         """
         sweep = campaign.axes.hidden_width or campaign.axes.width
         if not sweep:
             raise ValueError(
-                "axes.hidden_width or axes.width required for stabilizer_deq"
+                "axes.hidden_width or axes.width required for entropic_deq"
             )
-        if campaign.training.stabilizer_feature_channels is None:
+        if campaign.training.collision_feature_channels is None:
             raise ValueError(
-                "training.stabilizer_feature_channels is required for stabilizer_deq "
-                "(BaseStabilizer input channels before the +3 DEQ hints)"
+                "training.collision_feature_channels is required for entropic_deq "
+                "(the input channels of the learned collision before the +3 DEQ hints)"
             )
-        if int(campaign.training.stabilizer_feature_channels) < 1:
-            raise ValueError("training.stabilizer_feature_channels must be positive")
+        if int(campaign.training.collision_feature_channels) < 1:
+            raise ValueError("training.collision_feature_channels must be positive")
 
     def _update_net_input_dim(self, campaign: CampaignSpec) -> int:
         """Return the update network input size: the channels plus three hints."""
         # DEQ concatenates alpha / residual / newton hints (+3).
-        channels = campaign.training.stabilizer_feature_channels
+        channels = campaign.training.collision_feature_channels
         if channels is None:
-            raise ValueError("training.stabilizer_feature_channels is required")
+            raise ValueError("training.collision_feature_channels is required")
         return channels + 3
 
     def _reference_hidden_width(self, campaign: CampaignSpec) -> int:
@@ -354,12 +354,12 @@ class StabilizerDEQFamily(ScalingFamily[DeqScalePoint]):
         capacity = entry.capacity
         if not isinstance(capacity, DeqCapacity):
             raise ValueError(
-                f"manifest entry {entry.seed_id!r} has no stabilizer_deq capacity"
+                f"manifest entry {entry.seed_id!r} has no entropic_deq capacity"
             )
         ref = manifest.reference
         return scale_point_deq(
             entry.width if entry.hidden_width is None else entry.hidden_width,
-            input_dim=capacity.stabilizer_feature_channels + 3,
+            input_dim=capacity.collision_feature_channels + 3,
             deq_max_iterations=capacity.deq_max_iterations,
             ref_width=ref.width,
             ref_lr=ref.lr,
@@ -411,6 +411,6 @@ class StabilizerDEQFamily(ScalingFamily[DeqScalePoint]):
             detail=DeqCapacity(
                 layer_widths=list(point.layer_widths),
                 deq_max_iterations=point.deq_max_iterations,
-                stabilizer_feature_channels=point.layer_widths[0] - 3,
+                collision_feature_channels=point.layer_widths[0] - 3,
             ),
         )

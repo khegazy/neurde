@@ -41,22 +41,22 @@ TRAINED_ON = {
         ["collision@case.collision=kbc/numeric/closed_form"],
     ),
     "tau_net": ("testing/minimal_weakly", "train_solver", []),
-    "stabilizer_deq": (STABILIZER_CASE, "train_collision", []),
-    "stabilizer_deq_mlp": (STABILIZER_CASE, "train_collision", []),
-    "stabilizer_deq_fneq": (
+    "entropic_deq": (STABILIZER_CASE, "train_collision", []),
+    "entropic_deq_mlp": (STABILIZER_CASE, "train_collision", []),
+    "entropic_deq_fneq": (
         "doubly_periodic/shear_layer",
         "train_collision",
         [],
     ),
-    "stabilizer_paper_entropy_root_deq": (
+    "entropic_paper_entropy_root_deq": (
         "doubly_periodic/shear_layer",
         "train_collision",
         [],
     ),
-    "stabilizer_mlp": (STABILIZER_CASE, "train_collision", []),
-    "stabilizer_mlp_reynolds": (STABILIZER_CASE, "train_collision", []),
-    "stabilizer_mlp_tau": (STABILIZER_CASE, "train_collision", []),
-    "stabilizer_mlp_fneq": (
+    "entropic_mlp": (STABILIZER_CASE, "train_collision", []),
+    "entropic_mlp_reynolds": (STABILIZER_CASE, "train_collision", []),
+    "entropic_mlp_tau": (STABILIZER_CASE, "train_collision", []),
+    "entropic_mlp_fneq": (
         "doubly_periodic/shear_layer",
         "train_collision",
         [],

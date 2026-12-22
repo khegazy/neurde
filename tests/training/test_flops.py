@@ -91,21 +91,21 @@ def test_a_dataset_without_a_grid_is_refused_by_the_shape_and_the_estimator() ->
         TrainingFlopEstimator(model, "learned_closure", object(), 1)
 
 
-def test_a_learned_stabilizer_in_a_solver_is_part_of_each_steps_forward(
+def test_a_learned_collision_in_a_solver_is_part_of_each_steps_forward(
     tmp_path: Path,
 ) -> None:
-    """A solver trained on a learned stabilizer evaluates it at every step: that cost is
-    in the estimate, the same one the stabilizer alone is trained at."""
+    """A solver trained on a learned collision evaluates it at every step: that cost is
+    in the estimate, the same one the collision alone is trained at."""
     solver, _ = build_solver(
         compose_case(
-            "testing/minimal_stabilizer", ("model=stabilizer_mlp",), task="train_solver"
+            "testing/minimal_entropic", ("model=entropic_mlp",), task="train_solver"
         )
     )
     alone = standalone_collision_for(
-        "testing/minimal_stabilizer", "model=stabilizer_mlp", task="train_collision"
+        "testing/minimal_entropic", "model=entropic_mlp", task="train_collision"
     )
     dataset = tiny_dataset(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         "case.discretization.spatial.grid=[8,8]",
         steps=6,
         tmp_path=tmp_path,
@@ -114,5 +114,5 @@ def test_a_learned_stabilizer_in_a_solver_is_part_of_each_steps_forward(
     in_solver = TrainingFlopEstimator(solver, "solver", dataset, 1).estimate()
     trained_alone = TrainingFlopEstimator(alone, "collision", dataset, 1).estimate()
 
-    assert in_solver.components == {"stabilizer_mlp": trained_alone.forward}
+    assert in_solver.components == {"collision/entropic_mlp": trained_alone.forward}
     assert in_solver.forward == trained_alone.forward > 0

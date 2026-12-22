@@ -20,7 +20,7 @@ from neurde.config.collisions.entropic.numeric.piecewise import (
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.simulation.metrics import PendingSample
-from neurde.simulation.statistics import StabilizerStepStats
+from neurde.simulation.statistics import CollisionStepStats
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 
@@ -121,7 +121,7 @@ class Piecewise(EntropicBGK[EntropicPiecewiseCollision]):
             The pending sample of the four values.
         """
         eps = fields.mesoscopic["stability_eps"].to(torch.float64)
-        return StabilizerStepStats.pending(
+        return CollisionStepStats.pending(
             torch.stack(
                 [
                     eps.mean(),

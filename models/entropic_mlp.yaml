@@ -1,4 +1,4 @@
-# A stabilizer MLP on F, density and velocity. Chosen with model=stabilizer_mlp.
+# An entropic collision whose MLP predicts the scale, on F, density and velocity. Chosen with model=entropic_mlp.
 defaults:
   - /collision@collision: entropic/learned/mlp
 collision:

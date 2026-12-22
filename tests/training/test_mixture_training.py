@@ -33,7 +33,7 @@ RE_5K = "testing/minimal_weakly_re5000"
 def test_a_stabilizer_model_is_pretrained_on_both_cases(tmp_path: Path) -> None:
     trainer, model = trainer_for(
         RE_1K,
-        "model=stabilizer_mlp",
+        "model=entropic_mlp",
         task="train_collision",
         steps=60,
         batch_size=2,
@@ -60,7 +60,7 @@ def test_a_stabilizer_model_is_pretrained_on_both_cases(tmp_path: Path) -> None:
 def test_the_validation_split_is_the_mixture_of_both_cases_too(tmp_path: Path) -> None:
     trainer, _ = trainer_for(
         RE_1K,
-        "model=stabilizer_mlp",
+        "model=entropic_mlp",
         task="train_collision",
         steps=60,
         mixed_with=[RE_5K],
@@ -96,7 +96,7 @@ def _last_channel_of_each_case(
 def test_a_training_batch_comes_from_one_case(tmp_path: Path) -> None:
     trainer, _ = trainer_for(
         RE_1K,
-        "model=stabilizer_mlp",
+        "model=entropic_mlp",
         task="train_collision",
         steps=60,
         batch_size=2,
@@ -120,7 +120,7 @@ def test_a_stabilizer_model_is_told_the_reynolds_number_of_each_sample_s_case(
     """Not that of the case it was built from: both samples used to read 1000."""
     trainer, model = trainer_for(
         RE_1K,
-        "model=stabilizer_mlp_reynolds",
+        "model=entropic_mlp_reynolds",
         task="train_collision",
         steps=60,
         mixed_with=[RE_5K],
@@ -137,7 +137,7 @@ def test_a_stabilizer_model_is_told_the_viscous_time_of_each_sample_s_case(
 ) -> None:
     trainer, model = trainer_for(
         RE_1K,
-        "model=stabilizer_mlp_tau",
+        "model=entropic_mlp_tau",
         task="train_collision",
         steps=60,
         mixed_with=[RE_5K],
@@ -155,7 +155,7 @@ def test_a_model_built_on_one_grid_validates_rollouts_on_two(tmp_path: Path) -> 
     """A stabilizer reads the cells of a sample, however many there are."""
     trainer, model = trainer_for(
         RE_1K,
-        "model=stabilizer_mlp",
+        "model=entropic_mlp",
         task="train_collision",
         steps=60,
         tmp_path=tmp_path,

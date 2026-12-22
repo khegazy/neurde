@@ -81,7 +81,7 @@ def test_the_collision_methods_differ_on_the_row_that_pins_the_task_independence
     None
 ):
     simulate = compose_case(CASE_TGV_RE50K)
-    train = compose_case(CASE_TGV_RE50K, ["model=stabilizer_deq"], task="train_solver")
+    train = compose_case(CASE_TGV_RE50K, ["model=entropic_deq"], task="train_solver")
     assert present(simulate.collision).method != present(train.collision).method
 
 

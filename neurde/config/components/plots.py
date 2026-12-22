@@ -92,7 +92,7 @@ class PlotTrainingConfig(BaseModel):
     Periodic snapshots of prediction, target and error during component training.
 
     The learned closure equilibrium pretrain and the stabilizer pretrain use it, through
-    ``plots=learned_closure_pretrain`` and ``plots=stabilizer_pretrain``.
+    ``plots=learned_closure_pretrain`` and ``plots=collision_pretrain``.
     """
 
     model_config = ConfigDict(extra="forbid")

@@ -81,7 +81,7 @@ def _mixed_run(
     tracker = recording_tracker(monkeypatch)
     trainer, model = trainer_for(
         RE_1K,
-        "model=stabilizer_mlp",
+        "model=entropic_mlp",
         "runtime_logging.every_n=2",
         "task.train.loop.max_steps=4",
         task="train_collision",

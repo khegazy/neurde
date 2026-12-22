@@ -237,7 +237,7 @@ A request for a specific shape **does not** silently fall back to full resolutio
 Always confirm that the first data log line ends in `tiers/<N>/rollout.h5` (not `tiers/full/…`) before you trust a coarse-tier training job. The Hydra run-dir label (for example `…/tier-256`) is independent of which file the run loaded.
 
 ```bash
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq \
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq \
     task=train_solver data_tier=64
 # Expect: path=…/tiers/64/rollout.h5
 ```

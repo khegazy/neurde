@@ -1,6 +1,6 @@
 # The entropic learned closure paper's entropy-root DEQ on F, Feq, density, velocity and vorticity (its
 # Algorithm 1 encodes [f, f_eq, rho, u, ...]). Chosen with
-# model=stabilizer_paper_entropy_root_deq.
+# model=entropic_paper_entropy_root_deq.
 defaults:
   - /collision@collision: entropic/learned/paper_entropy_root_deq
 collision:

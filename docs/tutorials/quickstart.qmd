@@ -161,11 +161,11 @@ python -m neurde.apps.coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
 # On SLURM: always --single-rank 1 (not multi-rank srun). See config-run.qmd#coarse-graining.
 
 # 4. Stabilizer pretrain
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq \
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq \
     task=train_component task.target=collision
 
 # 5. Solver training (optionally on coarse tier), starting from the stabilizer weights
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq \
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq \
     task=train_solver data_tier=64 \
     weights.collision=outputs/taylor_green_vortex/Re-50k_Ma-1en1/train_component/<job>
 
@@ -418,7 +418,7 @@ python -m neurde.runtime.slurm.chain pipeline \
     app=coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
         task=coarse_grain task.targets_spatial=[64,64] \
     --- \
-    app=train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq \
+    app=train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq \
         task=train_solver data_tier=64 \
     --- \
     app=eval case=taylor_green_vortex/Re-50k_Ma-1en1 \
@@ -464,8 +464,8 @@ python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_clos
     plots=learned_closure_pretrain
 
 # Stabilizer (if case uses learned stabilizer)
-python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_deq_fneq task=train_component task.target=collision \
-    plots=stabilizer_pretrain
+python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq task=train_component task.target=collision \
+    plots=collision_pretrain
 
 # Full solver — starts from the pretrained components that weights.* names
 python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver \

@@ -1,4 +1,4 @@
-# Stabilizer pretrain visualization — spatial α (entropic_scale) snapshots.
+# Learned collision pretrain visualization — spatial α (entropic_scale) snapshots.
 # Logs prediction/target/error plots to the tracker every N optimizer steps.
 backend: matplotlib
 output:
@@ -9,7 +9,7 @@ training:
   # Omit step_every_n to inherit root ``runtime_logging.every_n``.
   sample_index: 0
   variables: [entropic_scale]
-  tracker_prefix: stabilizer
+  tracker_prefix: collision
   log_tracker: true
   save_disk: true
   correlation_matrix:

@@ -46,10 +46,10 @@ def test_the_weights_to_evaluate_are_the_newest_optimal_checkpoint_of_the_run_na
 def test_a_collision_eval_reads_the_collision_weights(tmp_path: Path) -> None:
     weights = _checkpoint(tmp_path / "collision" / "weights.pt")
     run_cfg = compose_case(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         [
             f"paths.run_dir={tmp_path / 'eval'}",
-            "model=stabilizer_mlp",
+            "model=entropic_mlp",
             f"weights.collision={weights}",
         ],
         task="eval_collision",

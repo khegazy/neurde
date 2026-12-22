@@ -27,9 +27,9 @@ The stabilizer feeds entropic BGK and related collisions a spatial `entropic_sca
 | `swin`                   | Learned scaling (Swin)                                                            | The blocks alternate W-MSA and SW-MSA and use a relative window bias, with no APE. The fields are `embed_dim`, `depth`, `num_heads`, `window_size`, `mlp_ratio` and `dropout`. Optional: inputs, `alpha_min` and `alpha_max`                                                                                                     |
 | `vit`                    | Learned scaling (ViT)                                                             | `patch_size`, `embed_dim`, `depth`, `num_heads` and `mlp_dim`. Optional: `dropout` (default 0.1), `in_channels` (default -1, which takes the channel count of the inputs), inputs, `alpha_min` and `alpha_max`. The preset is `configs/collision/entropic/learned/vit.yaml`                                                    |
 | `deq`                    | DEQ-style stabilizer                                                               | `layer_widths`. Optional: `input_dists`, `input_observables`, `alpha_min`, `alpha_max`, `deq_max_iterations`, `deq_tol` and the solvers                                                                                                                                                                                                |
-| `entropy_root_deq`       | Entropy-root DEQ surrogate                                                        | Optional: `input_dists` and `input_observables`, `hidden_dim`, `num_layers`, `encoder_kernel`, `update_kernel`, the hint gains, and the DEQ and $\alpha$ fields. The loss is `stabilizer_deq`                                                                                                                                    |
+| `entropy_root_deq`       | Entropy-root DEQ surrogate                                                        | Optional: `input_dists` and `input_observables`, `hidden_dim`, `num_layers`, `encoder_kernel`, `update_kernel`, the hint gains, and the DEQ and $\alpha$ fields. The losses are `weighted_mse` and `jac_reg`                                                                                                                     |
 | `paper_entropy_root_deq` | The entropy-root DEQ as the entropic learned closure paper describes it [@LaraBenitez2026] | `hidden_dim` (multiple of 8), `num_layers`, `activation`, `deq_max_iterations`, `deq_tol`, `f_solver`, `b_solver`, `ift`, `residual_hint_gain` and `newton_hint_gain`, which all have defaults. Optional: inputs, `alpha_min` and `alpha_max`. See [The paper's model](stabilizer-learned.qmd#the-papers-model-paper_entropy_root_deq) |
-| `native_deq`                | Entropy-root DEQ on the native fixed-point solver                                 | `solver` (`max_iterations`, `tol`, `damping`, `check_every`, `adjoint`, `adjoint_max_iterations`, `adjoint_tol`, `neumann_terms`), plus the `entropy_root_deq` architecture and $\alpha$ fields. The loss is `stabilizer_deq`, and the `jac_reg` term scores its Jacobian probe                                                              |
+| `native_deq`                | Entropy-root DEQ on the native fixed-point solver                                 | `solver` (`max_iterations`, `tol`, `damping`, `check_every`, `adjoint`, `adjoint_max_iterations`, `adjoint_tol`, `neumann_terms`), plus the `entropy_root_deq` architecture and $\alpha$ fields. The loss is `weighted_mse`, and the `jac_reg` term scores its Jacobian probe                                                                |
 | `entropy_limiter`        | Scales a cell's departure from equilibrium by its entropy                         | `mode` (`trim`, `homothety`, `median`, `smooth`), `threshold`, `steepness`, `exponent` and `input_dists`                                                                                                                                                                                                                         |
 | `closed_form`            | The stabilizer $\gamma$ of the KBC collision                                      | Optional: `rule` (`entropic`, the default, or `regularized`) and `bound` (`contraction`, unset by default). See [The KBC stabilizer](stabilizer-numeric.qmd#the-kbc-stabilizer)                                                                                                                                                  |
 
@@ -89,7 +89,7 @@ collision's entropy production nonnegative.
 
 A stabilizer that is on in every run is a diagnostic as well as a cure. The frequency of its action says
 whether the closure under it is stable. The `piecewise` model reports its activity every step as
-the component `lbm.stabilizer` of the run's simulation statistics:
+the component `lbm.collision` of the run's simulation statistics:
 
 | metric                | meaning                                                                                                                                                                                          |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -98,9 +98,9 @@ the component `lbm.stabilizer` of the run's simulation statistics:
 | `saturated_frac`      | the share above the last (relaxed to equilibrium)                                                                                                                                                |
 
 They appear in the console on the cadence of `runtime_logging.every_n` (`[lbm] stabilizer`, next to
-`levermore`'s Newton counts). They appear in W&B and MLflow as `sim_stats/lbm.stabilizer/<metric>`, the mean over
+`levermore`'s Newton counts). They appear in W&B and MLflow as `sim_stats/lbm.collision/<metric>`, the mean over
 the steps since the last log (see [configuration](../config/index.qmd)). They appear in the rollout summary
-as `sim_stats_summary/lbm.stabilizer/<metric>_avg` and `_max`. A run whose `active_frac` stays at zero
+as `sim_stats_summary/lbm.collision/<metric>_avg` and `_max`. A run whose `active_frac` stays at zero
 never needed the stabilizer. The stabilizer holds a run that lives at a steady few per cent in a quiet region.
 The closure under it has a linear instability that the stabilizer only clamps
 (`docs/notes/research/levermore_g_bulk_instability.md`).

@@ -19,7 +19,7 @@ from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
-from neurde.simulation.flop_formulas import stabilizer_mlp_flops
+from neurde.simulation.flop_formulas import dense_scale_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
@@ -187,7 +187,7 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
             widths[0] = self.input_feature_channels()
         add_simulation_flops(
             self,
-            "stabilizer/mlp",
-            stabilizer_mlp_flops(widths, n_samples=max(1, n_samples)),
+            "collision/entropic_mlp",
+            dense_scale_flops(widths, n_samples=max(1, n_samples)),
         )
         fields.mesoscopic["entropic_scale"] = output

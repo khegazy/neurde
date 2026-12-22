@@ -25,9 +25,7 @@ stabilizer model trains on it at 16 x 16 on a CPU."""
 
 SCALE_MONITORS = {"mean", "std", "min", "max"}
 MODELS_DIR = Project.current().models
-STABILIZER_MODELS = sorted(
-    path.stem for path in Path(MODELS_DIR).glob("stabilizer_*.yaml")
-)
+ENTROPIC_MODELS = sorted(path.stem for path in Path(MODELS_DIR).glob("entropic_*.yaml"))
 
 
 @dataclass(frozen=True)
@@ -58,7 +56,7 @@ SOLVER_RUNS = [
     Run("train_solver", "default", "testing/minimal_mhd", "learned_closure_mlp_mhd", (8, 8), frozenset({"mse", "l1"})),
     Run("train_solver", "default", "mhd/orszag_tang_vortex_test", "learned_closure_mlp_mhd", (16, 16), frozenset({"mse", "l1", "mean_squared"})),
     Run("train_solver", "default", STABILIZER_CASE, "learned_closure_mlp_f", (16, 16), frozenset({"huber_loss", "relative_spectral_error", "thermo_second_law"})),
-    Run("train_solver", "default", STABILIZER_CASE, "stabilizer_mlp", (16, 16), frozenset({"huber_loss", "relative_spectral_error", "thermo_second_law", "mse"} | SCALE_MONITORS)),
+    Run("train_solver", "default", STABILIZER_CASE, "entropic_mlp", (16, 16), frozenset({"huber_loss", "relative_spectral_error", "thermo_second_law", "mse"} | SCALE_MONITORS)),
     Run("train_solver", "spectral", STABILIZER_CASE, "learned_closure_mlp_f", (16, 16), frozenset({"huber_loss", "relative_spectral_error", "thermo_second_law", "relative_kinetic_energy", "shell_energy_low_k", "shell_energy_mid_k", "shell_energy_high_k_excess"})),
     Run("train_surrogate", "default", "testing/minimal", "", (8, 8), frozenset({"mse"})),
 ]  # fmt: skip
@@ -105,11 +103,11 @@ def test_a_shipped_recipe_trains_one_step_on_the_model_it_ships_for(
 
 
 def test_there_is_a_stabilizer_model_to_train() -> None:
-    assert "stabilizer_mlp" in STABILIZER_MODELS
-    assert "stabilizer_deq" in STABILIZER_MODELS
+    assert "entropic_mlp" in ENTROPIC_MODELS
+    assert "entropic_deq" in ENTROPIC_MODELS
 
 
-@pytest.mark.parametrize("model", STABILIZER_MODELS)
+@pytest.mark.parametrize("model", ENTROPIC_MODELS)
 @pytest.mark.parametrize("recipe", ["default", "smoke"])
 def test_the_stabilizer_recipes_train_one_step_on_every_stabilizer_model(
     model: str, recipe: str, tmp_path: Path
@@ -121,7 +119,7 @@ def test_the_stabilizer_recipes_train_one_step_on_every_stabilizer_model(
     assert SCALE_MONITORS <= held
 
 
-@pytest.mark.parametrize("model", STABILIZER_MODELS)
+@pytest.mark.parametrize("model", ENTROPIC_MODELS)
 def test_the_thermo_recipe_trains_one_step_on_every_stabilizer_model(
     model: str, tmp_path: Path
 ) -> None:

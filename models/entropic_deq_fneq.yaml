@@ -1,5 +1,5 @@
-# An entropy-root DEQ stabilizer on F, its non-equilibrium part and the
-# vorticity. Chosen with model=stabilizer_deq_fneq.
+# An entropic collision whose entropy-root DEQ predicts the scale, on F, its non-equilibrium part and the
+# vorticity. Chosen with model=entropic_deq_fneq.
 defaults:
   - /collision@collision: entropic/learned/entropy_root_deq
 collision:

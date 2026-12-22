@@ -54,14 +54,14 @@ UNSIGNED_COLLISION = pytest.param(
 STABILIZER_DATASET_TRAIN = pytest.param(
     "doubly_periodic/shear_layer",
     "train_collision",
-    ["model=stabilizer_deq_fneq", "task.train.dataset.input_dists=[F]"],
+    ["model=entropic_deq_fneq", "task.train.dataset.input_dists=[F]"],
     r"collision reads \['Feq'\] from each batch",
     id="a stabilizer dataset without what the model reads, train",
 )
 STABILIZER_DATASET_EVAL = pytest.param(
     "doubly_periodic/shear_layer",
     "eval_collision",
-    ["model=stabilizer_deq_fneq", "task.eval.dataset.input_dists=[F]"],
+    ["model=entropic_deq_fneq", "task.eval.dataset.input_dists=[F]"],
     r"collision reads \['Feq'\] from each batch",
     id="a stabilizer dataset without what the model reads, eval",
 )
@@ -114,7 +114,7 @@ def test_compose_refuses_a_run_the_checks_refuse(
         (
             "doubly_periodic/shear_layer",
             "train_collision",
-            ["model=stabilizer_deq_fneq"],
+            ["model=entropic_deq_fneq"],
         ),
         ("testing/minimal", "simulate", []),
     ],

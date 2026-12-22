@@ -92,7 +92,7 @@ def test_a_training_point_has_no_dataset_to_name(tmp_path: Path) -> None:
             "name": "unit",
             "case": "testing/minimal",
             "task": "train_collision",
-            "fixed_overrides": ["model=stabilizer_mlp"],
+            "fixed_overrides": ["model=entropic_mlp"],
             "axes": [{"task.train.loop.max_steps": [3, 5]}],
             "run_root": str(tmp_path / "runs"),
         }

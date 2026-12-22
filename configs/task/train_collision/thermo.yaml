@@ -7,7 +7,7 @@
 # optimizes once `task.train.loss.penalize_entropic_scale.monitor_only=false` and a
 # `scale` say so.
 defaults:
-  - /dataloader@dataset: stabilizer_neurde
+  - /dataloader@dataset: collision_neurde
   - _self_
 loop:
   epochs: 300

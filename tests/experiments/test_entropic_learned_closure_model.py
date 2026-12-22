@@ -49,7 +49,7 @@ def test_the_convolutions_of_the_encoder_and_the_update_block_have_the_counts_of
 def test_the_pipeline_model_reads_the_inputs_of_algorithm_1(tmp_path: Path) -> None:
     _, model = trainer_for(
         "doubly_periodic/shear_layer",
-        "model=stabilizer_paper_entropy_root_deq",
+        "model=entropic_paper_entropy_root_deq",
         "case.discretization.spatial.grid=[16,16]",
         "case.discretization.temporal.grid=60",
         task="train_collision",

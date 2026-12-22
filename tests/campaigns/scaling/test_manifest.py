@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """`neurde.campaigns.scaling.manifest`: the seed runs and cooldown branches a campaign
-plans, including the stabilizer-DEQ family and the planning CLI."""
+plans, including the learned entropic DEQ family and the planning CLI."""
 
 from __future__ import annotations
 
@@ -23,13 +23,13 @@ from neurde.campaigns.scaling.manifest import CampaignManifest, build_manifest
 from tests.support.campaigns import minimal_campaign
 
 
-def test_stabilizer_deq_manifest_plans() -> None:
+def test_entropic_deq_manifest_plans() -> None:
     campaign = CampaignSpec.model_validate(
         {
             "name": "deq_test",
-            "family": "stabilizer_deq",
+            "family": "entropic_deq",
             "case": "taylor_green_vortex/Re-50k_Ma-1en1",
-            "model": "stabilizer_deq",
+            "model": "entropic_deq",
             "task": "train_collision",
             "population": "",
             "reference": {"width": 64, "lr": 5e-4, "lr_rule": "inv_width"},
@@ -39,7 +39,7 @@ def test_stabilizer_deq_manifest_plans() -> None:
                 "global_batch_size": 8,
                 "spatial_shape": [64, 64],
                 "warmup_steps": 50,
-                "stabilizer_feature_channels": 13,
+                "collision_feature_channels": 13,
                 "deq_max_iterations": 10,
             },
             "launcher": {"nodes": 1, "gpus_per_node": 1},
@@ -47,7 +47,7 @@ def test_stabilizer_deq_manifest_plans() -> None:
         }
     )
     manifest = build_manifest(campaign)
-    assert manifest.family == "stabilizer_deq"
+    assert manifest.family == "entropic_deq"
     assert {s.seed_id for s in manifest.seed_runs} == {"hw32", "hw64"}
     for seed in manifest.seed_runs:
         assert seed.hidden_width == seed.width

@@ -1,9 +1,9 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The step statistics of a rollout: the typed samples of the NR solves and the stabilizer.
+The step statistics of a rollout: the typed samples of the NR solves and the collision.
 
-``SolverStepStats`` and ``StabilizerStepStats`` are typed step samples.
+``SolverStepStats`` and ``CollisionStepStats`` are typed step samples.
 ``SimulationStatistics`` is the bag that holds the samples by component. The solvers and
 the normalization import this file to report their step numbers. It sits in a low layer
 next to ``metrics``, so they do not import the solver.
@@ -57,7 +57,7 @@ def iter_stats_on_device(steps_used: torch.Tensor, *, max_steps: int) -> torch.T
 @dataclass(frozen=True)
 class SolverStepStats(StepSample):
     """
-    One accepted-step NR or Newton sample of an LBM equilibrium or stabilizer.
+    One accepted-step NR or Newton sample of an LBM equilibrium or collision.
 
     Args:
         iter_mean: The mean iteration count over the cells.
@@ -112,16 +112,16 @@ class SolverStepStats(StepSample):
 
 
 @dataclass(frozen=True)
-class StabilizerStepStats(StepSample):
+class CollisionStepStats(StepSample):
     """
-    One accepted step of the activity of a stabilizer (LBM), over the cells of the grid.
+    One accepted step of the activity of an entropic collision, over the grid's cells.
 
     The value ``eps`` is the relative departure of the populations from their
-    equilibrium. The stabilizer thresholds on it. The value ``active_frac`` is the share
-    of cells above the first threshold, where the stabilizer departs from the plain
+    equilibrium. The collision's realization thresholds on it. The value ``active_frac`` is the share
+    of cells above the first threshold, where the realization departs from the plain
     collision. The value ``saturated_frac`` is the share above the last threshold, where
     it relaxes the cell to equilibrium. A run that keeps ``active_frac`` at zero never
-    needed the stabilizer. A run that lives at a few per cent is held there by it.
+    needed the realization. A run that lives at a few per cent is held there by it.
 
     Args:
         eps_mean: The mean of ``eps`` over the cells.
@@ -393,6 +393,6 @@ __all__ = [
     "PENDING_LIMIT",
     "SimulationStatistics",
     "SolverStepStats",
-    "StabilizerStepStats",
+    "CollisionStepStats",
     "iter_stats_on_device",
 ]

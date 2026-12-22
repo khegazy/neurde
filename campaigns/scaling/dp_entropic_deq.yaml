@@ -1,16 +1,16 @@
-# Stabilizer DEQ hidden-width isoflop scaling on Taylor–Green.
+# Learned entropic DEQ collision hidden-width isoflop scaling on Taylor–Green.
 #
 # The model is a plain-update-net DEQ (`layer_widths`), the knob this family scales.
 # Feature channels match TGV collision training inputs: F(9)+ρ(1)+u(2)+ω(1)=13;
 # the update net sees +3 DEQ hints (α, residual, Newton) → input dim 16.
 #
 # Plan: python scripts/campaigns/scaling/plan_campaign.py \
-#   --campaign campaigns/scaling/dp_stabilizer_deq.yaml
-name: dp_stabilizer_deq
+#   --campaign campaigns/scaling/dp_entropic_deq.yaml
+name: dp_entropic_deq
 
-family: stabilizer_deq
+family: entropic_deq
 case: doubly_periodic/shear_layer
-model: stabilizer_deq_mlp
+model: entropic_deq_mlp
 task: train_component
 population: ""
 
@@ -42,10 +42,10 @@ training:
   pred_length: 1
   warmup_steps: 100
   lattice_q: 9
-  stabilizer_feature_channels: 13
+  collision_feature_channels: 13
   deq_max_iterations: 10
 
-run_root: outputs/scaling/dp_stabilizer_deq
+run_root: outputs/scaling/dp_entropic_deq
 
 launcher:
   machine: frontier
@@ -54,7 +54,7 @@ launcher:
   time: "2:00:00"
   partition: batch
   job_prefix: dp-deq
-  tracker_group: dp_stabilizer_deq_scaling
+  tracker_group: dp_entropic_deq_scaling
 
 fixed_overrides:
   - launch.tracker.enabled=true

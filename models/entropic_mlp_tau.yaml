@@ -1,8 +1,8 @@
-# stabilizer_mlp that is also told the viscous time of the case each sample is of
+# entropic_mlp that is also told the viscous time of the case each sample is of
 # (viscous_time_F, the viscous time of the mass population that the run recorded before
-# its stabilizer, which the model converts to lattice steps), so one model can learn across
+# its collision, which the model converts to lattice steps), so one model can learn across
 # cases and grids.
-# Chosen with model=stabilizer_mlp_tau.
+# Chosen with model=entropic_mlp_tau.
 defaults:
   - /collision@collision: entropic/learned/mlp
 collision:

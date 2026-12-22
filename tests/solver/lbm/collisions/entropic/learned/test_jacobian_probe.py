@@ -19,7 +19,7 @@ from tests.support.assertions import present
 from tests.support.fields import nonequilibrium_carrier
 from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 
-CASE = "testing/minimal_stabilizer"
+CASE = "testing/minimal_entropic"
 SMALL = {"hidden_dim": 8, "num_layers": 3}
 
 # type -> (the architecture's own settings, where its map's network sits on the model)

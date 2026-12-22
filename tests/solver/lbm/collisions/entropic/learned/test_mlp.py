@@ -166,7 +166,7 @@ def test_an_mlp_on_derived_populations_only_runs_on_the_grid_of_the_stored_one()
     name in the input list."""
     carrier = nonequilibrium_carrier()
     model = standalone_collision_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         *learned_entropic_overrides(
             "mlp",
             input_dists=[
@@ -193,7 +193,7 @@ def filtered_mlp(cutoff: float) -> MLP:
     """A small MLP that runs only where the departure of ``F`` from ``Feq`` has an L2
     norm of at least *cutoff*."""
     model = standalone_collision_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         *learned_entropic_overrides(
             "mlp",
             layer_widths=[-1, 8, 1],
@@ -235,7 +235,7 @@ def test_the_mlp_runs_only_where_its_filter_holds_and_the_other_cells_keep_alpha
 
 def test_an_mlp_without_a_filter_acts_in_every_cell() -> None:
     model = standalone_collision_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         *learned_entropic_overrides("mlp", layer_widths=[-1, 8, 1]),
     )
     assert isinstance(model, MLP)

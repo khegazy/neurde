@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""Analytical FLOP estimates for learned stabilizers: `neurde/simulation/flop_formulas/stabilizer.py`."""
+"""Analytical FLOP estimates for learned collisions: `neurde/simulation/flop_formulas/collision.py`."""
 
 from __future__ import annotations
 

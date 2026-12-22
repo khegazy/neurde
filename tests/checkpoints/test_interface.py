@@ -129,12 +129,12 @@ def test_a_setting_that_leaves_the_function_alone_is_not_compared(
     """Where a stabilizer acts and how its front end was fitted are not part of what its
     weights compute."""
     _, saved = trainer_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         task="train_collision",
         tmp_path=tmp_path / "saved",
     )
     _, other = trainer_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         "model.collision.front_end.fit_batches=2",
         task="train_collision",
         tmp_path=tmp_path / "other",
@@ -151,12 +151,12 @@ def test_a_stabilizer_checkpoint_is_refused_under_another_front_end(
     tmp_path: Path,
 ) -> None:
     _, saved = trainer_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         task="train_collision",
         tmp_path=tmp_path / "saved",
     )
     _, other = trainer_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         "model.collision.front_end.transform=none",
         task="train_collision",
         tmp_path=tmp_path / "other",

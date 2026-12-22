@@ -75,7 +75,7 @@ def test_default_variables_are_the_targets_of_the_train_dataset(
         "testing/minimal", tmp_path=tmp_path / "learned_closure"
     )
     stabilizer, _ = trainer_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         task="train_collision",
         tmp_path=tmp_path / "stabilizer",
     )
@@ -328,7 +328,7 @@ def test_a_stabilizer_snapshot_plots_the_scale_field(
 ) -> None:
     tracker = recording_tracker(monkeypatch)
     trainer, model = trainer_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         task="train_collision",
         tmp_path=tmp_path,
         tracker=tracker,
@@ -344,7 +344,7 @@ def test_a_stabilizer_snapshot_plots_the_scale_field(
             sample_index=0,
             save_disk=True,
             log_tracker=True,
-            tracker_prefix="stabilizer",
+            tracker_prefix="collision",
             correlation_matrix=PlotCorrelationMatrixConfig(enabled=False),
         ),
         plot_dir=tmp_path / "plots",
@@ -356,7 +356,7 @@ def test_a_stabilizer_snapshot_plots_the_scale_field(
     assert (
         tmp_path / "plots" / "training" / "train_entropic_scale_step-000007.png"
     ).is_file()
-    assert tracker.figures == [("stabilizer/entropic_scale", 7)]
+    assert tracker.figures == [("collision/entropic_scale", 7)]
 
 
 def test_a_trainer_is_built_with_snapshots_configured(tmp_path: Path) -> None:

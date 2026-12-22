@@ -4,7 +4,7 @@
 # and backward with the implicit gradient. Under AMP the network is float32 and only the encoder
 # runs in the autocast dtype.
 # Meant to be composed with ``front_end.transform: none`` (the group norm scales the
-# features); see ``models/stabilizer_paper_entropy_root_deq.yaml``.
+# features); see ``models/entropic_paper_entropy_root_deq.yaml``.
 #
 # Selected via: defaults: [/collision@collision: entropic/learned/paper_entropy_root_deq]
 type: entropic

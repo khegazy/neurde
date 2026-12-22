@@ -1,10 +1,10 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The metric kernels that train a stabilizer.
+The metric kernels that train a learned collision.
 
 The kernels are the Jacobian regularizer of a DEQ and the weighted residual of the
-predicted stability scale. ``StabilizerTerms`` is a separate term family because
+predicted stability scale. ``CollisionTerms`` is a separate term family because
 ``jac_reg`` reads the DEQ probe in ``deq_info``, which the other families never touch.
 Every kernel takes ``pred``, ``target``, ``batch``, ``model`` and ``params``, so that
 ``Metrics`` calls all of them the same way.
@@ -34,8 +34,8 @@ if TYPE_CHECKING:
     from neurde import DistributedNeurdeModel
 
 
-class StabilizerTerms(TermKernels):
-    """The kernels that train a stabilizer."""
+class CollisionTerms(TermKernels):
+    """The kernels that train a learned collision."""
 
     @register_metric_term("jac_reg", reads_scratch=True)
     @torch.compiler.disable(reason="the Jacobian probe is a forward-mode product")
@@ -49,7 +49,7 @@ class StabilizerTerms(TermKernels):
         params: EmptyParams,
     ) -> torch.Tensor:
         """
-        Return the Jacobian penalty of a DEQ stabilizer.
+        Return the Jacobian penalty of a DEQ collision.
 
         The penalty is ``||J||_F^2 / d`` of the map of the model at the fixed point. The
         probe that the model left in ``deq_info`` estimates it (see
@@ -75,7 +75,7 @@ class StabilizerTerms(TermKernels):
         info = pred.get("deq_info")
         if not isinstance(info, dict) or JACOBIAN_KEY not in info:
             raise KeyError(
-                "jac_reg needs the Jacobian probe a DEQ stabilizer leaves in "
+                "jac_reg needs the Jacobian probe a DEQ collision leaves in "
                 "`deq_info`; the model of this run did not"
             )
         return info[JACOBIAN_KEY]()
@@ -95,7 +95,7 @@ class StabilizerTerms(TermKernels):
 
         The residual is ``delta = alpha - 2``. The value is the mean of
         ``(1 + w_non_bgk |delta_target|) (delta_pred - delta_target)^2``. It is the loss
-        of the stabilizer pretraining of the entropic learned closure paper [@LaraBenitez2026, App. F.5].
+        of the collision pretraining of the entropic learned closure paper [@LaraBenitez2026, App. F.5].
 
         With ``normalize_by_target_rms``, the error of each sample is divided by the RMS
         of its target residual first. That makes the supervised residual O(1) without an

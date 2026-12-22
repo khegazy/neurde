@@ -46,7 +46,7 @@ def test_a_site_without_a_directory_has_children_without_one() -> None:
             ("model=learned_closure_mlp_g",),
             id="closure",
         ),
-        pytest.param("testing/minimal", ("model=stabilizer_mlp",), id="stabilizer"),
+        pytest.param("testing/minimal", ("model=entropic_mlp",), id="stabilizer"),
     ],
 )
 def test_every_learned_component_of_a_solver_keeps_its_files_the_way_the_run_says(

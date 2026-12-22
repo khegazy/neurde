@@ -1,4 +1,4 @@
-# An entropy-root DEQ stabilizer on F, density, velocity and vorticity. Chosen with model=stabilizer_deq.
+# An entropic collision whose entropy-root DEQ predicts the scale, on F, density, velocity and vorticity. Chosen with model=entropic_deq.
 defaults:
   - /collision@collision: entropic/learned/entropy_root_deq
 collision:

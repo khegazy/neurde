@@ -142,7 +142,7 @@ fixed_overrides:
 | `run_root`                     | Campaign output root                                                                      |
 | `fixed_overrides`              | Hydra overrides appended to every manifest row                                            |
 
-`neurde/campaigns/scaling/learned_closure_capacity.py` (learned closure) or `neurde/campaigns/scaling/families/stabilizer_deq.py` (DEQ) computes the MLP layer stacks and the scaled learning rates from the width.
+`neurde/campaigns/scaling/learned_closure_capacity.py` (learned closure) or `neurde/campaigns/scaling/families/entropic_deq.py` (DEQ) computes the MLP layer stacks and the scaled learning rates from the width.
 
 ## Architecture families
 
@@ -151,7 +151,7 @@ Campaigns declare a **family** that owns the capacity ladders, the Hydra overrid
 | `family`               | Task               | Capacity axes                                                                      | Notes                                                           |
 | ---------------------- | ------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | `learned_closure_mlp` (default) | `train_component`  | `axes.width` / `coeff_width` / `basis_width` / `rank` via `reference.scaling_mode` | λ/φ stacks `[in, half, w, w, w, p]` with a shared rank \(p\)    |
-| `stabilizer_deq`       | `train_component`  | `axes.hidden_width` (or `axes.width`)                                              | Update net `[in, w, w/2, 1]`. FLOPs multiply by `deq_max_iterations`. |
+| `entropic_deq`         | `train_component`  | `axes.hidden_width` (or `axes.width`)                                              | Update net `[in, w, w/2, 1]`. FLOPs multiply by `deq_max_iterations`. |
 
 Learned closure `reference.scaling_mode`:
 
@@ -162,9 +162,9 @@ Learned closure `reference.scaling_mode`:
 | `basis_only` | φ width                                    | λ width and rank      |
 | `rank_only`  | shared output rank \(p\)                   | λ and φ hidden widths |
 
-Examples: [`cylinder_learned_closure_g_rank_only.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g_rank_only.yaml), [`dp_stabilizer_deq.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/dp_stabilizer_deq.yaml), [`cylinder_learned_closure_g_coeff_only.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g_coeff_only.yaml), [`cylinder_learned_closure_g_synthetic.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g_synthetic.yaml).
+Examples: [`cylinder_learned_closure_g_rank_only.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g_rank_only.yaml), [`dp_entropic_deq.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/dp_entropic_deq.yaml), [`cylinder_learned_closure_g_coeff_only.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g_coeff_only.yaml), [`cylinder_learned_closure_g_synthetic.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g_synthetic.yaml).
 
-Stabilizer DEQ campaigns must set `training.stabilizer_feature_channels`, the feature count before the +3 α/residual/Newton hints. They also need a model whose stabilizer is the plain `deq` type (`model=stabilizer_deq_mlp`). `entropy_root_deq` has no `layer_widths` to scale.
+Stabilizer DEQ campaigns must set `training.collision_feature_channels`, the feature count before the +3 α/residual/Newton hints. They also need a model whose stabilizer is the plain `deq` type (`model=entropic_deq_mlp`). `entropy_root_deq` has no `layer_widths` to scale.
 
 ## Compute model
 
@@ -390,7 +390,7 @@ Figures under `<run_root>/plots/`:
 | **`g_to`**                              | Global step where the job stops, with FLOPs ≈ budget                                  |
 | **Seed**                                | Shared backbone training up to the hardest branch. It saves all branch checkpoints    |
 | **Cooldown**                            | One sqrt-LR tail per budget from the matching milestone                               |
-| **Family**                              | Architecture plugin (`learned_closure_mlp`, `stabilizer_deq`, …) for capacity and FLOPs        |
+| **Family**                              | Architecture plugin (`learned_closure_mlp`, `entropic_deq`, …) for capacity and FLOPs          |
 | **Width `w96`…`w256` / `hw64` / `p32`** | Campaign label and LR knob. It is not always the scaling-law capacity axis.           |
 | **Parameter count N**                   | Actual model parameter count from the planner. The fits and the isoflop plots use it. |
 

@@ -17,11 +17,11 @@ from tests.support.training import trainer_for
 
 CASE = "testing/minimal_weakly"
 VORTICITY_MODELS = (
-    "stabilizer_deq",
-    "stabilizer_deq_fneq",
-    "stabilizer_deq_mlp",
-    "stabilizer_mlp_fneq",
-    "stabilizer_paper_entropy_root_deq",
+    "entropic_deq",
+    "entropic_deq_fneq",
+    "entropic_deq_mlp",
+    "entropic_mlp_fneq",
+    "entropic_paper_entropy_root_deq",
 )
 
 
@@ -39,7 +39,7 @@ def test_the_refusal_names_the_component_and_the_case(tmp_path: Path) -> None:
         match=r"collision model \(entropic, entropy_root_deq\).*minimal_weakly",
     ):
         trainer_for(
-            CASE, "model=stabilizer_deq", task="train_collision", tmp_path=tmp_path
+            CASE, "model=entropic_deq", task="train_collision", tmp_path=tmp_path
         )
 
 
@@ -48,7 +48,7 @@ def test_a_stabilizer_that_reads_vorticity_trains_on_a_rollout_that_recorded_it(
 ) -> None:
     trainer, model = trainer_for(
         CASE,
-        "model=stabilizer_deq",
+        "model=entropic_deq",
         "case.physics.output_variables=[vorticity]",
         task="train_collision",
         tmp_path=tmp_path,
@@ -62,7 +62,7 @@ def test_a_stabilizer_that_reads_no_derivative_trains_on_a_rollout_without_it(
     tmp_path: Path,
 ) -> None:
     trainer, model = trainer_for(
-        CASE, "model=stabilizer_mlp", task="train_collision", tmp_path=tmp_path
+        CASE, "model=entropic_mlp", task="train_collision", tmp_path=tmp_path
     )
     trainer.train(model=model)
     assert isinstance(model, LearnedEntropicBGK)

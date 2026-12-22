@@ -155,7 +155,7 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         q = F.shape[1]
         add_simulation_flops(
             self,
-            "stabilizer/entropic_nr",
+            "collision/entropic_newton",
             entropic_nr_setup_flops(n_spatial_points=n_points, lattice_q=q)
             + iterations_done
             * entropic_nr_iteration_flops(n_spatial_points=n_points, lattice_q=q),

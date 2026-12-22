@@ -155,7 +155,7 @@ def test_a_solver_run_takes_its_collision_from_the_run_that_trained_it(
     """A training run loads it when it starts; an eval loads it with no solver file to
     read (`eval_solver weights.collision=<run>`)."""
     _, trained = trainer_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         task="train_collision",
         tmp_path=tmp_path / "collision",
     )
@@ -165,8 +165,8 @@ def test_a_solver_run_takes_its_collision_from_the_run_that_trained_it(
     checkpoints_of(trained).save(1, is_optimal=True)
 
     trainer, model = trainer_for(
-        "testing/minimal_stabilizer",
-        "model=stabilizer_mlp",
+        "testing/minimal_entropic",
+        "model=entropic_mlp",
         f"weights.collision={tmp_path / 'collision' / 'run'}",
         task="train_solver",
         tmp_path=tmp_path / "solver",

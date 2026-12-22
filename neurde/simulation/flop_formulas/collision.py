@@ -1,12 +1,12 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The analytical FLOP formulas of the learned stabilizers.
+The analytical FLOP formulas of the learned collisions.
 
-The file covers the stabilizer MLP, the entropy-alpha site cost, and the DEQ and
+The file covers the dense network that predicts a scale, the entropy-alpha site cost, and the DEQ and
 entropy-root DEQ forward passes. The package re-exports it. The scaling families and the
-learned stabilizer collision import these formulas from the package. It is separate from
-``learned_closure`` because a stabilizer has its own architectures and no learned closure config.
+learned collisions import these formulas from the package. It is separate from
+``learned_closure`` because a learned collision has its own architectures and no learned closure config.
 """
 
 from __future__ import annotations
@@ -16,13 +16,15 @@ from collections.abc import Sequence
 from neurde.simulation.flop_formulas.ops import dense_net_flops
 
 
-def stabilizer_mlp_flops(
+def dense_scale_flops(
     layer_widths: Sequence[int],
     *,
     n_samples: int,
 ) -> int:
     """
-    Count the FLOPs of the learned stabilizer DenseNet over ``n_samples`` spatial sites.
+    Count the FLOPs of the DenseNet of a learned scale over ``n_samples`` sites.
+
+    The scale is the entropic one or KBC's gamma.
 
     Args:
         layer_widths: The widths of the network, input and output included.
@@ -66,7 +68,7 @@ def estimate_deq_forward_flops(
     Estimate the FLOPs of one DEQ forward pass.
 
     The estimate is ``deq_max_iterations`` times the update net plus the entropy physics. It
-    matches the 1×1-conv DEQ stabilizer (``type: deq``). It ignores the early
+    matches the 1×1-conv DEQ collision (``method: deq``). It ignores the early
     Anderson exit, so budget with ``deq_max_iterations``.
 
     Args:

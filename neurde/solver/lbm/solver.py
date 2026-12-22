@@ -1480,7 +1480,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         """
         Record how hard the collision worked on the step just taken.
 
-        The record is ``lbm.stabilizer`` in the run's statistics: the cadence log, the
+        The record is ``lbm.collision`` in the run's statistics: the cadence log, the
         trackers and the rollout summary.
 
         Args:
@@ -1494,7 +1494,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         for collision in self.collisions:
             sample = collision.step_diagnostics(fields)
             if sample is not None:
-                statistics.record("lbm.stabilizer", sample)
+                statistics.record("lbm.collision", sample)
 
     # -------------------------------------------------------------------------------- #
     #                       COMPONENT STATE AND RUNTIME CONTROL                        #

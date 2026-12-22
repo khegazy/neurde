@@ -53,13 +53,13 @@ rollout_plots:
 | `default` (default) | matplotlib | nothing else — no training/forecast plots |
 | `plotly` | plotly | nothing else (static images through Kaleido, not interactive) |
 | `learned_closure_pretrain` | matplotlib | `plots.training` learned closure equilibrium snapshots (plus optional correlation maps) |
-| `stabilizer_pretrain` | matplotlib | `plots.training` stabilizer-scale (α) snapshots |
+| `collision_pretrain`  | matplotlib | `plots.training` stabilizer-scale (α) snapshots |
 | `forecast` | matplotlib | `plots.forecast` heatmaps and `plots.video` comparison videos |
 
 Training plots are **off by default**. Enable them explicitly on the CLI, for example
 `plots=learned_closure_pretrain` for learned closure equilibrium snapshots during `train_component` of a closure and
-`plots=stabilizer_pretrain` for α snapshots during `train_component` of the collision. A case can enable them with
-`defaults: [- /plots: learned_closure_pretrain]` or `[- /plots: stabilizer_pretrain]`.
+`plots=collision_pretrain` for α snapshots during `train_component` of the collision. A case can enable them with
+`defaults: [- /plots: learned_closure_pretrain]` or `[- /plots: collision_pretrain]`.
 
 ### Rollout file presets (`rollout_plots/`)
 
@@ -116,7 +116,7 @@ plots:
       method: pearson      # or spearman
 ```
 
-Presets: `plots=learned_closure_pretrain`, `plots=stabilizer_pretrain`.
+Presets: `plots=learned_closure_pretrain`, `plots=collision_pretrain`.
 
 `plots.training` is the only home of these settings, and the trainer reads it directly. Override it as `plots.training.step_every_n=...` (training tasks only). Other tasks ignore it.
 

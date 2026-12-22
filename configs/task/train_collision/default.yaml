@@ -5,7 +5,7 @@
 # A term is used when the run's facts say so (see neurde/runtime/hydra/recipe_terms.py):
 # `when` lists facts that must all hold, `any` at least one, `unless` none.
 defaults:
-  - /dataloader@dataset: stabilizer_neurde
+  - /dataloader@dataset: collision_neurde
   - _self_
 loop:
   epochs: 300

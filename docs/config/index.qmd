@@ -27,7 +27,7 @@ All entry points live in `neurde/apps/`. Run one as `python -m neurde.apps.<app>
 python -m neurde.apps.simulate case=acoustic/mvp
 
 # Train a model (task is required for train)
-python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_deq_fneq \
+python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq \
     task=train_solver
 
 # Evaluate a trained solver (an eval names the weights it scores)
@@ -63,7 +63,7 @@ Machine-specific bash wrappers live in `slurm_scripts/`. A wrapper forwards ever
 
 ```bash
 bash slurm_scripts/submit_perlmutter.sh train --nodes 1 --time 12:00:00 --qos regular -- \
-    case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq task=train_solver
+    case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq task=train_solver
 bash slurm_scripts/submit_perlmutter.sh simulate --nodes 1 --time 06:00:00 --qos regular -- \
     case=taylor_green_vortex/Re-50k_Ma-1en1
 ```
@@ -219,7 +219,7 @@ The `defaults:` entries use the package-override syntax of Hydra to place groups
 
 - `equilibrium_closure: {F: polynomial}` is the numeric closure of population `F`. It is its `type` alone. A closure with an option is a mapping (`F: {type: levermore, atol: 1.0e-8}`), and the command line spells it `equilibrium_closure.F=polynomial`.
 - **The learned part is not in the case.** A case holds the numerics that generate its data (`equilibrium_closure` and the `stabilizer` of the collision). The learned closures and the stabilizer are a **model** (`models/<name>.yaml`), chosen with `model=<name>` (see "Models" below).
-- **Dataloaders are not in the case.** The loader of a task (batch size, split, temporal behaviour) is part of its recipe. Each `task/<option>` file selects a preset from `configs/dataloader/` (`learned_closure_neurde`, `solver_neurde`, `stabilizer_neurde`, `eval_neurde`, `learned_closure_synthetic`) as its `dataset:`. `recipe=synthetic` swaps the learned closure loader for the synthetic stream. The **field keys** (`input_dists`, `target_dists`, `input_observables`, ...) come from the physics, the model and the task (`derived_field_keys` in `task_recipe.py`). The inputs are the populations of the physics and every observable. The targets are the equilibrium of each closure the model learns (`Geq` for `learned_closure_mlp_g`, only the `task.population` for a closure task). For a stabilizer task the only target is the stability scale. The task reads the populations that its model declares (`Feq` for a `neq` input). A solver run whose model learns a stabilizer also scores the scale. It scores it against the scale that the numeric stabilizer of the case recorded, so there is no second `mse` on the fields. A case writes none of the field keys. The keys that the recipe writes win per key over the derived ones. The command line (`task.train.dataset.*`) wins over both. Mid-train validation uses the **same** train `batch_size`, unless you set `launch.eval_batch_size` (null keeps the train batch). The `dataset.batch_size` of the eval recipe applies only to `eval_*` tasks, not to mid-train validation.
+- **Dataloaders are not in the case.** The loader of a task (batch size, split, temporal behaviour) is part of its recipe. Each `task/<option>` file selects a preset from `configs/dataloader/` (`learned_closure_neurde`, `solver_neurde`, `collision_neurde`, `eval_neurde`, `learned_closure_synthetic`) as its `dataset:`. `recipe=synthetic` swaps the learned closure loader for the synthetic stream. The **field keys** (`input_dists`, `target_dists`, `input_observables`, ...) come from the physics, the model and the task (`derived_field_keys` in `task_recipe.py`). The inputs are the populations of the physics and every observable. The targets are the equilibrium of each closure the model learns (`Geq` for `learned_closure_mlp_g`, only the `task.population` for a closure task). For a stabilizer task the only target is the stability scale. The task reads the populations that its model declares (`Feq` for a `neq` input). A solver run whose model learns a stabilizer also scores the scale. It scores it against the scale that the numeric stabilizer of the case recorded, so there is no second `mse` on the fields. A case writes none of the field keys. The keys that the recipe writes win per key over the derived ones. The command line (`task.train.dataset.*`) wins over both. Mid-train validation uses the **same** train `batch_size`, unless you set `launch.eval_batch_size` (null keeps the train batch). The `dataset.batch_size` of the eval recipe applies only to `eval_*` tasks, not to mid-train validation.
 - `/forecast: …` presets (for example `default` and `doubly_periodic`) supply the rollout eval horizons (`times` with `start` / `pred_lengths`). The horizons are step counts that depend on the rollout, so they are the choice of the case (`forecast=short` on the command line). Compose moves them into `task.eval.forecast` for the solver evals. A horizon can extend past the length of the eval HDF5. The solver then rolls open-loop and writes `pred_*` only for those steps, with no targets and no supervised error panels.
 - `/sampling: …` presets (for example `compressible_macroscopic`) say how `recipe=synthetic` draws its random fields (`generation_mode` and the draws). `sampling=mhd_meso` on the command line chooses another. Compose lays the preset under `task.train.dataset`, with the grid as the spatial shape.
 - The pointwise snapshots of `eval` with `target=collision` (`evaluate.times`, the scale they score) belong to its recipe (`configs/task/eval_collision/default.yaml`). `task.eval.evaluate.times=[...]` picks others.
@@ -286,7 +286,7 @@ A task is `configs/task/<task>.yaml`, which holds its `name` and options. The tr
 | `visualize`             | `task/visualize.yaml`             | Plot a rollout or render a video of it (`task.input_file`, no case)                                        |
 | `analyze_periodic_flow` | `task/analyze_periodic_flow.yaml` | Diagnostics of a periodic flow (`task.input_file`, no case, see [diagnostics](../utils/diagnostics.qmd))   |
 
-`coarse_grain.yaml` holds only the task name. The coarse-graining knobs (`targets_spatial`, `temporal_factor`, `filter`, `scheduler`, …) are fields of `CoarseGrainTaskConfig` (`neurde/config/task_models.py`). `task=train_component` and `task=eval` name a task whose recipe depends on its `target`. The target is `task.target=<name>`. For `train_component` it is also the one component that `model=` learns, so `model=learned_closure_mlp_g` trains a closure and `model=stabilizer_mlp` trains the collision. Compose then selects the recipe group `task/train_closure`, `task/train_collision`, `task/eval_solver` or `task/eval_collision`. `train_closure.yaml` also exposes `population: null`, which compose resolves.
+`coarse_grain.yaml` holds only the task name. The coarse-graining knobs (`targets_spatial`, `temporal_factor`, `filter`, `scheduler`, …) are fields of `CoarseGrainTaskConfig` (`neurde/config/task_models.py`). `task=train_component` and `task=eval` name a task whose recipe depends on its `target`. The target is `task.target=<name>`. For `train_component` it is also the one component that `model=` learns, so `model=learned_closure_mlp_g` trains a closure and `model=entropic_mlp` trains the collision. Compose then selects the recipe group `task/train_closure`, `task/train_collision`, `task/eval_solver` or `task/eval_collision`. `train_closure.yaml` also exposes `population: null`, which compose resolves.
 
 For a closure, you must also pass the population to train, either explicitly or implicitly:
 
@@ -401,7 +401,7 @@ Presets for the fragments live under `configs/equilibrium_closure/learned/` and 
 Example (the Taylor-Green vortex at high Reynolds number, with reference data from a numeric stabilizer, training a learned DEQ):
 
 ```bash
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq task=train_component task.target=collision
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq task=train_component task.target=collision
 ```
 
 ## The solver block {#the-solver-block}
@@ -521,7 +521,7 @@ python -m neurde.apps.coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
 # SLURM: --single-rank 1; see config-run.qmd#coarse-graining
 
 # 3. Train the solver on the coarse tier
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq \
+python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq \
     task=train_solver data_tier=64
 
 # 4. Evaluate (names the weights that it scores)

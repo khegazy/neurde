@@ -74,7 +74,7 @@ def shipped_dataloader(preset: str) -> dict[str, Any]:
         ),
         pytest.param(CYLINDER, "train_solver", [], "solver_neurde", id="train_solver"),
         pytest.param(
-            TGV, "train_collision", [], "stabilizer_neurde", id="train_collision"
+            TGV, "train_collision", [], "collision_neurde", id="train_collision"
         ),
         pytest.param(CYLINDER, "eval_solver", [], "eval_neurde", id="eval_solver"),
     ],
@@ -175,22 +175,22 @@ def test_a_solver_run_scores_the_populations_whose_collision_the_model_learns(
 @pytest.mark.parametrize(
     ("case", "model", "task", "scored"),
     [
-        pytest.param(TGV, "stabilizer_deq", "train_solver", True, id="taylor-green"),
-        pytest.param(DOUBLY_PERIODIC, "stabilizer_deq", "train_solver", True, id="dp"),
-        pytest.param(TGV, "stabilizer_deq", "eval_solver", True, id="eval"),
+        pytest.param(TGV, "entropic_deq", "train_solver", True, id="taylor-green"),
+        pytest.param(DOUBLY_PERIODIC, "entropic_deq", "train_solver", True, id="dp"),
+        pytest.param(TGV, "entropic_deq", "eval_solver", True, id="eval"),
         pytest.param(
             CYLINDER, "learned_closure_mlp_g", "train_solver", False, id="closure"
         ),
         pytest.param(
-            "testing/minimal_stabilizer",
-            "stabilizer_mlp",
+            "testing/minimal_entropic",
+            "entropic_mlp",
             "train_solver",
             True,
             id="a case with no flow tags has one mse, on the scale",
         ),
         pytest.param(
             "acoustic/mvp",
-            "stabilizer_mlp",
+            "entropic_mlp",
             "train_solver",
             False,
             id="no scale was recorded: the case's own stabilizer is none",
@@ -256,13 +256,13 @@ def test_a_stabilizer_task_scores_the_entropic_scale_and_reads_what_its_model_re
     assert plain.input_dists == ["F"]
     fneq = train_task(
         compose_case(
-            DOUBLY_PERIODIC, ["model=stabilizer_deq_fneq"], task="train_collision"
+            DOUBLY_PERIODIC, ["model=entropic_deq_fneq"], task="train_collision"
         )
     ).train.dataset
     assert fneq.input_dists == ["F", "Feq"]
 
 
-@pytest.mark.parametrize("model", ["stabilizer_deq", "stabilizer_deq_mlp"])
+@pytest.mark.parametrize("model", ["entropic_deq", "entropic_deq_mlp"])
 def test_a_stabilizer_model_that_solves_the_entropy_balance_gets_the_equilibrium(
     model: str,
 ) -> None:
@@ -351,7 +351,7 @@ def test_every_recipe_of_a_task_trains_on_a_loss(task: str, recipe: str) -> None
     models = {
         "train_closure": "learned_closure_mlp_g",
         "train_solver": "learned_closure_mlp_g",
-        "train_collision": "stabilizer_deq",
+        "train_collision": "entropic_deq",
     }
     case = TGV if task == "train_collision" else CYLINDER
     run_cfg = compose_case(
@@ -390,7 +390,7 @@ def test_the_ipta_recipe_supervises_a_sparse_subset_of_a_long_horizon() -> None:
 
 @pytest.mark.parametrize(
     "model",
-    ["stabilizer_deq_fneq", "stabilizer_paper_entropy_root_deq"],
+    ["entropic_deq_fneq", "entropic_paper_entropy_root_deq"],
 )
 def test_a_model_that_solves_the_entropy_balance_is_trained_by_the_weighted_mse(
     model: str,
@@ -413,8 +413,8 @@ def test_the_paper_model_is_trained_by_the_papers_loss_and_the_others_by_the_nor
         assert term.params.w_non_bgk == 1.0e5
         return term.envelope.scale, term.params.normalize_by_target_rms
 
-    assert weighted("stabilizer_paper_entropy_root_deq") == (1.0, False)
-    assert weighted("stabilizer_deq_fneq") == (1.0e-5, True)
+    assert weighted("entropic_paper_entropy_root_deq") == (1.0, False)
+    assert weighted("entropic_deq_fneq") == (1.0e-5, True)
 
 
 def test_a_recipe_gives_the_solver_its_curriculum() -> None:
@@ -492,8 +492,8 @@ def test_the_loss_is_the_terms_of_the_recipe_that_apply_to_the_case(
 @pytest.mark.parametrize(
     ("model", "terms", "absent"),
     [
-        ("stabilizer_deq", {"weighted_mse", "jac_reg"}, set()),
-        ("stabilizer_mlp", {"mse"}, {"weighted_mse", "jac_reg"}),
+        ("entropic_deq", {"weighted_mse", "jac_reg"}, set()),
+        ("entropic_mlp", {"mse"}, {"weighted_mse", "jac_reg"}),
     ],
 )
 def test_the_stabilizer_loss_follows_the_model_that_is_trained(
@@ -689,9 +689,7 @@ def test_the_stabilizer_tasks_skip_the_early_frames_the_stabilizer_loader_skips(
         else eval_task(run_cfg).eval.dataset
     )
     preset = yaml.safe_load(
-        (
-            Project.current().configs / "dataloader" / "stabilizer_neurde.yaml"
-        ).read_text()
+        (Project.current().configs / "dataloader" / "collision_neurde.yaml").read_text()
     )
     assert present(dataset).min_time_index == preset["min_time_index"]
 
@@ -779,7 +777,7 @@ def test_the_thermodynamic_stabilizer_recipe_loads_the_equilibrium_its_terms_rea
 
 
 @pytest.mark.parametrize("recipe", ["default", "thermo"])
-@pytest.mark.parametrize("model", ["stabilizer_mlp", "stabilizer_deq"])
+@pytest.mark.parametrize("model", ["entropic_mlp", "entropic_deq"])
 def test_the_stabilizer_recipes_hold_no_term_of_the_collision_of_a_solver(
     model: str, recipe: str
 ) -> None:
@@ -795,7 +793,7 @@ def test_the_stabilizer_recipes_hold_no_term_of_the_collision_of_a_solver(
     ("case", "model", "watched"),
     [
         (CYLINDER, "learned_closure_mlp_g", False),
-        (TGV, "stabilizer_deq", True),
+        (TGV, "entropic_deq", True),
     ],
 )
 def test_a_solver_run_watches_the_scale_only_when_its_model_learns_one(

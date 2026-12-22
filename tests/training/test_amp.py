@@ -43,7 +43,7 @@ SCOPES = [
     pytest.param("solver", "train_solver", id="solver"),
     pytest.param("collision", "train_collision", id="collision"),
 ]
-STABILIZER_CASE = "testing/minimal_stabilizer"
+STABILIZER_CASE = "testing/minimal_entropic"
 MLP_STABILIZER = ("precision.dtype=float32",)
 DEQ_STABILIZER = (
     "precision.dtype=float32",

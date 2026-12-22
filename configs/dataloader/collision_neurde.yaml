@@ -1,4 +1,4 @@
-# Stabilizer training dataloader — non-temporal snapshots for entropic_scale supervision.
+# Learned collision training dataloader — non-temporal snapshots for entropic_scale supervision.
 #
 # HDF5 field keys come from the task: the target is ``entropic_scale`` alone, and the inputs
 # are the physics' populations plus those the model's calculators read (``Feq`` for
@@ -11,7 +11,7 @@
 # or IC spin-up; skipping them avoids the trivial alpha=2 attractor dominating
 # the batch. Override per case if the spin-up length differs.
 #
-# Loaded by the ``task/train_collision`` recipes (``/dataloader@dataset: stabilizer_neurde``); a recipe that wants
+# Loaded by the ``task/train_collision`` recipes (``/dataloader@dataset: collision_neurde``); a recipe that wants
 # another loader selects another preset there.
 is_temporal: false
 min_time_index: 20

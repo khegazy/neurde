@@ -17,7 +17,7 @@ from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.kbc.learned.mlp import KBCMLPCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
-from neurde.simulation.flop_formulas import stabilizer_mlp_flops
+from neurde.simulation.flop_formulas import dense_scale_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
@@ -107,6 +107,6 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
         add_simulation_flops(
             self,
             "collision/kbc_mlp",
-            stabilizer_mlp_flops(widths, n_samples=max(1, flat_features.shape[0])),
+            dense_scale_flops(widths, n_samples=max(1, flat_features.shape[0])),
         )
         fields.mesoscopic["entropic_scale"] = torch.movedim(gamma, -1, 1)

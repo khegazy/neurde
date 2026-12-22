@@ -200,7 +200,7 @@ stages:
       - case.discretization.spatial.grid: [[64, 64], [32, 32]]
   - name: stabilizer
     task: train_component
-    fixed_overrides: [model=stabilizer_deq_fneq]
+    fixed_overrides: [model=entropic_deq_fneq]
     axes:
       - case: [group/dpsl_50k, group/dpsl_100k]
       - launch.seed: [1, 2, 3, 4]

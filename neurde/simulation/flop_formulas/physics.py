@@ -5,7 +5,7 @@ The algorithmic FLOP formulas of the physics operations.
 
 The file covers the BGK collision, the entropic Newton-Raphson stabilizer, the polynomial
 equilibria and the MaxEnt Newton solves. It is a separate module of the package because
-it needs no model config, unlike ``learned_closure`` and ``stabilizer``. The formulas are integer
+it needs no model config, unlike ``learned_closure`` and ``collision``. The formulas are integer
 arithmetic and the file imports no torch. The collisions and the equilibrium closures
 import them from the package.
 """
