@@ -12,7 +12,6 @@ training-time accounting (``TrainingFlopEstimator`` and the accumulators) lives 
 from __future__ import annotations
 
 from neurde.simulation.flop_formulas.collision import (
-    dense_scale_flops,
     entropy_alpha_site_flops,
     entropy_root_deq_encoder_flops,
     entropy_root_deq_update_flops,
@@ -79,7 +78,6 @@ __all__ = [
     "polynomial_equilibrium_flops",
     "renormalization_forward_flops",
     "resolve_vit_input_channels",
-    "dense_scale_flops",
     "swe_polynomial_equilibrium_flops",
     "vit_lambda_learned_closure_forward_flop_breakdown",
     "vit_transformer_block_flops",

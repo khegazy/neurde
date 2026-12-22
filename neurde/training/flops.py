@@ -42,7 +42,6 @@ from neurde.simulation.flop_formulas import (
     branch_flop_log_metrics,
     count_parameters,
     dense_net_flops,
-    dense_scale_flops,
     estimate_deq_forward_flops,
     estimate_entropy_root_deq_forward_flops,
     learned_closure_cfg_with_resolved_vit_channels,
@@ -486,7 +485,7 @@ class TrainingFlopEstimator:
             if in_ch == -1:
                 in_ch = core.input_feature_channels()
             layers = [in_ch, *list(widths[1:])]
-            f = dense_scale_flops(layers, n_samples=self.n_spatial_points)
+            f = dense_net_flops(layers, n_samples=self.n_spatial_points)
             key = (
                 "collision/kbc_mlp"
                 if isinstance(cfg, KBCMLPCollision)

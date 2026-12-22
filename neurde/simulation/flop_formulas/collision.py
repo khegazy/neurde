@@ -3,7 +3,7 @@
 """
 The analytical FLOP formulas of the learned collisions.
 
-The file covers the dense network that predicts a scale, the entropy-alpha site cost, and the DEQ and
+The file covers the entropy-alpha site cost, and the DEQ and
 entropy-root DEQ forward passes. The package re-exports it. The scaling families and the
 learned collisions import these formulas from the package. It is separate from
 ``learned_closure`` because a learned collision has its own architectures and no learned closure config.
@@ -11,32 +11,7 @@ learned collisions import these formulas from the package. It is separate from
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 from neurde.simulation.flop_formulas.ops import dense_net_flops
-
-
-def dense_scale_flops(
-    layer_widths: Sequence[int],
-    *,
-    n_samples: int,
-) -> int:
-    """
-    Count the FLOPs of the DenseNet of a learned scale over ``n_samples`` sites.
-
-    The scale is the entropic one or KBC's gamma.
-
-    Args:
-        layer_widths: The widths of the network, input and output included.
-        n_samples: The number of spatial sites.
-
-    Returns:
-        The FLOPs. Zero when ``layer_widths`` has fewer than two widths.
-    """
-    layers = list(layer_widths)
-    if len(layers) < 2:
-        return 0
-    return dense_net_flops(layers, n_samples)
 
 
 def entropy_alpha_site_flops(lattice_q: int) -> int:
