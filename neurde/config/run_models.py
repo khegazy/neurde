@@ -28,10 +28,9 @@ from pydantic import (
 from neurde.config.case_models import CaseConfig
 from neurde.config.collisions.common.base_collision import (
     CollisionConfigBase,
+    LearnedScaleCollision,
     NumericCollision,
 )
-from neurde.config.collisions.entropic.entropic import LearnedEntropicBGKCollision
-from neurde.config.collisions.kbc.kbc import LearnedKBCCollision
 from neurde.config.collisions.learned.learned_collisions import FullyLearnedCollision
 from neurde.config.common.normalization import NormalizationType
 from neurde.config.components.closure_base import ClosureConfig
@@ -407,17 +406,17 @@ class NeurdeRunConfig(SolverRunConfig):
         learned = self.model.equilibrium_closure if self.model else None
         collision = self.model.collision if self.model else None
         label = task_label(self.task)
-        alone = LearnedEntropicBGKCollision | LearnedKBCCollision
         what = (
-            "a collision that trains alone (model.collision): a learned entropic BGK or "
-            "a learned KBC"
+            "a collision that trains alone (model.collision): a learned scale, such as "
+            "a learned entropic BGK or a learned KBC"
         )
         needs = {
             "train_closure": (learned, "a learned closure"),
-            "train_collision": (isinstance(collision, alone), what),
+            "train_collision": (isinstance(collision, LearnedScaleCollision), what),
             # With no learned collision, the eval scores the case's numeric one.
             "eval_collision": (
-                collision is None or isinstance(collision, alone | NumericCollision),
+                collision is None
+                or isinstance(collision, LearnedScaleCollision | NumericCollision),
                 what,
             ),
             "train_solver": (
