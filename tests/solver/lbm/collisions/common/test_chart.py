@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import pytest
 import torch
-from neurde.config.common.normalization import FrontEndConfig
 from neurde.context.numeric import Numeric
 from neurde.solver.lbm.collisions.common.chart import COORDINATE_LIMIT, AlphaChart
 
@@ -24,7 +23,7 @@ def chart(
         alpha_init,
         alpha_max,
         numeric=NUMERIC,
-        fit=FrontEndConfig(cells_per_batch=4096),
+        cells_per_batch=4096,
     )
 
 

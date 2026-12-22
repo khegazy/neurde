@@ -37,9 +37,9 @@ class LearnedEntropicBGKCollision(EntropicBGKCollision):
     saturates at ``alpha_min`` and ``alpha_max``. Its slope at the origin is fitted to
     the scale of the teacher, as the centres and scales of the front end are. The
     ``deq`` and ``paper_entropy_root_deq`` models build the chart but do not use it.
-    They start at ``alpha_init`` and clamp each iterate to the interval. The common base
-    class builds the chart for every learned model, and its buffers are keys of the
-    checkpoints, so removing it from these two would break their saved checkpoints.
+    They start at ``alpha_init`` and clamp each iterate to the interval. The chart is
+    built in one place, the common base class, so that every learned model holds one and
+    the code that fits it needs no case for a model without it. These two ignore it.
     """
 
     INTERFACE_EXEMPT: ClassVar[frozenset[str]] = frozenset(

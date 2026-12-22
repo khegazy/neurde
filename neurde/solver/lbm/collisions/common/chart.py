@@ -49,7 +49,6 @@ from neurde.normalization.robust import Reservoir, robust_scale
 from neurde.utils.tensor import dtype_eps
 
 if TYPE_CHECKING:
-    from neurde.config.common.normalization import FrontEndConfig
     from neurde.context.numeric import Numeric
 
 COORDINATE_LIMIT = 30.0
@@ -71,8 +70,8 @@ class AlphaChart(nn.Module):
             *alpha_min* and *alpha_max*.
         alpha_max: The upper end of the interval of ``alpha``.
         numeric: The run's precision and guards. The chart reads its precision only.
-        fit: The configuration of the fit. ``cells_per_batch`` sizes the reservoir of
-            observed cells.
+        cells_per_batch: The size of the reservoir of observed cells, per batch, for
+            the fit.
 
     Raises:
         ValueError: If *alpha_init* does not lie strictly inside the interval.
@@ -88,7 +87,7 @@ class AlphaChart(nn.Module):
         alpha_max: float,
         *,
         numeric: Numeric,
-        fit: FrontEndConfig,
+        cells_per_batch: int,
     ) -> None:
         super().__init__()
         if not alpha_min < alpha_init < alpha_max:
@@ -106,7 +105,7 @@ class AlphaChart(nn.Module):
         The device of the chart is that of its buffers. They follow the module, and a
         ``Numeric`` is built once and does not.
         """
-        self.fit_config = fit
+        self.cells_per_batch = cells_per_batch
         self.register_buffer("scale", numeric.ones(()))
         self.register_buffer("fitted", torch.zeros((), dtype=torch.bool))
         self.reservoir: Reservoir | None = None
@@ -128,34 +127,22 @@ class AlphaChart(nn.Module):
             self.alpha_max - self.alpha_init,
         )
 
-    def delta(self, y: Tensor) -> Tensor:
+    def alpha(self, y: Tensor) -> Tensor:
         """
-        Return the departure ``alpha - alpha_init`` at the chart coordinate *y*.
+        Return the scale at the chart coordinate *y*, in the run's precision.
 
         Args:
             y: The chart coordinate, any shape. The method clamps it to
                 ``[-COORDINATE_LIMIT, COORDINATE_LIMIT]``.
 
         Returns:
-            The departure, same shape as *y*, in the run's precision.
+            The scale ``alpha``, same shape as *y*.
         """
         y = torch.clamp(
             y.to(dtype=self.numeric.dtype), -COORDINATE_LIMIT, COORDINATE_LIMIT
         )
         width = self.widths(y)
-        return width * torch.tanh(self.scale * torch.sinh(y) / width)
-
-    def alpha(self, y: Tensor) -> Tensor:
-        """
-        Return the scale at the chart coordinate *y*, in the run's precision.
-
-        Args:
-            y: The chart coordinate, any shape.
-
-        Returns:
-            The scale ``alpha``, same shape as *y*.
-        """
-        return self.alpha_init + self.delta(y)
+        return self.alpha_init + width * torch.tanh(self.scale * torch.sinh(y) / width)
 
     def state(self, alpha: Tensor) -> Tensor:
         """
@@ -184,7 +171,7 @@ class AlphaChart(nn.Module):
             alpha: The scale of the teacher, any shape with a batch axis first.
         """
         if self.reservoir is None:
-            self.reservoir = Reservoir(self.fit_config.cells_per_batch)
+            self.reservoir = Reservoir(self.cells_per_batch)
         departure = alpha.to(dtype=self.numeric.dtype) - self.alpha_init
         self.reservoir.add(departure.reshape(departure.shape[0], 1, -1))
 

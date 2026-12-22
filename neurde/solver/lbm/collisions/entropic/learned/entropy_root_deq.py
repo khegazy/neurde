@@ -12,8 +12,9 @@ native solver. Both models build from ``entropy_root_core.py``, and
 The forward design has seven parts:
 
 1. The ``FeatureEncoder`` runs once and gives the latent context ``z``, the injection.
-2. The DEQ state is an unconstrained latent ``y``. The chart maps ``tanh(y)`` onto the
-   full configured interval ``[α_min, α_max]`` around ``α_init``.
+2. The DEQ state is an unconstrained latent ``y``. The chart maps ``y`` onto the full
+   configured interval ``[α_min, α_max]`` around ``α_init``, and ``tanh(y)`` feeds the
+   update block.
 3. Each iteration uses the damped map ``y_{k+1} = (1−λ) y_k + λ f_θ(z, tanh(y_k), h_k)``.
    The damping conditions longer-horizon training. It does not change the fixed point.
 4. The public ``α`` is rebuilt in the precision of the run (``precision.dtype``). So
@@ -373,16 +374,16 @@ class EntropyRootDEQ(LearnedEntropicBGK[EntropicEntropyRootDEQCollision]):
         # Last step's scale, detached: see the note in `deq.py`.
         prev_alpha = fields.mesoscopic.get("entropic_scale")
         if prev_alpha is not None and prev_alpha.shape[0] == B:
-            state_init = self.chart.state(
-                prev_alpha.detach().to(dtype=self.numeric.dtype)
-            )
+            state_init = self.chart.state(prev_alpha.detach())
         else:
             state_init = self.numeric.zeros((B, 1, *spatial_grid))
 
         def func(latent: Tensor) -> Tensor:
-            alpha = self.chart.alpha(latent.to(dtype=self.numeric.dtype))
+            alpha = self.chart.alpha(latent)
             return self.update_block(
-                latent, injection, *problem.hints(alpha, self.chart, self.gains)
+                latent,
+                injection,
+                *problem.hints(alpha, self.config.alpha_min, self.gains),
             )
 
         # Keep the DEQ fixed-point solver out of any autocast region the trainer
@@ -391,10 +392,12 @@ class EntropyRootDEQ(LearnedEntropicBGK[EntropicEntropyRootDEQCollision]):
             state_out, info = self.deq_solver(func, state_init)
             state = state_out[0] if isinstance(state_out, list) else state_out
 
-        alpha = problem.project(self.chart.alpha(state.to(dtype=self.numeric.dtype)))
+        alpha = problem.project(self.chart.alpha(state))
 
         def held_map() -> Callable[[Tensor], Tensor]:
-            hints = problem.hints(self.chart.alpha(state), self.chart, self.gains)
+            hints = problem.hints(
+                self.chart.alpha(state), self.config.alpha_min, self.gains
+            )
             return lambda y: self.update_block.candidate(y, injection, *hints)
 
         # Do not emit F_collided here: physical ELBM collision is

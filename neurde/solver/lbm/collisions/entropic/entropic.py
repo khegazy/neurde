@@ -230,7 +230,7 @@ class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
             config.alpha_init,
             config.alpha_max,
             numeric=self.numeric,
-            fit=config.front_end,
+            cells_per_batch=config.front_end.cells_per_batch,
         )
         self.to(self.numeric.device)
 

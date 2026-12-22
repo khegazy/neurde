@@ -30,7 +30,6 @@ from neurde.context.numeric import Numeric
 from neurde.fields import Fields
 from neurde.kinetic.entropy import entropy_h
 from neurde.lattice import Lattice
-from neurde.solver.lbm.collisions.common.chart import AlphaChart
 from neurde.solver.lbm.collisions.entropic.numeric.entropy_root import (
     calculate_entropy_alpha,
     project_alpha_positive_populations,
@@ -355,7 +354,7 @@ class EntropyProblem:
 
     @torch.no_grad()
     def hints(
-        self, alpha: Tensor, chart: AlphaChart, gains: HintGains
+        self, alpha: Tensor, lower: float, gains: HintGains
     ) -> tuple[Tensor, Tensor, Tensor]:
         """
         Compute the residual, direction and instability hints at ``alpha``.
@@ -365,14 +364,15 @@ class EntropyProblem:
 
         Args:
             alpha: The scale at which to evaluate the hints.
-            chart: The chart of the model. Its ``alpha_min`` bounds *alpha* below.
+            lower: The lower end of the interval of the scale, ``alpha_min``. It bounds
+                *alpha* below.
             gains: The gains that scale the hints.
 
         Returns:
             A tuple of three tensors. They are the residual hint, the direction hint and
             the instability hint.
         """
-        alpha = self.project(torch.clamp(alpha, min=chart.alpha_min))
+        alpha = self.project(torch.clamp(alpha, min=lower))
         H_alpha, dH_dalpha = calculate_entropy_alpha(
             self.F, self.F_eq, self.weights, alpha
         )
