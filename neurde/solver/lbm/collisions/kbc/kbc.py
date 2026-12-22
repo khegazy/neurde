@@ -91,7 +91,8 @@ from neurde.solver.lbm.collisions.common.moment_bases import (
 from neurde.units.relaxation import relaxation_rate
 
 if TYPE_CHECKING:
-    from neurde.context.numeric import Numeric
+    from neurde.context.context import NeurdeContext
+    from neurde.logging import NeurdeProcessLog
 
 POPULATION = "F"
 """The one population that the collision takes: the single isothermal one."""
@@ -142,7 +143,8 @@ class KBC(BaseCollision[KBCCollision]):
     Args:
         config: The ``collision:`` block. Its ``basis`` selects the stress about the
             flow velocity.
-        numeric: The device, precision and guards of the run.
+        context: The run's context.
+        logger: The process log of the run.
         lattices: The lattice of each population, by label. It must hold ``F``.
 
     Raises:
@@ -193,10 +195,12 @@ class KBC(BaseCollision[KBCCollision]):
     def __init__(
         self,
         config: KBCCollision,
-        numeric: Numeric,
+        *,
+        context: NeurdeContext,
+        logger: NeurdeProcessLog,
         lattices: Mapping[str, Lattice] | None = None,
     ) -> None:
-        super().__init__(config, numeric, lattices)
+        super().__init__(config, context=context, logger=logger, lattices=lattices)
         if lattices is None or POPULATION not in lattices:
             raise ValueError("The KBC collision works in moments of the lattice.")
         lattice = lattices[POPULATION]

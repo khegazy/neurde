@@ -38,7 +38,8 @@ class EntropicBGK(BaseCollision[EntropicBGKCollision]):
 
     Args:
         config: The configuration of the collision.
-        numeric: The run's device, precision and guards.
+        context: The run's context.
+        logger: The process log of the run.
         lattices: The velocity sets of the populations, by label. The collision does not
             read them.
     """

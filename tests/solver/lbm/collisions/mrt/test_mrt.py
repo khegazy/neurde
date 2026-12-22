@@ -26,7 +26,6 @@ from neurde.config.collisions.mrt.mrt import MRTCollision
 from neurde.kinetic.polynomials.hermite.basis import hermite_polynomials
 from neurde.lattice import Lattice
 from neurde.simulation.access import kinetic_solver_of
-from neurde.solver.lbm.collisions import get_collision
 from neurde.solver.lbm.collisions.common.moment_bases import (
     lallemand_luo,
     product_hermite,
@@ -34,10 +33,10 @@ from neurde.solver.lbm.collisions.common.moment_bases import (
 )
 from neurde.solver.lbm.collisions.mrt.mrt import MRT
 from pydantic import ValidationError
-from tests.support.contexts import CPU64
 from tests.support.fields import lattice_carrier
 from tests.support.physics import lattice
 from tests.support.solvers import (
+    collision_for,
     fresh_solver_for,
     rollout_populations_and_observables,
 )
@@ -56,7 +55,7 @@ DEVIATIONS = [
 
 def mrt(lattice_: Lattice, **fields: Any) -> Any:  # noqa: ANN401
     config = MRTCollision.model_validate({"type": "MRT", **fields})
-    return get_collision(config, CPU64, {"F": lattice_})
+    return collision_for(config, {"F": lattice_})
 
 
 def populations(
@@ -256,7 +255,7 @@ def test_with_the_ghost_modes_at_the_shear_rate_the_collision_is_bgk(
     F, feq, tau = populations(owner)
 
     got = collide(mrt(owner, basis=frame, ghost_rate="shear"), F, feq, tau)
-    want = collide(get_collision(BGK, CPU64), F, feq, tau)
+    want = collide(collision_for(BGK), F, feq, tau)
 
     torch.testing.assert_close(got, want, rtol=1e-13, atol=1e-15)
 
@@ -441,7 +440,7 @@ def test_the_ghost_correction_moves_no_mass_momentum_or_stress(
     c = owner.velocities
 
     gap = collide(mrt(owner, basis=frame), F, feq, tau) - collide(
-        get_collision(BGK, CPU64), F, feq, tau
+        collision_for(BGK), F, feq, tau
     )
 
     assert gap.abs().max() > 1e-4  # it does something
@@ -481,7 +480,7 @@ def test_the_orthogonal_collision_at_the_shear_rate_is_bgk() -> None:
     got = collide(mrt(owner, basis="orthogonal", ghost_rate="shear"), F, feq, tau)
 
     torch.testing.assert_close(
-        got, collide(get_collision(BGK, CPU64), F, feq, tau), rtol=1e-13, atol=1e-15
+        got, collide(collision_for(BGK), F, feq, tau), rtol=1e-13, atol=1e-15
     )
 
 
@@ -597,7 +596,7 @@ def test_the_orthogonal_basis_is_for_the_unshifted_d2q9(
 
 def test_the_collision_needs_its_lattice() -> None:
     with pytest.raises(ValueError, match="moments of the lattice"):
-        get_collision(MRTCollision(basis=MRTBasis.HERMITE), CPU64)
+        collision_for(MRTCollision(basis=MRTBasis.HERMITE))
 
 
 def test_each_population_is_relaxed_in_the_modes_of_its_own_lattice() -> None:
@@ -606,12 +605,10 @@ def test_each_population_is_relaxed_in_the_modes_of_its_own_lattice() -> None:
     populations on one lattice share their operator."""
     d2q9, d2q16 = lattice("D2Q9"), lattice("D2Q16")
     config = {"basis": "hermite", "type": "MRT", "ghost_rate": 0.7}
-    both = get_collision(
-        MRTCollision.model_validate(config),
-        CPU64,
-        {"F": d2q9, "G": d2q16, "H": d2q16},
+    both = collision_for(
+        MRTCollision.model_validate(config), {"F": d2q9, "G": d2q16, "H": d2q16}
     )
-    alone = get_collision(MRTCollision.model_validate(config), CPU64, {"F": d2q16})
+    alone = collision_for(MRTCollision.model_validate(config), {"F": d2q16})
     assert isinstance(both, MRT)
     F, feq, tau = populations(d2q16, seed=7)
 

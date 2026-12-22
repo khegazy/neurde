@@ -50,7 +50,6 @@ if TYPE_CHECKING:
 
     from neurde.config.components.training import ComponentTrainConfig
     from neurde.context.context import NeurdeContext
-    from neurde.context.numeric import Numeric
     from neurde.logging import NeurdeProcessLog
 
 
@@ -71,7 +70,9 @@ def _raise_unknown_collision(key: tuple[str, str | None], kind: str) -> Never:
 
 def get_collision(
     collision_config: CollisionConfigBase,
-    numeric: Numeric,
+    *,
+    context: NeurdeContext,
+    logger: NeurdeProcessLog,
     lattices: Mapping[str, Lattice] | None = None,
 ) -> BaseCollision[Any]:
     """
@@ -84,7 +85,9 @@ def get_collision(
 
     Args:
         collision_config: The run's ``collision:`` block.
-        numeric: The device, precision and guards of the run.
+        context: The context of the run. The collision computes on its device and
+            declares its variables in it.
+        logger: The process logger.
         lattices: The lattice of each population, by label. ``None`` for a collision
             that needs none.
 
@@ -98,7 +101,9 @@ def get_collision(
     )
     if collision_class is None or not issubclass(collision_class, BaseCollision):
         _raise_unknown_collision(key, "collision")
-    return collision_class(config=collision_config, numeric=numeric, lattices=lattices)
+    return collision_class(
+        collision_config, context=context, logger=logger, lattices=lattices
+    )
 
 
 def get_stabilizer(

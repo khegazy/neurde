@@ -53,7 +53,8 @@ from neurde.solver.lbm.collisions.mrt.modal import ModalRelaxationSet
 from neurde.units.relaxation import relaxation_rate
 
 if TYPE_CHECKING:
-    from neurde.context.numeric import Numeric
+    from neurde.context.context import NeurdeContext
+    from neurde.logging import NeurdeProcessLog
     from neurde.obstacles.case_obstacles import CaseObstacles
 
 
@@ -64,7 +65,8 @@ class MRT(BaseCollision[MRTCollision]):
 
     Args:
         config: The ``collision:`` block.
-        numeric: The device, precision and guards of the run.
+        context: The run's context.
+        logger: The process log of the run.
         lattices: The lattice of each population, by label. It must not be empty.
 
     Raises:
@@ -86,13 +88,15 @@ class MRT(BaseCollision[MRTCollision]):
     def __init__(
         self,
         config: MRTCollision,
-        numeric: Numeric,
+        *,
+        context: NeurdeContext,
+        logger: NeurdeProcessLog,
         lattices: Mapping[str, Lattice] | None = None,
     ) -> None:
-        super().__init__(config, numeric, lattices)
+        super().__init__(config, context=context, logger=logger, lattices=lattices)
         if not lattices:
             raise ValueError("The MRT collision works in moments of the lattice.")
-        self.relaxations = ModalRelaxationSet(numeric, lattices, config)
+        self.relaxations = ModalRelaxationSet(self.numeric, lattices, config)
         self.sigma = config.sigma
         if config.basis == MRTBasis.CENTRAL_HERMITE:
             # The shift of the central moments is ``sum F c / sum F``: of a field, whose

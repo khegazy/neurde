@@ -14,33 +14,37 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import torch
-from torch import nn
 
 from neurde.fields import Fields
 from neurde.fields.variables.reads import ReadsVariables
-from neurde.fields.variables.spec import VariableSpec
 from neurde.kinetic.populations import Relaxes
+from neurde.normalization import Normalize
 
 if TYPE_CHECKING:
     from neurde.config.collisions.common.base_collision import CollisionConfigBase
     from neurde.context.context import NeurdeContext
-    from neurde.context.numeric import Numeric
     from neurde.lattice import Lattice
+    from neurde.logging import NeurdeProcessLog
     from neurde.obstacles.case_obstacles import CaseObstacles
-    from neurde.simulation.statistics import SimulationStatistics
     from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
 
 
-class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, nn.Module):
+class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     """
     The interface of a collision, which relaxes populations toward their equilibrium.
 
     The solver builds one collision per run, binds a stabilizer to it and calls it once
     for each population that it relaxes.
 
+    The run's device, precision and guards (``numeric``), its ``context``, the step
+    statistics and the declaration of the collision's variables come from
+    :class:`~neurde.normalization.Normalize`, as for an equilibrium.
+
     Args:
         config: The collision's configuration.
-        numeric: The run's device, precision and guards.
+        context: The run's context. The collision declares its variables in it and
+            reads the mass population of the physics from it.
+        logger: The process log of the run.
         lattices: The velocity sets that the populations live on, by label. The
             components of a vector population appear too, because the solver collides
             them one at a time. Only a collision that works in moments of the
@@ -65,9 +69,9 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, nn.Module):
     equilibrium of the moments of the populations. A collision that relaxes ``Feq - F``
     at a rate that ignores the departure (BGK) needs no more than ``Feq``.
     """
-    numeric: Numeric
     config: ConfigT
-    simulation_statistics: SimulationStatistics | None
+    mass_label: str
+    """The label of the mass population of the physics, ``F`` in most of them."""
     stabilizer: BaseStabilizer[Any] | None
     """
     The model that sets the scale this collision relaxes with, numeric or learned.
@@ -79,15 +83,17 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, nn.Module):
     def __init__(
         self,
         config: ConfigT,
-        numeric: Numeric,
+        *,
+        context: NeurdeContext,
+        logger: NeurdeProcessLog,
         lattices: Mapping[str, Lattice] | None = None,
     ) -> None:
-        super().__init__()
+        super().__init__(context=context, logger=logger)
         self.config = config
-        self.numeric = numeric
         self.lattices = dict(lattices or {})
-        self.simulation_statistics = None
+        self.mass_label = context.physics_cls.populations.mass_label
         self.stabilizer = None
+        self.declare_units()
 
     def bind_stabilizer(self, stabilizer: BaseStabilizer[Any]) -> None:
         """
@@ -110,34 +116,6 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, nn.Module):
         """
         if self.stabilizer is not None:
             self.stabilizer.bind_periodic_axes(periodic_axes)
-
-    @classmethod
-    def variables(cls, D: int) -> tuple[VariableSpec, ...]:
-        """
-        Return no variable of its own.
-
-        A collision writes ``{label}_collided`` and the relaxation scales. The solver and
-        the stabilizer declare all of them.
-
-        Args:
-            D: The number of spatial dimensions.
-
-        Returns:
-            An empty tuple.
-        """
-        del D
-        return ()
-
-    def declare_units(self, ctx: NeurdeContext) -> None:
-        """
-        Add the variables and quantities of this collision to the table of *ctx*.
-
-        The solver calls this right after it builds the collision.
-
-        Args:
-            ctx: The run's context, which owns the table.
-        """
-        ctx.declare(type(self).variables(ctx.grid.D))
 
     def require_domain(
         self,

@@ -27,7 +27,6 @@ from neurde.config.collisions.kbc.numeric.closed_form import KBCClosedFormCollis
 from neurde.fields import Fields
 from neurde.kinetic.polynomials.hermite.basis import hermite_polynomials
 from neurde.lattice import Lattice
-from neurde.solver.lbm.collisions import get_collision
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     BaseStabilizer,
 )
@@ -39,10 +38,10 @@ from tests.solver.lbm.collisions.mrt.test_mrt import (
     uniform_flow_with_noise_growth,
 )
 from tests.support import compose_case
-from tests.support.contexts import CPU64
 from tests.support.fields import lattice_carrier
 from tests.support.physics import lattice
 from tests.support.solvers import (
+    collision_for,
     fresh_solver_for,
     stabilizer_for,
 )
@@ -57,7 +56,7 @@ def kbc(lattice_: Lattice, basis: str = "hermite") -> KBC:
     config = KBCCollision.model_validate(
         {"type": "KBC", "method": "closed_form", "basis": basis}
     )
-    collision = get_collision(config, CPU64, {"F": lattice_})
+    collision = collision_for(config, {"F": lattice_})
     assert isinstance(collision, KBC)
     return collision
 
@@ -350,7 +349,7 @@ def test_the_collision_needs_its_lattice() -> None:
         {"type": "KBC", "method": "closed_form", "basis": "hermite"}
     )
     with pytest.raises(ValueError, match="moments of the lattice"):
-        get_collision(config, CPU64)
+        collision_for(config)
 
 
 def test_only_the_single_population_is_collided() -> None:

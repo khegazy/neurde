@@ -29,15 +29,15 @@ from neurde.physics_schemes.registry import get_physics_class
 from neurde.runtime.distributed.process import single_process_config
 from neurde.solver import get_solver_class
 from neurde.solver.finite_volume.solver import FiniteVolumeSolver
-from neurde.solver.lbm.collisions import get_collision, get_stabilizer
+from neurde.solver.lbm.collisions import get_stabilizer
 from neurde.solver.lbm.solver import LBMSolver
 from neurde.solver.registry import SOLVER_REGISTRY, register_solver
 from neurde.solver.surrogate.solver import SurrogateSolver
 from tests.support.assertions import narrow
 from tests.support.cases import compose_case
-from tests.support.contexts import CPU64, case_context
+from tests.support.contexts import case_context
 from tests.support.physics import lattice
-from tests.support.solvers import CPU
+from tests.support.solvers import CPU, collision_for
 
 
 def test_the_finite_volume_solver_type_maps_to_the_finite_volume_solver() -> None:
@@ -75,9 +75,7 @@ def test_the_lbm_solver_type_maps_to_the_lbm_solver() -> None:
             id="solver",
         ),
         pytest.param(
-            lambda: get_collision(
-                CollisionConfigBase.model_construct(type="missing"), CPU64
-            ),
+            lambda: collision_for(CollisionConfigBase.model_construct(type="missing")),
             id="collision",
         ),
     ],
@@ -99,9 +97,7 @@ def test_an_unregistered_type_names_itself_and_lists_what_is_registered(
             id="solver",
         ),
         pytest.param(
-            lambda: get_collision(
-                CollisionConfigBase.model_construct(type="missing"), CPU64
-            ),
+            lambda: collision_for(CollisionConfigBase.model_construct(type="missing")),
             id="collision",
         ),
         pytest.param(lambda: get_physics_class("missing"), id="physics class"),

@@ -281,7 +281,6 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
             case.subgrid.effective, site.child("effective_viscosity")
         )
         self.collision = self.setup_collision(collision_config, stabilizer)
-        self.collision.declare_units(context)
         self.learned_collisions = self.setup_learned_collisions(
             learned_collision_configs or {}, site
         )
@@ -949,7 +948,10 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
                 supported=self.physics.subgrid_eddy_viscosity,
             )
         collision = get_collision(
-            collision_config=collision_config, numeric=self.numeric, lattices=lattices
+            collision_config,
+            context=self.context,
+            logger=self.logger,
+            lattices=lattices,
         )
         populations = self.physics.populations
         relaxed = populations.relaxed_by(collision.relaxes)

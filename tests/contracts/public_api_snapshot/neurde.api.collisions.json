@@ -55,16 +55,14 @@
  },
  "BaseCollision": {
   "abstract": [],
-  "init": "(config: ConfigT, numeric: Numeric, lattices: Mapping[str, Lattice] | None = None) -> None",
+  "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None) -> None",
   "kind": "class",
   "methods": {
    "bind_periodic_axes": "(self, periodic_axes: frozenset[int]) -> None",
    "bind_stabilizer": "(self, stabilizer: BaseStabilizer[Any]) -> None",
-   "declare_units": "(self, ctx: NeurdeContext) -> None",
    "forward": "(self, fields: Fields, *, dist_label: str, state_equilibrium: Tensor | None = None, stabilized: bool = True) -> None",
    "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool) -> None",
-   "time_scale": "(self, fields: Fields) -> Tensor",
-   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
+   "time_scale": "(self, fields: Fields) -> Tensor"
   }
  },
  "BaseStabilizer": {

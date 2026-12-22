@@ -20,6 +20,7 @@ import neurde
 import torch
 from neurde import get_model
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.common.base_collision import CollisionConfigBase
 from neurde.config.common.discretization import (
     DiscretizationConfig,
     resolve_discretization,
@@ -31,6 +32,7 @@ from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
 from neurde.fields import Fields
 from neurde.initialization.context import InitializeResult
 from neurde.initialization.loader import run_initialize
+from neurde.lattice import Lattice
 from neurde.logging import NeurdeProcessLog
 from neurde.logging.trackers.base import ExperimentTracker
 from neurde.physics_schemes.compressible_fluids.physics import CompressibleFluids
@@ -43,6 +45,8 @@ from neurde.simulation.access import kinetic_solver_of
 from neurde.simulation.clock import advance_clock
 from neurde.simulation.rollout_results import forecast_on
 from neurde.solver.base import BaseSolver
+from neurde.solver.lbm.collisions import get_collision
+from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     BaseStabilizer,
     LearnedStabilizer,
@@ -51,7 +55,7 @@ from neurde.units.validation import ValidationReport
 from neurde.utils.tensor import default_dtype
 from tests.support.assertions import narrow
 from tests.support.cases import UNIT_VARIANTS, compose_case
-from tests.support.contexts import grid_config
+from tests.support.contexts import grid_config, grid_context
 
 CPU = torch.device("cpu")
 
@@ -431,6 +435,19 @@ def learned_closure_for(
         process_config=single_process_config(device="cpu"),
         discretization=grid_config(grid),
         logger=NeurdeProcessLog.null("tests.support.learned_closure"),
+    )
+
+
+def collision_for(
+    config: CollisionConfigBase, lattices: Mapping[str, Lattice] | None = None
+) -> BaseCollision[Any]:
+    """The collision of *config*, built alone in a fresh lattice-unit context
+    (:func:`~tests.support.contexts.grid_context`), with the velocity sets *lattices*."""
+    return get_collision(
+        config,
+        context=grid_context((4, 4)),
+        logger=NeurdeProcessLog.null("tests.support.collision"),
+        lattices=lattices,
     )
 
 

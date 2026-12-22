@@ -16,7 +16,6 @@ from neurde.config.collisions.common.base_collision import (
 )
 from neurde.fields import Fields
 from neurde.simulation.access import kinetic_solver_of
-from neurde.solver.lbm.collisions import get_collision
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.solver.lbm.collisions.common.collision_registry import (
     COLLISION_REGISTRY,
@@ -26,9 +25,8 @@ from neurde.units.relaxation import relaxation_rate
 from pydantic import ValidationError
 from tests.support.assertions import narrow
 from tests.support.cases import compose_case
-from tests.support.contexts import CPU64
 from tests.support.fields import lattice_carrier
-from tests.support.solvers import build_solver
+from tests.support.solvers import build_solver, collision_for
 
 CASE = "testing/minimal_weakly"
 TAG = "scaled_bgk_for_test"
@@ -93,7 +91,7 @@ def test_a_collision_that_a_project_registers_relaxes_at_its_rate() -> None:
     tau = torch.full((1, 1, 3, 3), 0.8, dtype=torch.float64)
     fields = lattice_carrier({}, {"F": F, "Feq": Feq}, {"time_scale": tau})
 
-    collision = get_collision(config, CPU64)
+    collision = collision_for(config)
     collision(fields, dist_label="F")
 
     torch.testing.assert_close(
