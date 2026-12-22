@@ -12,7 +12,7 @@ This is a separate file because the family modules import the interface from
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
 from neurde.campaigns.scaling.families.base import ScalingFamily
 from neurde.campaigns.scaling.families.entropic_deq import (
@@ -25,8 +25,6 @@ from neurde.campaigns.scaling.families.learned_closure_mlp import (
 )
 from neurde.simulation.flop_formulas import estimate_deq_forward_flops
 from neurde.utils.validate import require_choice
-
-FamilyName = Literal["learned_closure_mlp", "entropic_deq"]
 
 _FAMILIES: dict[str, ScalingFamily[Any]] = {
     LearnedClosureMLPFamily.name: LearnedClosureMLPFamily(),
@@ -51,7 +49,6 @@ def get_family(name: str | None = None) -> ScalingFamily[Any]:
 
 __all__ = [
     "DeqScalePoint",
-    "FamilyName",
     "LearnedClosureMLPFamily",
     "ScalingFamily",
     "EntropicDEQFamily",
