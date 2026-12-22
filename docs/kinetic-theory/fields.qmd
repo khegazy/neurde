@@ -214,7 +214,6 @@ observable. The bag is gone, on one rule:
 | `rollout` counters, `stop_reason`, `recorded_*`, `interrupted_at_step` | `RolloutStatistics` on the solver (`solver.rollout_stats`) |
 | `rollout.run_info` | the finite-volume telemetry's own statistics |
 | `diagnostics` (per-cell maps) | `mesoscopic`, declared by the component that produces it, recorded per the cell-maps policy |
-| `stabilizer` carry | gone: the warm start is last step's `mesoscopic["entropic_scale"]`, read detached  |
 | `forcing_term` | `ForcingLaw.carry` |
 | `step_scratch`, `face_pass` | `FiniteVolumeSolver.work` (`FiniteVolumeStepWork`) |
 | `dugks`, `obstacles` | deleted. Neither had a production reader |

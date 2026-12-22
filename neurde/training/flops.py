@@ -41,6 +41,7 @@ from neurde.simulation.access import solver_of
 from neurde.simulation.flop_formulas import (
     branch_flop_log_metrics,
     count_parameters,
+    dense_net_flops,
     dense_scale_flops,
     estimate_deq_forward_flops,
     estimate_entropy_root_deq_forward_flops,
@@ -58,6 +59,7 @@ from neurde.solver.lbm.collisions.entropic.learned.paper_entropy_root_deq import
     PaperEntropyRootDEQ,
 )
 from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
+from neurde.solver.lbm.collisions.learned.corbetta import Corbetta, LearnedRelaxation
 from neurde.solver.lbm.solver import LBMSolver
 from neurde.solver.surrogate.network import NetworkSurrogate
 
@@ -416,6 +418,19 @@ class TrainingFlopEstimator:
 
     def _learned_collision_forward(self, core: object) -> tuple[int, dict[str, int]]:
         components: dict[str, int] = {}
+        if isinstance(core, Corbetta):
+            # The network of each population runs on every cell once per isometry it
+            # averages over. The averaging and the moment correction are not counted.
+            f = 0
+            for network in core.networks.values():
+                assert isinstance(network, LearnedRelaxation)
+                n_images, n_nodes = network.perms.shape
+                f += dense_net_flops(
+                    [n_nodes, *core.config.hidden, n_nodes],
+                    n_samples=self.n_spatial_points * n_images,
+                )
+            components["collision/corbetta"] = f
+            return f, components
         if not isinstance(core, LearnedEntropicBGK | LearnedKBC):
             return 0, components
 

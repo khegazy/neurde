@@ -7,14 +7,17 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from neurde.solver.lbm.collisions.learned.corbetta import Corbetta, LearnedRelaxation
 from neurde.training.flops import (
     FlopAccumulator,
     FlopBreakdown,
     TrainingFlopEstimator,
     require_spatial_shape_from_dataset,
 )
+from tests.support.assertions import narrow
 from tests.support.cases import compose_case
 from tests.support.datasets import tiny_dataset
+from tests.support.lbm import lbm_solver
 from tests.support.solvers import (
     build_solver,
     learned_closure_for,
@@ -116,3 +119,36 @@ def test_a_learned_collision_in_a_solver_is_part_of_each_steps_forward(
 
     assert in_solver.components == {"collision/entropic_mlp": trained_alone.forward}
     assert in_solver.forward == trained_alone.forward > 0
+
+
+def test_the_corbetta_collision_counts_each_network_once_per_image_of_a_cell(
+    tmp_path: Path,
+) -> None:
+    """Each population's network runs on every cell once per isometry it averages over:
+    two FLOPs per weight per run, counted here from the weights the networks hold."""
+    solver, _ = build_solver(
+        compose_case(
+            "testing/minimal_compressible", ("model=corbetta",), task="train_solver"
+        )
+    )
+    dataset = tiny_dataset(
+        "testing/minimal_compressible",
+        "case.discretization.spatial.grid=[8,8]",
+        steps=6,
+        tmp_path=tmp_path,
+    )
+    collision = narrow(lbm_solver(solver).collision, Corbetta)
+    expected = 0
+    for module in collision.networks.values():
+        network = narrow(module, LearnedRelaxation)
+        weights = sum(
+            parameter.numel()
+            for name, parameter in network.net.named_parameters()
+            if name.endswith("weight")
+        )
+        expected += 2 * weights * 8 * 8 * network.n_images
+
+    estimate = TrainingFlopEstimator(solver, "solver", dataset, 1).estimate()
+
+    assert list(collision.networks) == ["F", "G"]
+    assert estimate.components == {"collision/corbetta": expected}
