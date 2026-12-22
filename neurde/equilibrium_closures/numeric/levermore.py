@@ -9,7 +9,8 @@ bookkeeping.
 
 ``G_eq`` has the weights of the temperature. It reproduces ``sum_q G_q = 2 rho E`` and
 ``sum_q G_q c_q = 2 rho H u``. Here ``E = Cv T + |u|^2 / 2`` is the specific energy and
-``H = E + R T`` is the ideal-gas enthalpy [@Saadat2019, Eqs. 11-12].
+``H = E + R T`` is the ideal-gas enthalpy [@Saadat2019, Eqs. 11-12]. The closure takes
+both moments from ``CompressibleFluids.energy_moment``.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from neurde.fields import Fields
 from neurde.physics_schemes.compressible_fluids.parameters import (
     CompressibleFluidsPhysicsParameters,
 )
+from neurde.physics_schemes.compressible_fluids.physics import CompressibleFluids
 from neurde.utils.cell_set import CellSet
 from neurde.utils.newton.warm_start import BULK
 
@@ -40,8 +42,7 @@ class Levermore(MaxentEquilibrium[LevermoreClosure]):
     """
     The Levermore (maximum-entropy BGK) equilibrium of the compressible gas.
 
-    The class gives the moments, the energy and the enthalpy flux, and the weights of
-    the temperature.
+    The class gives the moments of the physics and the weights of the temperature.
     :class:`~neurde.equilibrium_closures.numeric.maxent.MaxentEquilibrium` holds the
     solve.
 
@@ -53,26 +54,6 @@ class Levermore(MaxentEquilibrium[LevermoreClosure]):
 
     reads = frozenset({"density", "velocity", "temperature"})
     tag = "levermore"
-
-    def specific_energy(
-        self,
-        temperature: torch.Tensor,
-        velocity_sq: torch.Tensor,
-        heat_capacity: torch.Tensor,
-    ) -> torch.Tensor:
-        """
-        Return the specific energy ``Cv T + |u|^2 / 2``.
-
-        Args:
-            temperature: The temperature, any shape.
-            velocity_sq: The squared speed ``|u|^2``, same shape as *temperature*.
-            heat_capacity: The heat capacity ``Cv``, a scalar or broadcast to
-                *temperature*.
-
-        Returns:
-            The specific energy, same shape as *temperature*.
-        """
-        return temperature * heat_capacity + 0.5 * velocity_sq
 
     def gas_parameters(self) -> CompressibleFluidsPhysicsParameters:
         """
@@ -117,13 +98,19 @@ class Levermore(MaxentEquilibrium[LevermoreClosure]):
         """
         del like, region, context
         cell_observables = cells.gather_observables(observables)
-        velocity_sq = cell_observables["velocity"].square().sum(dim=1, keepdim=True)
-        energy = self.specific_energy(
-            self.numeric.clamp_floor(cell_observables["temperature"]),
-            velocity_sq,
-            self.numeric.tensor(self.gas_parameters().Cv),
+        gas = self.gas_parameters()
+        zeroth = CompressibleFluids.energy_moment(
+            {
+                "density": self.numeric.clamp_floor(cell_observables["density"]),
+                "velocity": cell_observables["velocity"],
+                "temperature": self.numeric.clamp_floor(
+                    cell_observables["temperature"]
+                ),
+            },
+            0,
+            heat_capacity=self.numeric.tensor(gas.Cv),
+            r_specific=self.numeric.tensor(gas.R_specific),
         )
-        zeroth = self.numeric.clamp_floor(cell_observables["density"]) * 2.0 * energy
         return zeroth.reshape(zeroth.shape[0], 1, cells.index.numel())
 
     @override
@@ -152,14 +139,21 @@ class Levermore(MaxentEquilibrium[LevermoreClosure]):
             num_cells
         )
 
-        velocity_sq = (velocity_flat.square()).sum(dim=1)
-        energy = self.specific_energy(temperature_flat, velocity_sq, heat_capacity_flat)
-        enthalpy = energy + r_specific_flat * temperature_flat
-
+        # The moments per unit mass: the solve scales by the density.
+        unit_mass = {
+            "density": torch.ones_like(temperature_flat).unsqueeze(1),
+            "velocity": velocity_flat,
+            "temperature": temperature_flat.unsqueeze(1),
+        }
         target = torch.cat(
             [
-                (2.0 * energy).unsqueeze(1),
-                2.0 * velocity_flat * enthalpy.unsqueeze(1),
+                CompressibleFluids.energy_moment(
+                    unit_mass,
+                    order,
+                    heat_capacity=heat_capacity_flat.unsqueeze(1),
+                    r_specific=r_specific_flat.unsqueeze(1),
+                )
+                for order in (0, 1)
             ],
             dim=1,
         )

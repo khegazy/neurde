@@ -1110,6 +1110,7 @@
   "methods": {
    "bind_stencil": "(self, stencil: LatticeStencil) -> None",
    "density_moment": "(physics: object, variables: Mapping[str, Tensor], order: int) -> Tensor",
+   "energy_moment": "classmethod(cls, variables: Mapping[str, Tensor], order: int, *, heat_capacity: Tensor, r_specific: Tensor) -> Tensor",
    "gas_constant": "property(self) -> Tensor",
    "get_density": "(self, pressure: Tensor, temperature: Tensor) -> Tensor",
    "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",
@@ -1118,6 +1119,7 @@
    "get_temperature_from_energy": "(self, velocity: Tensor, energy: Tensor) -> Tensor",
    "get_temperature_from_pressure": "(self, pressure: Tensor, mass: Tensor) -> Tensor",
    "heat_capacity": "property(self) -> Tensor",
+   "ideal_gas_pressure": "staticmethod(density: Tensor, temperature: Tensor, r_specific: Tensor) -> Tensor",
    "kinematic_viscosity_lattice": "property(self) -> Tensor | None",
    "moment_source": "(self, fields: Fields, moments: dict[str, Tensor]) -> MomentSource",
    "prandtl": "property(self) -> Tensor",

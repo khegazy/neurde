@@ -196,15 +196,49 @@ class CompressibleFluids(
         Returns:
             ``2 rho E``, shape ``(B, 1, *spatial)``, or the flux ``2 (rho E + p) u``,
             with the components of the velocity.
-
-        Raises:
-            ValueError: If the order is not 0 or 1.
         """
         parameters = self.physics_parameters
         gamma = variables.get("specific_heat_ratio")
         heat_capacity = (
             parameters.Cv if gamma is None else parameters.R_specific / (gamma - 1.0)
         )
+        return self.energy_moment(
+            variables,
+            order,
+            heat_capacity=heat_capacity,
+            r_specific=parameters.R_specific,
+        )
+
+    @classmethod
+    def energy_moment(
+        cls,
+        variables: Mapping[str, Tensor],
+        order: int,
+        *,
+        heat_capacity: Tensor,
+        r_specific: Tensor,
+    ) -> Tensor:
+        """
+        Return ``2 rho E`` or ``2 (rho E + p) u`` for the given gas constants.
+
+        :meth:`total_energy_moment` passes the constants of the run. The Levermore
+        equilibrium passes those of each cell, which a synthetic sample can carry, and a
+        density of 1 for the moments per unit mass.
+
+        Args:
+            variables: The observables, with ``density``, ``velocity`` and
+                ``temperature``. The components are on axis 1.
+            order: The order of the moment, 0 or 1.
+            heat_capacity: ``C_v``, broadcastable to the temperature.
+            r_specific: ``R``, broadcastable to the temperature.
+
+        Returns:
+            ``2 rho E``, with one component on axis 1, or the flux, with the
+            components of the velocity.
+
+        Raises:
+            ValueError: If the order is not 0 or 1.
+        """
         velocity = variables["velocity"]
         energy = heat_capacity * variables["temperature"] + 0.5 * (
             velocity.square().sum(dim=1, keepdim=True)
@@ -214,9 +248,29 @@ class CompressibleFluids(
             case 0:
                 return moment0
             case 1:
-                return (moment0 + 2.0 * self.get_pressure(variables)) * velocity
+                pressure = cls.ideal_gas_pressure(
+                    variables["density"], variables["temperature"], r_specific
+                )
+                return (moment0 + 2.0 * pressure) * velocity
             case _:
                 raise ValueError(f"total_energy_moment has no order {order}")
+
+    @staticmethod
+    def ideal_gas_pressure(
+        density: Tensor, temperature: Tensor, r_specific: Tensor
+    ) -> Tensor:
+        """
+        Return ``p = R rho T``, the equation of state of the gas.
+
+        Args:
+            density: The density.
+            temperature: The temperature.
+            r_specific: The specific gas constant.
+
+        Returns:
+            The pressure.
+        """
+        return r_specific * density * temperature
 
     # -------------------------------------------------------------------------------- #
     #                                    RELAXATION                                    #
@@ -352,10 +406,10 @@ class CompressibleFluids(
         Returns:
             The pressure.
         """
-        return (
-            self.physics_parameters.R_specific
-            * observables["density"]
-            * observables["temperature"]
+        return self.ideal_gas_pressure(
+            observables["density"],
+            observables["temperature"],
+            self.physics_parameters.R_specific,
         )
 
     @override

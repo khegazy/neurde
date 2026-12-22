@@ -60,6 +60,8 @@ GROUPS = [
             "get_temperature_from_energy",
             "height_moment",
             "total_energy_moment",
+            "energy_moment",
+            "ideal_gas_pressure",
             "get_frame_temperature",
             "realizability",
         ],
