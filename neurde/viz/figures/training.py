@@ -224,7 +224,7 @@ def log_training_snapshots(
     """
     Forward a fixed validation sample and log prediction, target and error plots.
 
-    The function works for learned closure (population targets) and for stabilizer
+    The function works for learned closure (population targets) and for collision
     (``entropic_scale`` mesoscopic targets). The prediction is the merge of the
     predictions that the model leaves in its fields
     (:func:`~neurde.data.sample.predictions_from_fields`). The target is

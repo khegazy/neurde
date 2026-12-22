@@ -12,7 +12,7 @@ from neurde.config.project import Project
 from neurde.runtime.hydra.compose import compose_run_config
 from tests.support.cases import CPU_OVERRIDES, compose_case
 
-STABILIZER_CASE = "taylor_green_vortex/Re-50k_Ma-1en1"
+COLLISION_CASE = "taylor_green_vortex/Re-50k_Ma-1en1"
 
 TRAINED_ON = {
     "learned_closure_mlp_f": (
@@ -41,8 +41,8 @@ TRAINED_ON = {
         ["collision@case.collision=kbc/numeric/closed_form"],
     ),
     "tau_net": ("testing/minimal_weakly", "train_solver", []),
-    "entropic_deq": (STABILIZER_CASE, "train_collision", []),
-    "entropic_deq_mlp": (STABILIZER_CASE, "train_collision", []),
+    "entropic_deq": (COLLISION_CASE, "train_collision", []),
+    "entropic_deq_mlp": (COLLISION_CASE, "train_collision", []),
     "entropic_deq_fneq": (
         "doubly_periodic/shear_layer",
         "train_collision",
@@ -53,9 +53,9 @@ TRAINED_ON = {
         "train_collision",
         [],
     ),
-    "entropic_mlp": (STABILIZER_CASE, "train_collision", []),
-    "entropic_mlp_reynolds": (STABILIZER_CASE, "train_collision", []),
-    "entropic_mlp_tau": (STABILIZER_CASE, "train_collision", []),
+    "entropic_mlp": (COLLISION_CASE, "train_collision", []),
+    "entropic_mlp_reynolds": (COLLISION_CASE, "train_collision", []),
+    "entropic_mlp_tau": (COLLISION_CASE, "train_collision", []),
     "entropic_mlp_fneq": (
         "doubly_periodic/shear_layer",
         "train_collision",

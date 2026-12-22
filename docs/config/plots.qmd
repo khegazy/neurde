@@ -30,7 +30,7 @@ plots:
   output:
     format: png           # png | jpg | svg | pdf
     dpi: 150
-  training: ...           # component-train snapshots (learned closure / stabilizer)
+  training: ...           # component-train snapshots (learned closure / collision)
   forecast: ...           # eval-time forecast heatmaps / line-outs
   video: ...              # video settings (rollout and forecast videos)
 
@@ -53,7 +53,7 @@ rollout_plots:
 | `default` (default) | matplotlib | nothing else — no training/forecast plots |
 | `plotly` | plotly | nothing else (static images through Kaleido, not interactive) |
 | `learned_closure_pretrain` | matplotlib | `plots.training` learned closure equilibrium snapshots (plus optional correlation maps) |
-| `collision_pretrain`  | matplotlib | `plots.training` stabilizer-scale (α) snapshots |
+| `collision_pretrain`  | matplotlib | `plots.training` collision-scale (α) snapshots |
 | `forecast` | matplotlib | `plots.forecast` heatmaps and `plots.video` comparison videos |
 
 Training plots are **off by default**. Enable them explicitly on the CLI, for example
@@ -108,7 +108,7 @@ plots:
     line_out: null        # [axis, index]: lines along the other axis; a pair only
     log_tracker: true     # send the figure to W&B/MLflow (from memory, no file needed)
     save_disk: true       # write the PNG under <plot_dir>/training/
-    tracker_prefix: equilibrium   # or stabilizer
+    tracker_prefix: equilibrium   # or collision
     correlation_matrix:
       enabled: false      # the presets set false, and true draws the maps
       log_target: true
@@ -127,7 +127,7 @@ A cell map is a count of the work that each cell needed in a step. A component t
 | Map | Producer | Count in each cell |
 | --- | -------- | ------------------ |
 | `<population>_newton_iters` | the MaxEnt equilibrium of the lattice-Boltzmann solver | Newton iterations |
-| `entropic_nr_iters` | the entropic stabilizer of the lattice-Boltzmann solver | Newton-Raphson iterations |
+| `entropic_nr_iters` | the entropic collision of the lattice-Boltzmann solver | Newton-Raphson iterations |
 | `limited_faces` | the realizability limiter of the finite-volume solver, for both transports | faces of the cell that the limiter blended, from 0 to twice the spatial dimension, summed over the sweeps of the step |
 
 ### Forecast plots and videos (`plots.forecast`, `plots.video`)

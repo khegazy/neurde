@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The learned stabilizer U-Net (`neurde.solver.lbm.collisions.entropic.learned.unet`) as
+"""The learned collision U-Net (`neurde.solver.lbm.collisions.entropic.learned.unet`) as
 `get_model` builds it from a composed case: the scale it writes, the gradient it passes
 back, and the skip-connection path for a grid the pooling does not halve evenly."""
 

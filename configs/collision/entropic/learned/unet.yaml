@@ -1,4 +1,4 @@
-# U-Net stabilizer — encoder-decoder with skip connections.
+# U-Net collision — encoder-decoder with skip connections.
 #
 # Forward inputs: declare on the model's ``collision`` block (``models/<name>.yaml``).
 #

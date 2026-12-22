@@ -156,7 +156,7 @@ def test_the_populations_own_moments_leave_the_sources_out_and_the_fields_alone(
     acoustic: LBMAcoustic,
 ) -> None:
     """
-    The closure of the moments alone is the state a stabilizer's equilibrium is of:
+    The closure of the moments alone is the state a collision's equilibrium is of:
 
     the populations' ``sum f``, ``sum f c`` and ``sum f c / sum f``, whatever the sources
     wrote, and reading it writes nothing onto the carrier.

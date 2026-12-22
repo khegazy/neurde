@@ -209,7 +209,7 @@ obstacles:
 | Boundary conditions | Face-first `type` per `x`/`y`/`z` slot (and nested `absorbing` for LBM) | Same YAML, translated to `{axis: [low, high]}` at compose |
 | IO | `hdf5_async` | `finite_volume_hdf5` (adaptive time slots, expandable axis, zstd compression) |
 | Initial conditions | `initialize(solver, ctx)` returning `neurde.fields.Fields` | the same `initialize(solver, ctx)`, which calls `paint_observables(solver, ctx, observables)` when the state is a function of the cell centres |
-| Training | Full pipeline (learned_closure → stabilizer → solver) | Simulate-only for now |
+| Training | Full pipeline (learned_closure → collision → solver) | Simulate-only for now |
 
 ### The finite-volume solver initial conditions
 

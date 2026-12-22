@@ -47,17 +47,17 @@ fields and the docstring of each name: see the [API reference](../reference/inde
 A `type` names each member of the block. The tag selects one model among the registered ones, so
 `{type: finite_volume, cfl: 0.2}` is a `FiniteVolumeSolverConfig`.
 
-| Name                        | Tag         | What it is for                                                                                                                             |
-| --------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SolverConfigBase`          | none        | The base of every member. It has the field `type`, forbids extra keys and is frozen.                                                       |
-| `LBMSolverConfig`           | `lbm`       | The lattice Boltzmann settings: `gather` (`sequential`), the `interpolation` kernel and `shifted_populations` (`None`).                    |
-| `InterpolationKernelConfig` | none        | The kernel that reads a population at a fractional offset: `family` (`lagrange`) and `degree` (1). A `bspline` kernel takes degree 3 or 5. |
-| `FiniteVolumeSolverConfig`          | `finite_volume`      | The finite-volume settings. `cfl` has no default. `transport` (DUGKS), `stabilizer_telemetry`, `vacuum_density` and the stall limits are optional.  |
-| `StageSchemeConfig`         | none        | The time scheme of `FiniteVolumeSolverConfig.time_scheme`: an implicit `tableau` name and the tolerances of the stage solve. Unset is the trapezoid scheme. |
-| `SurrogateSolverConfig`     | `surrogate` | A learned network in place of a solver. `model` is required and selects the architecture by its own `type`.                                |
-| `SOLVER_CONFIGS`            | none        | The `Variants` registry of the members by `type`. `SOLVER_CONFIGS.register` adds a model. `.models` maps tag to model.                     |
-| `SolverConfig`              | none        | The annotated type of the `solver` field. It validates a mapping into the member that its `type` selects.                                  |
-| `ModelConfig`               | none        | The learned part of a run, as `models/<name>.yaml` states it: closures and collisions by population, and a stabilizer.                     |
+| Name                        | Tag             | What it is for                                                                                                                                              |
+| --------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SolverConfigBase`          | none            | The base of every member. It has the field `type`, forbids extra keys and is frozen.                                                                        |
+| `LBMSolverConfig`           | `lbm`           | The lattice Boltzmann settings: `gather` (`sequential`), the `interpolation` kernel and `shifted_populations` (`None`).                                     |
+| `InterpolationKernelConfig` | none            | The kernel that reads a population at a fractional offset: `family` (`lagrange`) and `degree` (1). A `bspline` kernel takes degree 3 or 5.                  |
+| `FiniteVolumeSolverConfig`  | `finite_volume` | The finite-volume settings. `cfl` has no default. `transport` (DUGKS), `stabilizer_telemetry`, `vacuum_density` and the stall limits are optional.          |
+| `StageSchemeConfig`         | none            | The time scheme of `FiniteVolumeSolverConfig.time_scheme`: an implicit `tableau` name and the tolerances of the stage solve. Unset is the trapezoid scheme. |
+| `SurrogateSolverConfig`     | `surrogate`     | A learned network in place of a solver. `model` is required and selects the architecture by its own `type`.                                                 |
+| `SOLVER_CONFIGS`            | none            | The `Variants` registry of the members by `type`. `SOLVER_CONFIGS.register` adds a model. `.models` maps tag to model.                                      |
+| `SolverConfig`              | none            | The annotated type of the `solver` field. It validates a mapping into the member that its `type` selects.                                                   |
+| `ModelConfig`               | none            | The learned part of a run, as `models/<name>.yaml` states it: the closures by population and the collision.                                                 |
 
 ### The finite-volume transport block
 

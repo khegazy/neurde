@@ -440,9 +440,9 @@ imports it is in [Extending Neurde with plugins](../tutorials/plugins.qmd).
 ## See also
 
 - [Collisions](../lattice-boltzmann/collisions.qmd): the collisions, the methods each one takes, and what one relaxation applies in order.
-- [Realizations](../learned-closures/stabilizer.qmd): the realizations that set the scale and the choice of a numeric or a learned one.
-- [Numeric realizations](../learned-closures/stabilizer-numeric.qmd): the entropic `alpha`, the KBC `gamma` and the limiters.
-- [Learned realizations](../learned-closures/stabilizer-learned.qmd): training a learned collision, its front end and chart, and the entropy-root DEQ.
+- [Realizations](../learned-closures/collision.qmd): the realizations that set the scale and the choice of a numeric or a learned one.
+- [Numeric realizations](../learned-closures/collision-numeric.qmd): the entropic `alpha`, the KBC `gamma` and the limiters.
+- [Learned realizations](../learned-closures/collision-learned.qmd): training a learned collision, its front end and chart, and the entropy-root DEQ.
 - [Case blocks](../config/case-blocks.qmd): the other blocks of a case, such as boundary conditions and initial conditions.
 - [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
 - [Using Neurde from Python](../tutorials/library.qmd): the build of a run that this page copies.

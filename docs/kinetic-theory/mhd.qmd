@@ -68,7 +68,7 @@ What a run can put on each population follows from that:
   `basis: central_hermite`, and it sets `relaxes` to `unsigned` (`neurde/solver/lbm/collisions/mrt/mrt.py`).
   KBC sets it to `mass` (`neurde/solver/lbm/collisions/kbc/kbc.py`). `Gmag` is a `signed` population, so the solver
   refuses both collisions for it at build (`neurde/solver/lbm/solver.py`). `Gmag` does not take the scale of
-  the stabilizer, because the entropy is that of `F`. The collision runs the stabilizer for the mass
+  the collision, because the entropy is that of `F`. The collision measures its scale for the mass
   population only, so `Gmag` reuses the scale of `F` (`step.relax("Gmag", ..., own_time=True)` in
   `LBMMHD.collide`, after `F`).
 - **Forcing** is two-dimensional only, below.

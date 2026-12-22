@@ -3,7 +3,7 @@
 """
 The algorithmic FLOP formulas of the physics operations.
 
-The file covers the BGK collision, the entropic Newton-Raphson stabilizer, the polynomial
+The file covers the BGK collision, the entropic Newton-Raphson collision, the polynomial
 equilibria and the MaxEnt Newton solves. It is a separate module of the package because
 it needs no model config, unlike ``learned_closure`` and ``collision``. The formulas are integer
 arithmetic and the file imports no torch. The collisions and the equilibrium closures
@@ -32,7 +32,7 @@ def bgk_collision_flops(*, n_spatial_points: int, lattice_q: int) -> int:
     return 4 * n_spatial_points * lattice_q
 
 
-# ---- Algorithmic FLOPs for entropic Newton–Raphson stabilizer ----
+# ---- Algorithmic FLOPs for entropic Newton–Raphson collision ----
 
 
 def entropic_nr_setup_flops(*, n_spatial_points: int, lattice_q: int) -> int:

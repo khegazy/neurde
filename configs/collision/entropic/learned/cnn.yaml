@@ -1,4 +1,4 @@
-# CNN stabilizer — convolutional alpha predictor with fneq features.
+# CNN collision — convolutional alpha predictor with fneq features.
 #
 # Forward inputs: declare on the model's ``collision`` block (``models/<name>.yaml``).
 #

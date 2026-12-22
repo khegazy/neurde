@@ -165,7 +165,7 @@ def resolve_weights_ref(ref: PathLike, name: str) -> Path:
     one. The function returns the newest optimal checkpoint of the component, in the
     first of these places that holds one: ``checkpoints/<name>/``, ``<name>/``,
     ``checkpoints/`` and the directory itself. A solver run keeps each closure and its
-    ``stabilizer`` in ``checkpoints/<name>/``. A checkpoint says which component it is
+    ``collision`` in ``checkpoints/<name>/``. A checkpoint says which component it is
     (``neurde.checkpoints.interface``). A directory that holds the file of another
     component is refused at load and not read.
 

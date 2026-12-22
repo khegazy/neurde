@@ -403,7 +403,7 @@ class BaseSolver(Normalize, abc.ABC):
                 f"the physics carries {context.grid.components} components on a "
                 f"{context.grid.D}-D grid, and the learned parts read as many channels "
                 "as the grid has axes: a run with out-of-plane components has no "
-                "learned closure, stabilizer or surrogate"
+                "learned closure, collision or surrogate"
             )
         runtime_control = self.host_runtime_control(run_cfg.runtime_control)
         if runtime_control is not None:
@@ -1491,7 +1491,7 @@ class BaseSolver(Normalize, abc.ABC):
         Name the learned components that this solver holds besides itself.
 
         The names are the ones that the run's ``weights`` gives them, such as the label
-        of a population or ``stabilizer``. Whatever trains, loads, saves or sets the
+        of a population or ``collision``. Whatever trains, loads, saves or sets the
         precision of the components of a run loops over this method. None enumerates the
         kinds.
 

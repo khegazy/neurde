@@ -137,7 +137,7 @@ python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_clos
 ```
 
 The learned part of a run is a **model** (`models/<name>.yaml`: closures keyed by
-population, plus a stabilizer), chosen with `model=<name>` and laid over any case
+population, plus a collision), chosen with `model=<name>` and laid over any case
 whose physics it fits. A case names no model; a training task refuses a run with nothing
 to train. See [`docs/config/index.qmd`](docs/config/index.qmd) ("Models").
 
@@ -263,7 +263,7 @@ Cases live under `simulations/<group>/default.yaml`.
 Neurde is a modular ML-based PDE solver grounded in kinetic theory (Lattice
 Boltzmann Method), with a finite-volume solver for hyperbolic
 benchmarks. Learned LBM components are typically trained in sequence
-(learned closure → Stabilizer → Solver).
+(learned closure → collision → solver).
 
 ### Top-level layout
 
@@ -295,29 +295,29 @@ benchmarks. Learned LBM components are typically trained in sequence
 | `neurde/reference/`                           | Analytic references: exact Riemann, exact acoustic field of a layered half-space                                                                                                                         |
 | `simulations/`                                | Per-case Hydra physics + `initialize.py`; one base case per problem (what varies is an override of the run)                                                                                              |
 | `experiments/`                                | One directory per paper: its `pipeline.yaml` (stages of runs that wait on one another), its table scripts; nothing machine-specific                                                                      |
-| `models/`                                     | Learned closures + stabilizers (`model=<name>`), one flat YAML each; no case inside                                                                                                                      |
+| `models/`                                     | Learned closures + a collision (`model=<name>`), one flat YAML each; no case inside                                                                                                                      |
 | `configs/`                                    | Composable Hydra presets (physics, collision, loop, io, …)                                                                                                                                               |
 | `scripts/`                                    | One-off tooling (diagnostics, FLOP estimate, synth export, …) — not primary CLIs                                                                                                                         |
 | `slurm_scripts/`                              | Perlmutter / Frontier submit wrappers                                                                                                                                                                    |
 
 ### LBM core (`neurde/solver/lbm/`)
 
-| Component            | Location                                 | Purpose                                                                                                                                                                                                                                        |
-| -------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Physics              | `neurde/physics_schemes/`                | Macroscopic physics wired via `physics:` in YAML                                                                                                                                                                                               |
-| LBM solver           | `neurde/solver/lbm/`                     | Collide → stream, `LBMSolver`                                                                                                                                                                                                                  |
-| Collisions           | `neurde/solver/lbm/collisions/`          | One folder per family (`bgk/`, `entropic/`, `kbc/`, `mrt/`), `common/` for what they share, `learned/` (per-population networks)                                                                                                               |
-| Equilibrium closures | `neurde/equilibrium_closures/`           | `numeric/` (closed-form, solved) or `learned/` (learned closure)                                                                                                                                                                               |
-| Nonlinear solves     | `neurde/utils/newton/`                   | The chunked per-cell Newton loop (sets finished cells aside), the Newton direction, warm starts; the solves are with what they solve: `equilibrium_closures/numeric/maxent_solve.py`, `solver/lbm/collisions/entropic/numeric/entropy_root.py` |
-| Stabilizer           | `neurde/solver/lbm/collisions/`          | The scale a collision relaxes with (numeric or learned), in its family's folder (`entropic/{numeric,learned}/`, `kbc/stabilizer.py`), named by the collision's `method`: `case.collision` / `model.collision`                                 |
-| Stream / BCs         | `neurde/solver/lbm/{stream,boundaries}/` | Streaming, domain BCs, obstacle wall conditions                                                                                                                                                                                                |
-| Obstacles            | `neurde/obstacles/`                      | The case's obstacles: geometry, pose and motion, mesh assets, `CaseObstacles` (the solver's `Obstacles` handle is `solver/base/obstacles.py`)                                                                                                  |
-| Immersed boundary    | `neurde/ibm/`                            | Continuum IBM operators shared by LBM and the finite-volume solver: markers, delta kernels, the manager, fixed regions                                                                                                                         |
-| Calculators          | `neurde/calculators/`                    | Derived fields; spatial derivatives by the host                                                                                                                                                                                                |
-| BaseSolver / units   | `neurde/solver/base/`, `neurde/units/`   | Shared abstract base, with what its components share (`LearnedComponent`, `InputSpec`); unit systems                                                                                                                                           |
-| Lattice              | `neurde/lattice/`                        | D2Q9, D2Q16, …                                                                                                                                                                                                                                 |
-| Domain decomposition | `neurde/runtime/distributed/domain.py`   | Multi-rank spatial DD                                                                                                                                                                                                                          |
-| IO backends          | `neurde/io/rollout/backends/`            | HDF5 / ADIOS2 writers                                                                                                                                                                                                                          |
+| Component            | Location                                 | Purpose                                                                                                                                                                                                                                          |
+| -------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Physics              | `neurde/physics_schemes/`                | Macroscopic physics wired via `physics:` in YAML                                                                                                                                                                                                 |
+| LBM solver           | `neurde/solver/lbm/`                     | Collide → stream, `LBMSolver`                                                                                                                                                                                                                    |
+| Collisions           | `neurde/solver/lbm/collisions/`          | One folder per collision `type` (`bgk/`, `mrt/`, `entropic/`, `kbc/`, `learned/` for Corbetta, `learned_relaxation_rate/` for TauNet), `common/` for what they share and the registry `common/collision_registry.py` (keyed by `(type, method)`) |
+| Equilibrium closures | `neurde/equilibrium_closures/`           | `numeric/` (closed-form, solved) or `learned/` (learned closure)                                                                                                                                                                                 |
+| Nonlinear solves     | `neurde/utils/newton/`                   | The chunked per-cell Newton loop (sets finished cells aside), the Newton direction, warm starts; the solves are with what they solve: `equilibrium_closures/numeric/maxent_solve.py`, `solver/lbm/collisions/entropic/numeric/entropy_root.py`   |
+| Realizations         | `neurde/solver/lbm/collisions/`          | The class of a `(type, method)` pair, which sets the scale a collision relaxes with (numeric or learned), in its family's folder (`entropic/{numeric,learned}/`, `kbc/{numeric,learned}/`): `case.collision` / `model.collision`                 |
+| Stream / BCs         | `neurde/solver/lbm/{stream,boundaries}/` | Streaming, domain BCs, obstacle wall conditions                                                                                                                                                                                                  |
+| Obstacles            | `neurde/obstacles/`                      | The case's obstacles: geometry, pose and motion, mesh assets, `CaseObstacles` (the solver's `Obstacles` handle is `solver/base/obstacles.py`)                                                                                                    |
+| Immersed boundary    | `neurde/ibm/`                            | Continuum IBM operators shared by LBM and the finite-volume solver: markers, delta kernels, the manager, fixed regions                                                                                                                           |
+| Calculators          | `neurde/calculators/`                    | Derived fields; spatial derivatives by the host                                                                                                                                                                                                  |
+| BaseSolver / units   | `neurde/solver/base/`, `neurde/units/`   | Shared abstract base, with what its components share (`LearnedComponent`, `InputSpec`); unit systems                                                                                                                                             |
+| Lattice              | `neurde/lattice/`                        | D2Q9, D2Q16, …                                                                                                                                                                                                                                   |
+| Domain decomposition | `neurde/runtime/distributed/domain.py`   | Multi-rank spatial DD                                                                                                                                                                                                                            |
+| IO backends          | `neurde/io/rollout/backends/`            | HDF5 / ADIOS2 writers                                                                                                                                                                                                                            |
 
 ### Where the main loop is
 
@@ -334,15 +334,15 @@ codes call the integrator. The table is in
 
 ### Registry / plugin pattern
 
-Decorator registration is consistent across solvers, collisions, equilibriums,
-and stabilizers:
+Decorator registration is consistent across solvers, collisions (one registry for every
+`(type, method)` pair) and equilibriums:
 
 - `registry.py` — registry dict + `@register_*("name")` (the collisions keep theirs in
   `collisions/common/`, one per kind, and one `plugins.py` for the whole package)
 - `plugins.py` — imports implementations to trigger registration
 - `__init__.py` — fills the registry by one of two rules (`neurde/config/plugins.py`): the package
   ends with `from <package> import plugins`, so the registry is full once the package is
-  imported (surrogate models, sensors, closures and their methods, collisions, stabilizers,
+  imported (surrogate models, sensors, closures and their methods, collisions and their methods,
   eddy and effective-viscosity closures), or the registry fills at the first lookup, because the
   package sits under modules that its implementations import (solver, physics, forcing law, finite-volume
   face, metric term; their `get_*` or `*_class` lookup loads it)

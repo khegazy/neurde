@@ -11,7 +11,7 @@ takes ``pred``, ``target``, ``batch``, ``model`` and ``params``, so that ``Metri
 calls all of them the same way.
 
 The mirror entropy and the regularizer read ``F``, ``Feq`` and the stability scale. A
-solver prediction and a stabilizer task both serve them. The H-theorem reads the
+solver prediction and a collision task both serve them. The H-theorem reads the
 collided populations, which only a solver prediction holds.
 """
 
@@ -105,7 +105,7 @@ class ThermodynamicTerms(TermKernels):
         """
         Return ``(F, Feq, entropic_scale, source)`` of the entropy balance of a term.
 
-        A solver prediction holds ``F`` and ``Feq``. A stabilizer prediction echoes the
+        A solver prediction holds ``F`` and ``Feq``. A collision prediction echoes the
         populations its batch loaded, so it holds ``Feq`` only where the batch does.
         The populations come from ``pred`` when it holds both, else from ``batch``.
         ``source`` is the mapping that they came from, which holds the temperature.
@@ -136,7 +136,7 @@ class ThermodynamicTerms(TermKernels):
         raise KeyError(
             f"{term} needs the populations 'F' and their equilibrium 'Feq', and neither "
             f"the prediction (keys {pred_keys}) nor the batch (keys {batch_keys}) holds "
-            "both: a stabilizer task loads 'Feq' when its dataset's `input_dists` names "
+            "both: a collision task loads 'Feq' when its dataset's `input_dists` names "
             "it"
         )
 
@@ -178,8 +178,8 @@ class ThermodynamicTerms(TermKernels):
         ``F_mirror = F - entropic_scale * (F - Feq)``. The kernel scores the difference
         of the Boltzmann H of the mirror state and of ``F``. The loss type,
         ``log_space`` and the reduction of ``params`` scale the difference. The term is
-        self-supervised and needs no target. The prediction of a stabilizer holds
-        ``Feq`` only when the dataset loads it, which a stabilizer task does when the
+        self-supervised and needs no target. The prediction of a collision holds
+        ``Feq`` only when the dataset loads it, which a collision task does when the
         loss holds this term. The helper that reads the lattice raises ``ValueError``
         if ``model`` is ``None``. The helper that reads the populations raises
         ``KeyError`` if neither ``pred`` nor ``batch`` holds ``F`` and ``Feq``. The
@@ -222,8 +222,8 @@ class ThermodynamicTerms(TermKernels):
         type, ``log_space`` and the reduction of ``params`` scale the rise. The loss
         sums over the space and divides by the number of cells that rise.
 
-        The prediction must be a solver prediction with ``F_collided``. A stabilizer
-        prediction has none, so the kernel does not serve a stabilizer task. The forecast
+        The prediction must be a solver prediction with ``F_collided``. A collision
+        prediction has none, so the kernel does not serve a collision task. The forecast
         of a solver holds the collision of every step it records, whatever the collision
         is (BGK, entropic, MRT, a learned network), with the sources and the lattice
         corrections that the step added. The populations before the collision of step
@@ -250,7 +250,7 @@ class ThermodynamicTerms(TermKernels):
         Raises:
             ValueError: If ``model`` or ``batch`` is ``None``.
             KeyError: If ``pred`` has no ``F_collided``, as with the prediction of a
-                stabilizer. The message names the keys of ``pred``.
+                collision. The message names the keys of ``pred``.
         """
         del target
         loss_type = params.loss_type
@@ -261,7 +261,7 @@ class ThermodynamicTerms(TermKernels):
             keys = sorted(pred) if isinstance(pred, dict) else type(pred).__name__
             raise KeyError(
                 "thermo_second_law scores the collision of a solver, so the prediction "
-                f"needs 'F_collided' (a stabilizer prediction has none): it has {keys}"
+                f"needs 'F_collided' (a collision prediction has none): it has {keys}"
             )
         if model is None:
             raise ValueError("thermo_second_law on a solver needs its model")

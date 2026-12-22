@@ -181,7 +181,7 @@ class MetricTermRegistration:
     requires_spatial_shape: bool = False
     # Whether the term reads ``Feq`` beside ``F`` and the stability scale. A stability
     # task loads ``Feq`` for the run when its loss holds such a term. The prediction of
-    # a stabilizer echoes the populations of its batch.
+    # a collision echoes the populations of its batch.
     reads_equilibrium: bool = False
 
 

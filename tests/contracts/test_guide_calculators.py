@@ -328,7 +328,7 @@ def test_build_calculator_finds_the_plugin_by_the_tag_of_its_config(
     assert [str(output.kind) for output in built.outputs()] == ["scalar"]
 
 
-def test_the_plugin_is_a_configured_entry_of_a_stabilizer_filter(
+def test_the_plugin_is_a_configured_entry_of_a_collision_filter(
     energy: dict[str, object],
 ) -> None:
     config = narrow(energy["KineticEnergyConfig"], type)
@@ -491,7 +491,7 @@ def test_the_slope_plugin_declares_that_it_differentiates(
     assert slope["host_partials"] is host_partials
 
 
-def test_a_stabilizer_filter_refuses_the_slope_plugin_as_it_has_no_grid(
+def test_a_collision_filter_refuses_the_slope_plugin_as_it_has_no_grid(
     slope: dict[str, object],
 ) -> None:
     del slope

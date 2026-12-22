@@ -4,7 +4,7 @@
 The dtypes a learned component runs in: the physics', the network's and the autocast's.
 
 `PrecisionPolicy` holds the three dtypes. `neurde.training.amp` builds it from the
-precision config. The learned collisions, the stabilizer nets and the learned equilibrium
+precision config. The learned collisions and the learned equilibrium
 closures read it. It is separate from `Numeric` (`neurde.context.numeric`) because
 `Numeric` fixes the dtype and device of the physics, and the policy adds the dtypes of
 the network.

@@ -80,11 +80,11 @@ runtime_logging.every_n=100                            # validation, logging, ro
 task.train.loop.save_milestone_steps=[5000,10000]      # milestones, kept forever
 ```
 
-**Checkpoint files.** Every `runtime_logging.every_n` steps the trainer writes `_save-latest_step-<N>.pt`. A step whose validation loss is the best so far also writes `_save-optimal_step-<N>.pt` (and moves the `save-optimal.pt` alias). Each kind rotates, so a run holds one of each however long it trains. A save deletes the other `latest` files of its tag in the directory, including those of the run it resumed. It also deletes the other `optimal` files when it writes an optimal one. The deletion does not apply when the component keeps them (`keep_latest`). Milestones and the files of another tag stay. The learned components (learned closures, stabilizer, FNO) write their own latest and optimal files on the same steps. `every_n: 0` turns the periodic saves off. A graceful shutdown (a signal, or the walltime margin of a Slurm job) still writes a `latest`. The trainer asks for a shutdown before each batch, except the first batch of an epoch, and after each optimizer step. The ranks agree on the answer by one all-reduce, so all of them stop after the same step. A shutdown skips the closing validation of the run, and the next job continues it.
+**Checkpoint files.** Every `runtime_logging.every_n` steps the trainer writes `_save-latest_step-<N>.pt`. A step whose validation loss is the best so far also writes `_save-optimal_step-<N>.pt` (and moves the `save-optimal.pt` alias). Each kind rotates, so a run holds one of each however long it trains. A save deletes the other `latest` files of its tag in the directory, including those of the run it resumed. It also deletes the other `optimal` files when it writes an optimal one. The deletion does not apply when the component keeps them (`keep_latest`). Milestones and the files of another tag stay. The learned components (learned closures, collision, FNO) write their own latest and optimal files on the same steps. `every_n: 0` turns the periodic saves off. A graceful shutdown (a signal, or the walltime margin of a Slurm job) still writes a `latest`. The trainer asks for a shutdown before each batch, except the first batch of an epoch, and after each optimizer step. The ranks agree on the answer by one all-reduce, so all of them stop after the same step. A shutdown skips the closing validation of the run, and the next job continues it.
 
 The trainer writes **milestones** (`_save-milestone_step-<N>.pt`) only at the global steps in `task.train.loop.save_milestone_steps`, never on the `every_n` cadence. It never deletes them. A milestone is the trainer bundle alone (model, optimizer, scheduler, RNG, curriculum and trainer state). It does not write the component files or touch the rotating `latest` and `optimal`. A milestone between cadence steps therefore cannot replace the newest weights that a resume reads. A run resumes from one with `task.train.from_checkpoint=<path>`. Scaling cooldown jobs do this (see [Scaling Campaigns](../campaigns/scaling.qmd)). Each milestone is a full checkpoint, so list only the steps to branch from.
 
-`runtime_logging.every_n` controls periodic logging for **both** simulation rollouts and training. During simulate and eval it applies to physics solver steps (`[rollout]` heartbeats and simulation statistics). During training it applies to optimizer steps (console loss lines and W&B/MLflow scalars). Learned closure equilibrium plots inherit the same cadence unless you override it with `plots.training.step_every_n`. Set `every_n: 0` to disable periodic log output. The `sim_stats/<component>/<metric>` values are the mean of each metric over the steps since the previous log, reduced over ranks. They cover Newton iteration counts, how hard the stabilizer worked, DUGKS step controls and face predictor-corrector counters. Their maxima are over those steps too. They are not the values of the step that the run happened to log. `sim_stats_summary/*` are the same numbers over the whole rollout. Training forwards automatically suppress rollout logs, and only train metrics emit at the configured cadence.
+`runtime_logging.every_n` controls periodic logging for **both** simulation rollouts and training. During simulate and eval it applies to physics solver steps (`[rollout]` heartbeats and simulation statistics). During training it applies to optimizer steps (console loss lines and W&B/MLflow scalars). Learned closure equilibrium plots inherit the same cadence unless you override it with `plots.training.step_every_n`. Set `every_n: 0` to disable periodic log output. The `sim_stats/<component>/<metric>` values are the mean of each metric over the steps since the previous log, reduced over ranks. They cover Newton iteration counts, how hard the collision worked, DUGKS step controls and face predictor-corrector counters. Their maxima are over those steps too. They are not the values of the step that the run happened to log. `sim_stats_summary/*` are the same numbers over the whole rollout. Training forwards automatically suppress rollout logs, and only train metrics emit at the configured cadence.
 
 Solver training also logs **`train/pred_length`** at each tracker step (current curriculum rollout horizon). The value steps up when the explicit curriculum advances.
 
@@ -143,7 +143,7 @@ The `training_eval` block of the same recipe scores the model one step ahead. It
 
 The training length is the task's **recipe** (`configs/task/<task>/`), not the case's. A task loads its `default` recipe, and `recipe=<name>` picks another one for the task being run (`recipe=smoke task=train_solver` is `task/train_solver@task.train=smoke`). A recipe carries a `loop:` block with two sub-blocks:
 
-- **`epochs`** — the epoch budget of non-temporal learned closure/stabilizer pretraining, an integer.
+- **`epochs`** — the epoch budget of non-temporal learned closure/collision pretraining, an integer.
 - **`curriculum`** — the staged rollout curriculum of solver training: `pred_lengths` (rollout horizon per stage) and `N_epochs` (epochs per stage), positionally aligned. Optional `curriculum.patience` advances to the next stage early when validation stops improving (see below).
 
 ```yaml
@@ -276,7 +276,7 @@ python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_clos
 
 ## Pretraining on several cases {#mixed-pretraining}
 
-`data=[caseA, caseB, …]` trains a closure or a stabilizer (`train_component`) on the rollouts of
+`data=[caseA, caseB, …]` trains a closure or a collision (`train_component`) on the rollouts of
 several cases at once. The first case is the `case` of the run (you can leave it off: `data=[a,b]` alone means `case=a`), and the
 model is built for it. Compose builds each of the others from the same overrides with only its case swapped, so
 `case.discretization.spatial.grid=[128,128]` reaches every one. Neurde files each under its own identity. Compose
@@ -304,13 +304,13 @@ again when it opens them (units, characteristic scales, cell size, step).
 **Batches.** A batch is cut from one case, so its samples share a grid and a unit system. `MixtureTrainSampler` and
 `MixtureEvalSampler` shuffle the samples of each case, cut them into whole batches, and shuffle the batches
 together. A case with fewer samples than a batch is refused. `collate_supervised_samples` refuses a batch whose samples state
-different units. A stabilizer or closure network acts on the cells of a sample, so it reads a 256² and a 512² batch alike.
+different units. A collision or closure network acts on the cells of a sample, so it reads a 256² and a 512² batch alike.
 A model that did not (a CNN or FNO over the whole field) is built for one grid. The sampler draws a batch from each case in
 proportion to its length, unless `task.train.dataset.mixture_weights=[w1,w2,…]` (in the order of `data`) says otherwise. A
 case that is drawn more than it has batches is cycled through again. Neurde does not yet draw mixed batches across ranks.
 
 **Conditioning.** A model can read what differs between the cases. `input_observables` of a model can name, besides a field,
-a scalar that the run recorded or a parameter of the physics of the case. Examples are `viscous_time_F` (the viscous time of the mass population, before the stabilizer) for the scalar, and `reynolds` and
+a scalar that the run recorded or a parameter of the physics of the case. Examples are `viscous_time_F` (the viscous time of the mass population, before the collision) for the scalar, and `reynolds` and
 `mach` for the parameter. The dataset gives every sample these as constant fields of _its own_ case. A sample of the Re 62.5k case reads 62500,
 never the 50000 of the case that the model was built from. Compose lists them in `task.train.dataset.conditions` from the labels
 that the networks of the model read. A label that is neither a field nor either of these is resolved from the context that the model was
@@ -318,7 +318,7 @@ built with, as before.
 
 | Model                     | Reads besides `F`, density, velocity                                                                           |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `entropic_mlp`            | nothing: a state-only stabilizer                                                                               |
+| `entropic_mlp`            | nothing: a state-only collision                                                                               |
 | `entropic_mlp_tau`        | `viscous_time_F`: τ − ½ of the case once converted to lattice steps, which sets the viscosity in lattice units |
 | `entropic_mlp_reynolds`   | `reynolds`                                                                                                     |
 

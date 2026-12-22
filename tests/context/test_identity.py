@@ -178,13 +178,13 @@ def test_the_method_of_a_collision_is_part_of_its_physics() -> None:
     def identity(*block: str) -> Identity:
         return Identity.from_run(compose_case("testing/minimal_weakly", block))
 
-    stabilized = identity()
+    entropic = identity()
     bare = identity("collision@case.collision=bgk/bgk")
     retuned = identity("++case.collision.max_iterations=7")
 
-    assert bare.physics != stabilized.physics
-    assert retuned.physics != stabilized.physics
-    assert bare.numerics == stabilized.numerics
+    assert bare.physics != entropic.physics
+    assert retuned.physics != entropic.physics
+    assert bare.numerics == entropic.numerics
 
 
 def test_two_cases_differ_by_what_they_are_not_what_they_are_called() -> None:

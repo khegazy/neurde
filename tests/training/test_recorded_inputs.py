@@ -3,7 +3,7 @@
 """
 A model trained on its own refuses a rollout that lacks a field it must differentiate.
 
-A stabilizer has no grid when it trains alone, so the vorticity it reads must be in the
+A collision has no grid when it trains alone, so the vorticity it reads must be in the
 rollout. The trainer refuses the run when it opens the data, before the first batch.
 """
 
@@ -26,7 +26,7 @@ VORTICITY_MODELS = (
 
 
 @pytest.mark.parametrize("model", VORTICITY_MODELS)
-def test_a_stabilizer_that_reads_vorticity_is_refused_on_a_rollout_without_it(
+def test_a_collision_that_reads_vorticity_is_refused_on_a_rollout_without_it(
     tmp_path: Path, model: str
 ) -> None:
     with pytest.raises(ValueError, match=r"reads \['vorticity'\].*output_variables"):
@@ -43,7 +43,7 @@ def test_the_refusal_names_the_component_and_the_case(tmp_path: Path) -> None:
         )
 
 
-def test_a_stabilizer_that_reads_vorticity_trains_on_a_rollout_that_recorded_it(
+def test_a_collision_that_reads_vorticity_trains_on_a_rollout_that_recorded_it(
     tmp_path: Path,
 ) -> None:
     trainer, model = trainer_for(
@@ -58,7 +58,7 @@ def test_a_stabilizer_that_reads_vorticity_trains_on_a_rollout_that_recorded_it(
     assert model.front_end.is_fitted
 
 
-def test_a_stabilizer_that_reads_no_derivative_trains_on_a_rollout_without_it(
+def test_a_collision_that_reads_no_derivative_trains_on_a_rollout_without_it(
     tmp_path: Path,
 ) -> None:
     trainer, model = trainer_for(

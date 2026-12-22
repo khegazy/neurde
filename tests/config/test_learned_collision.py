@@ -5,7 +5,7 @@
 
 The block is ``{type: learned, method: corbetta, populations: [...]}``. A learned
 collision replaces the relaxation of each population it names by a network that reads
-neither the relaxation time nor a stabilizer's scale, so what acts on the numeric
+neither the relaxation time nor a collision's scale, so what acts on the numeric
 collision through those is refused where the run is composed, not ignored.
 """
 

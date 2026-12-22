@@ -5,7 +5,7 @@ Define ``LearnedComponent``, the base of every component with trained weights.
 
 The class holds what loading, saving, reduced precision and compiling have in common,
 whatever the component computes. It is a separate file from ``solver.py``. The
-equilibrium closures, the collisions and the stabilizers import it. None of them
+equilibrium closures and the collisions import it. None of them
 imports a solver module, so the layers below the solvers need no solver import.
 """
 
@@ -28,7 +28,7 @@ class LearnedComponent(Normalize):
     """
     A component whose parameters are trained.
 
-    A learned equilibrium, a learned stabilizer and a surrogate are such
+    A learned equilibrium, a learned collision and a surrogate are such
     components. The class is the one statement of that. A caller asks
     ``isinstance(x, LearnedComponent)`` and never reads a flag. A numeric component has
     none of what is here. What a learned component is *for* belongs to its own kind: its

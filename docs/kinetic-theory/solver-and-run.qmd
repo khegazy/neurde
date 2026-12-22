@@ -156,7 +156,7 @@ finished context and binds it.
    together, with the normalization bracket (below). Nothing else is ever
    reassigned.
 5. **The models.** `build_solver` constructs a solver (LBM, the finite-volume solver or surrogate) and
-   `get_model` a standalone closure or stabilizer, on the context. A model takes the context as a required constructor
+   `get_model` a standalone closure or collision, on the context. A model takes the context as a required constructor
    argument and keeps it for good. There is no second bind. Its constructor calls
    `declare_units()`, which adds what the model introduces to the context (`ctx.declare`: its
    class's `variables`, which state the dimension of each variable, its `unit_dimensions` for the other names, and anything named after the instance).
@@ -168,7 +168,7 @@ context, obstacles = build_context(run_cfg, discretization=..., device=..., relo
 solver = SolverCls.from_run(run_cfg, context=context, obstacles=obstacles, ...)
 #   SolverCls.__init__ builds the solver from the run, on the case's obstacles:
 #       LBMSolver.__init__: declares its units, builds the physics (in the
-#       context), then the equilibria, the link walls, stabilizer, collision,
+#       context), then the equilibria, the link walls, the collision,
 #       advection, forcing and the IBM obstacles -- each declares its quantities
 #   then from_run declares runtime control's driven tracks and the iteration
 #   counts and seals the units and variables: context.seal()
@@ -340,7 +340,7 @@ Every family that advances by a physical trial steps on a velocity set, and only
 those families do. The set therefore belongs to `KineticSolver` and not to the
 context. Its `__init__` builds `lattice` once from the run's lattice config
 (`get_lattice`), in the context's precision and on its device. The solver hands that one object
-to the physics and to every component that the family builds (equilibria, stabilizer, stream, boundaries,
+to the physics and to every component that the family builds (equilibria, collision, stream, boundaries,
 forcing). The solver has no precision or device of its own, so it cannot ask
 for another. It does not rebuild the set under components
 that already hold it.
@@ -406,7 +406,7 @@ Tensors are rank-local, so anything that allocates or indexes one uses
 `layout.local_grid`. Flow-wide scales (Reynolds number, viscosity, the convective time)
 use the global `grid`, which is what `update_spatial_variables(grid)` receives.
 
-Components size themselves from the context too. Equilibria and stabilizer
+Components size themselves from the context too. Equilibria and collision
 models take the run's `NeurdeContext` in their constructor, build their networks there, bind the context
 and read `context.grid`.
 A standalone one is built in the context of the run that it is trained for. A helper
@@ -445,7 +445,7 @@ Both take their input from an `InputSpec` (a numeric model has one
 too, to name the dists it reads).
 
 A solver lists the learned components it holds in `learned_components()`, keyed by
-the name a run's `weights` gives them (`stabilizer`, a population's label). Loading and
+the name a run's `weights` gives them (`collision`, a population's label). Loading and
 saving a simulation checkpoint, applying a precision policy and counting flops loop over it,
 so a new slot is declared once there. The registries have one dict per kind. A
 registered class is learned when it subclasses `LearnedComponent`.

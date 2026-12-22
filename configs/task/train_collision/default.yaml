@@ -1,4 +1,4 @@
-# Training length of a single-step stage, and what a stabilizer is trained to match:
+# Training length of a single-step stage, and what a collision is trained to match:
 # the scale the numeric teacher recorded. A model that solves a fixed point (the DEQ family)
 # keeps its Jacobian small and is weighted toward the cells that leave BGK.
 #
@@ -37,7 +37,7 @@ loss:
     every_n_steps: 100
     on_validation: false
     any: *fixed_point
-  # What the stabilizer predicts, watched over the validation set: a scale that
+  # What the collision predicts, watched over the validation set: a scale that
   # collapses to one value (the BGK 2) has no spread. Monitors are reported, never
   # optimized.
   scale_mean:

@@ -24,13 +24,13 @@ def test_a_child_site_is_a_directory_below_the_parent_with_the_same_ways(
 ) -> None:
     site = CheckpointSite(tmp_path, "tag", keep_latest=True)
 
-    child = site.child("stabilizer")
+    child = site.child("collision")
 
-    assert child == CheckpointSite(tmp_path / "stabilizer", "tag", keep_latest=True)
+    assert child == CheckpointSite(tmp_path / "collision", "tag", keep_latest=True)
 
 
 def test_a_site_without_a_directory_has_children_without_one() -> None:
-    assert NO_CHECKPOINTS.child("stabilizer") is NO_CHECKPOINTS
+    assert NO_CHECKPOINTS.child("collision") is NO_CHECKPOINTS
 
 
 @pytest.mark.parametrize(
@@ -46,7 +46,7 @@ def test_a_site_without_a_directory_has_children_without_one() -> None:
             ("model=learned_closure_mlp_g",),
             id="closure",
         ),
-        pytest.param("testing/minimal", ("model=entropic_mlp",), id="stabilizer"),
+        pytest.param("testing/minimal", ("model=entropic_mlp",), id="entropic"),
     ],
 )
 def test_every_learned_component_of_a_solver_keeps_its_files_the_way_the_run_says(

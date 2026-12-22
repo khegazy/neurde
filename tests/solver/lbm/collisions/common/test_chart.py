@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The chart of a learned stabilizer's output
+"""The chart of a learned collision's output
 (`neurde/solver/lbm/collisions/common/chart.py`): the scale as a departure from BGK, in a
 coordinate a network reaches with order one, formed in the carrier's precision."""
 

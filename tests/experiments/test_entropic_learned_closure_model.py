@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The stabilizer the entropic learned closure pipeline trains is the one the paper describes:
+"""The collision the entropic learned closure pipeline trains is the one the paper describes:
 the layers of its Table 3 have the counts of its Table 4, and it reads Algorithm 1's inputs."""
 
 from __future__ import annotations

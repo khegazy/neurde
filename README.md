@@ -1,6 +1,6 @@
 # neurde
 
-A framework for **kinetic theory** solvers and **machine-learning hybrids**—Lattice Boltzmann (LBM) and finite-volume solvers (DUGKS and semi-Lagrangian transports)—with learnable equilibria (learned closure) and stabilizers.
+A framework for **kinetic theory** solvers and **machine-learning hybrids**—Lattice Boltzmann (LBM) and finite-volume solvers (DUGKS and semi-Lagrangian transports)—with learnable equilibria (learned closure) and learned collisions.
 
 Built around the work on [neural equilibria for long-term prediction of nonlinear conservation laws](https://arxiv.org/abs/2501.06933).
 
@@ -46,7 +46,7 @@ source scripts/dependencies/frontier/create_env.sh --extra dev --extra docs
 
 ## What it is
 
-Neurde separates **physics** (compressible fluids, acoustics, shallow water, …) from **numerics** (solvers: LBM collide–stream, or finite-volume populations on the lattice nodes, moved by DUGKS face fluxes or by a semi-Lagrangian read). Learnable pieces—learned closure equilibria, entropy-based stabilizers—are trained as components and composed into a full solver.
+Neurde separates **physics** (compressible fluids, acoustics, shallow water, …) from **numerics** (solvers: LBM collide–stream, or finite-volume populations on the lattice nodes, moved by DUGKS face fluxes or by a semi-Lagrangian read). Learnable pieces—learned closure equilibria, learned collisions—are trained as components and composed into a full solver.
 
 Typical LBM workflow:
 
@@ -94,18 +94,18 @@ slope (MUSCL), a parabola, TENO5, TENO6 or TENO8 (with an optional THINC step at
 See [The finite-volume solver](docs/finite-volume/solver.qmd).
 Cases in 3D: `sod/finite_volume_3d`, `isentropic_vortex/finite_volume_3d`, `oblique_riemann/diagonal_3d`.
 
-### Collisions, stabilizers and equilibria
+### Collisions and equilibria
 
-| Feature                                                             | Options                                                                                                                                  |
-| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature                                                             | Options                                                                                                                                                              |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Collisions (`collision`)                                            | `bgk/bgk`, `mrt/{mrt,regularized,recursive_regularized,hrr}`, `entropic/numeric/{newton,piecewise,entropy_limiter}`, `kbc/numeric/{closed_form,closed_form_central}` |
-| Learned collisions (`collision`, in a model)                        | `entropic/learned/{mlp,cnn,unet,swin,vit,deq,...}`, `learned/corbetta`                                                                   |
-| Numeric equilibria (`equilibrium_closure`)                          | `polynomial`, `extended`, `levermore`, `levermore_isothermal`, `entropic`, `flux_mass`, `flux_momentum`, `flux_energy`, `mhd_f`, `mhd_g` |
-| Learned equilibria, learned closure (`equilibrium_closure/learned`) | `mlp_exponential`, `cnn_lambda`, `vit_lambda`, and variants for compressible flow and MHD                                                |
+| Learned collisions (`collision`, in a model)                        | `entropic/learned/{mlp,cnn,unet,swin,vit,deq,...}`, `kbc/learned/mlp`, `learned/corbetta`, `learned_relaxation_rate/tau_net`                                         |
+| Numeric equilibria (`equilibrium_closure`)                          | `polynomial`, `extended`, `levermore`, `levermore_isothermal`, `entropic`, `flux_mass`, `flux_momentum`, `flux_energy`, `mhd_f`, `mhd_g`                             |
+| Learned equilibria, learned closure (`equilibrium_closure/learned`) | `mlp_exponential`, `cnn_lambda`, `vit_lambda`, and variants for compressible flow and MHD                                                                            |
 
 Cases: `flow_around_objects/cylinder` (entropic BGK), `compressible_mhd/random_turbulence` (regularized),
 `sod/subsonic` and `sod/transonic` (entropic BGK on a thin D2Q9 tube). See
-[Collisions](docs/lattice-boltzmann/collisions.qmd), [Stabilizer](docs/learned-closures/stabilizer.qmd) and
+[Collisions](docs/lattice-boltzmann/collisions.qmd), [Realizations](docs/learned-closures/collision.qmd) and
 [learned closure](docs/learned-closures/learned-closure.qmd).
 
 ### Boundaries, obstacles and moving bodies

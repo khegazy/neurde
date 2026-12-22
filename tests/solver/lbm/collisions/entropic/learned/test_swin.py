@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The learned stabilizer Swin transformer
+"""The learned collision Swin transformer
 (`neurde.solver.lbm.collisions.entropic.learned.swin`) as `get_model` builds it from a
 composed case: the scale it writes, the gradient it passes back, how it treats a grid
 its window does not divide, and the configurations it refuses."""

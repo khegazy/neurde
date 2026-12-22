@@ -395,7 +395,7 @@ EVAL_TASKS = frozenset({EvalTaskConfig.model_fields["name"].default})
 
 DEPLOY_TASKS = frozenset({"train_component", "train_solver", "train_surrogate", "eval"})
 """
-The names of the tasks that run the trained closures and stabilizer.
+The names of the tasks that run the trained closures and collision.
 
 The simulate tasks run the numeric ones instead. So does an ``eval`` task with no
 ``model`` and no ``weights``.

@@ -366,7 +366,7 @@ def test_one_collide_leaves_the_relaxation_times_the_physics_implies(
     if collision == "entropic/numeric/piecewise":
         scale = fields.mesoscopic["entropic_scale"]
         torch.testing.assert_close(applied, 2 * tau / scale, rtol=1e-14, atol=0.0)
-        assert not torch.allclose(applied, tau), "the stabilizer never intervened"
+        assert not torch.allclose(applied, tau), "the collision never intervened"
     else:
         torch.testing.assert_close(applied, tau, rtol=0.0, atol=0.0)
     physics = solver.physics

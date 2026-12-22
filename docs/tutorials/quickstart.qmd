@@ -135,17 +135,17 @@ flowchart LR
 | 1    | `simulate`         | Generate rollout HDF5 training data                                                                                                  |
 | 2    | `coarse_grain`     | Optional. Make a lower-resolution tier (`data_tier=64` at train and eval time).                                                      |
 | 3    | `train_component`  | Optional. Pretrain the learned equilibrium of each population (`target=closure`, for example `F` and `G`).                                         |
-| 4    | `train_component`  | Optional. Train the stabilizer (`target=collision`, high-Re and entropic cases).                                                                    |
+| 4    | `train_component`  | Optional. Train the collision (`target=collision`, high-Re and entropic cases).                                                                    |
 | 5    | `train_solver`     | Train the full solver with a curriculum rollout.                                                                                     |
 | 6    | `eval`             | Run the solver forecast and compute the metrics on held-out rollouts (the default eval task).                                        |
 | —    | `eval`             | Optional. With no `model` and no `weights`, run the same eval path for the numeric solver baseline.                                                     |
-| 7    | `eval`             | Optional. Evaluate the stabilizer pointwise (`task.target=collision`, `task/eval_collision`).                                                           |
+| 7    | `eval`             | Optional. Evaluate the collision pointwise (`task.target=collision`, `task/eval_collision`).                                                           |
 
 For sparse temporal targets on `train_solver` (optional), set `task.train.dataset.n_targets=<N>` when `N < pred_length`. See [Sparse temporal targets](../config/training.qmd#n-targets).
 
 **Surrogate benchmarks** (`train_surrogate`: FNO and block CNN) follow a separate path from the LBM learned_closure → solver pipeline. See [Tasks reference](#tasks-reference).
 
-Example: a Taylor–Green vortex with a numeric `F` closure and a learned stabilizer, and no learned closure pretrain:
+Example: a Taylor–Green vortex with a numeric `F` closure and a learned collision, and no learned closure pretrain:
 
 ```bash
 # 0. Optional: derive the grid from the physics (cases with a
@@ -160,11 +160,11 @@ python -m neurde.apps.coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
     task=coarse_grain task.targets_spatial=[64,64]
 # On SLURM: always --single-rank 1 (not multi-rank srun). See config-run.qmd#coarse-graining.
 
-# 4. Stabilizer pretrain
+# 4. Collision pretrain
 python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq \
     task=train_component task.target=collision
 
-# 5. Solver training (optionally on coarse tier), starting from the stabilizer weights
+# 5. Solver training (optionally on coarse tier), starting from the collision weights
 python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq \
     task=train_solver data_tier=64 \
     weights.collision=outputs/taylor_green_vortex/Re-50k_Ma-1en1/train_component/<job>
@@ -223,7 +223,7 @@ A task is the file `configs/task/<task>.yaml`, which holds its name and options.
 | `train_component`       | `neurde.apps.train`                 | —        | Train one learned component alone. `task.target` is `closure` or `collision`, or Neurde takes the one that `model=` learns. A closure takes `task.population=F\|G\|…`, and Neurde infers it from a sole key in `model.equilibrium_closure`. A collision trains `model.collision`. |
 | `train_solver`          | `neurde.apps.train`                 | —        | Train the full LBM solver (curriculum). It starts from the checkpoints that `weights.*` names.                                                                 |
 | `train_surrogate`       | `neurde.apps.train`                 | —        | Train the end-to-end surrogate baseline (FNO, block CNN). It needs `solver=surrogate` and takes the architecture from the root `surrogate=` group.             |
-| `eval`                  | `neurde.apps.eval`                  | yes      | Compute the forecast and the metrics for a trained **solver** checkpoint. With no `model` and no `weights`, the same path for the **numeric** solver. With `task.target=collision`, evaluate a trained **stabilizer** pointwise (snapshot times and fields from `task/eval_collision`) |
+| `eval`                  | `neurde.apps.eval`                  | yes      | Compute the forecast and the metrics for a trained **solver** checkpoint. With no `model` and no `weights`, the same path for the **numeric** solver. With `task.target=collision`, evaluate a trained **collision** pointwise (snapshot times and fields from `task/eval_collision`) |
 | `verify`                | `neurde.apps.verify`                | yes      | Check a case against its analytic or paper reference ([verification](../utils/verification.qmd))                                                               |
 | `visualize`             | `neurde.apps.visualize`             | —        | Plot and render video from an HDF5 rollout (`task.input_file=…`, no `case=`)                                                                                   |
 | `analyze_periodic_flow` | `neurde.apps.analyze_periodic_flow` | —        | Compute spectra and statistics on a grouped rollout ([diagnostics](../utils/diagnostics.qmd), no `case=`)                                                      |
@@ -237,7 +237,7 @@ A task is the file `configs/task/<task>.yaml`, which holds its name and options.
 python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval \
     weights.solver=outputs/flow_around_objects/cylinder/train_solver/<job>
 
-# Stabilizer pointwise eval (snapshots from task/eval_collision; task.eval.evaluate.times=[...] overrides)
+# Collision pointwise eval (snapshots from task/eval_collision; task.eval.evaluate.times=[...] overrides)
 python -m neurde.apps.eval \
     case=doubly_periodic/shear_layer task=eval task.target=collision \
     weights.collision=outputs/doubly_periodic/shear_layer/train_component/<job>
@@ -425,7 +425,7 @@ python -m neurde.runtime.slurm.chain pipeline \
         task=eval data_tier=64
 ```
 
-Drop `--dry-run` to submit. By default the **first** stage has no dependency. Each later stage waits on the previous job id. To hang a whole pipeline off an earlier job, pass `--dependency <jobid>`. For example, a solver chain can wait on a stabilizer chain. The option applies to stage 1 only.
+Drop `--dry-run` to submit. By default the **first** stage has no dependency. Each later stage waits on the previous job id. To hang a whole pipeline off an earlier job, pass `--dependency <jobid>`. For example, a solver chain can wait on a collision chain. The option applies to stage 1 only.
 
 **Repeat** — the same training job _N_ times, to extend the walltime. Set `hydra.run.dir=...` as the checkpoint tree. The continuations add `paths.resume_from` to that path. The submitter nests the Hydra metadata of each launch under `<run>/hydra/job_<STAMP>`:
 
@@ -450,7 +450,7 @@ python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_clos
 
 Add `check_yes=true` for batch and CI runs. It skips the interactive prompts, and hard errors still fail.
 
-## Modular training (learned closure → stabilizer → solver)
+## Modular training (learned closure → collision → solver)
 
 You train the components separately. Neurde composes them at solver train time:
 
@@ -463,7 +463,7 @@ python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_clos
 python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component task.population=G \
     plots=learned_closure_pretrain
 
-# Stabilizer (if case uses learned stabilizer)
+# Collision (if case uses learned collision)
 python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq task=train_component task.target=collision \
     plots=collision_pretrain
 
@@ -471,7 +471,7 @@ python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_
 python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver \
     weights.G=outputs/flow_around_objects/cylinder/train_component/<job>
 
-# Evaluate solver or stabilizer after training
+# Evaluate solver or collision after training
 python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval \
     weights.solver=outputs/flow_around_objects/cylinder/train_solver/<job>
 python -m neurde.apps.eval \
@@ -481,7 +481,7 @@ python -m neurde.apps.eval \
 
 If the model learns one closure, you can omit `task.population` for a closure. A model with several closures needs it.
 
-**Surrogates** (`train_surrogate`) skip the learned closure, stabilizer and solver composition. Use `solver=surrogate` with the root `surrogate=` config group. A macroscopic surrogate also trains on the rollout of a finite-volume case (`dists: []`, see [the solver block](../config/index.qmd#the-solver-block)). See [sweeps.qmd](../campaigns/sweeps.qmd) for sweep templates.
+**Surrogates** (`train_surrogate`) skip the learned closure, collision and solver composition. Use `solver=surrogate` with the root `surrogate=` config group. A macroscopic surrogate also trains on the rollout of a finite-volume case (`dists: []`, see [the solver block](../config/index.qmd#the-solver-block)). See [sweeps.qmd](../campaigns/sweeps.qmd) for sweep templates.
 
 ## Multi-run campaigns (sweeps & scaling)
 

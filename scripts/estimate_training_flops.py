@@ -99,7 +99,7 @@ def main() -> None:
         return
 
     print(
-        "For solver/stabilizer/FNO estimates, run training with W&B/MLflow and "
+        "For solver/collision/FNO estimates, run training with W&B/MLflow and "
         "inspect flops/* metrics logged at startup and each epoch."
     )
 

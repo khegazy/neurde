@@ -19,9 +19,9 @@ from neurde.config.task_models import task_label
 from tests.support.cases import compose_case
 from tests.support.training import TrainTask, trainer_for
 
-STABILIZER_CASE = "doubly_periodic/shear_layer"
-"""A case that records the vorticity, which five of the stabilizer models read, so every
-stabilizer model trains on it at 16 x 16 on a CPU."""
+COLLISION_CASE = "doubly_periodic/shear_layer"
+"""A case that records the vorticity, which five of the collision models read, so every
+collision model trains on it at 16 x 16 on a CPU."""
 
 SCALE_MONITORS = {"mean", "std", "min", "max"}
 MODELS_DIR = Project.current().models
@@ -55,14 +55,14 @@ SOLVER_RUNS = [
     Run("train_solver", "default", "testing/minimal_compressible", "learned_closure_mlp_g", (8, 8), frozenset({"mse", "total_variation_diminishing"})),
     Run("train_solver", "default", "testing/minimal_mhd", "learned_closure_mlp_mhd", (8, 8), frozenset({"mse", "l1"})),
     Run("train_solver", "default", "mhd/orszag_tang_vortex_test", "learned_closure_mlp_mhd", (16, 16), frozenset({"mse", "l1", "mean_squared"})),
-    Run("train_solver", "default", STABILIZER_CASE, "learned_closure_mlp_f", (16, 16), frozenset({"huber_loss", "relative_spectral_error", "thermo_second_law"})),
-    Run("train_solver", "default", STABILIZER_CASE, "entropic_mlp", (16, 16), frozenset({"huber_loss", "relative_spectral_error", "thermo_second_law", "mse"} | SCALE_MONITORS)),
-    Run("train_solver", "spectral", STABILIZER_CASE, "learned_closure_mlp_f", (16, 16), frozenset({"huber_loss", "relative_spectral_error", "thermo_second_law", "relative_kinetic_energy", "shell_energy_low_k", "shell_energy_mid_k", "shell_energy_high_k_excess"})),
+    Run("train_solver", "default", COLLISION_CASE, "learned_closure_mlp_f", (16, 16), frozenset({"huber_loss", "relative_spectral_error", "thermo_second_law"})),
+    Run("train_solver", "default", COLLISION_CASE, "entropic_mlp", (16, 16), frozenset({"huber_loss", "relative_spectral_error", "thermo_second_law", "mse"} | SCALE_MONITORS)),
+    Run("train_solver", "spectral", COLLISION_CASE, "learned_closure_mlp_f", (16, 16), frozenset({"huber_loss", "relative_spectral_error", "thermo_second_law", "relative_kinetic_energy", "shell_energy_low_k", "shell_energy_mid_k", "shell_energy_high_k_excess"})),
     Run("train_surrogate", "default", "testing/minimal", "", (8, 8), frozenset({"mse"})),
 ]  # fmt: skip
 """The recipes of every task but ``train_collision``, each on a case whose facts switch
 on the terms that the run names: shocks, MHD, divergence of B, turbulence, a learned
-stabilizer."""
+collision."""
 
 COMPOSE_ONLY = {
     ("train_closure", "synthetic"): (
@@ -71,7 +71,7 @@ COMPOSE_ONLY = {
 }
 """Recipes that are composed here and not trained, with the reason."""
 
-STABILIZER_THERMO_TERMS = frozenset(
+COLLISION_THERMO_TERMS = frozenset(
     {"l1", "second_law_equality", "penalize_entropic_scale"} | SCALE_MONITORS
 )
 
@@ -102,17 +102,17 @@ def test_a_shipped_recipe_trains_one_step_on_the_model_it_ships_for(
     assert held == run.terms
 
 
-def test_there_is_a_stabilizer_model_to_train() -> None:
+def test_there_is_a_collision_model_to_train() -> None:
     assert "entropic_mlp" in ENTROPIC_MODELS
     assert "entropic_deq" in ENTROPIC_MODELS
 
 
 @pytest.mark.parametrize("model", ENTROPIC_MODELS)
 @pytest.mark.parametrize("recipe", ["default", "smoke"])
-def test_the_stabilizer_recipes_train_one_step_on_every_stabilizer_model(
+def test_the_collision_recipes_train_one_step_on_every_collision_model(
     model: str, recipe: str, tmp_path: Path
 ) -> None:
-    run = Run("train_collision", recipe, STABILIZER_CASE, model, (16, 16), frozenset())
+    run = Run("train_collision", recipe, COLLISION_CASE, model, (16, 16), frozenset())
 
     held = _train_one_step(run, tmp_path)
 
@@ -120,18 +120,16 @@ def test_the_stabilizer_recipes_train_one_step_on_every_stabilizer_model(
 
 
 @pytest.mark.parametrize("model", ENTROPIC_MODELS)
-def test_the_thermo_recipe_trains_one_step_on_every_stabilizer_model(
+def test_the_thermo_recipe_trains_one_step_on_every_collision_model(
     model: str, tmp_path: Path
 ) -> None:
     """The mirror entropy and the scale regularizer read ``Feq``: the task loads it for
     a model that does not, and the H-theorem (a collision of a solver) is not in it."""
-    run = Run(
-        "train_collision", "thermo", STABILIZER_CASE, model, (16, 16), frozenset()
-    )
+    run = Run("train_collision", "thermo", COLLISION_CASE, model, (16, 16), frozenset())
 
     held = _train_one_step(run, tmp_path)
 
-    assert held == STABILIZER_THERMO_TERMS
+    assert held == COLLISION_THERMO_TERMS
 
 
 def test_every_shipped_training_recipe_is_trained_or_composed_here() -> None:

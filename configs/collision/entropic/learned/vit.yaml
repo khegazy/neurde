@@ -1,4 +1,4 @@
-# ViT stabilizer — vision transformer with patch embedding.
+# ViT collision — vision transformer with patch embedding.
 #
 # Forward inputs: declare on the model's ``collision`` block (``models/<name>.yaml``).
 #

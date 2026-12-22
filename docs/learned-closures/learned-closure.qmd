@@ -49,7 +49,7 @@ For lambda-basis methods, `basis_layers[-1]` is the coefficient count $p$. `coef
 
 ## Mixed precision (AMP)
 
-Set `precision.amp_enabled=true` to arm AMP for `task=train_component`. It also arms AMP for the learned closures inside `task=train_solver`, alongside the AMP of the learned stabilizer when the run has one. `precision.amp_enabled` is `false` by default. AMP arms on CUDA only. Any other device logs a warning and stays in `precision.dtype`. The recommended `precision.amp_dtype` is `bf16`, which is also its default. The scoping is the same as the encoder-only AMP of EntropyRootDEQ:
+Set `precision.amp_enabled=true` to arm AMP for `task=train_component`. It also arms AMP for the learned closures inside `task=train_solver`, alongside the AMP of the learned collision when the run has one. `precision.amp_enabled` is `false` by default. AMP arms on CUDA only. Any other device logs a warning and stays in `precision.dtype`. The recommended `precision.amp_dtype` is `bf16`, which is also its default. The scoping is the same as the encoder-only AMP of EntropyRootDEQ:
 
 - AMP casts the equilibrium **method** (the λ and φ networks) to float32, because autocast does not downcast float64.
 - AMP autocasts **only** the forward of the method. The **renormalization** (`exponential`, `softmax_mass` or `conservative_projection`) and the LBM collide and stream path stay in `precision.dtype`. The default of `precision.dtype` is `torch.float64`.

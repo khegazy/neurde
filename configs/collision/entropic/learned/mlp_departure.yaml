@@ -1,4 +1,4 @@
-# MLP stabilizer on the departure moments of the populations (``departure_moments``).
+# MLP collision on the departure moments of the populations (``departure_moments``).
 #
 # The inputs are the size and shape (skewness, kurtosis, ...) of each cell's departure
 # from equilibrium: the terms the entropy balance's expansion near equilibrium is made
@@ -10,7 +10,7 @@
 #       variations: [rms, m3, m4, m5]
 #   input_observables: []
 #
-# (the stabilizer task loads ``Feq``, which the calculator reads).
+# (the collision task loads ``Feq``, which the calculator reads).
 #
 # Selected via: defaults: [/collision@collision: entropic/learned/mlp_departure]
 type: entropic

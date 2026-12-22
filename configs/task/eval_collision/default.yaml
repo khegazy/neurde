@@ -1,5 +1,5 @@
-# A stabilizer is scored on snapshots of the rollout, not on a forecast of it: the eval
-# loader of the solver, skipping the same early frames as stabilizer training (the same
+# A collision is scored on snapshots of the rollout, not on a forecast of it: the eval
+# loader of the solver, skipping the same early frames as collision training (the same
 # `min_time_index` as configs/dataloader/collision_neurde.yaml).
 defaults:
   - /dataloader@dataset: eval_neurde

@@ -185,7 +185,7 @@ def mesoscopic(
     Declare a mesoscopic scalar that the step carries between collide and stream.
 
     With *components* it is a vector of that many components, one for each axis.
-    Relaxation scales, stabilizer outputs and solver diagnostics are all ratios of
+    Relaxation scales, collision outputs and solver diagnostics are all ratios of
     lattice quantities. So they are dimensionless whatever the unit system of the run.
 
     Args:

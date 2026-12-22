@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """The second-law terms (`neurde/evaluation/metrics/thermodynamic.py`) on the prediction of
-a stabilizer: it holds ``F`` and the scale, and ``Feq`` only where the batch does."""
+a collision: it holds ``F`` and the scale, and ``Feq`` only where the batch does."""
 
 from __future__ import annotations
 
@@ -36,8 +36,8 @@ def _metrics() -> Metrics:
     )
 
 
-def _stabilizer_sample() -> tuple[dict, dict, torch.Tensor]:
-    """A stabilizer prediction (``F`` echoed, no ``Feq``), its batch, the lattice
+def _collision_sample() -> tuple[dict, dict, torch.Tensor]:
+    """A collision prediction (``F`` echoed, no ``Feq``), its batch, the lattice
     weights."""
     model = solver_for("testing/minimal_entropic")
     weights = lattice_of(model).static_weights.to(torch.float64).view(1, 9, 1, 1)
@@ -55,10 +55,10 @@ def _h(populations: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
     return (populations * torch.log(populations / weights)).sum(dim=1)
 
 
-def test_the_mirror_entropy_of_a_stabilizer_prediction_reads_feq_from_the_batch() -> (
+def test_the_mirror_entropy_of_a_collision_prediction_reads_feq_from_the_batch() -> (
     None
 ):
-    pred, batch, weights = _stabilizer_sample()
+    pred, batch, weights = _collision_sample()
     model = solver_for("testing/minimal_entropic")
     F, Feq, scale = batch["F"], batch["Feq"], pred["entropic_scale"]
 
@@ -77,7 +77,7 @@ def test_the_mirror_entropy_of_a_stabilizer_prediction_reads_feq_from_the_batch(
 def test_the_mirror_entropy_reads_the_same_feq_from_the_prediction_or_the_batch() -> (
     None
 ):
-    pred, batch, _ = _stabilizer_sample()
+    pred, batch, _ = _collision_sample()
     model = solver_for("testing/minimal_entropic")
     params = SecondLawEqualityParams(loss_type="l1")
 
@@ -91,10 +91,10 @@ def test_the_mirror_entropy_reads_the_same_feq_from_the_prediction_or_the_batch(
     torch.testing.assert_close(from_pred, from_batch, rtol=0.0, atol=0.0)
 
 
-def test_the_scale_regularizer_of_a_stabilizer_prediction_reads_feq_from_the_batch() -> (
+def test_the_scale_regularizer_of_a_collision_prediction_reads_feq_from_the_batch() -> (
     None
 ):
-    pred, batch, weights = _stabilizer_sample()
+    pred, batch, weights = _collision_sample()
     model = solver_for("testing/minimal_entropic")
     F, Feq, scale = batch["F"], batch["Feq"], pred["entropic_scale"]
 
@@ -115,7 +115,7 @@ def _assert_names_the_keys(message: str, term: str) -> None:
 
 
 def test_the_mirror_entropy_that_finds_no_feq_names_the_keys_it_looked_in() -> None:
-    pred, batch, _ = _stabilizer_sample()
+    pred, batch, _ = _collision_sample()
     del batch["Feq"]
 
     with pytest.raises(KeyError) as raised:
@@ -130,7 +130,7 @@ def test_the_mirror_entropy_that_finds_no_feq_names_the_keys_it_looked_in() -> N
 
 
 def test_the_scale_regularizer_that_finds_no_feq_names_the_keys_it_looked_in() -> None:
-    pred, batch, _ = _stabilizer_sample()
+    pred, batch, _ = _collision_sample()
     del batch["Feq"]
 
     with pytest.raises(KeyError) as raised:
@@ -145,8 +145,8 @@ def test_the_scale_regularizer_that_finds_no_feq_names_the_keys_it_looked_in() -
     _assert_names_the_keys(raised.value.args[0], "penalize_entropic_scale")
 
 
-def test_the_h_theorem_refuses_a_stabilizer_prediction_and_names_its_keys() -> None:
-    pred, batch, _ = _stabilizer_sample()
+def test_the_h_theorem_refuses_a_collision_prediction_and_names_its_keys() -> None:
+    pred, batch, _ = _collision_sample()
     model = solver_for("testing/minimal_entropic")
 
     with pytest.raises(KeyError) as raised:

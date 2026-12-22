@@ -11,7 +11,7 @@ parallel_hdf5: false
 # Record every n-th step.
 save_every_n: 1
 # How many consecutive steps are recorded at each save: the burst ending on every
-# save_every_n-th step. 1 records single steps; a run thinned for stabilizer training or a
+# save_every_n-th step. 1 records single steps; a run thinned for collision training or a
 # solver rollout of k steps needs bursts of 2 or k + 1. At most save_every_n.
 save_burst: 1
 # Write the rollout file.

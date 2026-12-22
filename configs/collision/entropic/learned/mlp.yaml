@@ -1,4 +1,4 @@
-# MLP stabilizer.
+# MLP collision.
 #
 # Forward inputs: declare on the model's ``collision`` block (``models/<name>.yaml``).
 #

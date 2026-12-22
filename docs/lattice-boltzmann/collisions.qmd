@@ -275,7 +275,7 @@ f' = f - \beta\,(2\,\Delta s + \gamma\,\Delta h), \qquad
 $$
 
 $\gamma = 2$ is BGK, and $\gamma = 1/\beta$ drops $\Delta h$ (the regularized collision). The
-stabilizer is the point where the entropy of $f'$ is stationary in $\gamma$ [@Bosch2015, Eq. 37]. The stabilizer takes this point at the first order in $\Delta s/f^{eq}$ and
+entropic $\gamma$ is the point where the entropy of $f'$ is stationary in $\gamma$ [@Bosch2015, Eq. 37]. The `closed_form` method takes this point at the first order in $\Delta s/f^{eq}$ and
 $\Delta h/f^{eq}$ [@Bosch2015, Eq. 39], which is explicit:
 
 $$
@@ -286,10 +286,10 @@ $$
 The formula needs no iteration and no read of the device. The viscosity is the physics'
 viscosity, and a population source built for BGK keeps the stress it was built for. The bulk viscosity
 $\xi = c_s^2(1/(\gamma\beta) - \tfrac12)$ [@Bosch2015, Eq. 36] moves with $\gamma$, because the trace is in $h$
-(KBC-N1 and KBC-C1 in the paper's naming). The stabilizer of the collision outputs
+(KBC-N1 and KBC-C1 in the paper's naming). The realization of the collision outputs
 $\gamma$, written as the `entropic_scale` (2 is BGK, as it is for the entropic
-collision's $\alpha$). The collision splits the departure and hands the stabilizer the
-two entropic scalar products that the stabilizer depends on,
+collision's $\alpha$). The collision splits the departure and hands the realization the
+two entropic scalar products that the realization depends on,
 $\langle \Delta s|\Delta h\rangle$ and $\langle \Delta h|\Delta h\rangle$. The method
 `closed_form` computes $\gamma$ by the formula above: `collision@case.collision=kbc/numeric/closed_form`
 (or `kbc/numeric/closed_form_central` on the central Hermite basis). A KBC block must name its method.
@@ -320,7 +320,7 @@ shift adds the third and fourth order departure that follows the stress with the
 The collision is the analogue of the paper's KBC-C models, which use monomial central
 moments.
 
-**The stabilizer's range.** The paper's $\gamma$ is not bounded, and per cell it is not near
+**The range of $\gamma$.** The paper's $\gamma$ is not bounded, and per cell it is not near
 $(0, 2)$. On the doubly periodic case at $32^2$ to $128^2$, it reaches $-35$ and $34$, in 10 to
 17 % of the cells of `kbc` and 0.01 to 1 % of `kbc_central`. The cause is not the first-order
 formula (Eq. 39). The exact root of Eq. 37 leaves the same range in the same cells, and in the
@@ -388,22 +388,22 @@ population collides, whatever the collision. So what reads it need not know whic
 collision ran. The readers are the Guo and multipole source prefactors $1 - 1/2\tau$, the
 compressible physics' Prandtl correction of $G$ (`thermal_time_scale` from
 $\tau_{momentum}$ [@Saadat2019, Eqs. 40–41]), and the thermodynamic second-law metric.
-A run also records `viscous_time_<population>`, the viscous time before the stabilizer
-model. A collision that cannot be paired with a physics says so through `relaxes`. KBC
+A run also records `viscous_time_<population>`, the viscous time before the collision
+scales it. A collision that cannot be paired with a physics says so through `relaxes`. KBC
 sets `"mass"`, so the build refuses a physics with an energy or a field population. The
 compressible physics therefore runs BGK, entropic BGK, MRT and both
 regularized collisions, and refuses KBC.
 
-## Which stabilizer a collision takes
+## Which realization a collision takes
 
 The `method` of the collision block (`case.collision.method`, presets under
-`configs/collision/<type>/`) names the stabilizer, which sets the scale that the relaxation of the collision
+`configs/collision/<type>/`) names the realization, which sets the scale that the relaxation of the collision
 reads. A collision reads only one of two quantities:
 
 | Collision (`type`)          | Reads from the slot                                      | Methods                                                                        |
 | --------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `entropic`                  | the entropic scale $\alpha$, $\tau_{eff} = 2\tau/\alpha$ | `newton`, `piecewise`, `entropy_limiter`, or a learned $\alpha$ model (`mlp`, ...) |
-| `KBC`                       | the stabilizer $\gamma$                                  | `closed_form`                                                                  |
+| `KBC`                       | the KBC scale $\gamma$                                   | `closed_form`, or a learned $\gamma$ model (`mlp`)                              |
 | `BGK`, `MRT`                | nothing: they relax with the physics' $\tau$             | none                                                                           |
 
 The realization is the collision's class. The solver builds the class of the run's collision block, the case's or, when the task's `model=` states one, the model's.
@@ -419,18 +419,18 @@ piecewise method, needs them deleted as well (`~case.collision.scales`).
 Each collision has its own config model, and it holds only the keys its collision reads. The
 config refuses any other key. `sigma` on `KBC` and `basis` on `BGK` are errors. A plugin
 adds a collision, or a method of one, with one registration for the config and one for
-the class. [Collisions and stabilizers in Python](../api/collisions.qmd#extend-it) shows both.
+the class. [Collisions in Python](../api/collisions.qmd#extend-it) shows both.
 
-The viscosity of a homogenized medium is not a stabilizer and has its own slot, `subgrid.effective`
+The viscosity of a homogenized medium is not a realization and has its own slot, `subgrid.effective`
 ([Homogenized media](homogenized-media.qmd)). The slot scales the physics' $\tau$ before the
 subgrid closure and the boundary floor. So the order is $\tau_0$, the medium, an eddy
 viscosity, the floor. The collision relaxes the shear modes at $1/\tau$ whichever it is. The
-slot composes with any collision's stabilizer.
+slot composes with any collision's realization.
 
 ### What one relaxation applies, in order
 
 `CollideStep.relax(label, viscous_time, ...)` settles the time a population relaxes by in these steps. Only
-the last step is the collision's. The first three build $\tau$, the one that the stabilizer then reads.
+the last step is the collision's. The first three build $\tau$, the one that the realization then reads.
 
 1. **The physics' time**: $\tau = 1/2 + t$ from the viscous time that its `collide` passes to `relax`, floored at its validity bound.
 2. **The closures** (`solver.subgrid`, each optional, each adds viscosity). The medium's
@@ -439,14 +439,14 @@ the last step is the collision's. The first three build $\tau$, the one that the
    where a shock sensor fires (the populations on the physics' viscous time).
 3. **The boundary floor**, `tau_floor`, where the boundary conditions set one. What is left is
    `CollideStep.time_scale(label, viscous_time)`. `mesoscopic["time_scale"]` and
-   `viscous_time_<label>` record it _before_ any stabilizer.
-4. **The collision**, with the stabilizer inside it. Entropic BGK sets $\alpha$ from the
+   `viscous_time_<label>` record it _before_ any realization.
+4. **The collision**, with the realization inside it. Entropic BGK sets $\alpha$ from the
    departure of $F$ from $F_{eq}$, then relaxes by $\tau_{eff} = 2\tau/\alpha$. KBC sets
-   $\gamma$. BGK and MRT have no stabilizer and relax by $\tau$. `relax` returns the time the collision
+   $\gamma$. BGK and MRT have no realization and relax by $\tau$. `relax` returns the time the collision
    applied, `collision.collision_time_scale(fields)`, and the mass population publishes it as
    `momentum_time_scale`.
 
-A closure therefore changes the viscosity, the stabilizer changes the rate the collision relaxes
+A closure therefore changes the viscosity, the realization changes the rate the collision relaxes
 by, and they compose in that order.
 
 ## How it is computed
@@ -583,7 +583,7 @@ So at a low Mach number and an under-resolved Reynolds number, `regularized` is 
 stable, and `recursive_regularized` needs a ghost rate above 1. Above Mach 0.2, only the
 central one holds. The whole run takes 2--4 s for these collisions and 14--21 s for the
 entropic one (startup included). `kbc` and `kbc_central` take 3.0 and 3.7 s here,
-uncompiled. The stabilizer differs between the two. At $\tau$ slightly above $\tfrac12$
+uncompiled. $\gamma$ differs between the two. At $\tau$ slightly above $\tfrac12$
 ($\beta \approx 1$), the mean of $\gamma$ at the end of the run is 1.9 for `kbc` (near BGK).
 It is 1.1 for `kbc_central` (near the regularized collision). Over the run, $\gamma$ leaves
 $(0, 2)$ in individual cells. For `kbc` it reaches $-1.9$ and 6.2 at $32^2$ and $-19$ and

@@ -10,7 +10,7 @@ of two rules:
 
 - The package ends its ``__init__.py`` with ``from <package> import plugins``, so the
   registry is full once any module of the package is imported. Surrogate models,
-  sensors, equilibria and their methods, collisions, stabilizers and eddy and
+  sensors, equilibria and their methods, collisions and eddy and
   effective-viscosity closures follow this rule.
 - The registry fills at the first lookup that needs it (``get_solver_class``,
   ``get_physics_class``, ``forcing_law_class``, ``finite_volume_face``,

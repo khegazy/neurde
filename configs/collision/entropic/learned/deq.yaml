@@ -1,4 +1,4 @@
-# DEQ stabilizer — deep equilibrium network with Anderson acceleration.
+# DEQ collision — deep equilibrium network with Anderson acceleration.
 #
 # Forward inputs: declare on the model's ``collision`` block (``models/<name>.yaml``).
 #

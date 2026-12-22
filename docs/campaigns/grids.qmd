@@ -198,7 +198,7 @@ stages:
     axes:
       - case: [group/dpsl_50k, group/dpsl_100k]
       - case.discretization.spatial.grid: [[64, 64], [32, 32]]
-  - name: stabilizer
+  - name: collision
     task: train_component
     fixed_overrides: [model=entropic_deq_fneq]
     axes:
@@ -216,8 +216,8 @@ stages:
       - launch.seed: [1, 2, 3, 4]
       - case.discretization.spatial.grid: [[64, 64], [32, 32]]
     after:
-      - stage: stabilizer                  # the head of each chain starts from the
-        match: [case, launch.seed]        # stabilizer ...
+      - stage: collision                  # the head of each chain starts from the
+        match: [case, launch.seed]        # collision ...
         link: weights.collision
         first_of: case.discretization.spatial.grid
       - chain: case.discretization.spatial.grid

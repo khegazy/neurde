@@ -1,4 +1,4 @@
-# Swin Transformer stabilizer — real W-MSA / SW-MSA ([@Liu2021]).
+# Swin Transformer collision — real W-MSA / SW-MSA ([@Liu2021]).
 # Relative bias inside each window only (no absolute PE). Stem is stride-1
 # 3×3 so the α grid is not patch-downsampled.
 #

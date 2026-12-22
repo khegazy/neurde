@@ -568,7 +568,7 @@ class NeurdeDataset(Dataset[Any]):
         """
         Raise the floor of the time window past early spin-up frames.
 
-        Stabilizer labels are recorded after collide, stream and equilibrium. So input
+        Collision labels are recorded after collide, stream and equilibrium. So input
         index ``t`` supervises ``entropic_scale`` at ``t + target_shift``. Early
         targets are often near-BGK, or outliers of the initial condition, and
         ``min_time_index`` skips those input frames. It moves the start of the window.
@@ -610,7 +610,7 @@ class NeurdeDataset(Dataset[Any]):
 
         Raises:
             ValueError: If the window is too short for the horizon.
-            ValueError: If no frame has a next step that a stabilizer label needs.
+            ValueError: If no frame has a next step that a collision label needs.
             ValueError: If no frame has a target ``step_spacing`` solver steps ahead.
         """
         assert not self.is_temporal or pred_length is not None

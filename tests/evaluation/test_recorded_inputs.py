@@ -1,10 +1,10 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-A stabilizer evaluated on its own refuses a rollout that lacks a field it must
+A collision evaluated on its own refuses a rollout that lacks a field it must
 differentiate.
 
-An eval of a stabilizer has no grid, as its training has none, so the vorticity it reads
+An eval of a collision has no grid, as its training has none, so the vorticity it reads
 must be in the rollout. The eval refuses the run when it opens the data, before the
 first score.
 """
@@ -62,7 +62,7 @@ def _eval(tmp_path: Path, weights: Path, *overrides: str) -> None:
     run_eval(build_eval_context(run_cfg), tracker=RecordingTracker())
 
 
-def test_a_stabilizer_that_reads_vorticity_is_refused_on_a_rollout_without_it(
+def test_a_collision_that_reads_vorticity_is_refused_on_a_rollout_without_it(
     tmp_path: Path,
 ) -> None:
     weights = _weights(tmp_path)
@@ -75,7 +75,7 @@ def test_a_stabilizer_that_reads_vorticity_is_refused_on_a_rollout_without_it(
         _eval(tmp_path, weights)
 
 
-def test_a_stabilizer_that_reads_vorticity_is_scored_on_a_rollout_that_recorded_it(
+def test_a_collision_that_reads_vorticity_is_scored_on_a_rollout_that_recorded_it(
     tmp_path: Path,
 ) -> None:
     weights = _weights(tmp_path)

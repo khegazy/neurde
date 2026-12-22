@@ -65,7 +65,7 @@ def test_simulation_dir_under_data_root(tmp_path: Path) -> None:
             CYLINDER, "train_closure", ["task.population=G"], id="learned_closure"
         ),
         pytest.param(CYLINDER, "train_solver", [], id="solver"),
-        pytest.param(CASE_TGV_RE50K, "train_solver", [], id="stabilizer_stack_differs"),
+        pytest.param(CASE_TGV_RE50K, "train_solver", [], id="entropic_stack_differs"),
     ],
 )
 def test_train_tasks_share_the_simulate_identity_key(

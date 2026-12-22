@@ -32,7 +32,7 @@ from tests.support.solvers import (
 
 BOX = "testing/minimal_random_modes"
 HIT_3D = "homogeneous_isotropic_turbulence/Re-1k_Ma-1en1_random_modes_forced_3d"
-STABILIZED = ("entropic_bgk", "kbc", "kbc_central")
+FLOW_DEPENDENT = ("entropic_bgk", "kbc", "kbc_central")
 """The collisions whose relaxation moves with the flow: a case where it acts is the one
 that can tell a consistent force from an inconsistent one."""
 FORCE = 2.0e-5
@@ -102,7 +102,7 @@ def test_a_constant_force_adds_its_momentum_through_every_collision(name: str) -
     late, mass, departures = box(name, force=FORCE, steps=25)
 
     assert (late - early) / 20 == pytest.approx(FORCE * mass, rel=1e-11)
-    if name in STABILIZED:
+    if name in FLOW_DEPENDENT:
         assert max(departures) > 0.1, "the scale never acted: nothing was tested"
 
 

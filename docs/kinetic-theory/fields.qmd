@@ -356,7 +356,7 @@ kinds are:
 | Layer | Contract |
 | ----- | -------- |
 | Step spine | `Fields → Fields`, mutating in place (same object) |
-| Physics / collisions / learned closure / stabilizer | `forward(fields, …)` (learned closure returns `None`) |
+| Physics / collisions / learned closure | `forward(fields, …)` (learned closure returns `None`) |
 | Train / eval | ``model(fields, …)`` then ``with_predictions(fields)`` for loss |
 | Numeric leaves | Unpack once: `F = fields.dists.tensor("F")` or `fields.dists["F"]` |
 | Component carry | A member of the class that keeps it, not a slot on the carrier |

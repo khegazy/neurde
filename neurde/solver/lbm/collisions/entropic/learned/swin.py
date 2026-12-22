@@ -169,7 +169,7 @@ class Swin(LearnedEntropicBGK[EntropicSwinCollision]):
             nn.init.zeros_(self.head.bias)
 
         logger.info(
-            "Swin stabilizer: windowed+shifted attention "
+            "Swin collision: windowed+shifted attention "
             f"(embed_dim={self.embed_dim}, depth={self.depth}, "
             f"num_heads={self.num_head}, window_size={self.window_size}, "
             f"shift_size={self.shift_size}, "

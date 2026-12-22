@@ -8,7 +8,7 @@
 # (`case.discretization.temporal.grid`), which scales with the grid at fixed Mach number
 # (acoustic scaling, ~39 N steps).
 #
-# The stabilizer reads the non-equilibrium part of F (`neq`, norm L2), so the
+# The collision reads the non-equilibrium part of F (`neq`, norm L2), so the
 # closure computes it on the live fields. A rollout file does not record it.
 
 defaults:

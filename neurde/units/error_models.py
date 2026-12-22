@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Error and stabilizers of the lattice Boltzmann method, in lattice units.
+Error and stability models of the lattice Boltzmann method, in lattice units.
 
 The models are separate from the grid derivation and the checks because both read them.
 ``optimal.py`` inverts a model to bound a lattice parameter, and ``validation.py``

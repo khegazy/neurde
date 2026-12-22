@@ -155,7 +155,7 @@ def test_the_splits_that_the_call_accepts_are_loaded(rollout: Path) -> None:
 
 
 def test_a_split_with_no_samples_names_the_split_and_the_file(tmp_path: Path) -> None:
-    """A stabilizer sample at the last frame of a split has no frame after it: a short
+    """A collision sample at the last frame of a split has no frame after it: a short
     rollout leaves the validation split empty."""
     short = written_rollout("testing/minimal", GRID, tmp_path=tmp_path, steps=4)
 

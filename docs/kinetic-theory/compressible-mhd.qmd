@@ -146,7 +146,7 @@ are linear in the state and its flux, so they hold almost nothing that the six s
 - **Populations.** Each vector has $3 \times 9$ populations. The four sets hold 72 populations a cell. The in-plane case has 54, and a D3Q27 slab one cell thick has 216.
 - **What the step equals.** It is the step of a D3Q27 box one cell thick in $z$, to rounding (`tests/physics_schemes/compressible_mhd/`). With $u_z = B_z = 0$ it is the in-plane step.
 - **What it adds.** The circularly polarised Alfvén wave is an exact solution of ideal MHD at any amplitude. It needs $B_y$ and $B_z$ at once. The scheme keeps $|B|$ uniform to rounding and moves the wave at $B_0 / \sqrt{\rho}$.
-- **Limits.** The box is periodic, as before. A finite-volume run, a learned closure, a learned stabilizer and a surrogate refuse the case.
+- **Limits.** The box is periodic, as before. A finite-volume run, a learned closure, a learned collision and a surrogate refuse the case.
 
 **Validation** (`tests/physics_schemes/compressible_mhd/`) checks these:
 

@@ -1,4 +1,4 @@
-# Score the stabilizer by the second law as well as by the teacher's scale: the
+# Score the collision by the second law as well as by the teacher's scale: the
 # mirror state F - scale (F - Feq) has the entropy of F (`second_law_equality`). The task
 # loads `Feq` for these terms. `thermo_second_law` is not here: the H-theorem needs the
 # collided populations, which only a solver prediction holds (see `train_solver`). The
@@ -20,7 +20,7 @@ loss:
   penalize_entropic_scale:
     observables: [all]
     monitor_only: true
-  # What the stabilizer predicts, watched over the validation set: a scale that
+  # What the collision predicts, watched over the validation set: a scale that
   # collapses to one value (the BGK 2) has no spread. Monitors are reported, never
   # optimized.
   scale_mean:

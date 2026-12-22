@@ -90,7 +90,7 @@ class InputSpec:
     The labels are dists and observables.
 
     Every component that names its inputs has one. A numeric component has one too,
-    because the entropic stabilizer reads ``F`` and ``Feq``. A learned component
+    because the entropic collision reads ``F`` and ``Feq``. A learned component
     also builds the features of its network from it.
 
     Args:
@@ -322,7 +322,7 @@ def resolve_input_spec(model_config: PydanticBaseModel) -> InputSpec:
     Expand the input labels of a config into an input spec.
 
     The labels are ``input_dists`` and ``input_observables``. The function always
-    resolves the labels from the config. A numeric stabilizer or equilibrium can
+    resolves the labels from the config. A numeric collision or equilibrium can
     declare ``input_dists`` too. The labels keep the order of the config, with a
     calculator's outputs where the calculator stands. That order is the channel order of
     the features, and so of the first layer of a trained network.
@@ -333,7 +333,7 @@ def resolve_input_spec(model_config: PydanticBaseModel) -> InputSpec:
     Returns:
         The input spec.
     """
-    # Not every model config has both fields (a piecewise stabilizer has no observables).
+    # Not every model config has both fields (a piecewise collision has no observables).
     input_dists_raw: Sequence[DistRef] = (
         getattr(model_config, "input_dists", None) or []
     )
@@ -384,7 +384,7 @@ def require_recorded_derivatives(
     """
     Refuse a component that runs on its own and reads a field the rollout lacks.
 
-    A closure or a stabilizer that trains or evaluates on its own has no grid. It
+    A closure or a collision that trains or evaluates on its own has no grid. It
     cannot take the derivative that a vorticity or a divergence needs, so the rollout
     must record it.
 

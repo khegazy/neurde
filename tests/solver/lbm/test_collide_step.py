@@ -18,7 +18,7 @@ from tests.support.lbm import lbm_solver
 from tests.support.solvers import fresh_solver_for
 
 GAS = "testing/minimal_compressible"
-"""``F`` and ``G`` on the entropic collision with a stabilizer."""
+"""``F`` and ``G`` on the entropic collision with a numeric realization."""
 MHD = "testing/minimal_mhd"
 """``F`` and the vector ``Gmag`` on BGK."""
 
@@ -55,7 +55,7 @@ def times_of(solver: LBMSolver, fields: Fields) -> dict[str, torch.Tensor]:
 
 def solver_and_start(case: str) -> tuple[LBMSolver, Fields]:
     """The solver of *case* and its initial state with the mass population pushed off
-    its equilibrium, so that a stabilizer has something to act on."""
+    its equilibrium, so that a collision has something to act on."""
     solver = fresh_solver_for(case)
     solver = lbm_solver(solver)
     start = initial_fields(compose_case(case), solver)
@@ -155,7 +155,7 @@ def test_the_step_floors_a_viscous_time_below_its_validity_bound() -> None:
 
 
 def test_g_reuses_the_scale_that_f_set() -> None:
-    """The stabilizer sets the scale of the mass population, and a population that
+    """The collision sets the scale of the mass population, and a population that
     relaxes beside it reuses the scale on the carrier."""
     solver, start = solver_and_start(GAS)
     times = times_of(solver, start)
@@ -183,11 +183,11 @@ def test_the_time_a_relax_returns_is_the_time_the_collision_applied() -> None:
     assert fields.mesoscopic["momentum_time_scale"] is applied
     torch.testing.assert_close(applied, solver.collision.collision_time_scale(fields))
     assert not torch.allclose(applied, fields.mesoscopic["time_scale"]), (
-        "the stabilizer never intervened"
+        "the collision never intervened"
     )
 
 
-def test_the_recorded_time_is_the_one_before_the_stabilizer_and_the_applied_one_is_2_tau_over_alpha() -> (
+def test_the_recorded_time_is_the_one_before_the_collision_and_the_applied_one_is_2_tau_over_alpha() -> (
     None
 ):
     solver, start = solver_and_start(GAS)

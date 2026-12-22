@@ -193,15 +193,15 @@ def test_a_solver_run_scores_the_populations_whose_collision_the_model_learns(
             "entropic_mlp",
             "train_solver",
             False,
-            id="no scale was recorded: the case's own stabilizer is none",
+            id="no scale was recorded: the case's own collision is none",
         ),
     ],
 )
-def test_a_solver_run_holds_a_learned_stabilizer_model_to_the_recorded_scale(
+def test_a_solver_run_holds_a_learned_collision_model_to_the_recorded_scale(
     case: str, model: str, task: str, scored: bool
 ) -> None:
-    """Whatever the case, a solver run whose model learns the stabilizer is scored on
-    the scale its numeric stabilizer recorded; a closure-only model is not."""
+    """Whatever the case, a solver run whose model learns the collision is scored on
+    the scale its numeric collision recorded; a closure-only model is not."""
     run_cfg = compose_case(case, [f"model={model}"], task=task)
     section = (
         train_task(run_cfg).train if task == "train_solver" else eval_task(run_cfg).eval
@@ -245,7 +245,7 @@ def test_a_closure_task_refuses_a_distribution_the_model_does_not_learn() -> Non
         compose_case(CYLINDER, ["task.population=F"], task="train_closure")
 
 
-def test_a_stabilizer_task_scores_the_entropic_scale_and_reads_what_its_model_reads() -> (
+def test_a_collision_task_scores_the_entropic_scale_and_reads_what_its_model_reads() -> (
     None
 ):
     """No target but the scale; the populations are the model's declared ones, with the
@@ -263,7 +263,7 @@ def test_a_stabilizer_task_scores_the_entropic_scale_and_reads_what_its_model_re
 
 
 @pytest.mark.parametrize("model", ["entropic_deq", "entropic_deq_mlp"])
-def test_a_stabilizer_model_that_solves_the_entropy_balance_gets_the_equilibrium(
+def test_a_collision_model_that_solves_the_entropy_balance_gets_the_equilibrium(
     model: str,
 ) -> None:
     """The balance reads `Feq` of its first population from each batch, though the
@@ -482,7 +482,7 @@ def test_the_learned_closure_loss_aims_at_the_equilibrium_of_its_distribution() 
 def test_the_loss_is_the_terms_of_the_recipe_that_apply_to_the_case(
     case: str, task: str, terms: set[str]
 ) -> None:
-    """The physics, the case's features, its stabilizer and what its dataset supervises
+    """The physics, the case's features, its collision and what its dataset supervises
     choose among the recipe's terms; the case names none of them."""
     loss = train_loss(compose_case(case, task=task))
     assert terms <= set(loss)
@@ -496,7 +496,7 @@ def test_the_loss_is_the_terms_of_the_recipe_that_apply_to_the_case(
         ("entropic_mlp", {"mse"}, {"weighted_mse", "jac_reg"}),
     ],
 )
-def test_the_stabilizer_loss_follows_the_model_that_is_trained(
+def test_the_collision_loss_follows_the_model_that_is_trained(
     model: str, terms: set[str], absent: set[str]
 ) -> None:
     """The DEQ family adds the weighted and Jacobian terms; any model has the mse."""
@@ -539,10 +539,10 @@ def test_a_shock_case_is_scored_on_the_populations_its_dataset_targets() -> None
     assert present(loss)["mse"].envelope.observables == ["Geq"]
 
 
-# ----------------------------------- the stabilizer evaluation ---------------------------------- #
+# ----------------------------------- the collision evaluation ---------------------------------- #
 
 
-def test_the_stabilizer_eval_scores_the_scale_at_the_recipes_snapshots() -> None:
+def test_the_collision_eval_scores_the_scale_at_the_recipes_snapshots() -> None:
     run_cfg = compose_case(DOUBLY_PERIODIC, task="eval_collision")
     assert present(present(eval_task(run_cfg).eval.evaluate).times)[:2] == [500, 1000]
     assert present(eval_task(run_cfg).eval.evaluate).mesoscopic == ["entropic_scale"]
@@ -551,12 +551,12 @@ def test_the_stabilizer_eval_scores_the_scale_at_the_recipes_snapshots() -> None
     ]
 
 
-def test_the_eval_stabilizer_dataset_reads_what_the_stabilizer_model_reads() -> None:
+def test_the_eval_collision_dataset_reads_what_the_collision_model_reads() -> None:
     run_cfg = compose_case(DOUBLY_PERIODIC, task="eval_collision")
     assert present(eval_task(run_cfg).eval.dataset).input_dists == ["F", "Feq"]
 
 
-def test_an_evaluate_dataset_key_on_the_command_line_overrides_the_stabilizer_keys() -> (
+def test_an_evaluate_dataset_key_on_the_command_line_overrides_the_collision_keys() -> (
     None
 ):
     run_cfg = compose_case(
@@ -570,8 +570,8 @@ def test_an_evaluate_dataset_key_on_the_command_line_overrides_the_stabilizer_ke
     ]
 
 
-def test_a_stabilizer_eval_has_no_solver_forecast_to_run() -> None:
-    """A stabilizer rolls nothing out: the case's forecast block (times, diagnostics
+def test_a_collision_eval_has_no_solver_forecast_to_run() -> None:
+    """A collision rolls nothing out: the case's forecast block (times, diagnostics
     of a solver rollout) is not part of its eval."""
     assert (
         eval_task(compose_case(DOUBLY_PERIODIC, task="eval_collision")).eval.forecast
@@ -678,10 +678,10 @@ def test_a_case_with_no_forecast_gets_no_diagnostics() -> None:
 
 
 @pytest.mark.parametrize("task", ["train_collision", "eval_collision"])
-def test_the_stabilizer_tasks_skip_the_early_frames_the_stabilizer_loader_skips(
+def test_the_collision_tasks_skip_the_early_frames_the_collision_loader_skips(
     task: str,
 ) -> None:
-    """The eval recipe states the same `min_time_index` as the stabilizer loader."""
+    """The eval recipe states the same `min_time_index` as the collision loader."""
     run_cfg = compose_case(DOUBLY_PERIODIC, task=task)
     dataset = (
         train_task(run_cfg).train.dataset
@@ -743,7 +743,7 @@ def _monitors(loss: dict[str, Any]) -> set[str]:
 
 
 @pytest.mark.parametrize("recipe", ["default", "thermo"])
-def test_a_stabilizer_run_watches_the_scale_it_predicts_without_optimizing_it(
+def test_a_collision_run_watches_the_scale_it_predicts_without_optimizing_it(
     recipe: str,
 ) -> None:
     """A scale that collapses to one value has no spread: the monitors are reported
@@ -756,7 +756,7 @@ def test_a_stabilizer_run_watches_the_scale_it_predicts_without_optimizing_it(
     )
 
 
-def test_the_stabilizer_regularizer_is_reported_by_the_thermodynamic_recipe() -> None:
+def test_the_collision_regularizer_is_reported_by_the_thermodynamic_recipe() -> None:
     loss = train_loss(compose_case(TGV, ["recipe=thermo"], task="train_collision"))
     assert "penalize_entropic_scale" in _monitors(loss)
     assert "penalize_entropic_scale" not in train_loss(
@@ -764,7 +764,7 @@ def test_the_stabilizer_regularizer_is_reported_by_the_thermodynamic_recipe() ->
     )
 
 
-def test_the_thermodynamic_stabilizer_recipe_loads_the_equilibrium_its_terms_read() -> (
+def test_the_thermodynamic_collision_recipe_loads_the_equilibrium_its_terms_read() -> (
     None
 ):
     """The mirror entropy and the scale regularizer read ``Feq`` from the batch, which
@@ -778,7 +778,7 @@ def test_the_thermodynamic_stabilizer_recipe_loads_the_equilibrium_its_terms_rea
 
 @pytest.mark.parametrize("recipe", ["default", "thermo"])
 @pytest.mark.parametrize("model", ["entropic_mlp", "entropic_deq"])
-def test_the_stabilizer_recipes_hold_no_term_of_the_collision_of_a_solver(
+def test_the_collision_recipes_hold_no_term_of_the_collision_of_a_solver(
     model: str, recipe: str
 ) -> None:
     """The H-theorem reads ``F_collided``, which only a solver prediction holds."""
@@ -864,7 +864,7 @@ def test_a_solver_eval_scores_one_step_errors_of_every_field(task: str) -> None:
     }
 
 
-def test_a_stabilizer_eval_has_no_one_step_metrics_block() -> None:
+def test_a_collision_eval_has_no_one_step_metrics_block() -> None:
     assert (
         eval_task(compose_case(TGV, task="eval_collision")).eval.training_eval is None
     )

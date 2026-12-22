@@ -164,7 +164,7 @@ Learned closure `reference.scaling_mode`:
 
 Examples: [`cylinder_learned_closure_g_rank_only.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g_rank_only.yaml), [`dp_entropic_deq.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/dp_entropic_deq.yaml), [`cylinder_learned_closure_g_coeff_only.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g_coeff_only.yaml), [`cylinder_learned_closure_g_synthetic.yaml`](https://github.com/khegazy/neurde/blob/main/campaigns/scaling/cylinder_learned_closure_g_synthetic.yaml).
 
-Stabilizer DEQ campaigns must set `training.collision_feature_channels`, the feature count before the +3 α/residual/Newton hints. They also need a model whose stabilizer is the plain `deq` type (`model=entropic_deq_mlp`). `entropy_root_deq` has no `layer_widths` to scale.
+Collision DEQ campaigns must set `training.collision_feature_channels`, the feature count before the +3 α/residual/Newton hints. They also need a model whose collision is the plain `deq` type (`model=entropic_deq_mlp`). `entropy_root_deq` has no `layer_widths` to scale.
 
 ## Compute model
 

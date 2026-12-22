@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-A stabilizer pretrained on the rollouts of two cases at once (``data=[a, b]``).
+A collision pretrained on the rollouts of two cases at once (``data=[a, b]``).
 
 The trainer is the real one, over rollouts a simulation wrote for each case.
 """
@@ -30,7 +30,7 @@ RE_1K = "testing/minimal_weakly"
 RE_5K = "testing/minimal_weakly_re5000"
 
 
-def test_a_stabilizer_model_is_pretrained_on_both_cases(tmp_path: Path) -> None:
+def test_a_collision_model_is_pretrained_on_both_cases(tmp_path: Path) -> None:
     trainer, model = trainer_for(
         RE_1K,
         "model=entropic_mlp",
@@ -76,7 +76,7 @@ def test_the_validation_split_is_the_mixture_of_both_cases_too(tmp_path: Path) -
 def _last_channel_of_each_case(
     trainer: TrainerClass, model: DistributedNeurdeModel
 ) -> list[float]:
-    """The mean of the last input channel of the stabilizer, for a sample of each
+    """The mean of the last input channel of the collision, for a sample of each
     case."""
     train = trainer.train_loader.dataset
     assert isinstance(train, MixtureDataset)
@@ -114,7 +114,7 @@ def test_a_training_batch_comes_from_one_case(tmp_path: Path) -> None:
         assert len({i < train.stops[0] for i in batch}) == 1
 
 
-def test_a_stabilizer_model_is_told_the_reynolds_number_of_each_sample_s_case(
+def test_a_collision_model_is_told_the_reynolds_number_of_each_sample_s_case(
     tmp_path: Path,
 ) -> None:
     """Not that of the case it was built from: both samples used to read 1000."""
@@ -132,7 +132,7 @@ def test_a_stabilizer_model_is_told_the_reynolds_number_of_each_sample_s_case(
     assert values == [1000.0, 5000.0]
 
 
-def test_a_stabilizer_model_is_told_the_viscous_time_of_each_sample_s_case(
+def test_a_collision_model_is_told_the_viscous_time_of_each_sample_s_case(
     tmp_path: Path,
 ) -> None:
     trainer, model = trainer_for(
@@ -152,7 +152,7 @@ def test_a_stabilizer_model_is_told_the_viscous_time_of_each_sample_s_case(
 
 
 def test_a_model_built_on_one_grid_validates_rollouts_on_two(tmp_path: Path) -> None:
-    """A stabilizer reads the cells of a sample, however many there are."""
+    """A collision reads the cells of a sample, however many there are."""
     trainer, model = trainer_for(
         RE_1K,
         "model=entropic_mlp",

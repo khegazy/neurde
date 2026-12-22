@@ -1,5 +1,5 @@
 ---
-title: "Learned stabilizers"
+title: "Learned realizations"
 date: 2026-11-25
 author:
   - name: Alexander Kiefer
@@ -13,13 +13,13 @@ author:
         url: https://www.utk.edu
 ---
 
-This page describes the learned stabilizers: how to train one, the features it reads, its front end and output chart and the entropy-root DEQ. A learned model needs a rollout and a training run.
+This page describes the learned realizations: how to train one, the features it reads, its front end and output chart and the entropy-root DEQ. A learned model needs a rollout and a training run.
 It is a separate page because its reader trains and evaluates a network.
-The [stabilizer page](stabilizer.qmd) holds the table of types and what numeric and learned models share. The numeric models are on [Numeric stabilizers](stabilizer-numeric.qmd).
+The [realizations page](collision.qmd) holds the table of methods and what numeric and learned models share. The numeric models are on [Numeric realizations](collision-numeric.qmd).
 
-## Train a stabilizer
+## Train a learned collision
 
-The first command trains the stabilizer alone, on a recorded rollout.
+The first command trains the learned collision alone, on a recorded rollout.
 
 ```bash
 python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq \
@@ -27,7 +27,7 @@ python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_
   task=train_component task.target=collision
 ```
 
-To train the solver with a pretrained stabilizer checkpoint, name the run directory of the first command in `weights.collision`:
+To train the solver with a pretrained collision checkpoint, name the run directory of the first command in `weights.collision`:
 
 ```bash
 python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq \
@@ -35,11 +35,11 @@ python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_
   task=train_solver weights.collision=<run directory of the train_component run>
 ```
 
-Without `weights.collision`, the solver run trains the stabilizer network from its initial weights.
+Without `weights.collision`, the solver run trains the network of the collision from its initial weights.
 
 ## System-parameter input features
 
-Learned stabilizers resolve each entry in `input_observables` from the
+Learned realizations resolve each entry in `input_observables` from the
 batch first. They then fall back to a **scalar** key in `physics.parameters`, which they broadcast
 over the spatial grid. The same helper backs learned closure
 (`neurde/solver/base/input_spec.py`).
@@ -59,9 +59,9 @@ python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entrop
 
 Some fixed-Re rollouts never wrote `reynolds` into HDF5. On them the code broadcasts the physics value
 automatically. It does so once `get_model` or the LBM solver wires
-`parameters` into the stabilizer module.
+`parameters` into the collision module.
 
-A stabilizer that `train_component` trains alone has no grid, so it cannot take a derivative. A model that
+A learned collision that `train_component` trains alone has no grid, so it cannot take a derivative. A model that
 reads `vorticity` (`entropic_deq*`, `entropic_paper_entropy_root_deq`, `entropic_mlp_fneq`) needs a rollout that
 recorded it. The trainer refuses a rollout without it when it opens the data, with a `ValueError` that names the field.
 List `vorticity` under `physics.output_variables` of the case and simulate again. The same models take the
@@ -70,7 +70,7 @@ same way, when it opens the data.
 
 ## Departure-moment features and an MLP baseline
 
-The `departure_moments` calculator gives a learned stabilizer the terms of
+The `departure_moments` calculator gives a learned collision the terms of
 the entropy balance's expansion near equilibrium. With
 $z_i=(f_i-f^{\mathrm{eq}}_i)/f^{\mathrm{eq}}_i$ and weights
 $w_i=f^{\mathrm{eq}}_i/\sum_j f^{\mathrm{eq}}_j$, the moments are
@@ -167,7 +167,7 @@ acts as a local artificial viscosity that restores the discrete H-theorem.
 
 The models that solve the entropy balance (`deq`, `entropy_root_deq`, `paper_entropy_root_deq`,
 `native_deq`) read `Feq` of their first population from every batch (`reads_equilibrium` on the
-config). A stabilizer task therefore loads it for them, whether or not it is one of their features.
+config). A collision task therefore loads it for them, whether or not it is one of their features.
 
 ### Forward path
 
@@ -317,27 +317,27 @@ The `train_collision` recipe applies `weighted_mse` and `jac_reg` to the DEQ mod
 
 This stage has no `thermo_second_law`. The physical
 $F'=F+\alpha\beta(F_{\mathrm{eq}}-F)$ needs $\beta=1/(2\tau)$, and $\tau$ is
-not on the stabilizer-train batch. H-theorem belongs in a later `train_solver` stage,
+not on the collision-train batch. H-theorem belongs in a later `train_solver` stage,
 when the collision operator applies the true ELBM update.
 
-`recipe=thermo` scores the stabilizer by the entropy root instead. The mirror state
+`recipe=thermo` scores the collision by the entropy root instead. The mirror state
 $F-\alpha(F-F_{\mathrm{eq}})$ must have the entropy of $F$, and `second_law_equality` charges the
 gap. `penalize_entropic_scale` reports the departure of $\alpha$ from 2. Both read $F_{\mathrm{eq}}$ beside
 $F$ and the predicted scale. The task loads $F_{\mathrm{eq}}$ into the batch when the loss holds one of them, whichever model
 trains. A term that finds no $F_{\mathrm{eq}}$ raises a `KeyError` that names the keys of the prediction and the batch.
 
 Rollout and vorticity curricula belong to later `train_solver` stages, not to this
-one-step stabilizer pretrain.
+one-step collision pretrain.
 
 ## Early-frame skip (`min_time_index`) {#early-frame-skip-min_time_index}
 
-Stabilizer supervision uses non-temporal snapshots with `target_shift=1`. Input
+Collision supervision uses non-temporal snapshots with `target_shift=1`. Input
 fields at recorded index $t$ supervise `entropic_scale` at $t+1$. That pairing
 matches the collide→stream→equilibrium→record order. The code computes $\alpha$ from the
 pre-stream state, while $F$/$F_{\mathrm{eq}}$ on disk are post-stream.
 
 Many early recorded targets are near-BGK or IC spin-up, so a plain or relative
-MSE collapses toward the constant $\alpha=2$ solution. The stabilizer dataloader
+MSE collapses toward the constant $\alpha=2$ solution. The `collision_neurde` dataloader
 preset therefore sets `min_time_index: 20` (absolute input-index floor after
 `data_split`). Override per case or on the CLI:
 

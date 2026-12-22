@@ -690,7 +690,7 @@ def test_thermo_second_law_of_a_forecast_with_no_consecutive_steps_is_zero():
 )
 def test_a_whole_state_term_refuses_every_observable_one_at_a_time(term: str) -> None:
     """``observables: all`` expands to one field per call, and these terms read the
-    populations and the stabilizer's scale of the whole prediction: the loss presets
+    populations and the collision's scale of the whole prediction: the loss presets
     that spelled it so could not train a solver."""
     with pytest.raises(ValueError, match=r"list \[all\]"):
         Metrics(

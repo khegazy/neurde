@@ -132,7 +132,7 @@ lattice parameter at a tolerance. The models read the velocity set's links and w
 The optimal-grid derivation (`optimal.py`, `discretization.optimal`) sizes `N` as the
 largest of the constraints that are set.
 The first constraint is the least `N` that keeps BGK stable at the
-flow's `u_l`. It is `stabilizer`, always present for a physics with a stabilizer.
+flow's `u_l`. It is `stability`, present whenever the physics models its stability.
 The others are the ones
 the case asks for: `resolve_kolmogorov`,
 `slip_tolerance`, `tau_target` (a design choice

@@ -199,12 +199,12 @@ website:
           - text: "Learned closure"
           - text: "Equilibrium closures"
             href: learned-closures/learned-closure.qmd
-          - text: "Stabilizers"
-            href: learned-closures/stabilizer.qmd
-          - text: "Numeric stabilizers"
-            href: learned-closures/stabilizer-numeric.qmd
-          - text: "Learned stabilizers"
-            href: learned-closures/stabilizer-learned.qmd
+          - text: "Realizations"
+            href: learned-closures/collision.qmd
+          - text: "Numeric realizations"
+            href: learned-closures/collision-numeric.qmd
+          - text: "Learned realizations"
+            href: learned-closures/collision-learned.qmd
           - text: "Learned architectures"
             href: learned-closures/architectures.qmd
           - text: "Renormalizations"
@@ -271,7 +271,7 @@ website:
             href: api/config.qmd
           - text: "Physics"
             href: api/physics.qmd
-          - text: "Collisions and stabilizers"
+          - text: "Collisions"
             href: api/collisions.qmd
           - text: "Equilibrium closures"
             href: api/closures.qmd

@@ -85,7 +85,7 @@ class EvalDatasetBaseConfig(EvalDatasetSubsetConfig):
     # the grid of the data.
     model_discretization: DiscretizationConfig | None = None
     # The absolute floor of the input time index. The ``eval_collision`` recipe sets the
-    # floor that stabilizer training uses, so training and eval skip the same early frames.
+    # floor that collision training uses, so training and eval skip the same early frames.
     min_time_index: int | None = None
     # The steps between two frames of the input window of a surrogate. The window holds
     # ``surrogate.history`` frames of every input population and observable, stored as

@@ -81,7 +81,7 @@ task:
         monitor_only: false
   name: train_solver
 
-# models/<name>.yaml: the learned closures and stabilizer the run trains.
+# models/<name>.yaml: the learned closures and collision the run trains.
 model:
   equilibrium_closure:
     G:

@@ -115,10 +115,10 @@ What a solver step books depends on its targets (`AccumulationPlan.consecutive_m
 | --- | --- |
 | consecutive, `n` steps | `n` steps with a graph: forward (times `train_step_forward_multiplier`) and backward (`backward_multiplier` forwards) each |
 | spaced, `n` targets over a horizon of `H` (IPTA) | the rollout of `H` steps without a graph (one plain forward each), then `n` steps with a graph |
-| a stage-1 closure or a stabilizer alone | one evaluation with a graph |
+| a stage-1 closure or a collision alone | one evaluation with a graph |
 
 A step of a solver counts every learned component that it evaluates: the learned closures and a
-learned stabilizer. A step of a surrogate counts the network. The count runs the network once on
+learned collision. A step of a surrogate counts the network. The count runs the network once on
 zeros, under `torch.utils.flop_counter.FlopCounterMode`, so it holds the matrix products, convolutions
 and attention of any architecture and no pointwise operation. A block surrogate (`block_size` above 1)
 books one network evaluation for each sample. A multi-rank run books the work of one rank. Multiply by the number of ranks

@@ -43,7 +43,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     print(
         f"Made a neurde project in {project.root}\n"
         "  configs/      composable presets (collision, lattice, launch, ...)\n"
-        "  models/       learned closures and stabilizers\n"
+        "  models/       learned closures and collisions\n"
         "  simulations/  cases, and the Python that paints and scores them\n\n"
         "The files are yours to edit. Run an app from inside it, or set NEURDE_PROJECT:\n"
         f"  cd {project.root}\n"

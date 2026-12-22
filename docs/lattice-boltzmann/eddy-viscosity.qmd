@@ -491,7 +491,7 @@ $0.12\,t^*$ from the DNS snapshot.
    constants tried_. Those constants dissipate two to three times more ($\langle\nu_t/\nu\rangle$ 0.23 to 0.34 against 0.12). Each of those has one constant on BGK, so
    this does not rank the closures. A ranking needs each swept on BGK.
 5. **The entropic collision is the best stable arm for the spectrum at $64^3$** among those without a closure (tail ratio 0.39). It has a
-   larger $\varepsilon$ error (0.215) than regularized. KBC with its own stabilizer is no better than regularized.
+   larger $\varepsilon$ error (0.215) than regularized. KBC with its own $\gamma$ is no better than regularized.
 
 **The DGSM constant.** The table gives the time average over $5 \le t^* \le 17$, regularized, from the quotient that the model finds before the clip:
 

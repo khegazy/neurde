@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The learned stabilizer vision transformer
+"""The learned collision vision transformer
 (`neurde.solver.lbm.collisions.entropic.learned.vit`) as `get_model` builds it from a composed
 case: the scale it writes, the gradient it passes back, and the grids its patch size
 does not divide."""

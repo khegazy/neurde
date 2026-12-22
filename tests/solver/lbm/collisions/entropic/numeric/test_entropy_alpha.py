@@ -8,7 +8,7 @@ It is the nontrivial root of ``H(f + alpha (feq - f)) = H(f)``. For a state ``f 
 with mass and momentum conserved, ``alpha = 2 - S3 / (3 S2) + O(e^2)``, and
 ``|alpha - 2| ~ 0.09 e``: BGK to leading order, the subgrid dissipation at the next. The
 entropies the root is defined by are ``O(1)`` and its balance ``O(e^2)``, so a root found by
-Newton on the entropies alone is noise below ``e`` ~ 1e-5 in float64; the stabilizer takes the
+Newton on the entropies alone is noise below ``e`` ~ 1e-5 in float64; the collision takes the
 series there. The reference states are D2Q9 (``feq`` the entropic product-form equilibrium at a
 random velocity, ``f = feq (1 + e)`` with ``e`` projected onto the conserved moments) and their
 roots were found in 60-digit arithmetic, then rounded to float64 as the solver sees them.
@@ -259,7 +259,7 @@ def test_a_nearly_quiet_fluid_has_no_cell_off_bgk_by_more_than_the_physics() -> 
     A 1e-4 density bump, 30 steps, no sources: the nonequilibrium is 1e-8 ..
 
     1e-6 and the
-    root within 1e-4 of 2 everywhere. The stabilizer used to put a fifth of the cells between
+    root within 1e-4 of 2 everywhere. The collision used to put a fifth of the cells between
     1.07 and 2.82.
     """
     n = 48

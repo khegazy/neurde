@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from neurde.logging import NeurdeProcessLog
 
 
-class StabilizerPredictionHead(nn.Module):
+class ScalePredictionHead(nn.Module):
     """
     The head that predicts a chart coordinate for each cell of each patch.
 
@@ -133,7 +133,7 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
     transformer: nn.TransformerEncoder
     norm: nn.LayerNorm
     dropout: nn.Dropout
-    stabilizer_head: StabilizerPredictionHead
+    stabilizer_head: ScalePredictionHead
 
     def __init__(
         self,
@@ -202,7 +202,7 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
         )
         self.dropout = nn.Dropout(self.dropout_rate)
 
-        self.stabilizer_head = StabilizerPredictionHead(
+        self.stabilizer_head = ScalePredictionHead(
             self.embed_dim,
             self.patch_size,
             dtype=self.numeric.dtype,
@@ -273,13 +273,11 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
         x = self.norm(x)
         x = self.dropout(x)
 
-        stabilizer_patches = self.stabilizer_head(x)
+        scale_patches = self.stabilizer_head(x)
 
         B = x.shape[0]
-        stabilizer_patches = stabilizer_patches.view(
-            B, H, W, self.patch_size, self.patch_size
-        )
-        stabilizer_patches = stabilizer_patches.permute(0, 1, 3, 2, 4).contiguous()
-        scale_input = stabilizer_patches.view(B, 1, self.nx, self.ny)
+        scale_patches = scale_patches.view(B, H, W, self.patch_size, self.patch_size)
+        scale_patches = scale_patches.permute(0, 1, 3, 2, 4).contiguous()
+        scale_input = scale_patches.view(B, 1, self.nx, self.ny)
 
         fields.mesoscopic["entropic_scale"] = self.chart.alpha(scale_input)

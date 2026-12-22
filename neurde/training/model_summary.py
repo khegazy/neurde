@@ -37,7 +37,7 @@ def torchinfo_probe(
     """
     Pick the module and the inputs that torchinfo can execute.
 
-    A closure or a stabilizer takes a :class:`~neurde.fields.Fields` carrier. The
+    A closure or a collision takes a :class:`~neurde.fields.Fields` carrier. The
     input-memory walk of torchinfo cannot sum a carrier, which is no tensor. The carrier
     therefore goes in as the ``fields`` keyword of ``forward``, which the walk does not
     read, and the summary reports no input size. A solver rollout takes a carrier too. A

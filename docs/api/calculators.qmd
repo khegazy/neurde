@@ -26,7 +26,7 @@ places, and all three run the same code:
 - The `input_dists` and `input_observables` of a learned model: features that Neurde concatenates
   into the input of the network.
 - The `output_dists` of an equilibrium: derived populations. Neurde computes them after the closure writes its
-  equilibrium and holds them on the live fields. A collision or a stabilizer can read them in the run.
+  equilibrium and holds them on the live fields. A collision can read them in the run.
   A rollout file does not record them. To record the non-equilibrium part, list `neq` in the `output_variables`
   of the physics.
 
@@ -152,7 +152,7 @@ places take one:
 The `output_variables` list holds tags. `output_variables: [vorticity]` records `vorticity` and no
 reduction of it. The entry `{type: vorticity, variations: [L2]}` there fails when Neurde reads the
 config. Ask for a reduction in the input list of a model, where `vorticity_L2` becomes a feature, or in
-`output_dists`. The `function` of the `filter_config` of an MLP stabilizer also takes one configured
+`output_dists`. The `function` of the `filter_config` of an MLP collision also takes one configured
 entry. The filter runs in a model with no grid, so Neurde refuses a calculator that takes a spatial
 derivative there, such as `vorticity`.
 
@@ -730,7 +730,7 @@ class DensitySlope(BaseCalculator[DensitySlopeConfig]):
 ```
 
 The calculator has no stencil code of its own. A host that has no grid, such as the stand-in of the
-second cell, makes `host_partials` raise `TypeError`. A stabilizer has no grid, so
+second cell, makes `host_partials` raise `TypeError`. A collision trained alone has no grid, so
 `FilterConfig` refuses `density_slope` in its `function`, as it refuses `vorticity`.
 
 The block below checks the calculator on the finite-volume gas of the run cell. The density is
@@ -780,11 +780,11 @@ point or a script imports it is in [Extending Neurde with plugins](../tutorials/
 
 ## Departure moments
 
-[Learned stabilizers](../learned-closures/stabilizer-learned.qmd) describe `departure_moments` and its use as the input of a pointwise MLP.
+[Learned realizations](../learned-closures/collision-learned.qmd) describes `departure_moments` and its use as the input of a pointwise MLP.
 
 ## See also
 
-- [Learned stabilizers](../learned-closures/stabilizer-learned.qmd): `departure_moments` as the input of a pointwise MLP.
+- [Learned realizations](../learned-closures/collision-learned.qmd): `departure_moments` as the input of a pointwise MLP.
 - [Coarse graining](../utils/coarse-graining.qmd#a-porous-medium): the `porosity` observable that the porous calculators read.
 - [Homogenized media](../lattice-boltzmann/homogenized-media.qmd): the closures that use the porous medium.
 - [Forcing laws](../kinetic-theory/forcing-laws.qmd#darcy-forchheimer-drag-of-a-porous-medium): the drag law that states the constants of the permeability.

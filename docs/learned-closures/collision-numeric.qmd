@@ -1,5 +1,5 @@
 ---
-title: "Numeric stabilizers"
+title: "Numeric realizations"
 date: 2026-11-25
 author:
   - name: Alexander Kiefer
@@ -13,9 +13,9 @@ author:
         url: https://www.utk.edu
 ---
 
-This page describes the numeric stabilizers: the entropic $\alpha$, the KBC $\gamma$ and the limiters. A numeric model has no weights, so it needs no training run.
+This page describes the numeric realizations: the entropic $\alpha$, the KBC $\gamma$ and the limiters. A numeric model has no weights, so it needs no training run.
 It is a separate page because its reader picks a collision rule and does not train a network.
-The [stabilizer page](stabilizer.qmd) holds the table of types and what numeric and learned models share. The learned models are on [Learned stabilizers](stabilizer-learned.qmd).
+The [realizations page](collision.qmd) holds the table of methods and what numeric and learned models share. The learned models are on [Learned realizations](collision-learned.qmd).
 
 ## Numeric entropic $\alpha$
 
@@ -100,7 +100,7 @@ residual $G(\alpha)$ and $H'(\alpha)$ of the old formulation
 
 See [@Ansumali2002] for the entropy function and the entropic collision.
 
-A forcing that shifts the macroscopic state changes what the stabilizer sees. [Sources and the stabilizer's equilibrium](stabilizer.qmd#sources-and-the-stabilizers-equilibrium) describes the equilibrium that the model reads in that case.
+A forcing that shifts the macroscopic state changes what the realization sees. [Sources and the realization's equilibrium](collision.qmd#sources-and-the-realizations-equilibrium) describes the equilibrium that the model reads in that case.
 
 ### Why $\alpha$ is erratic near equilibrium
 
@@ -193,7 +193,7 @@ term of the entropy balance is about $F/2$ times the velocity gradient of
 $\ln f_{\mathrm{eq}}$, which gives $10^{-6}$. It exceeds $S_2$ ($10^{-7}$). The root is then no
 longer an ELBM root. The measurement found 128 cells within 7 cells of a dipole of amplitude
 $10^{-3}$ with $|\alpha-2|>10^{-2}$ ($\alpha$ from 1.5 to 2.7). The
-[state equilibrium](stabilizer.qmd#sources-and-the-stabilizers-equilibrium) removes this.
+[state equilibrium](collision.qmd#sources-and-the-realizations-equilibrium) removes this.
 
 **Why a series rather than $\alpha=2$.** Setting $\alpha=2$ below a threshold is
 the cheap standard answer. It gives up the $O(e)$ term, a viscosity error of
@@ -210,7 +210,7 @@ far-field check on the entropic collision runs at the BGK numbers (dipole
 $3\times10^{-4}$ of 2, and no cell lies beyond $10^{-2}$ (it was 46–84 cells in
 1.2–2.12). The check takes about 3 s a source instead of 17–37 s. On the doubly periodic
 `Re-50k` shear layer (256×256, $\tau-\tfrac12=8.9\times10^{-4}$, 10000 steps)
-the vorticity differs from the old stabilizer's by $10^{-7}$ to $10^{-5}$
+the vorticity differs from the old realization's by $10^{-7}$ to $10^{-5}$
 (relative $L^2$). Kinetic energy, enstrophy and spectra agree to the digits
 printed. $\alpha$ stays within $2\times10^{-3}$ of 2 in both. A flow with no
 quiet cell never reaches the noise floor. BGK with $\alpha=2$ pinned blows up at
@@ -221,11 +221,11 @@ checks are in `tests/solver/lbm/collisions/entropic/numeric/test_entropy_alpha.p
 60-digit roots and the captured quiet-run populations. The second checks that the scale is
 the same with the source on or off for the same populations.
 
-## The KBC stabilizer
+## The KBC scale
 
 The KBC collision (`docs/lattice-boltzmann/collisions.qmd`) relaxes what is left of a departure, once
 the conserved moments and the shear stress are out, at a rate $\beta\gamma$, with $\beta = 1/(2\tau)$.
-$\gamma$ is the scale of a stabilizer, as $\alpha$ is. In `entropic_scale`, 2 is BGK, and a
+$\gamma$ is the scale of a realization, as $\alpha$ is. In `entropic_scale`, 2 is BGK, and a
 learned model (whose chart is centred on 2) takes the place of the numeric one. What differs is what the
 scale does. $\alpha$ scales the relaxation of the whole departure. $\gamma$ scales only the relaxation of the part outside the
 stress. A model trained on the teacher of one collision is therefore not a model of the other.
@@ -234,7 +234,7 @@ stress. A model trained on the teacher of one collision is therefore not a model
 [@Bosch2015, Eq. 39]. It comes from the two entropic scalar products that the collision hands over, $\langle\Delta s|\Delta h\rangle$
 and $\langle\Delta h|\Delta h\rangle$. These are all of the collision's partition that a $\gamma$ depends
 on. They are Q-independent, so a model of them is not tied to a lattice. Composition refuses a KBC run with a
-stabilizer that is the scale of another collision (`entropic`, `piecewise`, `entropy_limiter`). With none, the run
+realization that is the scale of another collision (`entropic`, `piecewise`, `entropy_limiter`). With none, the run
 uses the scale of plain BGK, $\gamma = 2$.
 
 The ratio is of two small numbers where $\Delta h$ is at noise level. Then $\gamma$ leaves $(0, 2)$
@@ -251,7 +251,7 @@ A probe that is not part of the repository measured the range of $\gamma$ above.
 That distance cannot tell a numerical shock from a thick viscous one. A sensor reads the flow
 instead, the curvature of the pressure or the compression of the velocity. It adds a
 viscosity where a shock is. That is a shock viscosity, a closure of the viscous time
-and not a stabilizer. The case block `case.subgrid.shock` authors it
+and not a realization. The case block `case.subgrid.shock` authors it
 ([subgrid closures](../kinetic-theory/subgrid.qmd#shock-viscosity)).
 
 **`entropy_limiter`** [@Brownlee2008] scales the departure of a cell from equilibrium by $\phi$ before the
@@ -267,7 +267,7 @@ neighbours of a cell, and the code refuses the other modes alike.
 
 ### Mach 2 cylinder (`ibm/cylinder_ma2`, Re 300)
 
-The sensors ran as stabilizers when this was measured. The arithmetic is the one that
+The sensors ran as realizations when this was measured. The arithmetic is the one that
 `case.subgrid.shock` applies. The table gives the standoff $\Delta_{shock}/D$ against the paper's 0.72 (Cd 1.60), from `verify` with
 `task.protocol=spinup`, 150·$D/\Delta x$ steps (600 for the $D/\Delta x$ = 80 screens).
 The numbers entered the page on 2026-10-12, the date of the commit that added them:
@@ -287,4 +287,4 @@ The numbers entered the page on 2026-10-12, the date of the commit that added th
 Only the heavier settings survive the impulsive start as the grid is refined. The
 runs that complete at $D/\Delta x$ = 40 settle near 0.95--1.0 whatever the model. The
 paper-resolution run (12000 steps) did not finish. From step 150 the Levermore solve
-reached `iter_max` 50, and the step went from 60 to 450 ms. A later run with the default stabilizer and $T_0$ = 0.15 completed 3000 steps at $D/\Delta x$ = 80 (header of `simulations/ibm/cylinder_ma2.yaml`).
+reached `iter_max` 50, and the step went from 60 to 450 ms. A later run with the default realization and $T_0$ = 0.15 completed 3000 steps at $D/\Delta x$ = 80 (header of `simulations/ibm/cylinder_ma2.yaml`).

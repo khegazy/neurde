@@ -53,7 +53,7 @@ def test_supervised_sample_live_input_uses_catalog() -> None:
 
 def test_a_forwards_scratch_bags_ride_beside_the_predictions_not_in_them() -> None:
     """
-    A stabilizer leaves solver stats (``deq_info``) on the carrier.
+    A collision leaves solver stats (``deq_info``) on the carrier.
 
     They are
     not tensors, so the prediction's tensor buckets and flat view leave them out, and

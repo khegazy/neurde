@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The learned DEQ stabilizer network
+"""The learned DEQ collision network
 (`neurde.solver.lbm.collisions.entropic.learned.deq`) as `get_model` builds it from a
 composed case: the fixed point it solves for the scale, how the iteration budget and
 tolerance bound that solve, and the gradient it passes back through the implicit

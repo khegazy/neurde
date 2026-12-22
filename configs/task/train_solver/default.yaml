@@ -17,7 +17,7 @@ loop:
     pred_lengths: [1, 5, 10, 25, 50, 100]
     N_epochs: [20, 30, 40, 50, 70, 90]
 loss:
-  # What a physics is scored on. A run that holds its stabilizer to the teacher's scale
+  # What a physics is scored on. A run that holds its collision to the teacher's scale
   # (`mse_entropic_scale`) has no second mse.
   mse_all:
     metric: mse
@@ -65,12 +65,12 @@ loss:
     scale: 10.0
     observables: [all]
     when: [feature:turbulence]
-  # A model that learns the stabilizer is scored on its scale too.
+  # A model that learns the collision is scored on its scale too.
   mse_entropic_scale:
     metric: mse
     mesoscopic: [entropic_scale]
     when: [targets:entropic_scale]
-  # What the stabilizer predicts, watched over the validation set: a scale that
+  # What the collision predicts, watched over the validation set: a scale that
   # collapses to one value (the BGK 2) has no spread. Monitors are reported, never
   # optimized.
   scale_mean:

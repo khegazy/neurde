@@ -320,7 +320,7 @@ def test_one_collision_delivers_the_bed_slope_force_too(split: str) -> None:
     )
 
 
-def test_the_stabilizer_check_reads_the_solvers_frame() -> None:
+def test_the_stability_check_reads_the_solvers_frame() -> None:
     """
     The check compares a relaxation time, a lattice number, with the wave celerity and
     the reference speed: in a case in physical units (5 m/s a cell per step) it reads

@@ -51,27 +51,27 @@ UNSIGNED_COLLISION = pytest.param(
     r"collisions for \['G'\], which the .* physics does not advect as an unsigned",
     id="a collision for a population that is not an unsigned scalar",
 )
-STABILIZER_DATASET_TRAIN = pytest.param(
+COLLISION_DATASET_TRAIN = pytest.param(
     "doubly_periodic/shear_layer",
     "train_collision",
     ["model=entropic_deq_fneq", "task.train.dataset.input_dists=[F]"],
     r"collision reads \['Feq'\] from each batch",
-    id="a stabilizer dataset without what the model reads, train",
+    id="a collision dataset without what the model reads, train",
 )
-STABILIZER_DATASET_EVAL = pytest.param(
+COLLISION_DATASET_EVAL = pytest.param(
     "doubly_periodic/shear_layer",
     "eval_collision",
     ["model=entropic_deq_fneq", "task.eval.dataset.input_dists=[F]"],
     r"collision reads \['Feq'\] from each batch",
-    id="a stabilizer dataset without what the model reads, eval",
+    id="a collision dataset without what the model reads, eval",
 )
 REFUSED = [
     UNADVECTED_CLOSURE,
     NO_CLOSURE,
     METHOD_BESIDE_MASS,
     UNSIGNED_COLLISION,
-    STABILIZER_DATASET_TRAIN,
-    STABILIZER_DATASET_EVAL,
+    COLLISION_DATASET_TRAIN,
+    COLLISION_DATASET_EVAL,
 ]
 
 

@@ -4,7 +4,7 @@
 Bind a checkpoint store to the learned component that owns it.
 
 ``ComponentCheckpoints`` is the ``checkpoints`` member of a learned component: a learned closure
-closure, a stabilizer or a surrogate. The solver and the closure packages import
+closure, a collision or a surrogate. The solver and the closure packages import
 it. It is a separate file so that ``store``, which the trainer also uses, does not
 import ``neurde.normalization``.
 """

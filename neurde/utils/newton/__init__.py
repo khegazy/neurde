@@ -11,5 +11,5 @@ starts (:mod:`~neurde.utils.newton.warm_start`) carry a solve from one step to t
 The solves themselves stay with what they solve. They are the maximum-entropy
 multipliers of the Levermore closures
 (:mod:`neurde.equilibrium_closures.numeric.maxent_solve`) and the entropy root of the
-entropic stabilizers (:mod:`neurde.solver.lbm.collisions.entropic.numeric.entropy_root`).
+entropic collisions (:mod:`neurde.solver.lbm.collisions.entropic.numeric.entropy_root`).
 """

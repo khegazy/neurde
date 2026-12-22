@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The learned stabilizer CNN (`neurde.solver.lbm.collisions.entropic.learned.cnn`) as `get_model`
+The learned collision CNN (`neurde.solver.lbm.collisions.entropic.learned.cnn`) as `get_model`
 builds it from a composed case: the scale it writes and the gradient it passes back.
 """
 

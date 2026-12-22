@@ -88,7 +88,7 @@ A case has more blocks than this module holds. They are config models of other c
 | `UnitsConfig`                | The `units:` block: the `system` (`lattice`, `SI`, `CGS`, `custom` or `none`), the scales, the tolerances and the SI factors of a custom system.                |
 | `FundamentalUnitsConfig`     | The six labels of a `custom` system: length, time, mass, temperature, pressure and energy. The labels name units and convert nothing.                           |
 | `CharacteristicScalesConfig` | The gauge scales: `density` (a number or a fluid name), `temperature`, `length` and `time`. Each is finite and above zero.                                      |
-| `FrontEndConfig`             | The transform of the features of a learned model: median, median absolute deviation and `asinh`. The `front_end` field of a learned stabilizer config holds it.  |
+| `FrontEndConfig`             | The transform of the features of a learned model: median, median absolute deviation and `asinh`. The `front_end` field of a learned collision config holds it.  |
 | `PrecisionConfig`            | The `precision:` block: the `dtype` of the run, and the mixed precision `amp_enabled` and `amp_dtype` of learned networks. `torch_dtype` gives the torch dtype. |
 
 ### Data and training blocks

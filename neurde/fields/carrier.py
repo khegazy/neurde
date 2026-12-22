@@ -139,7 +139,7 @@ class PartitionView(MutableMapping[str, Any]):
         """
         Return the scratch bags of the partition.
 
-        A scratch bag is a dictionary leaf, such as the solver statistics of a stabilizer
+        A scratch bag is a dictionary leaf, such as the solver statistics of a collision
         model.
 
         Returns:
