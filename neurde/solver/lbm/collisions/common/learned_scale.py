@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Define ScaleChart and LearnedScale, the learned scale of the entropic and KBC collisions.
+Define ScaleChart and LearnedScale, the learned scale of entropic and KBC collisions.
 
 A learned entropic BGK collision predicts its scale ``alpha``, and a learned KBC its
 ``gamma``. Both are a departure from BGK at ``2`` inside an interval, and both families'

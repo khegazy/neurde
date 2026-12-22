@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Define CollisionConfigBase, LearnedScaleCollision, NumericCollision, COLLISION_CONFIGS and CollisionConfig.
+Define the collision config bases, COLLISION_CONFIGS and CollisionConfig.
 
 A collision block is ``{type, method, <the method's fields>}``. ``type`` names the
 collision family and ``method`` the way its missing piece is computed, such as the Newton
