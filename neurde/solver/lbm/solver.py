@@ -900,7 +900,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         if collision_config is None:
             raise ValueError(
                 "LBMSolver requires a collision: set case.collision (config key "
-                "`collision`), for example `collision: {type: bgk}`"
+                "`collision`), for example `collision: {type: BGK}`"
             )
         components = self.physics.populations.vector_components(
             self.context.grid.components

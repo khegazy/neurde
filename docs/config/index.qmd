@@ -185,7 +185,7 @@ A case YAML has three parts. The first is a `defaults:` list, which selects comp
 ```yaml
 defaults:
   - /physics: acoustic
-  - /collision: bgk
+  - /collision: bgk/bgk
   - /lattice: d2q9
   - /forecast: default
 equilibrium_closure:
