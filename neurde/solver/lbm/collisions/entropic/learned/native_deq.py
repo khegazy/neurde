@@ -326,7 +326,7 @@ class NativeDEQ(LearnedEntropicBGK[EntropicNativeDEQCollision]):
         ) -> Callable[[Tensor], Tensor]:
             def g(latent: Tensor) -> Tensor:
                 hints = problem.hints(
-                    self.chart.alpha(latent), self.config.alpha_min, self.gains
+                    self.chart(latent), self.config.alpha_min, self.gains
                 )
                 return self.update_block(latent, injected, *hints)
 
@@ -340,11 +340,9 @@ class NativeDEQ(LearnedEntropicBGK[EntropicNativeDEQCollision]):
         )
 
         def held_map() -> Callable[[Tensor], Tensor]:
-            hints = problem.hints(
-                self.chart.alpha(state), self.config.alpha_min, self.gains
-            )
+            hints = problem.hints(self.chart(state), self.config.alpha_min, self.gains)
             return lambda y: self.update_block(y, injected, *hints)
 
-        fields.mesoscopic["entropic_scale"] = problem.project(self.chart.alpha(state))
+        fields.mesoscopic["entropic_scale"] = problem.project(self.chart(state))
         fields.mesoscopic["h_pre"] = problem.H_pre
         fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, state)

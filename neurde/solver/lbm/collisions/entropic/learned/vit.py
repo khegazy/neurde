@@ -280,4 +280,4 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
         scale_patches = scale_patches.permute(0, 1, 3, 2, 4).contiguous()
         scale_input = scale_patches.view(B, 1, self.nx, self.ny)
 
-        fields.mesoscopic["entropic_scale"] = self.chart.alpha(scale_input)
+        fields.mesoscopic["entropic_scale"] = self.chart(scale_input)

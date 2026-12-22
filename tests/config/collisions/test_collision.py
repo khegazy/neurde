@@ -137,6 +137,35 @@ def test_an_entropic_or_kbc_block_with_no_method_is_refused(family: str) -> None
         COLLISION_CONFIGS.validate({"type": family, "basis": "hermite"})
 
 
+@pytest.mark.parametrize("centre", [1.0, 3.0, 0.5, 3.5])
+@pytest.mark.parametrize(
+    ("block", "scale"),
+    [
+        (mlp(), "alpha"),
+        (
+            {
+                "type": "KBC",
+                "method": "mlp",
+                "basis": "hermite",
+                "layer_widths": [-1, 1],
+            },
+            "gamma",
+        ),
+    ],
+    ids=["entropic", "KBC"],
+)
+def test_a_learned_scale_whose_centre_is_off_its_open_interval_is_refused(
+    block: dict[str, object], scale: str, centre: float
+) -> None:
+    """The interval of the scale is ``[1, 3]``: a centre on an end or outside it is
+    refused, with the names of the family's fields."""
+    with pytest.raises(
+        ValidationError,
+        match=rf"{scale}_init must lie strictly inside \[{scale}_min, {scale}_max\]",
+    ):
+        COLLISION_CONFIGS.validate({**block, f"{scale}_init": centre})
+
+
 def test_a_case_refuses_a_learned_method() -> None:
     with pytest.raises(ValueError, match="numeric collision"):
         compose_case(

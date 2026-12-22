@@ -239,4 +239,4 @@ class UNet(LearnedEntropicBGK[EntropicUNetCollision]):
 
             logits = self.final_conv(features)
 
-        fields.mesoscopic["entropic_scale"] = self.chart.alpha(logits)
+        fields.mesoscopic["entropic_scale"] = self.chart(logits)

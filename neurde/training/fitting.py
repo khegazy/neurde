@@ -13,8 +13,9 @@ and differentiates nothing.
 It is a separate file because ``train.py`` calls it once, from the trainer init, and
 ``tests/training/test_fitting.py`` tests it alone.
 
-Only a learned collision trained on its own has a pre-pass: a learned entropic collision
-or a learned KBC, which hold ``observe`` and ``fit``. A collision inside a rollout
+Only a learned collision trained on its own has a pre-pass: a learned scale
+(:class:`~neurde.solver.lbm.collisions.common.learned_scale.LearnedScale`, the base of the
+learned entropic and KBC collisions), which holds ``observe`` and ``fit``. A collision inside a rollout
 (``train_solver``) sees features that the rollout makes. A batch of recorded states does
 not hold them. The collision is pretrained instead and carries its fit from there.
 """
@@ -27,8 +28,7 @@ import torch
 
 from neurde.simulation.access import solver_of
 from neurde.solver.base import BaseSolver
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
-from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
+from neurde.solver.lbm.collisions.common.learned_scale import LearnedScale
 
 if TYPE_CHECKING:
     from torch.utils.data import DataLoader
@@ -75,7 +75,7 @@ def fit_learned_models(
                 "features as they are. Pretrain it with train_component (target=collision)."
             )
         return
-    if not isinstance(core, (LearnedEntropicBGK, LearnedKBC)) or not core.needs_fit:
+    if not isinstance(core, LearnedScale) or not core.needs_fit:
         return
 
     batches = core.front_end.config.fit_batches

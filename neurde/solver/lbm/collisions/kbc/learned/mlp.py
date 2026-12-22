@@ -99,7 +99,7 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
         flat_features = features.reshape(-1, features.shape[-1])
         with self.network_autocast():
             mlp_output = self.mlp_model(flat_features)
-        gamma = self.chart.alpha(mlp_output[:, 0]).reshape(*features.shape[:-1], 1)
+        gamma = self.chart(mlp_output[:, 0]).reshape(*features.shape[:-1], 1)
 
         widths = list(self.config.layer_widths)
         if widths and widths[0] == -1:

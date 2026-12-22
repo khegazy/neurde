@@ -122,4 +122,4 @@ class CNN(LearnedEntropicBGK[EntropicCNNCollision]):
             conv_output = self.conv_model(features)
             mlp_output = self.mlp_model(conv_output)
 
-        fields.mesoscopic["entropic_scale"] = self.chart.alpha(mlp_output)
+        fields.mesoscopic["entropic_scale"] = self.chart(mlp_output)

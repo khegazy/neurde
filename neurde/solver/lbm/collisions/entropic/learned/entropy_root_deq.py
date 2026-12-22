@@ -379,7 +379,7 @@ class EntropyRootDEQ(LearnedEntropicBGK[EntropicEntropyRootDEQCollision]):
             state_init = self.numeric.zeros((B, 1, *spatial_grid))
 
         def func(latent: Tensor) -> Tensor:
-            alpha = self.chart.alpha(latent)
+            alpha = self.chart(latent)
             return self.update_block(
                 latent,
                 injection,
@@ -392,12 +392,10 @@ class EntropyRootDEQ(LearnedEntropicBGK[EntropicEntropyRootDEQCollision]):
             state_out, info = self.deq_solver(func, state_init)
             state = state_out[0] if isinstance(state_out, list) else state_out
 
-        alpha = problem.project(self.chart.alpha(state))
+        alpha = problem.project(self.chart(state))
 
         def held_map() -> Callable[[Tensor], Tensor]:
-            hints = problem.hints(
-                self.chart.alpha(state), self.config.alpha_min, self.gains
-            )
+            hints = problem.hints(self.chart(state), self.config.alpha_min, self.gains)
             return lambda y: self.update_block.candidate(y, injection, *hints)
 
         # Do not emit F_collided here: physical ELBM collision is

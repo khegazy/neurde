@@ -4,5 +4,5 @@
 What the collision families share.
 
 The package holds the base class and its registry. It also holds the moment bases and the
-chart of a learned scale.
+learned scale that the entropic and KBC collisions share, with its chart.
 """

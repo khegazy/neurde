@@ -15,36 +15,21 @@ numeric realizations live in ``numeric/`` and the learned ones, which subclass
 from __future__ import annotations
 
 from math import prod
-from typing import TYPE_CHECKING, override
+from typing import override
 
 import torch
 
-from neurde.checkpoints.component import ComponentCheckpoints
-from neurde.checkpoints.interface import component_interface
-from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.entropic.entropic import (
     EntropicBGKCollision,
     LearnedEntropicBGKCollision,
 )
-from neurde.config.common.lattice import LatticeConfig
-from neurde.context.precision import PrecisionPolicy
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
-from neurde.normalization.front_end import FeatureFrontEnd
 from neurde.simulation.flop_formulas import bgk_collision_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.base.input_spec import shape_reference_tensor
-from neurde.solver.base.learned import LearnedComponent
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.solver.lbm.collisions.common.chart import AlphaChart
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-    from neurde.context.context import NeurdeContext
-    from neurde.data.sample import PhysicsBuckets
-    from neurde.lattice import Lattice
-    from neurde.logging import NeurdeProcessLog
+from neurde.solver.lbm.collisions.common.learned_scale import LearnedScale
 
 
 class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
@@ -177,15 +162,15 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
 
 
 class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
-    LearnedComponent, EntropicBGK[ConfigT]
+    LearnedScale[ConfigT], EntropicBGK[ConfigT]
 ):
     """
     The entropic collision whose scale a network predicts from the learned features.
 
-    Its input goes through a frozen front end and its output through a chart. Both are
-    fitted to a train split before the first step (:meth:`observe`, :meth:`fit`). The
-    network between them belongs to the realization, which writes it in
-    :meth:`predict_scale`.
+    The front end, the chart and their fit are those of every learned scale
+    (:class:`~neurde.solver.lbm.collisions.common.learned_scale.LearnedScale`). The
+    network belongs to the realization, which writes it in :meth:`predict_scale`, on the
+    cells that :meth:`filter` selects.
 
     Args:
         config: The configuration of the learned collision.
@@ -195,44 +180,6 @@ class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
         lattice_config: The configuration of the lattice, which the checkpoints record.
         site: Where the collision keeps its checkpoints. The default keeps none.
     """
-
-    front_end: FeatureFrontEnd
-    """The frozen centre, scale and ``asinh`` of the features."""
-    chart: AlphaChart
-    """The chart of the network's output."""
-
-    def __init__(
-        self,
-        config: ConfigT,
-        *,
-        context: NeurdeContext,
-        logger: NeurdeProcessLog,
-        lattices: Mapping[str, Lattice] | None = None,
-        lattice_config: LatticeConfig,
-        site: CheckpointSite = NO_CHECKPOINTS,
-    ) -> None:
-        super().__init__(config, context=context, logger=logger, lattices=lattices)
-        self.checkpoints = ComponentCheckpoints(
-            self,
-            site=site,
-            model_config=config,
-            lattice_config=lattice_config,
-            interface=component_interface(
-                config, lattice_config, name="collision", exempt=config.INTERFACE_EXEMPT
-            ),
-        )
-        self.precision = PrecisionPolicy(physics=self.numeric.dtype)
-        self.front_end = FeatureFrontEnd(
-            self.input_feature_channels(), config.front_end, numeric=self.numeric
-        )
-        self.chart = AlphaChart(
-            config.alpha_min,
-            config.alpha_init,
-            config.alpha_max,
-            numeric=self.numeric,
-            cells_per_batch=config.front_end.cells_per_batch,
-        )
-        self.to(self.numeric.device)
 
     @override
     def entropic_scale(self, fields: Fields) -> None:
@@ -291,57 +238,3 @@ class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
             NotImplementedError: Always. A realization overrides the method.
         """
         raise NotImplementedError
-
-    def observe(self, fields: Fields, target: PhysicsBuckets) -> None:
-        """
-        Keep cells of one train batch for the fit of what is not yet fitted.
-
-        The method keeps the features. It also keeps the scale of the teacher, the
-        ``entropic_scale`` of the target, when the dataset has one.
-
-        Args:
-            fields: The fields of the train batch.
-            target: The target of the batch.
-        """
-        if not self.front_end.is_fitted:
-            with self.measuring(fields):
-                self.front_end.observe(self.build_features(fields))
-        teacher_scale = target.mesoscopic.get("entropic_scale")
-        if teacher_scale is not None and not self.chart.fitted:
-            self.chart.observe(teacher_scale)
-
-    def fit(self) -> str:
-        """
-        Fix what the observed cells fit, and say what that was.
-
-        The method leaves a front end or a chart that is already fitted as it is. A
-        resumed or pretrained collision has one. What is fitted travels with the state of
-        the collision and is frozen.
-
-        Returns:
-            A one-line description of the fit. It is empty when nothing was fitted.
-        """
-        parts = self.front_end.fit_report()
-        if self.chart.reservoir is not None:
-            parts.append(f"chart scale {self.chart.fit():.3g}")
-        elif not self.chart.fitted:
-            parts.append("no teacher scale in the data: chart scale left at 1")
-        return ", ".join(parts)
-
-    @property
-    @override
-    def needs_fit(self) -> bool:
-        """Whether the front end or the chart has not been fitted to a train split."""
-        return not (self.front_end.is_fitted and self.chart.fitted)
-
-    @override
-    def arm_network(self, policy: PrecisionPolicy) -> None:
-        """
-        Cast the network to the network dtype of the policy.
-
-        The front end and the chart are the ends of the collision on the physics side.
-        They stay in the physics dtype.
-        """
-        self.to(dtype=policy.network)
-        self.front_end.to(dtype=policy.physics)
-        self.chart.to(dtype=policy.physics)

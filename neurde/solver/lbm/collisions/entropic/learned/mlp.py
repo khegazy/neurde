@@ -160,9 +160,9 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
                 with self.network_autocast():
                     mlp_output = self.mlp_model(flat_features[flat_mask])
 
-                output = self.numeric.full(output_data_shape, self.chart.alpha_init)
+                output = self.numeric.full(output_data_shape, self.config.alpha_init)
                 output.reshape(-1).masked_scatter_(
-                    flat_mask, self.chart.alpha(mlp_output[:, 0])
+                    flat_mask, self.chart(mlp_output[:, 0])
                 )
                 return output
 
@@ -174,7 +174,7 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
             with self.network_autocast():
                 mlp_output = self.mlp_model(flat_features)
 
-            output = self.chart.alpha(mlp_output[:, 0]).reshape(output_data_shape)
+            output = self.chart(mlp_output[:, 0]).reshape(output_data_shape)
 
         output = torch.movedim(output, -1, 1)
         n_samples = (

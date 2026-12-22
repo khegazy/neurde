@@ -1,33 +1,29 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The chart of a learned collision's output
-(`neurde/solver/lbm/collisions/common/chart.py`): the scale as a departure from BGK, in a
-coordinate a network reaches with order one, formed in the carrier's precision."""
+"""The chart of a learned collision's output, `ScaleChart`
+(`neurde/solver/lbm/collisions/common/learned_scale.py`): the scale as a departure from
+BGK, in a coordinate a network reaches with order one, formed in the carrier's
+precision."""
 
 from __future__ import annotations
 
 import pytest
 import torch
 from neurde.context.numeric import Numeric
-from neurde.solver.lbm.collisions.common.chart import COORDINATE_LIMIT, AlphaChart
+from neurde.solver.lbm.collisions.common.learned_scale import (
+    COORDINATE_LIMIT,
+    ScaleChart,
+)
 
 DTYPE = torch.float64
 NUMERIC = Numeric(dtype=DTYPE, device=torch.device("cpu"))
 
 
-def chart(
-    alpha_min: float = 1.0, alpha_init: float = 2.0, alpha_max: float = 3.0
-) -> AlphaChart:
-    return AlphaChart(
-        alpha_min,
-        alpha_init,
-        alpha_max,
-        numeric=NUMERIC,
-        cells_per_batch=4096,
-    )
+def chart(lower: float = 1.0, init: float = 2.0, upper: float = 3.0) -> ScaleChart:
+    return ScaleChart(lower, init, upper, numeric=NUMERIC, cells_per_batch=4096)
 
 
-def fitted(scale: float, **bounds: float) -> AlphaChart:
+def fitted(scale: float, **bounds: float) -> ScaleChart:
     model = chart(**bounds)
     model.scale.fill_(scale)
     model.fitted.fill_(True)
@@ -40,7 +36,7 @@ def test_the_origin_of_the_chart_is_bgk_and_its_slope_there_is_the_fitted_scale(
     model = fitted(3e-5)
     y = torch.tensor([-1e-3, 0.0, 1e-3], dtype=DTYPE)
 
-    alpha = model.alpha(y)
+    alpha = model(y)
 
     assert float(alpha[1]) == 2.0
     torch.testing.assert_close(alpha - 2.0, 3e-5 * y, rtol=1e-6, atol=0.0)
@@ -52,7 +48,7 @@ def test_a_decade_of_departure_is_two_and_a_third_units_of_the_coordinate() -> N
     model = fitted(1e-6)
     y = torch.tensor([4.0, 6.3026, 8.6052], dtype=DTYPE)  # 2.3026 = ln 10
 
-    delta = model.alpha(y) - 2.0
+    delta = model(y) - 2.0
 
     torch.testing.assert_close(
         delta[1] / delta[0], torch.tensor(10.0, dtype=DTYPE), rtol=1e-3, atol=0
@@ -65,10 +61,10 @@ def test_a_decade_of_departure_is_two_and_a_third_units_of_the_coordinate() -> N
 def test_the_scale_never_leaves_the_interval_and_ends_at_each_side_s_own_width() -> (
     None
 ):
-    model = fitted(1e-2, alpha_min=1.0, alpha_init=1.5, alpha_max=3.0)
+    model = fitted(1e-2, lower=1.0, init=1.5, upper=3.0)
     y = torch.tensor([-COORDINATE_LIMIT, -1e3, 0.0, 1e3, COORDINATE_LIMIT], dtype=DTYPE)
 
-    alpha = model.alpha(y)
+    alpha = model(y)
 
     torch.testing.assert_close(
         alpha, torch.tensor([1.0, 1.0, 1.5, 3.0, 3.0], dtype=DTYPE), atol=1e-12, rtol=0
@@ -78,10 +74,10 @@ def test_the_scale_never_leaves_the_interval_and_ends_at_each_side_s_own_width()
 def test_the_coordinate_of_a_scale_is_the_inverse_of_the_scale_of_a_coordinate() -> (
     None
 ):
-    model = fitted(1e-4, alpha_min=1.0, alpha_init=1.5, alpha_max=3.0)
+    model = fitted(1e-4, lower=1.0, init=1.5, upper=3.0)
     y = torch.linspace(-9.0, 9.0, 37, dtype=DTYPE)
 
-    recovered = model.state(model.alpha(y))
+    recovered = model.state(model(y))
 
     torch.testing.assert_close(recovered, y, atol=1e-7, rtol=0.0)
 
@@ -95,12 +91,6 @@ def test_a_scale_on_an_edge_has_a_finite_coordinate() -> None:
     assert float(state[1]) == 0.0
 
 
-@pytest.mark.parametrize("alpha_init", [1.0, 3.0, 0.5, 3.5])
-def test_a_centre_outside_the_open_interval_is_refused(alpha_init: float) -> None:
-    with pytest.raises(ValueError, match="alpha_init must lie strictly inside"):
-        chart(1.0, alpha_init, 3.0)
-
-
 def test_a_departure_of_1e_6_is_resolved_when_the_network_answers_in_bfloat16() -> None:
     """The network's coordinate is rounded to three digits and the departure it stands
     for is rounded with it, by that relative error and no more: ``y`` is order one, not
@@ -109,7 +99,7 @@ def test_a_departure_of_1e_6_is_resolved_when_the_network_answers_in_bfloat16() 
     model = fitted(1e-6)
     y = model.state(2.0 + delta)
 
-    through_chart = model.alpha(y.to(torch.bfloat16)) - 2.0
+    through_chart = model(y.to(torch.bfloat16)) - 2.0
 
     relative = (through_chart - delta).abs() / delta
     assert float(relative.max()) < 0.02
@@ -128,7 +118,7 @@ def test_the_departure_is_added_to_two_in_the_carriers_precision_not_the_network
     y = model.state(2.0 + delta)
 
     in_float32 = (torch.tensor(2.0, dtype=torch.float32) + delta.float()) - 2.0
-    in_the_chart = model.alpha(y.float()) - 2.0
+    in_the_chart = model(y.float()) - 2.0
 
     assert float((in_float32.double() - delta).abs() / delta) > 0.1
     assert float((in_the_chart - delta).abs() / delta) < 1e-5
@@ -141,14 +131,14 @@ def test_the_scale_is_formed_in_the_carriers_precision_whatever_the_network_dtyp
 
     for dtype in (torch.bfloat16, torch.float16, torch.float32):
         y = torch.tensor([1.0, -2.0], dtype=dtype)
-        assert model.alpha(y).dtype == DTYPE
+        assert model(y).dtype == DTYPE
 
 
 def test_the_gradient_through_the_chart_is_finite_even_for_a_runaway_output() -> None:
     model = fitted(1e-5)
     y = torch.tensor([-1e4, -3.0, 0.0, 3.0, 1e4], dtype=DTYPE, requires_grad=True)
 
-    model.alpha(y).sum().backward()
+    model(y).sum().backward()
 
     assert y.grad is not None
     assert torch.isfinite(y.grad).all()
@@ -165,7 +155,7 @@ def test_the_gradient_at_the_origin_is_the_scale_the_loss_is_normalised_by() -> 
     for scale in (1e-6, 1e-3):
         model = fitted(scale)
         y = torch.zeros(3, dtype=DTYPE, requires_grad=True)
-        model.alpha(y).sum().backward()
+        model(y).sum().backward()
         assert y.grad is not None
         torch.testing.assert_close(y.grad, torch.full((3,), scale, dtype=DTYPE))
 
@@ -212,7 +202,7 @@ def test_a_chart_follows_the_module_to_another_device() -> None:
     model = fitted(1e-5).to("meta")
     y = torch.zeros(3, dtype=torch.float32, device="meta")
 
-    alpha = model.alpha(y)
+    alpha = model(y)
     state = model.state(alpha)
 
     assert alpha.device.type == "meta" and alpha.dtype == DTYPE

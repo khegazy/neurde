@@ -2318,12 +2318,8 @@
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
   "methods": {
-   "arm_network": "(self, policy: PrecisionPolicy) -> None",
    "entropic_scale": "(self, fields: Fields) -> None",
    "filter": "(self, fields: Fields) -> Tensor",
-   "fit": "(self) -> str",
-   "needs_fit": "property(self) -> bool",
-   "observe": "(self, fields: Fields, target: PhysicsBuckets) -> None",
    "predict_scale": "(self, fields: Fields, *, features: Tensor, mask: Tensor) -> None"
   }
  },
@@ -2451,11 +2447,7 @@
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
   "methods": {
-   "arm_network": "(self, policy: PrecisionPolicy) -> None",
    "entropic_scale": "(self, fields: Fields) -> None",
-   "fit": "(self) -> str",
-   "needs_fit": "property(self) -> bool",
-   "observe": "(self, fields: Fields, target: PhysicsBuckets) -> None",
    "predict_scale": "(self, fields: Fields, *, features: Tensor) -> None"
   }
  },

@@ -212,4 +212,4 @@ class Swin(LearnedEntropicBGK[EntropicSwinCollision]):
             x = x.permute(0, 3, 1, 2).contiguous()
             logits = self.head(x)
 
-        fields.mesoscopic["entropic_scale"] = self.chart.alpha(logits)
+        fields.mesoscopic["entropic_scale"] = self.chart(logits)

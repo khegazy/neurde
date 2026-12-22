@@ -121,7 +121,8 @@ window. The BGK baseline of this loss is $2.2\times10^{-4}$.
 
 Every learned model has the same front end. Every one but `deq` and `paper_entropy_root_deq`
 (whose state is $\alpha$ itself, clamped to its interval) has the same output chart. Both
-are set once on `LearnedEntropicBGKCollision`:
+are set once on `LearnedScaleCollision`, which the learned entropic and KBC configs extend, and
+built once in `LearnedScale` (`neurde/solver/lbm/collisions/common/learned_scale.py`):
 
 - **Front end** (`front_end:`, `neurde/normalization/front_end.py`). The front end centres each feature channel
   on its median, divides it by its median absolute deviation and compresses it by
@@ -137,7 +138,7 @@ are set once on `LearnedEntropicBGKCollision`:
   constant channel keeps scale 1. Until fitted, or with `transform: none`, features pass
   unchanged. The code forms everything in the precision of `Fields`. The model casts to the network's
   dtype as the last step before the network.
-- **Output chart** (`neurde/solver/lbm/collisions/common/chart.py`). The output
+- **Output chart** (`ScaleChart`). The output
   $y$ of the model is a coordinate for the departure from BGK,
   $\delta=w\tanh(s\sinh(y)/w)$, $\alpha=\alpha_{\mathrm{init}}+\delta$. Here $s$ is the median
   absolute departure of the teacher's scale in the train split. The same pre-pass fits it,
@@ -147,7 +148,7 @@ are set once on `LearnedEntropicBGKCollision`:
   interval's ends and never leaves them. It is invertible (the warm start of a DEQ
   solve). The code forms $\alpha_{\mathrm{init}}+\delta$ in the precision of `Fields`, so a
   departure of $3\times10^{-7}$ does not round against the 2 that the code adds it to.
-  `alpha_min < alpha_init < alpha_max` must hold.
+  `alpha_min < alpha_init < alpha_max` must hold (for KBC, the same of `gamma`).
 
 A `deq`-style model fitted inside a rollout (`train_solver`) has no pre-pass. The rollout makes its
 features there, and the model does not read them from a batch. Pretrain it with

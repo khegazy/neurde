@@ -49,7 +49,7 @@ from neurde.simulation.flop_formulas import (
 )
 from neurde.solver.base import KineticSolver
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_scale import LearnedScale
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_deq import (
     EntropyRootDEQ,
 )
@@ -57,7 +57,6 @@ from neurde.solver.lbm.collisions.entropic.learned.native_deq import NativeDEQ
 from neurde.solver.lbm.collisions.entropic.learned.paper_entropy_root_deq import (
     PaperEntropyRootDEQ,
 )
-from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
 from neurde.solver.lbm.collisions.learned.corbetta import Corbetta, LearnedRelaxation
 from neurde.solver.lbm.solver import LBMSolver
 from neurde.solver.surrogate.network import NetworkSurrogate
@@ -430,7 +429,7 @@ class TrainingFlopEstimator:
                 )
             components["collision/corbetta"] = f
             return f, components
-        if not isinstance(core, LearnedEntropicBGK | LearnedKBC):
+        if not isinstance(core, LearnedScale):
             return 0, components
 
         cfg = core.config

@@ -440,7 +440,7 @@ What every learned component has, whatever it computes:
   of a learned entropic or KBC collision).
 
 What belongs to one kind stays on its class. `LearnedEquilibrium` has the method and
-renormalization. `LearnedEntropicBGK` and `LearnedKBC` have `front_end`, `chart`, `observe` and `fit`; the feature build is on `BaseCollision`.
+renormalization. `LearnedEntropicBGK` and `LearnedKBC` have `front_end`, `chart`, `observe` and `fit` from their shared base `LearnedScale`; the feature build is on `BaseCollision`.
 Both take their input from an `InputSpec` (a numeric model has one
 too, to name the dists it reads).
 
