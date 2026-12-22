@@ -313,8 +313,12 @@ class LearnedScale[ConfigT: LearnedScaleCollision](
         Cast the network to the network dtype of the policy.
 
         The front end and the chart are the ends of the collision on the physics side.
-        They stay in the physics dtype.
+        They stay in the physics dtype, and so do the buffers that the family holds
+        itself, such as the moment matrices of KBC's split.
         """
         self.to(dtype=policy.network)
         self.front_end.to(dtype=policy.physics)
         self.chart.to(dtype=policy.physics)
+        for name, buffer in self.named_buffers(recurse=False):
+            if buffer.is_floating_point():
+                setattr(self, name, buffer.to(dtype=policy.physics))

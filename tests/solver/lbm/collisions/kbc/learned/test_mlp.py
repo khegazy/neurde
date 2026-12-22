@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import torch
 from neurde.config.collisions.kbc.learned.mlp import KBCMLPCollision
+from neurde.context.precision import PrecisionPolicy
 from neurde.fields import Fields
+from neurde.logging import NeurdeProcessLog
 from neurde.solver.lbm.collisions.kbc.learned.mlp import KBCMLP
 from tests.support.cases import compose_case
 from tests.support.fields import nonequilibrium_carrier
@@ -119,3 +121,22 @@ def test_a_backward_pass_through_one_collide_reaches_the_network() -> None:
     assert gradients
     assert all(grad is not None for grad in gradients.values())
     assert any(grad.abs().sum() > 0 for grad in gradients.values() if grad is not None)
+
+
+def test_mixed_precision_casts_the_network_and_leaves_the_kbc_split_in_the_physics() -> (
+    None
+):
+    """The moment matrices of the split are the collision's own buffers, not the
+    network's: a narrower network dtype leaves them, and the collide still runs."""
+    collision = kbc_mlp()
+    policy = PrecisionPolicy(physics=collision.numeric.dtype, autocast=torch.bfloat16)
+
+    assert collision.apply_precision(policy, logger=NeurdeProcessLog("tests.kbc"))
+    fields = carrier()
+    collision(fields, dist_label="F")
+
+    assert next(collision.mlp_model.parameters()).dtype == policy.network
+    assert policy.network != policy.physics
+    for buffer in (collision.shear_forward, collision.shear_inverse, collision.nodes):
+        assert buffer.dtype == policy.physics
+    assert fields.dists["F_collided"].dtype == policy.physics
