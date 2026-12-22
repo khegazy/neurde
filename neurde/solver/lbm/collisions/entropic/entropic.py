@@ -163,7 +163,7 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
         F = fields.dists[dist_label]
         Feq = fields.dists[dist_label + "eq"]
         # Relaxes by the entropic time 2 tau / alpha, not by tau.
-        F = F + (1.0 / self.collision_time_scale(fields)) * (Feq - F)
+        F = F + (Feq - F) / self.collision_time_scale(fields)
 
         add_simulation_flops(
             self,
