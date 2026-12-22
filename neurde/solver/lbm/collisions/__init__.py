@@ -27,15 +27,11 @@ from neurde.config.common.lattice import LatticeConfig
 from neurde.config.plugins import ensure_package_plugins, unknown_tag_message
 from neurde.lattice import Lattice
 from neurde.solver.base.input_spec import with_resolved_observables
+from neurde.solver.base.learned import LearnedComponent
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.solver.lbm.collisions.common.collision_registry import (
     COLLISION_REGISTRY,
     list_collision_types,
-)
-from neurde.solver.lbm.collisions.common.learned_scale import LearnedScale
-from neurde.solver.lbm.collisions.learned.learned_collisions import LearnedCollisionBase
-from neurde.solver.lbm.collisions.learned_relaxation_rate.learned_relaxation_rate import (
-    LearnedRelaxationRate,
 )
 
 if TYPE_CHECKING:
@@ -89,10 +85,7 @@ def get_collision(
                 [f"({t}, {m})" for t, m in list_collision_types()],
             )
         )
-    if not issubclass(
-        cls,
-        LearnedScale | LearnedRelaxationRate | LearnedCollisionBase,
-    ):
+    if not issubclass(cls, LearnedComponent):
         return cls(config, context=context, logger=logger, lattices=lattices)
     if lattice_config is None:
         raise ValueError(
@@ -100,14 +93,9 @@ def get_collision(
             "pass lattice_config"
         )
     logger.info(f"Building learned collision {key}")
-    return cls(
-        config,
-        context=context,
-        logger=logger,
-        lattices=lattices,
-        lattice_config=lattice_config,
-        site=site,
-    )
+    # Every learned family's base takes where its checkpoints go and what they record.
+    learned: dict[str, Any] = {"lattice_config": lattice_config, "site": site}
+    return cls(config, context=context, logger=logger, lattices=lattices, **learned)
 
 
 # The built-in entries register as the package is imported, so a registry that a
