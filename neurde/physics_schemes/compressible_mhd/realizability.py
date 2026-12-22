@@ -81,35 +81,27 @@ class MhdRealizability(Realizability):
 
     @override
     def flux(self, state: State, axis: int) -> dict[str, Tensor]:
-        density, momentum = state["density"], state["momentum_density"]
+        momentum = state["momentum_density"]
         magnetic, psi = state["magnetic_field"], state["psi"]
-        energy = state["energy_density"]
         parameters = self.physics.physics_parameters
         internal = self.physics.numeric.clamp_floor(self.internal_energy(state))
         pressure = (parameters.specific_heat_ratio - 1.0) * internal
-        velocity = momentum / self.physics.numeric.clamp_floor(density)
-        magnetic_energy = 0.5 * (magnetic * magnetic).sum(dim=1, keepdim=True)
-        along_u = velocity[:, axis : axis + 1]
-        along_b = magnetic[:, axis : axis + 1]
-        induction = (velocity * magnetic).sum(dim=1, keepdim=True)
-        diagonal = torch.zeros_like(momentum)
-        diagonal[:, axis] = 1.0
+        velocity = momentum / self.physics.numeric.clamp_floor(state["density"])
+        # The flux functions take the state's own energy and momentum, not values
+        # rebuilt from a floored pressure. The energy of psi is not the gas's.
+        energy = state["energy_density"] - parameters.psi_energy_factor * psi * psi
         return {
             "density": momentum[:, axis : axis + 1],
-            "momentum_density": momentum * along_u
-            + (pressure + magnetic_energy) * diagonal
-            - magnetic * along_b,
-            "energy_density": (
-                energy
-                - parameters.psi_energy_factor * psi * psi
-                + pressure
-                + magnetic_energy
-            )
-            * along_u
-            - along_b * induction
-            + psi * along_b,
-            "magnetic_field": magnetic * along_u - velocity * along_b + psi * diagonal,
-            "psi": parameters.cleaning_speed * parameters.cleaning_speed * along_b,
+            "momentum_density": self.physics.momentum_flux(
+                momentum, velocity, pressure, magnetic, axis
+            ),
+            "energy_density": self.physics.energy_flux(
+                energy, pressure, velocity, magnetic, axis, psi=psi
+            ),
+            "magnetic_field": self.physics.magnetic_field_flux(
+                velocity, magnetic, axis, psi=psi
+            ),
+            "psi": self.physics.psi_flux(magnetic, parameters.cleaning_speed, axis),
         }
 
     @override

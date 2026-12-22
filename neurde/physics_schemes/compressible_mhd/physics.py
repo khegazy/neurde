@@ -335,12 +335,12 @@ class CompressibleMhd(
         """
         velocity = variables["velocity"]
         pressure, field = variables["pressure"], variables["magnetic_field"]
-        magnetic = 0.5 * (field * field).sum(dim=1, keepdim=True)
         energy = (
             pressure / (specific_heat_ratio - 1.0)
             + 0.5 * variables["density"] * (velocity * velocity).sum(1, keepdim=True)
-            + magnetic
+            + 0.5 * (field * field).sum(dim=1, keepdim=True)
         )
+        psi = None if psi_energy_factor is None else variables["psi"]
         match order:
             case 0:
                 if psi_energy_factor is None:
@@ -348,11 +348,15 @@ class CompressibleMhd(
                 psi = variables["psi"]
                 return energy + psi_energy_factor * psi * psi
             case 1:
-                induction = (velocity * field).sum(dim=1, keepdim=True)
-                flux = (energy + pressure + magnetic) * velocity - field * induction
-                if psi_energy_factor is None:
-                    return flux
-                return flux + variables["psi"] * field
+                return torch.cat(
+                    [
+                        CompressibleMhd.energy_flux(
+                            energy, pressure, velocity, field, axis, psi=psi
+                        )
+                        for axis in range(velocity.shape[1])
+                    ],
+                    dim=1,
+                )
             case _:
                 raise ValueError(f"energy_moment has no order {order}")
 
@@ -383,17 +387,19 @@ class CompressibleMhd(
             case 0:
                 return momentum
             case 1:
-                field = variables["magnetic_field"]
-                total_pressure = variables["pressure"] + 0.5 * (field * field).sum(
-                    dim=1, keepdim=True
+                return torch.stack(
+                    [
+                        CompressibleMhd.momentum_flux(
+                            momentum,
+                            velocity,
+                            variables["pressure"],
+                            variables["magnetic_field"],
+                            axis,
+                        )
+                        for axis in range(velocity.shape[1])
+                    ],
+                    dim=2,
                 )
-                flux = torch.einsum(
-                    "bk...,ba...->bka...", momentum, velocity
-                ) - torch.einsum("bk...,ba...->bka...", field, field)
-                n = velocity.shape[1]
-                identity = torch.eye(n).to(velocity)
-                identity = identity.view(1, n, n, *[1] * (velocity.ndim - 2))
-                return flux + total_pressure.unsqueeze(1) * identity
             case _:
                 raise ValueError(f"momentum_moment has no order {order}")
 
@@ -427,16 +433,16 @@ class CompressibleMhd(
             case 0:
                 return field
             case 1:
-                velocity = variables["velocity"]
-                flux = torch.einsum(
-                    "bk...,ba...->bka...", field, velocity
-                ) - torch.einsum("bk...,ba...->bka...", velocity, field)
-                if not cleaning:
-                    return flux
-                n = field.shape[1]
-                identity = torch.eye(n).to(field)
-                identity = identity.view(1, n, n, *[1] * (field.ndim - 2))
-                return flux + variables["psi"].unsqueeze(1) * identity
+                psi = variables["psi"] if cleaning else None
+                return torch.stack(
+                    [
+                        CompressibleMhd.magnetic_field_flux(
+                            variables["velocity"], field, axis, psi=psi
+                        )
+                        for axis in range(field.shape[1])
+                    ],
+                    dim=2,
+                )
             case _:
                 raise ValueError(f"magnetic_field_moment has no order {order}")
 
@@ -464,13 +470,125 @@ class CompressibleMhd(
         Raises:
             ValueError: If the order is not 0 or 1.
         """
+        field = variables["magnetic_field"]
         match order:
             case 0:
                 return variables["psi"]
             case 1:
-                return cleaning_speed * cleaning_speed * variables["magnetic_field"]
+                return torch.cat(
+                    [
+                        CompressibleMhd.psi_flux(field, cleaning_speed, axis)
+                        for axis in range(field.shape[1])
+                    ],
+                    dim=1,
+                )
             case _:
                 raise ValueError(f"psi_moment has no order {order}")
+
+    @staticmethod
+    def momentum_flux(
+        momentum: Tensor,
+        velocity: Tensor,
+        pressure: Tensor,
+        field: Tensor,
+        axis: int,
+    ) -> Tensor:
+        """
+        Return ``rho u u_a + (p + |B|^2 / 2) e_a - B B_a``, the momentum flux.
+
+        Args:
+            momentum: ``rho u``.
+            velocity: ``u``.
+            pressure: The gas pressure.
+            field: The magnetic field ``B``.
+            axis: The spatial axis of the flux.
+
+        Returns:
+            The flux, shaped like the variable.
+        """
+        total_pressure = pressure + 0.5 * (field * field).sum(dim=1, keepdim=True)
+        diagonal = torch.zeros_like(momentum)
+        diagonal[:, axis] = 1.0
+        return (
+            momentum * velocity[:, axis : axis + 1]
+            - field * field[:, axis : axis + 1]
+            + total_pressure * diagonal
+        )
+
+    @staticmethod
+    def energy_flux(
+        energy: Tensor,
+        pressure: Tensor,
+        velocity: Tensor,
+        field: Tensor,
+        axis: int,
+        *,
+        psi: Tensor | None = None,
+    ) -> Tensor:
+        """
+        Return ``(E + p + |B|^2 / 2) u_a - B_a (u . B)``, plus ``psi B_a``.
+
+        Args:
+            energy: ``E``, the energy of the gas and the field, without that of ``psi``.
+            pressure: The gas pressure.
+            velocity: ``u``.
+            field: The magnetic field ``B``.
+            axis: The spatial axis of the flux.
+            psi: The cleaning scalar, or ``None`` with none.
+
+        Returns:
+            The flux, shaped like the variable.
+        """
+        magnetic = 0.5 * (field * field).sum(dim=1, keepdim=True)
+        along_field = field[:, axis : axis + 1]
+        induction = (velocity * field).sum(dim=1, keepdim=True)
+        flux = (energy + pressure + magnetic) * velocity[:, axis : axis + 1]
+        flux = flux - along_field * induction
+        return flux if psi is None else flux + psi * along_field
+
+    @staticmethod
+    def magnetic_field_flux(
+        velocity: Tensor,
+        field: Tensor,
+        axis: int,
+        *,
+        psi: Tensor | None = None,
+    ) -> Tensor:
+        """
+        Return ``B u_a - u B_a``, plus ``psi e_a``, the induction flux.
+
+        Args:
+            velocity: ``u``.
+            field: The magnetic field ``B``.
+            axis: The spatial axis of the flux.
+            psi: The cleaning scalar, or ``None`` with none.
+
+        Returns:
+            The flux, shaped like the variable.
+        """
+        flux = (
+            field * velocity[:, axis : axis + 1] - velocity * field[:, axis : axis + 1]
+        )
+        if psi is None:
+            return flux
+        diagonal = torch.zeros_like(field)
+        diagonal[:, axis] = 1.0
+        return flux + psi * diagonal
+
+    @staticmethod
+    def psi_flux(field: Tensor, cleaning_speed: Tensor, axis: int) -> Tensor:
+        """
+        Return ``c_h^2 B_a``, the flux of the cleaning scalar.
+
+        Args:
+            field: The magnetic field ``B``.
+            cleaning_speed: The speed ``c_h`` of the cleaning waves.
+            axis: The spatial axis of the flux.
+
+        Returns:
+            The flux, shaped like the variable.
+        """
+        return cleaning_speed * cleaning_speed * field[:, axis : axis + 1]
 
     # -------------------------------------------------------------------------------- #
     #                                    RELAXATION                                    #
