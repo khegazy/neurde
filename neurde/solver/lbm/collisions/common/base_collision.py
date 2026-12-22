@@ -340,3 +340,21 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             The time scale ``tau`` of each cell, in lattice time.
         """
         return fields.mesoscopic["time_scale"]
+
+    def network_flops(self, n_cells: int) -> int:
+        """
+        Return the FLOPs of one pass of the collision's network over *n_cells* cells.
+
+        The training estimate (``neurde.training.flops``) counts them under
+        ``collision/<type>_<method>``. A realization with a network writes the count of
+        its network. The default, for a collision with no network or one that is not
+        counted, is zero.
+
+        Args:
+            n_cells: The number of cells, summed over the batch.
+
+        Returns:
+            The FLOPs.
+        """
+        del n_cells
+        return 0

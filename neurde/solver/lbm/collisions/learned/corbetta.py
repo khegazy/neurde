@@ -37,7 +37,7 @@ uniform draw, which is the default of the reference (Keras).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import torch
 from torch import Tensor, nn
@@ -48,6 +48,7 @@ from neurde.config.common.lattice import LatticeConfig
 from neurde.context.numeric import Numeric
 from neurde.fields import Fields
 from neurde.lattice.isometry import Isometry
+from neurde.simulation.flop_formulas import dense_net_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.learned.learned_collisions import LearnedCollisionBase
 from neurde.utils.ml.layers import get_activation
@@ -259,3 +260,18 @@ class Corbetta(LearnedCollisionBase[CorbettaCollision]):
         fields.dists[f"{dist_label}_collided"] = self.networks[dist_label](
             fields.dists[dist_label]
         )
+
+    @override
+    def network_flops(self, n_cells: int) -> int:
+        """The FLOPs of every network, once per isometry it averages over."""
+        # Each network runs on every cell once per isometry. The averaging and the
+        # moment correction are not counted.
+        flops = 0
+        for network in self.networks.values():
+            assert isinstance(network, LearnedRelaxation)
+            n_nodes = network.perms.shape[1]
+            flops += dense_net_flops(
+                [n_nodes, *self.config.hidden, n_nodes],
+                n_samples=n_cells * network.n_images,
+            )
+        return flops

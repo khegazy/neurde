@@ -151,4 +151,27 @@ def test_the_corbetta_collision_counts_each_network_once_per_image_of_a_cell(
     estimate = TrainingFlopEstimator(solver, "solver", dataset, 1).estimate()
 
     assert list(collision.networks) == ["F", "G"]
-    assert estimate.components == {"collision/corbetta": expected}
+    assert estimate.components == {"collision/learned_corbetta": expected}
+
+
+def test_a_deq_collision_is_counted_at_the_iteration_limit_it_runs(
+    tmp_path: Path,
+) -> None:
+    """A DEQ whose config states no limit runs the limit its module sets (30), and the
+    estimate counts that one, not a default of its own."""
+    dataset = tiny_dataset(
+        "testing/minimal_entropic",
+        "case.discretization.spatial.grid=[8,8]",
+        steps=6,
+        tmp_path=tmp_path,
+    )
+
+    def forward(limit: str) -> int:
+        model = standalone_collision_for(
+            "testing/minimal_entropic",
+            "model=entropic_deq_mlp",
+            f"model.collision.deq_max_iterations={limit}",
+        )
+        return TrainingFlopEstimator(model, "collision", dataset, 1).estimate().forward
+
+    assert forward("null") == forward("30") > forward("10") > 0

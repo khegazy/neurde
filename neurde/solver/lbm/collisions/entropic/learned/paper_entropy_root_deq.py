@@ -61,6 +61,7 @@ from neurde.config.common.lattice import LatticeConfig
 from neurde.constants import ELBM_BGK_ALPHA
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec
+from neurde.simulation.flop_formulas import estimate_entropy_root_deq_forward_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.solver.lbm.collisions.entropic.learned.deq_jac import (
@@ -456,3 +457,15 @@ class PaperEntropyRootDEQ(LearnedEntropicBGK[EntropicPaperEntropyRootDEQCollisio
         fields.mesoscopic["entropic_scale"] = alpha
         fields.mesoscopic["h_pre"] = problem.H_pre
         fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, alpha)
+
+    @override
+    def network_flops(self, n_cells: int) -> int:
+        """The FLOPs of one encode and of the update at each iteration of the solve."""
+        return estimate_entropy_root_deq_forward_flops(
+            in_channels=self.input_feature_channels(),
+            hidden_dim=self.hidden_dim,
+            num_layers=self.num_layers,
+            n_spatial_points=n_cells,
+            lattice_q=self.lattice.Q,
+            deq_max_iterations=self.max_iterations,
+        )

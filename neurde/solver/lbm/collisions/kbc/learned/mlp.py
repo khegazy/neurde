@@ -21,7 +21,7 @@ from neurde.simulation.flop_formulas import dense_net_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
-from neurde.utils.ml.layers import DenseNet
+from neurde.utils.ml.layers import DenseNet, resolve_layer_widths
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -101,12 +101,17 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
             mlp_output = self.mlp_model(flat_features)
         gamma = self.chart(mlp_output[:, 0]).reshape(*features.shape[:-1], 1)
 
-        widths = list(self.config.layer_widths)
-        if widths and widths[0] == -1:
-            widths[0] = self.input_feature_channels()
         add_simulation_flops(
             self,
             "collision/kbc_mlp",
-            dense_net_flops(widths, n_samples=max(1, flat_features.shape[0])),
+            self.network_flops(max(1, flat_features.shape[0])),
         )
         fields.mesoscopic["entropic_scale"] = torch.movedim(gamma, -1, 1)
+
+    @override
+    def network_flops(self, n_cells: int) -> int:
+        """The FLOPs of the dense network on *n_cells* cells."""
+        widths = resolve_layer_widths(
+            self.config.layer_widths, self.input_feature_channels()
+        )
+        return dense_net_flops(widths, n_samples=n_cells)

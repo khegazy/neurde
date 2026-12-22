@@ -422,7 +422,8 @@ class FixedScale(EntropicBGK[EntropicFixedScaleCollision]):
 
 The scale has shape `(batch, 1, *grid)`, one value for each cell. A learned realization extends `LearnedEntropicBGK`
 instead and writes `predict_scale`, which takes the features after the front end and the mask of the cells where the
-network acts.
+network acts. It also writes `network_flops(n_cells)`, the FLOPs of its network on that many cells, which the training
+FLOP estimate reports under `collision/<type>_<method>`. The default of `BaseCollision` counts none.
 
 A case now names both as it names a built-in. `collision` takes `{type: tempered_bgk}`, or
 `{type: entropic, method: fixed_scale, scale: 1.5}`. In the run of [Use it](#use-it), the second relaxes with

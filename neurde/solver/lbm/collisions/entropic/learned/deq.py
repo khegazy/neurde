@@ -31,6 +31,7 @@ from neurde.constants import ELBM_BGK_ALPHA
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec
 from neurde.kinetic.entropy import boltzmann_h
+from neurde.simulation.flop_formulas import estimate_deq_forward_flops
 from neurde.solver.base.compile_layout import CompileLayout
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
@@ -453,3 +454,16 @@ class DEQ(LearnedEntropicBGK[EntropicDEQCollision]):
         fields.mesoscopic["entropic_scale"] = alpha
         fields.mesoscopic["h_pre"] = H_pre
         fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, alpha)
+
+    @override
+    def network_flops(self, n_cells: int) -> int:
+        """The FLOPs of the update network at each iteration of the solve."""
+        # The update network reads the features and the three hints.
+        return estimate_deq_forward_flops(
+            resolve_layer_widths(
+                self.config.layer_widths, self.input_feature_channels() + 3
+            ),
+            n_spatial_points=n_cells,
+            lattice_q=self.lattice.Q,
+            deq_max_iterations=self.max_iterations,
+        )

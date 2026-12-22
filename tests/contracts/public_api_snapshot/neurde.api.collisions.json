@@ -36,6 +36,7 @@
    "input_feature_channels": "(self) -> int",
    "lattice": "property(self) -> Lattice",
    "measuring": "(self, fields: Fields, state_equilibrium: Tensor | None = None) -> Generator[None]",
+   "network_flops": "(self, n_cells: int) -> int",
    "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool) -> None",
    "scoped_variables": "classmethod(cls, *, spatial_ndim: int, dist_labels: tuple[str, ...] | list[str], observable_labels: tuple[str, ...] | list[str] = (), mesoscopic_labels: tuple[str, ...] | list[str] = ()) -> VariableCatalog",
    "step_diagnostics": "(self, fields: Fields) -> PendingSample | None"

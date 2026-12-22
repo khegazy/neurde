@@ -21,18 +21,6 @@ from typing import TYPE_CHECKING, Any
 import torch.nn as nn
 from torch.nn.parallel import DistributedDataParallel
 
-from neurde.config.collisions.entropic.learned.deq import EntropicDEQCollision
-from neurde.config.collisions.entropic.learned.entropy_root_deq import (
-    EntropicEntropyRootDEQCollision,
-)
-from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
-from neurde.config.collisions.entropic.learned.native_deq import (
-    EntropicNativeDEQCollision,
-)
-from neurde.config.collisions.entropic.learned.paper_entropy_root_deq import (
-    EntropicPaperEntropyRootDEQCollision,
-)
-from neurde.config.collisions.kbc.learned.mlp import KBCMLPCollision
 from neurde.config.components.closure_base import ClosureConfig
 from neurde.config.components.training import FlopEstimateConfig
 from neurde.equilibrium_closures.base_equilibrium import BaseEquilibrium
@@ -41,23 +29,11 @@ from neurde.simulation.access import solver_of
 from neurde.simulation.flop_formulas import (
     branch_flop_log_metrics,
     count_parameters,
-    dense_net_flops,
-    estimate_deq_forward_flops,
-    estimate_entropy_root_deq_forward_flops,
     learned_closure_cfg_with_resolved_vit_channels,
     learned_closure_forward_flops,
 )
 from neurde.solver.base import KineticSolver
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.solver.lbm.collisions.common.learned_scale import LearnedScale
-from neurde.solver.lbm.collisions.entropic.learned.entropy_root_deq import (
-    EntropyRootDEQ,
-)
-from neurde.solver.lbm.collisions.entropic.learned.native_deq import NativeDEQ
-from neurde.solver.lbm.collisions.entropic.learned.paper_entropy_root_deq import (
-    PaperEntropyRootDEQ,
-)
-from neurde.solver.lbm.collisions.learned.corbetta import Corbetta, LearnedRelaxation
 from neurde.solver.lbm.solver import LBMSolver
 from neurde.solver.surrogate.network import NetworkSurrogate
 
@@ -415,85 +391,14 @@ class TrainingFlopEstimator:
         return total, components
 
     def _learned_collision_forward(self, core: object) -> tuple[int, dict[str, int]]:
-        components: dict[str, int] = {}
-        if isinstance(core, Corbetta):
-            # The network of each population runs on every cell once per isometry it
-            # averages over. The averaging and the moment correction are not counted.
-            f = 0
-            for network in core.networks.values():
-                assert isinstance(network, LearnedRelaxation)
-                n_images, n_nodes = network.perms.shape
-                f += dense_net_flops(
-                    [n_nodes, *core.config.hidden, n_nodes],
-                    n_samples=self.n_spatial_points * n_images,
-                )
-            components["collision/corbetta"] = f
-            return f, components
-        if not isinstance(core, LearnedScale):
-            return 0, components
-
-        cfg = core.config
-        if isinstance(core, EntropyRootDEQ | PaperEntropyRootDEQ) and isinstance(
-            cfg, EntropicEntropyRootDEQCollision | EntropicPaperEntropyRootDEQCollision
-        ):
-            # The module resolved the config's defaults when it was built.
-            f = estimate_entropy_root_deq_forward_flops(
-                in_channels=core.input_feature_channels(),
-                hidden_dim=core.hidden_dim,
-                num_layers=core.num_layers,
-                n_spatial_points=self.n_spatial_points,
-                lattice_q=self.lattice_q,
-                deq_max_iterations=core.max_iterations,
-            )
-            components["collision/entropic_entropy_root_deq"] = f
-            return f, components
-
-        if isinstance(core, NativeDEQ) and isinstance(cfg, EntropicNativeDEQCollision):
-            f = estimate_entropy_root_deq_forward_flops(
-                in_channels=core.input_feature_channels(),
-                hidden_dim=cfg.hidden_dim,
-                num_layers=cfg.num_layers,
-                n_spatial_points=self.n_spatial_points,
-                lattice_q=self.lattice_q,
-                deq_max_iterations=cfg.solver.max_iterations,
-            )
-            components["collision/entropic_native_deq"] = f
-            return f, components
-
-        if isinstance(cfg, EntropicDEQCollision):
-            widths = list(cfg.layer_widths)
-            in_ch = widths[0]
-            if in_ch == -1:
-                # Classic DEQ concatenates three physics hints onto features.
-                in_ch = core.input_feature_channels() + 3
-            layers = [in_ch, *list(widths[1:])]
-            f = estimate_deq_forward_flops(
-                layers,
-                n_spatial_points=self.n_spatial_points,
-                lattice_q=self.lattice_q,
-                deq_max_iterations=int(
-                    cfg.deq_max_iterations if cfg.deq_max_iterations is not None else 10
-                ),
-            )
-            components["collision/entropic_deq"] = f
-            return f, components
-
-        if isinstance(cfg, EntropicMLPCollision | KBCMLPCollision):
-            widths = list(cfg.layer_widths)
-            in_ch = widths[0]
-            if in_ch == -1:
-                in_ch = core.input_feature_channels()
-            layers = [in_ch, *list(widths[1:])]
-            f = dense_net_flops(layers, n_samples=self.n_spatial_points)
-            key = (
-                "collision/kbc_mlp"
-                if isinstance(cfg, KBCMLPCollision)
-                else "collision/entropic_mlp"
-            )
-            components[key] = f
-            return f, components
-
-        return 0, components
+        """The FLOPs of a collision's network, under ``collision/<type>_<method>``."""
+        if not isinstance(core, BaseCollision):
+            return 0, {}
+        f = core.network_flops(self.n_spatial_points)
+        if not f:
+            return 0, {}
+        config = core.config
+        return f, {f"collision/{config.type.lower()}_{config.method}": f}
 
     def estimate(self) -> FlopBreakdown:
         """
