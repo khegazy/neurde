@@ -12,15 +12,12 @@ from __future__ import annotations
 from typing import Literal
 
 from neurde.config.collisions.common.base_collision import COLLISION_CONFIGS
-from neurde.config.collisions.entropic.entropic import (
-    EntropicBGKCollision,
-    LearnedStabilizerConfig,
-)
+from neurde.config.collisions.entropic.entropic import LearnedEntropicBGKCollision
 
 
 @COLLISION_CONFIGS.register
-class EntropicCNNCollision(LearnedStabilizerConfig, EntropicBGKCollision):
-    """The CNN-based stabilizer scaling."""
+class EntropicCNNCollision(LearnedEntropicBGKCollision):
+    """The entropic collision whose scale a CNN predicts."""
 
     # The method that selects this class in ``COLLISION_CONFIGS``, with its type.
     method: Literal["cnn"] = "cnn"

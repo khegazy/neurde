@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Training-time field visualization: the closure and stabilizer pretrain snapshots.
+Training-time field visualization: the closure and collision pretrain snapshots.
 
 A snapshot plots the prediction of the model in training next to its target for one
 validation sample. This module slices the two into plottable arrays and draws them. It
@@ -119,18 +119,18 @@ def default_training_viz_variables(
     """
     Return the default snapshot fields from the train dataset for a model type.
 
-    A stabilizer plots the keys of ``target_mesoscopic`` when the dataset has some, and
+    A collision plots the keys of ``target_mesoscopic`` when the dataset has some, and
     ``entropic_scale`` otherwise. Any other type plots the entries of ``target_dists``.
 
     Args:
         dataset: The supervised training dataset.
-        model_type: The type of the model in training. ``"stabilizer"`` selects the
+        model_type: The type of the model in training. ``"collision"`` selects the
             mesoscopic targets.
 
     Returns:
         The field keys.
     """
-    if model_type == "stabilizer":
+    if model_type == "collision":
         meso = getattr(dataset, "target_mesoscopic", None) or {}
         if isinstance(meso, dict) and meso:
             return list(meso.keys())

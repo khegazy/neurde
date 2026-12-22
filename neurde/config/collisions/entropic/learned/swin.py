@@ -12,15 +12,12 @@ from __future__ import annotations
 from typing import Literal
 
 from neurde.config.collisions.common.base_collision import COLLISION_CONFIGS
-from neurde.config.collisions.entropic.entropic import (
-    EntropicBGKCollision,
-    LearnedStabilizerConfig,
-)
+from neurde.config.collisions.entropic.entropic import LearnedEntropicBGKCollision
 
 
 @COLLISION_CONFIGS.register
-class EntropicSwinCollision(LearnedStabilizerConfig, EntropicBGKCollision):
-    """The Swin Transformer-based stabilizer scaling."""
+class EntropicSwinCollision(LearnedEntropicBGKCollision):
+    """The entropic collision whose scale a Swin Transformer predicts."""
 
     # The method that selects this class in ``COLLISION_CONFIGS``, with its type.
     method: Literal["swin"] = "swin"

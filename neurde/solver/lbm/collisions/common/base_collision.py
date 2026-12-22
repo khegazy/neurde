@@ -1,24 +1,34 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Define BaseCollision, the interface that every collision implements.
+Define BaseCollision, the interface and the backbone of every collision.
 
 The class carries the flags that tell the solver what to hand a collision and what the
-collision refuses. Every family folder under ``collisions/`` subclasses it, so it sits in
-``common/``. A separate file lets ``collision_registry.py`` import it.
+collision refuses. It also holds what a collision that sets a scale or learns needs: the
+input spec, the view of the physics parameters, the table of the names it touches when it
+trains alone and the bracket in which it measures. Every family folder under
+``collisions/`` subclasses it, so it sits in ``common/``. A separate file lets
+``collision_registry.py`` import it.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, ClassVar
+from collections.abc import Generator, Mapping
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, ClassVar
 
 import torch
 
+from neurde.calculators import ChannelDims
 from neurde.fields import Fields
+from neurde.fields.variables.catalog import VariableCatalog
 from neurde.fields.variables.reads import ReadsVariables
+from neurde.fields.variables.scoped import component_variables
+from neurde.fields.variables.spec import population
 from neurde.kinetic.populations import Relaxes
 from neurde.normalization import Normalize
+from neurde.physics_schemes.base.physics_parameters import PhysicsParametersView
+from neurde.solver.base.input_spec import InputSpec, resolve_input_spec
 
 if TYPE_CHECKING:
     from neurde.config.collisions.common.base_collision import CollisionConfigBase
@@ -26,15 +36,17 @@ if TYPE_CHECKING:
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
     from neurde.obstacles.case_obstacles import CaseObstacles
-    from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
+    from neurde.simulation.metrics import PendingSample
 
 
 class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     """
     The interface of a collision, which relaxes populations toward their equilibrium.
 
-    The solver builds one collision per run, binds a stabilizer to it and calls it once
-    for each population that it relaxes.
+    The solver builds one collision per run and calls it once for each population that
+    it relaxes. A family that sets a scale (the entropic collision, KBC) measures it
+    inside :meth:`measuring`, from the features that :meth:`build_features` builds when
+    it learns.
 
     The run's device, precision and guards (``numeric``), its ``context``, the step
     statistics and the declaration of the collision's variables come from
@@ -47,8 +59,8 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         logger: The process log of the run.
         lattices: The velocity sets that the populations live on, by label. The
             components of a vector population appear too, because the solver collides
-            them one at a time. Only a collision that works in moments of the
-            populations (MRT, KBC) reads them. ``None`` means no lattice.
+            them one at a time. A collision that works in moments of the populations
+            (MRT, KBC) or measures a scale reads them. ``None`` means no lattice.
     """
 
     relaxes: Relaxes = "all"
@@ -62,7 +74,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     """
     reads_state_equilibrium: ClassVar[bool] = False
     """
-    Whether the collision or its stabilizer measures the departure.
+    Whether the collision measures the departure.
 
     The departure is that from equilibrium (the entropic collision, KBC and MRT measure
     it). On a forced step the solver then gives the collision ``state_equilibrium``, the
@@ -72,13 +84,17 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     config: ConfigT
     mass_label: str
     """The label of the mass population of the physics, ``F`` in most of them."""
-    stabilizer: BaseStabilizer[Any] | None
+    physics_parameters: PhysicsParametersView
     """
-    The model that sets the scale this collision relaxes with, numeric or learned.
+    The live view of the parameters of the physics.
 
-    The solver binds it once the collision is built (:meth:`bind_stabilizer`). BGK and
-    MRT never call it.
+    Frame conversion replaces the frozen object, so a snapshot taken at build would go
+    stale.
     """
+    input_spec: InputSpec
+    """The populations and observables that the collision reads, from its config."""
+    field_catalog: VariableCatalog
+    """The names the collision touches when it trains alone (:meth:`scoped_variables`)."""
 
     def __init__(
         self,
@@ -92,30 +108,164 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         self.config = config
         self.lattices = dict(lattices or {})
         self.mass_label = context.physics_cls.populations.mass_label
-        self.stabilizer = None
+        self.physics_parameters = PhysicsParametersView(context)
+        # A config with no input fields (BGK, MRT) gives an empty spec.
+        self.input_spec = resolve_input_spec(config)
+        observable_labels = tuple(
+            dict.fromkeys(
+                (*self.input_spec.input_observables, *self.physics_parameters.keys())
+            )
+        )
+        self.field_catalog = type(self).scoped_variables(
+            spatial_ndim=context.grid.D,
+            dist_labels=self.input_spec.input_dists,
+            observable_labels=observable_labels,
+        )
         self.declare_units()
 
-    def bind_stabilizer(self, stabilizer: BaseStabilizer[Any]) -> None:
+    @property
+    def lattice(self) -> Lattice:
+        """The velocity set of the mass population, which a scale is measured on."""
+        return self.lattices[self.mass_label]
+
+    @classmethod
+    def scoped_variables(
+        cls,
+        *,
+        spatial_ndim: int,
+        dist_labels: tuple[str, ...] | list[str],
+        observable_labels: tuple[str, ...] | list[str] = (),
+        mesoscopic_labels: tuple[str, ...] | list[str] = (),
+    ) -> VariableCatalog:
         """
-        Hand the collision the model that sets its scale.
+        Return the names that a collision of this class can touch when it trains alone.
+
+        The collision has no table of a run to declare against. The catalog holds what
+        the collision reads: the populations, the observables, the time scale and the
+        post-collision populations. It also holds what the collision writes
+        (:meth:`variables`). That is the scale, and a residual or an iteration count where
+        the collision reports one.
 
         Args:
-            stabilizer: The stabilizer, numeric or learned.
+            spatial_ndim: The number of spatial dimensions.
+            dist_labels: The labels of the populations that the collision reads.
+            observable_labels: The labels of the observables that the collision reads.
+            mesoscopic_labels: The labels of mesoscopic variables to add to the
+                ``time_scale`` and the momentum time scale.
+
+        Returns:
+            The catalog of the variables that the collision reads and writes.
         """
-        self.stabilizer = stabilizer
+        collided = tuple(
+            population(f"{label}_collided", owner=cls.__name__, record=False)
+            for label in dist_labels
+            if not label.endswith("eq")
+        )
+        return component_variables(
+            spatial_ndim=spatial_ndim,
+            dist_labels=dist_labels,
+            observable_labels=observable_labels,
+            mesoscopic_labels=("time_scale", "momentum_time_scale", *mesoscopic_labels),
+        ).with_variables(*collided, *cls.variables(spatial_ndim))
+
+    @contextmanager
+    def measuring(
+        self, fields: Fields, state_equilibrium: torch.Tensor | None = None
+    ) -> Generator[None]:
+        """
+        Hold *fields* in the frame in which the collision measures its scale.
+
+        A force shifts the observables that the equilibrium of the collision is built
+        from. The half steps of a mass or force source do this. So ``Feq - F`` carries a
+        moment defect of half the source. An entropy balance would read the defect as
+        nonequilibrium. An ELBM path length and a learned scale are two such balances.
+        The caller that has the equilibrium of the moments of the populations hands it in
+        as *state_equilibrium*, and the body sees it in place of ``Feq``. The bracket
+        also normalizes the fields, which converts a training batch from the units of the
+        case and nothing inside a run. On exit it denormalizes and puts the ``Feq`` of the
+        carrier back, for the collision to relax toward.
+
+        Args:
+            fields: The run's fields.
+            state_equilibrium: The equilibrium of the moments of the populations, or
+                ``None`` to use ``Feq`` of the carrier.
+
+        Yields:
+            Nothing. The body measures on *fields*.
+        """
+        collision_equilibrium = (
+            fields.dists["Feq"] if state_equilibrium is not None else None
+        )
+        if state_equilibrium is not None:
+            fields.dists["Feq"] = state_equilibrium
+        try:
+            applied = self.normalize(fields)
+            try:
+                yield
+            finally:
+                self.denormalize(fields, applied)
+        finally:
+            if collision_equilibrium is not None:
+                fields.dists["Feq"] = collision_equilibrium
+
+    def input_feature_channels(self) -> int:
+        """
+        Count the channels of the concatenated input feature tensor.
+
+        Returns:
+            The number of channels.
+        """
+        return self.input_spec.feature_channels(
+            ChannelDims(D=self.context.grid.D, Q=self.lattice.Q)
+        )
+
+    def build_features(self, fields: Fields) -> torch.Tensor:
+        """
+        Build the learned input of *fields*, before any front end.
+
+        Args:
+            fields: The run's fields.
+
+        Returns:
+            The feature tensor, shape ``(batch, channels, *grid)``, in the precision of the
+            carrier, on the run's device.
+        """
+        features = self.input_spec.build_features(
+            fields,
+            solver=self,
+            parameters=self.physics_parameters,
+            component=type(self).__name__,
+        )
+        return features.to(device=self.numeric.device)
 
     def bind_periodic_axes(self, periodic_axes: frozenset[int]) -> None:
         """
-        Tell the stabilizer which axes of the grid wrap.
+        Tell the collision which axes of the grid wrap.
 
-        A stabilizer that reads the neighbours of a cell takes this. A collision without
-        a stabilizer ignores the call.
+        A collision that reads the neighbours of a cell overrides this. By default it
+        ignores the call.
 
         Args:
             periodic_axes: The indices of the grid axes that are periodic.
         """
-        if self.stabilizer is not None:
-            self.stabilizer.bind_periodic_axes(periodic_axes)
+        del periodic_axes
+
+    def step_diagnostics(self, fields: Fields) -> PendingSample | None:
+        """
+        Return how hard the collision worked on this step, for the run's statistics.
+
+        The sample stays on the device. The method reads the fields that the step wrote.
+        It runs eagerly after the step, so it is not part of the compiled step. The
+        default reports nothing. The piecewise entropic collision reports its bands.
+
+        Args:
+            fields: The run's fields, after the step.
+
+        Returns:
+            The pending sample, or ``None`` when the collision reports none.
+        """
+        del fields
+        return None
 
     def require_domain(
         self,
@@ -170,10 +320,10 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         """
         Return the time scale this collision applied, per cell, in the current step.
 
-        The scale is the one after any stabilizer. It differs from
+        The scale is the one that the collision relaxes with. It differs from
         ``fields.mesoscopic["time_scale"]``, which holds the ``tau`` that the closures and
-        the floor left before the stabilizer. The two are the same when the collision has
-        no stabilizer.
+        the floor left, when the collision sets a scale of its own. The two are the same
+        for BGK.
 
         A population source needs this scale for its ``1 - 1/(2 tau)`` prefactor. Take a
         collision of rate ``omega`` and a source built with ``omega_s``. The delivered

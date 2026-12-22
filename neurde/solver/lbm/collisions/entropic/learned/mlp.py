@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold MLP, the learned stabilizer that predicts the scale with a dense network.
+Hold MLP, the learned entropic collision that predicts the scale with a dense network.
 
 The model registers as ``mlp``. Each network architecture has its own file under
 ``learned/``, and ``collisions/plugins.py`` imports this one.
@@ -21,34 +21,35 @@ from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import stabilizer_mlp_flops
 from neurde.simulation.flops import add_simulation_flops
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    LearnedStabilizer,
-)
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.utils.ml.layers import DenseNet
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
 
 
 @register_collision("entropic", method="mlp")
-class MLP(LearnedStabilizer[EntropicMLPCollision]):
+class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
     """
-    The stabilizer that predicts the scale ``alpha`` of each cell with an MLP.
+    The learned entropic collision that predicts ``alpha`` of each cell with an MLP.
 
     The network acts on the features of one cell at a time. When the config sets a filter,
     the network runs only where the filter is true. The other cells keep ``alpha_init``,
     which is BGK.
 
     Args:
-        model_config: The configuration of the MLP model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        site: Where the model keeps its checkpoints. The default keeps none.
-        logger: The process log of the run.
+        config: The configuration of the MLP model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+        lattice_config: The configuration of the lattice, which the checkpoints
+            record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
     """
 
     compile_targets: ClassVar[tuple[str, ...]] = ("mlp_model",)
@@ -59,23 +60,23 @@ class MLP(LearnedStabilizer[EntropicMLPCollision]):
 
     def __init__(
         self,
-        model_config: EntropicMLPCollision,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
-        site: CheckpointSite = NO_CHECKPOINTS,
+        config: EntropicMLPCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
         super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            site=site,
-            logger=logger,
+            config,
             context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
         )
-        cfg = self.model_config
+        cfg = self.config
 
         filter_cfg = cfg.filter_config
         self.inner_filter: BaseCalculator[Any] | None = None
@@ -84,7 +85,7 @@ class MLP(LearnedStabilizer[EntropicMLPCollision]):
             self.inner_filter = build_calculator(filter_cfg.function)
             if len(self.inner_filter.outputs()) != 1:
                 raise ValueError(
-                    "a stabilizer filter must evaluate to a single field, but "
+                    "a filter must evaluate to a single field, but "
                     f"{filter_cfg.function!r} emits {self.inner_filter.labels()}"
                 )
             self.filter_cutoff = filter_cfg.cutoff
@@ -139,7 +140,7 @@ class MLP(LearnedStabilizer[EntropicMLPCollision]):
             mask: The cells where the network runs, shape ``(batch, 1, *grid)``. It is true
                 everywhere without a filter.
         """
-        cfg = self.model_config
+        cfg = self.config
         # Channel-last layout: (B, nx, ny, C) and (B, nx, ny, 1)
         mask = torch.movedim(mask, 1, -1).to(device=self.numeric.device)
         features = torch.movedim(features, 1, -1)

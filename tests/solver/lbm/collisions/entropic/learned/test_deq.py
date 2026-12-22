@@ -13,7 +13,7 @@ import torch.nn as nn
 from neurde.solver.lbm.collisions.entropic.learned.deq import DEQ
 from tests.support.assertions import narrow, present
 from tests.support.fields import nonequilibrium_carrier, predicted_scale
-from tests.support.solvers import learned_stabilizer_overrides, stabilizer_for
+from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 from tests.support.training import backward_gradients
 
 CASE = "testing/minimal_stabilizer"
@@ -30,7 +30,9 @@ def small_deq(**params: object) -> DEQ:
         "alpha_max": ALPHA_MAX,
         **params,
     }
-    model = stabilizer_for(CASE, *learned_stabilizer_overrides("deq", **settings))
+    model = standalone_collision_for(
+        CASE, *learned_entropic_overrides("deq", **settings)
+    )
     assert isinstance(model, DEQ)
     return model
 

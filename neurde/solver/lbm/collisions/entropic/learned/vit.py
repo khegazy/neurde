@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold ViT, the learned stabilizer that predicts the scale with a vision transformer.
+Hold ViT, the learned entropic collision whose scale is a vision transformer's.
 
 The model attends over patches of the grid, so it sees the global spatial context. It
 registers as ``vit``. Each network architecture has its own file under ``learned/``, and
@@ -21,13 +21,13 @@ from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.entropic.learned.vit import EntropicViTCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    LearnedStabilizer,
-)
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.utils.ml.vit import PatchEmbed
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
@@ -93,9 +93,9 @@ class StabilizerPredictionHead(nn.Module):
 
 
 @register_collision("entropic", method="vit")
-class ViT(LearnedStabilizer[EntropicViTCollision]):
+class ViT(LearnedEntropicBGK[EntropicViTCollision]):
     """
-    The stabilizer that predicts the scale ``alpha`` with a vision transformer.
+    The learned entropic collision that predicts ``alpha`` with a vision transformer.
 
     A strided convolution embeds each patch of the grid. A transformer encoder attends
     over the patches, and a head predicts a chart coordinate for each cell. The chart of
@@ -104,12 +104,13 @@ class ViT(LearnedStabilizer[EntropicViTCollision]):
     grid. The patch size must divide the grid.
 
     Args:
-        model_config: The configuration of the ViT model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        site: Where the model keeps its checkpoints. The default keeps none.
-        logger: The process log of the run.
+        config: The configuration of the ViT model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+        lattice_config: The configuration of the lattice, which the checkpoints
+            record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
     """
 
     compile_targets: ClassVar[tuple[str, ...]] = (
@@ -136,23 +137,23 @@ class ViT(LearnedStabilizer[EntropicViTCollision]):
 
     def __init__(
         self,
-        model_config: EntropicViTCollision,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
-        site: CheckpointSite = NO_CHECKPOINTS,
+        config: EntropicViTCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
         super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            site=site,
-            logger=logger,
+            config,
             context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
         )
-        cfg = self.model_config
+        cfg = self.config
 
         if cfg.in_channels == -1:
             self.in_channels = self.input_feature_channels()

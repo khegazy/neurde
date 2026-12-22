@@ -51,7 +51,7 @@ def _eval(tmp_path: Path, weights: Path, *overrides: str) -> None:
             f"paths.data_root={tmp_path}",
             f"paths.run_dir={tmp_path / 'eval'}",
             "model=stabilizer_deq",
-            f"weights.stabilizer={weights}",
+            f"weights.collision={weights}",
             "task.eval.dataset.min_time_index=0",
             "task.eval.evaluate.times=[1]",
             *GRID,
@@ -70,7 +70,7 @@ def test_a_stabilizer_that_reads_vorticity_is_refused_on_a_rollout_without_it(
 
     with pytest.raises(
         ValueError,
-        match=r"stabilizer model \(entropic, entropy_root_deq\).*reads \['vorticity'\]",
+        match=r"collision model \(entropic, entropy_root_deq\).*reads \['vorticity'\]",
     ):
         _eval(tmp_path, weights)
 

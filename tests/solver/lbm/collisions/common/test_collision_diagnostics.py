@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-What the stabilizer reports about its own activity: ``lbm.stabilizer`` in the run's
+What the entropic collision reports about its own activity: ``lbm.stabilizer`` in the run's
 statistics (the cadence log, the trackers, the rollout summary).
 """
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 import torch
-from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from tests.support.assertions import present
 from tests.support.cases import compose_case
 from tests.support.externals import RecordingTracker
@@ -40,8 +40,8 @@ def test_the_piecewise_diagnostics_are_the_departure_its_scale_thresholds_on() -
         [[[[0.0, 0.005], [0.05, 2.0]]]], dtype=torch.float64
     )
 
-    model = present(solver.collision).stabilizer
-    assert isinstance(model, BaseStabilizer)
+    model = present(solver.collision)
+    assert isinstance(model, EntropicBGK)
     sample = model.step_diagnostics(fields)
 
     assert sample is not None
@@ -76,7 +76,7 @@ def run_and_capture(extra: list[str]) -> RecordingTracker:
     return tracker
 
 
-def test_a_run_reports_how_hard_its_stabilizer_worked() -> None:
+def test_a_run_reports_how_hard_its_collision_worked() -> None:
     """A bump of 30 % at the cadence of ten steps: a window of the four numbers at each
     cadence step, and the run's average and maximum in the summary."""
     tracker = run_and_capture([])
@@ -95,7 +95,7 @@ def test_a_run_reports_how_hard_its_stabilizer_worked() -> None:
     )
 
 
-def test_a_stabilizer_that_reports_nothing_adds_no_component() -> None:
+def test_a_realization_that_reports_nothing_adds_no_component() -> None:
     """The entropic one reports its Newton solve (``lbm.entropic``), not an ``eps``."""
     tracker = run_and_capture(["collision@case.collision=entropic/numeric/newton"])
 
@@ -108,11 +108,11 @@ def test_a_negative_equilibrium_population_is_a_departure_not_a_quiet_cell() -> 
     """``eps`` is the relative departure ``|F - Feq| / |Feq|``: a cell whose equilibrium has a
     negative population (a cold or fast gas on a shifted lattice, where positivity fails) was
     read through a negative denominator, so its ``eps`` came out below every tolerance and the
-    stabilizer left the cell that most needed it on the plain collision."""
+    collision left the cell that most needed it on the plain collision."""
     solver, _ = build_solver(compose_case(CASE))
     solver = lbm_solver(solver)
-    model = present(solver.collision).stabilizer
-    assert isinstance(model, BaseStabilizer)
+    model = present(solver.collision)
+    assert isinstance(model, EntropicBGK)
     q = solver.lattice.Q
     feq = torch.ones(1, q, 1, 1, dtype=torch.float64)
     feq[:, 1] = -0.5
@@ -128,9 +128,7 @@ def test_a_negative_equilibrium_population_is_a_departure_not_a_quiet_cell() -> 
     fields.dists["Feq"] = feq
     fields.mesoscopic["time_scale"] = torch.ones(1, 1, 1, 1, dtype=torch.float64)
 
-    model.stabilize(
-        fields, features=None, mask=torch.ones(1, 1, 1, 1, dtype=torch.bool)
-    )
+    model.entropic_scale(fields)
 
     # every node, the negative one included, is 10 % from its equilibrium
     assert float(fields.mesoscopic["stability_eps"]) == pytest.approx(0.1)

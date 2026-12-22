@@ -12,7 +12,7 @@ import torch
 from neurde.solver.lbm.collisions.entropic.learned.vit import ViT
 from tests.support.assertions import present
 from tests.support.fields import nonequilibrium_carrier, predicted_scale
-from tests.support.solvers import learned_stabilizer_overrides, stabilizer_for
+from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 from tests.support.training import backward_gradients
 
 CASE = "testing/minimal_stabilizer"
@@ -32,8 +32,8 @@ SMALL = {
 
 def small_vit(grid: tuple[int, int] = (4, 4), **params: object) -> ViT:
     torch.manual_seed(0)
-    model = stabilizer_for(
-        CASE, *learned_stabilizer_overrides("vit", **{**SMALL, **params}), grid=grid
+    model = standalone_collision_for(
+        CASE, *learned_entropic_overrides("vit", **{**SMALL, **params}), grid=grid
     )
     assert isinstance(model, ViT)
     return model

@@ -34,6 +34,7 @@ from neurde.forcing.energy_population import energy_population_source
 from neurde.physics_schemes.compressible_fluids.physics import CompressibleFluids
 from neurde.physics_schemes.registry import get_grid_optimizer
 from neurde.simulation.access import kinetic_solver_of
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.forcing.guo import guo_population_projection
 from neurde.solver.lbm.physics.compressible_fluids import ENERGY_POPULATION_FACTOR
 from neurde.solver.lbm.solver import LBMSolver
@@ -292,13 +293,13 @@ def test_collide_energy_relaxation_uses_stabilized_tau() -> None:
 
 def _collided_stressed_state(
     force: torch.Tensor | None = None,
-    stabilizer_calls: list[None] | None = None,
+    scale_calls: list[None] | None = None,
     energy_source: torch.Tensor | None = None,
 ):
     """The solver, the populations before and the carrier after one real ``collide`` of
-    a random state the entropic stabilizer intervenes on, optionally under a momentum
-    source or an energy source; each call of the stabilizer is appended to
-    *stabilizer_calls*."""
+    a random state the entropic scale intervenes on, optionally under a momentum
+    source or an energy source; each measurement of the scale is appended to
+    *scale_calls*."""
     solver = fresh_solver_for(
         "testing/minimal_compressible",
         "++case.discretization.spatial.grid=[8,8]",
@@ -306,12 +307,16 @@ def _collided_stressed_state(
     )
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)
-    if stabilizer_calls is not None:
-        assert solver.collision is not None
-        assert solver.collision.stabilizer is not None
-        solver.collision.stabilizer.register_forward_hook(
-            lambda *_: stabilizer_calls.append(None)
-        )
+    if scale_calls is not None:
+        collision = solver.collision
+        assert isinstance(collision, EntropicBGK)
+        measure = collision.entropic_scale
+
+        def counted(fields: Fields) -> None:
+            scale_calls.append(None)
+            measure(fields)
+
+        object.__setattr__(collision, "entropic_scale", counted)
     generator = torch.Generator().manual_seed(11)
     observables = {
         "density": 1.0 + 0.5 * torch.rand(1, 1, 8, 8, generator=generator).double(),
@@ -380,12 +385,12 @@ def test_collide_relaxes_f_by_the_stabilized_tau_and_the_extension_of_its_pressu
     )
 
 
-def test_the_stabilizer_model_runs_once_per_collide_and_g_reuses_its_scale() -> None:
-    """``F`` asks the stabilizer for the scale; ``G`` relaxes beside it and takes the
+def test_the_scale_is_measured_once_per_collide_and_g_reuses_it() -> None:
+    """``F`` measures the scale; ``G`` relaxes beside it and takes the
     one ``F`` set rather than asking again."""
     calls: list[None] = []
 
-    _collided_stressed_state(stabilizer_calls=calls)
+    _collided_stressed_state(scale_calls=calls)
 
     assert len(calls) == 1
 

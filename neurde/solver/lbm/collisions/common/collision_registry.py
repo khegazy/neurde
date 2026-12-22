@@ -8,8 +8,8 @@ decorator, as its config registers with ``COLLISION_CONFIGS``. The file is separ
 the collision files because they import it. ``collisions/plugins.py`` imports the
 families when the package is imported.
 
-Until the stabilizers become collisions, the registry also holds the stabilizer classes,
-under the pairs of the realizations they become, and the learned collision of Corbetta.
+Until the learned collision of Corbetta is a collision, the registry also holds its
+class.
 """
 
 from __future__ import annotations
@@ -18,11 +18,10 @@ from collections.abc import Callable
 from typing import Any
 
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
 from neurde.solver.lbm.collisions.learned.collision import LearnedCollision
 
-type Registered = BaseCollision[Any] | BaseStabilizer[Any] | LearnedCollision
-"""What the registry holds: a collision, a stabilizer or the learned collision."""
+type Registered = BaseCollision[Any] | LearnedCollision
+"""What the registry holds: a collision, or the learned collision of Corbetta."""
 
 COLLISION_REGISTRY: dict[tuple[str, str | None], type[Registered]] = {}
 """The registered classes, by the ``(type, method)`` of their config."""
@@ -37,7 +36,7 @@ def register_collision[TCollision: type[Registered]](
     Return a decorator that registers a collision class under ``(type, method)``.
 
     The decorator raises :class:`TypeError` if the class is not a subclass of
-    :class:`BaseCollision`, :class:`BaseStabilizer` or :class:`LearnedCollision`. It
+    :class:`BaseCollision` or :class:`LearnedCollision`. It
     raises :class:`ValueError` if the pair is already registered to another class.
 
     Args:
@@ -51,7 +50,7 @@ def register_collision[TCollision: type[Registered]](
     key = (type, method)
 
     def decorator(cls: TCollision) -> TCollision:
-        if not issubclass(cls, (BaseCollision, BaseStabilizer, LearnedCollision)):
+        if not issubclass(cls, (BaseCollision, LearnedCollision)):
             raise TypeError(
                 f"Cannot register '{cls.__name__}': must be a subclass of BaseCollision, "
                 f"got {cls.__mro__}."

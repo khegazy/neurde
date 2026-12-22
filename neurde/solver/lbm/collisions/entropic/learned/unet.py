@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold UNet, the learned stabilizer that predicts the scale with a U-Net.
+Hold UNet, the learned entropic collision that predicts the scale with a U-Net.
 
 The network is an encoder-decoder with skip connections. The model registers as
 ``unet``. Each network architecture has its own file under ``learned/``, and
@@ -25,22 +25,22 @@ from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.entropic.learned.unet import EntropicUNetCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    LearnedStabilizer,
-)
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.utils.ml.unet import UNetBlock, get_conv_classes
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
 
 
 @register_collision("entropic", method="unet")
-class UNet(LearnedStabilizer[EntropicUNetCollision]):
+class UNet(LearnedEntropicBGK[EntropicUNetCollision]):
     """
-    The stabilizer that predicts the scale ``alpha`` with a U-Net.
+    The learned entropic collision that predicts the scale ``alpha`` with a U-Net.
 
     The encoder halves the grid at each level with a pooling layer. The decoder doubles
     it with a transposed convolution and joins the skip connection of its level. A
@@ -49,12 +49,13 @@ class UNet(LearnedStabilizer[EntropicUNetCollision]):
     connection. A final convolution gives one chart coordinate per cell.
 
     Args:
-        model_config: The configuration of the U-Net model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        site: Where the model keeps its checkpoints. The default keeps none.
-        logger: The process log of the run.
+        config: The configuration of the U-Net model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+        lattice_config: The configuration of the lattice, which the checkpoints
+            record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
     """
 
     compile_targets: ClassVar[tuple[str, ...]] = (
@@ -77,23 +78,23 @@ class UNet(LearnedStabilizer[EntropicUNetCollision]):
 
     def __init__(
         self,
-        model_config: EntropicUNetCollision,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
-        site: CheckpointSite = NO_CHECKPOINTS,
+        config: EntropicUNetCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
         super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            site=site,
-            logger=logger,
+            config,
             context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
         )
-        cfg = self.model_config
+        cfg = self.config
 
         # Use explicit in_channels if provided; otherwise infer from input config.
         configured_in_channels = cfg.in_channels if cfg.in_channels is not None else -1

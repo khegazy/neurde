@@ -79,7 +79,7 @@ from neurde.simulation.rollout_statistics import RolloutStatistics
 from neurde.solver.base import BaseSolver
 from neurde.solver.base.input_spec import require_recorded_derivatives
 from neurde.solver.compile import apply_model_compile
-from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
+from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.training.amp import apply_precision_to_model, resolve_precision
 from neurde.utils.fs import PathLike, as_path, ensure_dirs
 from neurde.utils.tensor import tensor_to_numpy
@@ -91,7 +91,7 @@ from neurde.viz.rollout.run_from_config import render_forecast_videos
 if TYPE_CHECKING:
     from neurde.config.components.evaluation import TrainingEvalConfig
 
-type EvalModel = BaseSolver | BaseStabilizer[Any]
+type EvalModel = BaseSolver | BaseCollision[Any]
 
 
 def comparison_options(run_cfg: NeurdeRunConfig) -> ComparisonOptions:
@@ -150,11 +150,11 @@ class EvalRunContext:
         eval_config: The ``eval`` block of the task, which selects the evaluation modes.
         process_config: The process config of the launch: device and distribution.
         model_dtype: The dtype of the model, from the launch.
-        model_type: ``stabilizer`` for ``target=collision``, ``solver`` for
+        model_type: ``collision`` for ``target=collision``, ``solver`` for
             ``target=solver``.
         chkpt_dir: The checkpoint directory of the run. ``None`` for a numeric solver,
             which has no learned weights.
-        chkpt_path: The weights file that ``run_cfg.weights`` names, under ``stabilizer`` or
+        chkpt_path: The weights file that ``run_cfg.weights`` names, under ``collision`` or
             ``solver``. ``None`` for a numeric solver.
         results_dirs: The result directories keyed ``training``, ``evaluate`` and
             ``forecast``.
@@ -165,7 +165,7 @@ class EvalRunContext:
     eval_config: ComponentEvalConfig
     process_config: ProcessConfig
     model_dtype: torch.dtype
-    model_type: Literal["stabilizer", "solver"]
+    model_type: Literal["collision", "solver"]
     chkpt_dir: Path | None
     chkpt_path: Path | None
     results_dirs: dict[str, Path]
@@ -239,8 +239,8 @@ def build_eval_context(run_cfg: NeurdeRunConfig) -> EvalRunContext:
     if chkpt_dir is not None:
         dirs_to_make.append(chkpt_dir)
     ensure_dirs(dirs_to_make)
-    model_type: Literal["stabilizer", "solver"] = (
-        "stabilizer" if task.target == "collision" else "solver"
+    model_type: Literal["collision", "solver"] = (
+        "collision" if task.target == "collision" else "solver"
     )
     chkpt_path = None
     if run_cfg.deploy:
@@ -248,15 +248,13 @@ def build_eval_context(run_cfg: NeurdeRunConfig) -> EvalRunContext:
             raise ValueError(
                 f"{task_label(task)} evaluates trained weights: set "
                 "weights.<component>=<a checkpoint file or a training run> "
-                "(weights.solver for a train_solver run, weights.stabilizer for a "
-                "stabilizer, weights.<label> for a closure), or leave out model= for "
+                "(weights.solver for a train_solver run, weights.collision for a "
+                "collision, weights.<label> for a closure), or leave out model= for "
                 "the numeric baseline"
             )
         # What names the solver as a whole; a solver run may name only its
         # parts.
-        chkpt_path = run_cfg.weights.get(
-            "stabilizer" if model_type == "stabilizer" else "solver"
-        )
+        chkpt_path = run_cfg.weights.get(model_type)
     return EvalRunContext(
         run_cfg=run_cfg,
         eval_config=task.eval,
@@ -325,9 +323,9 @@ def _build_model(ctx: EvalRunContext, *, logger: NeurdeProcessLog) -> EvalModel:
     # docs/notes/issues/train_eval_domain_decomposition_is_never_built.md.
     model: EvalModel
     site = CheckpointSite(ctx.chkpt_dir)
-    if ctx.model_type == "stabilizer":
+    if ctx.model_type == "collision":
         model = get_model(
-            "stabilizer",
+            "collision",
             ctx.run_cfg,
             discretization=model_discretization,
             reload=reload,
@@ -366,9 +364,9 @@ def _get_data(
     dataset_kwargs: Mapping[str, Any],
 ) -> TrainingData:
     """
-    Open the data of an eval and refuse a stabilizer that needs a field it lacks.
+    Open the data of an eval and refuse a collision that needs a field it lacks.
 
-    A stabilizer has no grid on its own. One that reads a derived field, such as the
+    A collision has no grid on its own. One that reads a derived field, such as the
     vorticity, needs a rollout that recorded it. The check raises ``ValueError``.
 
     Args:
@@ -392,12 +390,12 @@ def _get_data(
         logger=logger,
         **enrich_dataset_kwargs(ctx.run_cfg, body),
     )
-    stabilizer = ctx.run_cfg.collision
-    if ctx.model_type == "stabilizer" and stabilizer is not None:
+    collision = ctx.run_cfg.collision
+    if ctx.model_type == "collision" and collision is not None:
         require_recorded_derivatives(
-            stabilizer,
+            collision,
             data.metadata.recorded_observables,
-            weights_name="stabilizer",
+            weights_name="collision",
             case_id=ctx.run_cfg.case.id,
         )
     return data

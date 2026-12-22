@@ -25,7 +25,6 @@ from neurde.api.collisions import (
     COLLISION_CONFIGS,
     COLLISION_REGISTRY,
     BaseCollision,
-    BaseStabilizer,
     CollisionConfigBase,
     EntropicBGKCollision,
     NumericCollision,
@@ -54,6 +53,7 @@ NUMERIC = [
     ("entropic", "piecewise"),
 ]
 LEARNED = [
+    ("KBC", "mlp"),
     ("entropic", "cnn"),
     ("entropic", "deq"),
     ("entropic", "entropy_root_deq"),
@@ -64,6 +64,7 @@ LEARNED = [
     ("entropic", "unet"),
     ("entropic", "vit"),
     ("learned", "corbetta"),
+    ("learned_relaxation_rate", "tau_net"),
 ]
 """The built-in pairs that a case may state, and the ones of a task's model."""
 StepCollision = Callable[..., tuple[BaseCollision[Any], Fields]]
@@ -173,24 +174,22 @@ def test_a_case_of_the_page_refuses_a_learned_method(page: dict[str, object]) ->
         lbm_run({"type": "entropic", "method": "mlp", "layer_widths": [-1, 8, 1]})
 
 
-def test_each_collision_of_the_page_runs_with_the_stabilizer_of_its_pair(
+def test_each_collision_of_the_page_runs_as_the_class_of_its_pair(
     page: dict[str, object],
 ) -> None:
     runs = cast(dict[str, tuple[BaseCollision[Any], Fields]], page["runs"])
     expected = {
-        "BGK": ("BGK", "NumericBGK", "all", False),
-        "entropic": ("EntropicBGK", "EntropicNewtonRaphson", "all", True),
-        "MRT": ("MRT", "NumericBGK", "unsigned", False),
-        "KBC": ("KBC", "KBCStabilizer", "mass", True),
+        "BGK": ("BGK", "all", False),
+        "entropic": ("EntropicNewtonRaphson", "all", True),
+        "MRT": ("MRT", "unsigned", False),
+        "KBC": ("KBCClosedForm", "mass", True),
     }
 
     assert set(runs) == set(expected)
     for name, (collision, fields) in runs.items():
-        collision_class, stabilizer_class, relaxes, writes_scale = expected[name]
+        collision_class, relaxes, writes_scale = expected[name]
         assert type(collision).__name__ == collision_class
-        assert type(collision.stabilizer).__name__ == stabilizer_class
         assert isinstance(collision, BaseCollision)
-        assert isinstance(collision.stabilizer, BaseStabilizer)
         assert collision.relaxes == relaxes
         assert ("entropic_scale" in fields.mesoscopic) is writes_scale
 
@@ -245,8 +244,7 @@ def test_the_plugin_method_relaxes_with_the_scale_that_it_writes(
     time_scale = fields.mesoscopic["time_scale"]
     applied = fields.mesoscopic["momentum_time_scale"]
 
-    assert type(collision).__name__ == "EntropicBGK"
-    assert type(collision.stabilizer).__name__ == "FixedScale"
+    assert type(collision).__name__ == "FixedScale"
     scale = fields.mesoscopic["entropic_scale"]
     assert (scale.shape[:2], scale.shape[-2:]) == ((1, 1), (16, 16))
     assert bool((scale == SCALE).all())
@@ -264,7 +262,6 @@ def test_the_plugin_collision_with_no_method_is_plain_bgk(
     _, plain = stepped(page, {"type": "BGK"})
 
     assert type(collision).__name__ == "TemperedBGK"
-    assert type(collision.stabilizer).__name__ == "NumericBGK"
     torch.testing.assert_close(
         tempered.observables["velocity"], plain.observables["velocity"]
     )
@@ -351,11 +348,9 @@ def test_the_class_registry_holds_a_class_for_every_config_pair(
 
     assert set(COLLISION_CONFIGS.models) == set(COLLISION_REGISTRY)
     assert set(NUMERIC + LEARNED) == set(COLLISION_REGISTRY)
-    for key in (("BGK", None), ("MRT", None)):
-        assert issubclass(COLLISION_REGISTRY[key], BaseCollision)
-    for key in NUMERIC + LEARNED[:-1]:
-        if key[1] is not None:
-            assert issubclass(COLLISION_REGISTRY[key], BaseStabilizer)
+    for key in NUMERIC + LEARNED:
+        if key != ("learned", "corbetta"):
+            assert issubclass(COLLISION_REGISTRY[key], BaseCollision)
 
 
 def test_a_pair_with_a_config_model_and_no_class_fails_when_the_solver_builds(

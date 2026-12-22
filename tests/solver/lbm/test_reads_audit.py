@@ -5,7 +5,7 @@ A component declares every variable it reads that some physics does not record.
 
 `ReadsVariables.reads` is what keeps a run from being accepted and then failing on the
 first step. It only does that if it is complete, so each cell the conformance matrix rolls
-out for a closure, a collision or a stabilizer (and the physics' own case) is stepped
+out for a closure or a collision (and the physics' own case) is stepped
 with the carrier's reads recorded, and every observable or scratch variable a component
 read must be one that every physics records, one the component declares itself, or one it
 lists in `reads`.
@@ -23,7 +23,7 @@ from tests.support.reads_audit import recording_reads
 from tests.support.solvers import build_solver, rollout_from_case_initialize
 
 AUDITED = ("observables", "mesoscopic")
-AXES = ("equilibrium", "collision", "stabilizer")
+AXES = ("equilibrium", "collision")
 
 
 def _catalog(case: str, overrides: tuple[str, ...] = ()) -> VariableCatalog:
@@ -82,7 +82,7 @@ def test_a_physics_declares_what_it_reads_that_another_component_writes(
     assert _undeclared(PHYSICS[physics].case, (), 3) == []
 
 
-def test_the_kbc_collision_declares_the_scale_its_stabilizer_leaves() -> None:
+def test_the_kbc_collision_declares_the_scale_it_leaves() -> None:
     overrides = ("collision@case.collision=kbc/numeric/closed_form",)
 
     assert _undeclared(PHYSICS["weakly_compressible"].case, overrides, 3) == []

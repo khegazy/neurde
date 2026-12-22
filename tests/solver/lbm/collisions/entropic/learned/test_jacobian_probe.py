@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The Jacobian probe each DEQ stabilizer leaves in ``deq_info``
+"""The Jacobian probe each DEQ collision leaves in ``deq_info``
 (`neurde.solver.lbm.collisions.entropic.learned.deq_jac`): it is not evaluated by the
 forward, it measures the network's map and not the damped step the solver iterates, and
 a backward pass through it reaches the map's weights and not the solve."""
@@ -12,12 +12,12 @@ from operator import attrgetter
 
 import pytest
 import torch
-from neurde.config.collisions.entropic.entropic import LearnedStabilizerConfig
-from neurde.solver.lbm.collisions.common.base_stabilizer import LearnedStabilizer
+from neurde.config.collisions.entropic.entropic import LearnedEntropicBGKCollision
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.solver.lbm.collisions.entropic.learned.deq_jac import JACOBIAN_KEY
 from tests.support.assertions import present
 from tests.support.fields import nonequilibrium_carrier
-from tests.support.solvers import learned_stabilizer_overrides, stabilizer_for
+from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 
 CASE = "testing/minimal_stabilizer"
 SMALL = {"hidden_dim": 8, "num_layers": 3}
@@ -36,20 +36,20 @@ MODELS: dict[str, tuple[dict[str, object], str]] = {
 
 def build(
     kind: str, *, seed: int = 0, **extra: object
-) -> tuple[LearnedStabilizer[LearnedStabilizerConfig], torch.nn.Module]:
+) -> tuple[LearnedEntropicBGK[LearnedEntropicBGKCollision], torch.nn.Module]:
     torch.manual_seed(seed)
     settings, path = MODELS[kind]
-    model = stabilizer_for(
-        CASE, *learned_stabilizer_overrides(kind, **{**settings, **extra})
+    model = standalone_collision_for(
+        CASE, *learned_entropic_overrides(kind, **{**settings, **extra})
     )
-    assert isinstance(model, LearnedStabilizer)
+    assert isinstance(model, LearnedEntropicBGK)
     network = attrgetter(path)(model)
     assert isinstance(network, torch.nn.Module)
     return model, network
 
 
 def probe_of(
-    model: LearnedStabilizer[LearnedStabilizerConfig],
+    model: LearnedEntropicBGK[LearnedEntropicBGKCollision],
 ) -> dict[str, Callable[[], torch.Tensor]]:
     fields = nonequilibrium_carrier()
     model(fields)

@@ -98,7 +98,7 @@ class LBMCompressibleFluids(
         Collide the populations after equation 2 of [@Saadat2021].
 
         ``F`` relaxes at the momentum time scale. ``G`` relaxes at the same scale with the
-        stabilizer scale of ``F`` set. The collision then adds what the lattice cannot carry and
+        entropic scale of ``F`` set. The collision then adds what the lattice cannot carry and
         what the Prandtl number asks for to what the populations collided to
         (:class:`LatticeCorrections`).
 

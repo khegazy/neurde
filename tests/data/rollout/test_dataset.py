@@ -563,7 +563,7 @@ def test_a_spacing_no_pair_of_the_rollout_spans_is_refused(
 
 
 _STABILIZER: dict[str, Any] = {
-    "model_type": "stabilizer",
+    "model_type": "collision",
     "is_temporal": False,
     "input_dists": ["F"],
     "input_observables": ["density"],
@@ -610,7 +610,7 @@ def test_min_time_index_skips_the_early_frames_of_a_stabilizer_dataset(
     ``min_time_index`` and stop one frame early, so the last target is in the file."""
     dataset = rollout_dataset(
         rollout,
-        model_type="stabilizer",
+        model_type="collision",
         is_temporal=False,
         min_time_index=2,
         input_dists=["F"],
@@ -658,7 +658,7 @@ def test_a_min_time_index_past_the_window_is_refused(rollout: Path) -> None:
     with pytest.raises(ValueError, match="min_time_index"):
         rollout_dataset(
             rollout,
-            model_type="stabilizer",
+            model_type="collision",
             is_temporal=False,
             min_time_index=FRAMES,
             input_dists=["F"],

@@ -46,12 +46,13 @@ from neurde.config.collisions.entropic.learned.entropy_root_deq import (
 )
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
-from neurde.fields.variables.spec import VariableSpec, mesoscopic
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    LearnedStabilizer,
-)
+from neurde.fields.variables.spec import VariableSpec
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.entropic.learned.deq_jac import attach_jacobian_probe
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.entropic.learned.deq_jac import (
+    attach_jacobian_probe,
+    deq_variables,
+)
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
     ACTIVATIONS,
     EntropyProblem,
@@ -63,6 +64,8 @@ from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
@@ -185,7 +188,7 @@ class UpdateBlock(nn.Module):
 
 
 @register_collision("entropic", method="entropy_root_deq")
-class EntropyRootDEQ(LearnedStabilizer[EntropicEntropyRootDEQCollision]):
+class EntropyRootDEQ(LearnedEntropicBGK[EntropicEntropyRootDEQCollision]):
     """
     The entropy-root DEQ surrogate for the ELBM ``entropic_scale``.
 
@@ -198,12 +201,13 @@ class EntropyRootDEQ(LearnedStabilizer[EntropicEntropyRootDEQCollision]):
     ``derivative`` gives a high-gain symlog of ``H'`` itself.
 
     Args:
-        model_config: The configuration of the model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        site: Where the model keeps its checkpoints. The default keeps none.
-        logger: The process log of the run.
+        config: The configuration of the model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+        lattice_config: The configuration of the lattice, which the checkpoints
+            record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
     """
 
     compile_targets: ClassVar[tuple[str, ...]] = ("encoder", "update_block")
@@ -213,43 +217,28 @@ class EntropyRootDEQ(LearnedStabilizer[EntropicEntropyRootDEQCollision]):
     @classmethod
     @override
     def variables(cls, D: int) -> tuple[VariableSpec, ...]:
-        """
-        Return the pre-collision H and the fixed-point report, with the stability scale.
-
-        Solving for the scale produces them. So they belong to the models that solve, and
-        not to the solver whose step they describe. The run records neither.
-
-        Args:
-            D: The number of spatial dimensions.
-
-        Returns:
-            The specs of ``entropic_scale``, ``h_pre`` and ``deq_info``.
-        """
-        return (
-            *super().variables(D),
-            mesoscopic("h_pre", owner=cls.__name__),
-            mesoscopic("deq_info", owner=cls.__name__),
-        )
+        """Return the entropic scale, the pre-collision H and the fixed-point report."""
+        return (*super().variables(D), *deq_variables(cls.__name__))
 
     def __init__(
         self,
-        model_config: EntropicEntropyRootDEQCollision,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
-        site: CheckpointSite = NO_CHECKPOINTS,
+        config: EntropicEntropyRootDEQCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
         super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            site=site,
-            logger=logger,
+            config,
             context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
         )
-        cfg = self.model_config
+        cfg = self.config
 
         self.hidden_dim = cfg.hidden_dim if cfg.hidden_dim is not None else 64
         self.num_layers = cfg.num_layers if cfg.num_layers is not None else 5
@@ -352,7 +341,7 @@ class EntropyRootDEQ(LearnedStabilizer[EntropicEntropyRootDEQCollision]):
         writes ``h_pre`` and ``deq_info``, the report of the solve with a Jacobian probe.
         It does not write ``F_collided``. The physical ELBM collision is
         ``F + αβ(Feq−F)`` with ``β = 1/(2τ)``, and ``τ`` is not on the batch of the
-        stabilizer training. The value ``F + α(Feq−F)`` is the entropy-root mirror and not
+        standalone training. The value ``F + α(Feq−F)`` is the entropy-root mirror and not
         a collision.
 
         Args:
@@ -361,7 +350,7 @@ class EntropyRootDEQ(LearnedStabilizer[EntropicEntropyRootDEQCollision]):
             mask: Ignored.
         """
         del mask
-        # The features have been through the front end in BaseStabilizer.forward, in
+        # The features have been through the front end in LearnedEntropicBGK, in
         # the run's precision; the cast to the network's dtype is the last step.
         features = features.to(dtype=self.precision.network)
         # Entropy / root geometry stay in the run's precision; do not let bf16
@@ -409,7 +398,7 @@ class EntropyRootDEQ(LearnedStabilizer[EntropicEntropyRootDEQCollision]):
             return lambda y: self.update_block.candidate(y, injection, *hints)
 
         # Do not emit F_collided here: physical ELBM collision is
-        # F + αβ(Feq−F) with β=1/(2τ), and τ is not on the stabilizer-train
+        # F + αβ(Feq−F) with β=1/(2τ), and τ is not on the standalone training
         # batch. Returning F+α(Feq−F) is the entropy-root mirror, not collision.
         fields.mesoscopic["entropic_scale"] = alpha
         fields.mesoscopic["h_pre"] = problem.H_pre

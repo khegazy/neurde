@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The entropic stabilizer (`neurde.solver.lbm.collisions.entropic.numeric.stabilizer`): the
+The entropic Newton collision (`neurde.solver.lbm.collisions.entropic.numeric.newton`): the
 scale it writes is a function of this step's populations alone, and carries no graph
 back to the scale the last step left on the carrier.
 
@@ -15,17 +15,17 @@ from __future__ import annotations
 import pytest
 import torch
 from neurde.fields import Fields
-from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.entropic.numeric.entropy_root import EntropyAlpha
-from neurde.solver.lbm.collisions.entropic.numeric.stabilizer import (
+from neurde.solver.lbm.collisions.entropic.numeric.newton import (
     EntropicNewtonRaphson,
 )
-from tests.support.solvers import stabilizer_for
+from tests.support.solvers import standalone_collision_for
 
 
 def entropic_carrier(scale: torch.Tensor | None) -> Fields:
     """A carrier holding one cell's worth of what the model reads."""
-    catalog = BaseStabilizer.scoped_variables(
+    catalog = EntropicBGK.scoped_variables(
         spatial_ndim=2,
         dist_labels=("F", "Feq"),
         observable_labels=("density", "velocity", "temperature"),
@@ -51,7 +51,7 @@ def entropic_carrier(scale: torch.Tensor | None) -> Fields:
 
 def test_a_scale_already_on_the_carrier_does_not_start_the_solve() -> None:
     """``F == Feq`` is BGK whatever the carrier held."""
-    model = stabilizer_for("testing/minimal_weakly", task="simulate")
+    model = standalone_collision_for("testing/minimal_weakly", task="simulate")
     fields = entropic_carrier(torch.full((1, 1, 2, 2), 1.7, dtype=torch.float64))
 
     model(fields)
@@ -65,7 +65,7 @@ def test_a_scale_already_on_the_carrier_does_not_start_the_solve() -> None:
 def test_this_steps_scale_is_not_attached_to_last_steps() -> None:
     """Differentiating this step's output must not reach the tensor the previous step
     left behind, or a ``train_collision`` rollout retains every step's graph."""
-    model = stabilizer_for("testing/minimal_weakly", task="simulate")
+    model = standalone_collision_for("testing/minimal_weakly", task="simulate")
     seeded = torch.full((1, 1, 2, 2), 1.7, dtype=torch.float64, requires_grad=True)
     fields = entropic_carrier(seeded)
 
@@ -82,7 +82,7 @@ def test_a_solves_statistics_are_read_off_the_roots_on_the_device() -> None:
     the share of cells that converged, the largest last step, the cells that were
     projected or did not converge per pass of the slowest, and those that ran out of
     iterations (not the ones the model gave up on)."""
-    model = stabilizer_for("testing/minimal_weakly", task="simulate")
+    model = standalone_collision_for("testing/minimal_weakly", task="simulate")
     assert isinstance(model, EntropicNewtonRaphson)
     limit = model.max_iterations
     cells = (4,)

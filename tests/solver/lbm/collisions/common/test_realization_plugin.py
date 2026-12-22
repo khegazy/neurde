@@ -1,6 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""An entropic method that a project registers is what a case and a model name."""
+"""A realization of the entropic collision that a project registers is what a case and
+a model name."""
 
 from __future__ import annotations
 
@@ -14,16 +15,15 @@ from neurde.config.collisions.common.base_collision import (
     NumericCollision,
 )
 from neurde.config.collisions.entropic.entropic import EntropicBGKCollision
-from neurde.config.common.lattice import LatticeConfig
 from neurde.config.components.model import ModelConfig
 from neurde.fields import Fields
 from neurde.logging import NeurdeProcessLog
-from neurde.solver.lbm.collisions import get_stabilizer
-from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
+from neurde.solver.lbm.collisions import get_collision
 from neurde.solver.lbm.collisions.common.collision_registry import (
     COLLISION_REGISTRY,
     register_collision,
 )
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from tests.support.assertions import narrow
 from tests.support.cases import compose_case
 from tests.support.contexts import case_context
@@ -46,16 +46,13 @@ class MarkedScaleConfig(EntropicBGKCollision, NumericCollision):
     method: Literal["marked_scale_for_test"] = "marked_scale_for_test"
 
 
-class FixedScale(BaseStabilizer[FixedScaleConfig]):
+class FixedScale(EntropicBGK[FixedScaleConfig]):
     """Write the configured scale in every cell."""
 
-    def stabilize(
-        self, fields: Fields, *, features: torch.Tensor | None, mask: torch.Tensor
-    ) -> None:
-        del features, mask
+    def entropic_scale(self, fields: Fields) -> None:
         reference = fields.dists["F"]
         fields.mesoscopic["entropic_scale"] = torch.full_like(
-            reference[:, :1], self.model_config.scale
+            reference[:, :1], self.config.scale
         )
 
 
@@ -77,8 +74,8 @@ def test_a_method_that_a_project_registers_is_what_a_model_names() -> None:
         {"collision": {"type": "entropic", "method": TAG, "scale": 1.5}}
     )
 
-    stabilizer = narrow(model.collision, FixedScaleConfig)
-    assert stabilizer.scale == 1.5
+    collision = narrow(model.collision, FixedScaleConfig)
+    assert collision.scale == 1.5
     assert '"scale":1.5' in model.model_dump_json()
 
 
@@ -86,14 +83,16 @@ def test_a_method_that_a_project_registers_is_what_a_model_names() -> None:
 def test_a_method_that_a_project_registers_writes_its_scale() -> None:
     config = FixedScaleConfig(scale=1.5)
 
-    model = get_stabilizer(
-        config,
-        LatticeConfig(type="D2Q9"),
-        logger=NeurdeProcessLog.null("tests.stabilizer_plugin"),
-        context=case_context(compose_case("testing/minimal")),
+    model = narrow(
+        get_collision(
+            config,
+            logger=NeurdeProcessLog.null("tests.realization_plugin"),
+            context=case_context(compose_case("testing/minimal")),
+        ),
+        FixedScale,
     )
     fields = lattice_carrier({}, {"F": torch.ones(1, 9, 3, 3, dtype=torch.float64)})
-    model.stabilize(fields, features=None, mask=model.filter(fields))
+    model.entropic_scale(fields)
 
     torch.testing.assert_close(
         fields.mesoscopic["entropic_scale"],

@@ -101,7 +101,7 @@ class FeatureEncoder(nn.Module):
     The encoder of the input features, which runs once before the DEQ loop.
 
     It computes ``z = φ₂(φ₁(x))`` with two convolutions of size ``kernel_size``. The
-    log-compressed features balance the channel scales upstream, in ``BaseStabilizer``.
+    log-compressed features balance the channel scales upstream, in the front end of ``LearnedEntropicBGK``.
 
     Args:
         in_channels: The number of input channels.

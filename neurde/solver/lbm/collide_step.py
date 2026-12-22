@@ -4,7 +4,7 @@
 The collide of one LBM step, as the physics that owns it sees it.
 
 The file holds ``CollideStep``, which collides the populations of one step for the
-``collide`` method of a physics. It carries the collision, the closures, the stabilizer,
+``collide`` method of a physics. It carries the collision, the closures,
 the learned collisions and the floors of the run.
 
 The solver builds one ``CollideStep`` for each step, and every physics receives it in its
@@ -34,7 +34,7 @@ class CollideStep:
     """
     What a physics calls from ``collide`` to collide its populations in one step.
 
-    The step is the collision component of the solver, with the closures, the stabilizer,
+    The step is the collision component of the solver, with the closures,
     the learned collisions and the floors of the run. The physics says what is collided, in
     what order, and what it adds to it (:meth:`relax` and :meth:`deliver_sources`). The
     solver says how a population is collided. A step is complete when every population has
@@ -80,7 +80,7 @@ class CollideStep:
         self, label: str, viscous_time: Tensor, *, own_time: bool = False
     ) -> Tensor:
         """
-        Return the time scale of population *label* before any stabilizer.
+        Return the time scale of population *label* before the collision.
 
         Three stages give the time scale ``tau = 1/2 + t``. Each reads what the one before
         left.
@@ -104,7 +104,7 @@ class CollideStep:
                 a time. A shock sensor does not read it.
 
         Returns:
-            The time scale ``tau`` before any stabilizer.
+            The time scale ``tau`` before the collision.
         """
         time_scale = time_scale_of(
             floor_viscous_time(viscous_time, self.solver.physics.numeric.eps)
@@ -132,12 +132,12 @@ class CollideStep:
 
         Two times are in play, and only the second is the one the collision relaxes by:
 
-        - ``time_scale(label, viscous_time)``: ``tau`` before any stabilizer (the
+        - ``time_scale(label, viscous_time)``: ``tau`` before the collision (the
           physics' time, floored, with the closures and the boundary floor). It is what ``fields.mesoscopic["time_scale"]``
           and ``viscous_time_<label>`` record.
         - The applied time scale, ``collision.collision_time_scale(fields)``: what the
           collision relaxed by. It is ``tau`` for BGK, MRT and KBC, and
-          ``2 tau / alpha`` for the entropic BGK, whose stabilizer sets ``alpha``
+          ``2 tau / alpha`` for the entropic BGK, which measures ``alpha``
           (``entropic_scale``) inside the collision of the mass population. The other
           populations reuse the ``alpha`` that it set, so the physics relaxes the mass
           population first. The method returns this time. The mass population publishes it as
@@ -145,7 +145,7 @@ class CollideStep:
           coupling are built with.
 
         The case's collision collides the population. When the model learns the
-        collision, the learned one collides it. The learned collision has no stabilizer,
+        collision, the learned one collides it. The learned collision sets no scale,
         so its applied time is ``tau``.
 
         Args:
@@ -174,14 +174,14 @@ class CollideStep:
             raise ValueError(f"the population {label!r} was relaxed twice in one step")
         is_mass = label == self.mass_label
 
-        # The time before any stabilizer, recorded for the stabilizer to read (the
-        # piecewise one's top tier relaxes by it) and for the viscous time of the label.
+        # The time before the collision, recorded for the collision to read (the
+        # piecewise top tier relaxes by it) and for the viscous time of the label.
         time_scale = self.time_scale(label, viscous_time, own_time=own_time)
         fields.mesoscopic["time_scale"] = time_scale
         fields.mesoscopic[viscous_time_key(label)] = viscous_time_of(time_scale)
 
-        # The collision, one population at a time. For the entropic BGK it first has
-        # the stabilizer set ``alpha`` (for the mass population; the others reuse it),
+        # The collision, one population at a time. The entropic BGK first measures
+        # ``alpha`` (for the mass population; the others reuse it),
         # then relaxes by 2 tau / alpha.
         if label in solver.learned_collisions:
             solver.learned_collisions[label](fields, dist_label=label)
@@ -204,7 +204,7 @@ class CollideStep:
                 fields.dists.pop(f"{part}eq")
             fields.dists[f"{label}_collided"] = torch.stack(collided, dim=1)
 
-        # What the collision applied, read back from it: after the stabilizer.
+        # What the collision applied, read back from it: after its scale.
         applied_time_scale = (
             time_scale
             if label in solver.learned_collisions

@@ -239,7 +239,7 @@ def test_an_equilibrium_that_is_an_input_is_rebuilt_from_the_input_observables(
     pair = Pair("testing/minimal_stabilizer", "F", (), tmp_path)
     options: dict[str, Any] = {
         "is_temporal": False,
-        "model_type": "stabilizer",
+        "model_type": "collision",
         "input_dists": ["F", "Feq"],
         "input_observables": [],
         "target_dists": None,

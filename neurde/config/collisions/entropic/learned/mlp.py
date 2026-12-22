@@ -14,16 +14,13 @@ from typing import ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from neurde.config.collisions.common.base_collision import COLLISION_CONFIGS
-from neurde.config.collisions.entropic.entropic import (
-    EntropicBGKCollision,
-    LearnedStabilizerConfig,
-)
+from neurde.config.collisions.entropic.entropic import LearnedEntropicBGKCollision
 from neurde.config.components.calculators import AnyCalculatorConfig
 
 
 class FilterConfig(BaseModel):
     """
-    The filter that restricts the cells where a stabilizer acts.
+    The filter that restricts the cells where the network of the collision acts.
 
     The model acts where the calculator ``function`` evaluates to at least ``cutoff``.
     The calculator must emit a single field.
@@ -42,7 +39,7 @@ class FilterConfig(BaseModel):
         """
         Refuse a calculator that differentiates over a grid.
 
-        The filter runs inside the stabilizer, which has no grid. A curl, a
+        The filter runs inside the collision, which has no grid. A curl, a
         divergence or a gradient raises at the first step, so the config refuses it.
 
         Returns:
@@ -54,7 +51,7 @@ class FilterConfig(BaseModel):
         if self.function.differentiates:
             raise ValueError(
                 f"the filter calculator {self.function.type!r} takes a spatial "
-                "derivative, and a stabilizer has no grid to take it over: use a "
+                "derivative, and a collision has no grid to take it over: use a "
                 "calculator of the populations or the observables, such as `neq`, "
                 "`hellinger` or `mach`"
             )
@@ -62,12 +59,12 @@ class FilterConfig(BaseModel):
 
 
 @COLLISION_CONFIGS.register
-class EntropicMLPCollision(LearnedStabilizerConfig, EntropicBGKCollision):
-    """The MLP-based adaptive stabilizer scaling."""
+class EntropicMLPCollision(LearnedEntropicBGKCollision):
+    """The entropic collision whose scale an MLP predicts."""
 
     # Where the network runs does not change the function of the parameters it holds.
     INTERFACE_EXEMPT: ClassVar[frozenset[str]] = (
-        LearnedStabilizerConfig.INTERFACE_EXEMPT | {"filter_config"}
+        LearnedEntropicBGKCollision.INTERFACE_EXEMPT | {"filter_config"}
     )
 
     # The method that selects this class in ``COLLISION_CONFIGS``, with its type.

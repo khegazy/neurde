@@ -167,7 +167,7 @@ python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabil
 # 5. Solver training (optionally on coarse tier), starting from the stabilizer weights
 python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq \
     task=train_solver data_tier=64 \
-    weights.stabilizer=outputs/taylor_green_vortex/Re-50k_Ma-1en1/train_component/<job>
+    weights.collision=outputs/taylor_green_vortex/Re-50k_Ma-1en1/train_component/<job>
 
 # 6. Evaluation of the trained solver
 python -m neurde.apps.eval case=taylor_green_vortex/Re-50k_Ma-1en1 \
@@ -175,7 +175,7 @@ python -m neurde.apps.eval case=taylor_green_vortex/Re-50k_Ma-1en1 \
     weights.solver=outputs/taylor_green_vortex/Re-50k_Ma-1en1/train_solver/<job>
 ```
 
-**Checkpoint wiring:** a stage starts from the weights that you name. After the closure run, run `train_solver ... weights.G=outputs/<case>/train_component/<job>`. The value is a training run or a checkpoint file. `weights.stabilizer=...` works the same way. Neurde does not look up weights by case directory. See [Training and evaluation — Weights](../config/training.qmd#component-pretrain).
+**Checkpoint wiring:** a stage starts from the weights that you name. After the closure run, run `train_solver ... weights.G=outputs/<case>/train_component/<job>`. The value is a training run or a checkpoint file. `weights.collision=...` works the same way. Neurde does not look up weights by case directory. See [Training and evaluation — Weights](../config/training.qmd#component-pretrain).
 
 Finite-volume cases, such as `case=sod/default`, are **simulate-only** today. Run one with `python -m neurde.apps.simulate case=sod/default`.
 
@@ -240,7 +240,7 @@ python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval \
 # Stabilizer pointwise eval (snapshots from task/eval_collision; task.eval.evaluate.times=[...] overrides)
 python -m neurde.apps.eval \
     case=doubly_periodic/shear_layer task=eval task.target=collision \
-    weights.stabilizer=outputs/doubly_periodic/shear_layer/train_component/<job>
+    weights.collision=outputs/doubly_periodic/shear_layer/train_component/<job>
 
 # Surrogate (FNO) training (separate benchmark path; often swept — see sweeps.qmd)
 python -m neurde.apps.train case=acoustic/mvp task=train_surrogate solver=surrogate surrogate=fno
@@ -476,7 +476,7 @@ python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval \
     weights.solver=outputs/flow_around_objects/cylinder/train_solver/<job>
 python -m neurde.apps.eval \
     case=doubly_periodic/shear_layer task=eval task.target=collision \
-    weights.stabilizer=outputs/doubly_periodic/shear_layer/train_component/<job>
+    weights.collision=outputs/doubly_periodic/shear_layer/train_component/<job>
 ```
 
 If the model learns one closure, you can omit `task.population` for a closure. A model with several closures needs it.

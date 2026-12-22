@@ -1,12 +1,12 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold EntropicNewtonRaphson, the stabilizer that solves for ``alpha`` by Newton.
+Hold EntropicNewtonRaphson, the entropic collision that solves for ``alpha`` by Newton.
 
 The model finds the ``alpha`` of each cell by Newton iteration. It uses a series near
 equilibrium, where the entropy balance cannot resolve the departure. It registers as
-``entropic``. The file is the stabilizer file of the entropic family. It keeps the
-iteration out of the collision file, and ``collisions/plugins.py`` imports it.
+``("entropic", "newton")``. It is one realization per file, like its numeric siblings,
+and ``collisions/plugins.py`` imports it.
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING
 import torch
 
 from neurde.config.collisions.entropic.numeric.newton import EntropicNewtonCollision
-from neurde.config.common.lattice import LatticeConfig
 from neurde.constants import ELBM_ALPHA_PRECISION, ELBM_SERIES_S2_MAX
 from neurde.fields import Fields
 from neurde.simulation.cell_maps import CellMapProducer
@@ -27,25 +26,25 @@ from neurde.simulation.flop_formulas import (
 )
 from neurde.simulation.flops import add_simulation_flops
 from neurde.simulation.statistics import SolverStepStats, iter_stats_on_device
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    BaseStabilizer,
-)
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.entropic.numeric.entropy_root import (
     EntropyAlpha,
     entropy_alpha,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
 
 
 @register_collision("entropic", method="newton")
-class EntropicNewtonRaphson(CellMapProducer, BaseStabilizer[EntropicNewtonCollision]):
+class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision]):
     """
-    The stabilizer that finds the ELBM path length ``alpha`` by Newton iteration.
+    The entropic collision that finds the ELBM path length ``alpha`` by Newton's method.
 
     The model reads ``F`` and ``Feq`` from ``input_dists``. It needs the ``temperature``
     observable. When the config sets no tolerance, the tolerance on the Newton step is the
@@ -53,11 +52,10 @@ class EntropicNewtonRaphson(CellMapProducer, BaseStabilizer[EntropicNewtonCollis
     two entries.
 
     Args:
-        model_config: The configuration of the entropic model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        logger: The process log of the run.
+        config: The configuration of the entropic model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
 
     Raises:
         ValueError: If ``input_dists`` holds no equilibrium population.
@@ -67,26 +65,19 @@ class EntropicNewtonRaphson(CellMapProducer, BaseStabilizer[EntropicNewtonCollis
 
     def __init__(
         self,
-        model_config: EntropicNewtonCollision,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
+        config: EntropicNewtonCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
     ) -> None:
-        super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            logger=logger,
-            context=context,
-        )
-        cfg = self.model_config
+        super().__init__(config, context=context, logger=logger, lattices=lattices)
+        cfg = self.config
 
         self.max_iterations = cfg.max_iterations
         # Tolerance on the Newton step in alpha; sqrt(machine_eps) when unset.
         self.tol = cfg.tol
-        self.logger.info(
+        logger.info(
             "Entropic stability params: max_iterations=%s tol=%s "
             "(tolerance on the Newton step in alpha; sqrt(machine_eps) if unset)",
             self.max_iterations,
@@ -110,13 +101,7 @@ class EntropicNewtonRaphson(CellMapProducer, BaseStabilizer[EntropicNewtonCollis
         self.dist_label = input_dists[(idx_eq + 1) % 2]
 
     @torch.compiler.disable
-    def stabilize(
-        self,
-        fields: Fields,
-        *,
-        features: torch.Tensor | None,
-        mask: torch.Tensor,
-    ) -> None:
+    def entropic_scale(self, fields: Fields) -> None:
         """
         Write the ELBM path length ``alpha`` of every cell to ``entropic_scale``.
 
@@ -131,10 +116,7 @@ class EntropicNewtonRaphson(CellMapProducer, BaseStabilizer[EntropicNewtonCollis
 
         Args:
             fields: The run's fields.
-            features: Ignored. The model reads no features.
-            mask: Ignored. The model acts in every cell.
         """
-        del features, mask
         F = fields.dists[self.dist_label]
         Feq = fields.dists[self.eq_dist_label]
         temperature = fields.observables["temperature"]

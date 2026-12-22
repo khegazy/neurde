@@ -159,8 +159,7 @@ def test_the_thermal_label_is_the_energy_population_when_its_equilibrium_is_buil
     ("component", "named"),
     [
         pytest.param("physics", "LBMCompressibleFluids physics", id="physics"),
-        pytest.param("collision", "EntropicBGK collision", id="collision"),
-        pytest.param("collision.stabilizer", "Piecewise stabilizer", id="stabilizer"),
+        pytest.param("collision", "Piecewise collision", id="collision"),
     ],
 )
 def test_a_read_nothing_declares_is_refused_whichever_component_makes_it(

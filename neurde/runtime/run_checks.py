@@ -4,7 +4,7 @@
 Check a run against the physics and calculator registries.
 
 The checks refuse a model that the physics of the case cannot take, and a dataset that
-lacks what a stabilizer reads. They are separate from
+lacks what a collision reads. They are separate from
 :mod:`neurde.config.run_models` because they need the physics registry and the
 calculator registry, which lie above the config layer. The compose spine calls them
 after it validates a run (:func:`~neurde.runtime.hydra.compose.run_config_of`). They are
@@ -42,9 +42,8 @@ def check_run_against_registries(run_cfg: SolverRunConfig) -> None:
     The stability check applies to the runs of an app, which have a task.
 
     Each check raises a ``ValueError`` that names the fix. The model learns a closure
-    or a collision for a population that the physics does not advect. Or the learned
-    collision of the mass population meets a stabilizer. Or the dataset of a stabilizer
-    task does not load what the stabilizer reads. Or a lattice case names an eddy
+    or a collision for a population that the physics does not advect. Or the dataset
+    of a collision task does not load what the collision reads. Or a lattice case names an eddy
     closure that no one registered.
 
     Args:
@@ -59,7 +58,7 @@ def check_run_against_registries(run_cfg: SolverRunConfig) -> None:
         # the lookup refuses a name that no closure is registered under
         eddy_closure_class(run_cfg.case.subgrid.eddy.type)
     if isinstance(run_cfg, NeurdeRunConfig):
-        _a_stabilizer_dataset_holds_what_the_model_reads(run_cfg)
+        _a_collision_dataset_holds_what_the_model_reads(run_cfg)
 
 
 def check_case_has_an_initializer(run_cfg: NeurdeRunConfig) -> None:
@@ -195,9 +194,9 @@ def _a_learned_collision_acts_on_the_populations_its_physics_advects(
         )
 
 
-def _a_stabilizer_dataset_holds_what_the_model_reads(run_cfg: NeurdeRunConfig) -> None:
+def _a_collision_dataset_holds_what_the_model_reads(run_cfg: NeurdeRunConfig) -> None:
     """
-    Require the dataset of a stabilizer task to hold what the model reads.
+    Require the dataset of a collision task to hold what the model reads.
 
     A model reads its declared ``input_dists`` from the batch, and what its
     calculators require, such as ``Feq`` for ``neq``. A dataset loads only the
@@ -213,14 +212,14 @@ def _a_stabilizer_dataset_holds_what_the_model_reads(run_cfg: NeurdeRunConfig) -
     if not trains_or_scores_the_collision(run_cfg.task):
         return
     dataset = rollout_dataset(run_cfg.task)
-    # Not every stabilizer declares inputs: ``bgk`` and ``none`` read nothing.
+    # Only a learned collision declares inputs.
     declared = getattr(run_cfg.collision, "input_dists", None)
     if dataset is None or not declared:
         return
     missing = populations_read(declared) - set(dataset.input_dists or ())
     if missing:
         raise ValueError(
-            f"the stabilizer reads {sorted(missing)} from each batch, which "
+            f"the collision reads {sorted(missing)} from each batch, which "
             f"the dataset does not load (input_dists {dataset.input_dists}): add "
             "them to the dataset's `input_dists`"
         )

@@ -3,7 +3,7 @@
 """
 Define the robust, frozen ``asinh`` front end of a learned model's features.
 
-``neurde.solver.lbm.collisions.common.base_stabilizer`` imports it. It is separate from
+The learned collisions (``neurde.solver.lbm.collisions``) import it. It is separate from
 ``feature``, which centres by the statistics of each batch. This front end fits once on
 the train split, freezes its statistics, and compresses the tails with ``asinh``. The
 robust statistics come from ``robust``.
@@ -158,3 +158,29 @@ class FeatureFrontEnd(nn.Module):
             "fallback": fallback,
             "constant": constant,
         }
+
+    def fit_report(self) -> list[str]:
+        """
+        Fit on the cells observed, when there are any, and describe the fit in phrases.
+
+        A front end that observed nothing (it is already fitted, or saw no batch) is left
+        as it is and gives no phrase.
+
+        Returns:
+            The phrases that describe the fit: the range of the scales, and the channels
+            that are constant or fell back to a quantile. Empty when nothing was fitted.
+        """
+        if self.reservoir is None:
+            return []
+        fit = self.fit()
+        scale = fit["scale"]
+        parts = [
+            f"{scale.numel()} feature scales in [{scale.min():.3g}, {scale.max():.3g}]"
+        ]
+        if bool(fit["constant"].any()):
+            parts.append(f"{int(fit['constant'].sum())} constant channel(s)")
+        if bool(fit["fallback"].any()):
+            parts.append(
+                f"{int(fit['fallback'].sum())} channel(s) on the quantile fallback"
+            )
+        return parts

@@ -196,12 +196,12 @@ class LBMPhysics[PhysicsParametersT: BasePhysicsParameters](
 
         The method collides every population with ``step.relax(label, viscous_time)``
         and delivers the sources of the step with ``step.deliver_sources()``. It relaxes
-        the mass population first, because a stabilizer sets the scale there and the
+        the mass population first, because the collision sets the scale there and the
         other populations reuse it. It adds what the physics couples between the
         populations. It writes in place on ``fields.dists["<label>_collided"]``.
 
         The solver says how a population is collided. This covers the collision of the
-        case, its closures, its stabilizer and a learned collision. The physics says which
+        case, its closures and a learned collision. The physics says which
         populations, in what order, and with what in between. ``relax`` returns the time
         scale that the collision applied, which a coupling reads. The step is complete
         when every population has been relaxed and the sources delivered.

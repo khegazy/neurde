@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The collision of the lattice solver, its stabilizers and how to add one.
+The collision of the lattice solver, its realizations and how to add one.
 
 A collision relaxes the populations toward the equilibrium. A plugin registers one with
 ``register_collision(type, method=...)``, under the pair of its config's ``type`` and
@@ -27,6 +27,7 @@ from neurde.config.collisions.common.moment_bases import (
 )
 from neurde.config.collisions.entropic.entropic import (
     EntropicBGKCollision,
+    LearnedEntropicBGKCollision,
 )
 from neurde.config.collisions.entropic.learned.cnn import (
     EntropicCNNCollision,
@@ -68,6 +69,10 @@ from neurde.config.collisions.entropic.numeric.piecewise import (
 )
 from neurde.config.collisions.kbc.kbc import (
     KBCCollision,
+    LearnedKBCCollision,
+)
+from neurde.config.collisions.kbc.learned.mlp import (
+    KBCMLPCollision,
 )
 from neurde.config.collisions.kbc.numeric.closed_form import (
     KBCClosedFormCollision,
@@ -78,11 +83,14 @@ from neurde.config.collisions.learned.corbetta import (
 from neurde.config.collisions.learned.learned_collisions import (
     FullyLearnedCollision,
 )
+from neurde.config.collisions.learned_relaxation_rate.learned_relaxation_rate import (
+    LearnedRelaxationRateCollision,
+)
+from neurde.config.collisions.learned_relaxation_rate.tau_net import (
+    TauNetCollision,
+)
 from neurde.config.collisions.mrt.mrt import (
     MRTCollision,
-)
-from neurde.config.components.stabilizer import (
-    BGKStabilizerConfig,
 )
 from neurde.solver.lbm.collide_step import (
     CollideStep,
@@ -90,21 +98,26 @@ from neurde.solver.lbm.collide_step import (
 from neurde.solver.lbm.collisions.common.base_collision import (
     BaseCollision,
 )
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    BaseStabilizer,
-    LearnedStabilizer,
-)
 from neurde.solver.lbm.collisions.common.collision_registry import (
     COLLISION_REGISTRY,
     list_collision_types,
     register_collision,
 )
+from neurde.solver.lbm.collisions.entropic.entropic import (
+    EntropicBGK,
+    LearnedEntropicBGK,
+)
+from neurde.solver.lbm.collisions.kbc.kbc import (
+    KBC,
+    LearnedKBC,
+)
+from neurde.solver.lbm.collisions.learned_relaxation_rate.learned_relaxation_rate import (
+    LearnedRelaxationRate,
+)
 
 __all__ = [
     "BGKCollision",
-    "BGKStabilizerConfig",
     "BaseCollision",
-    "BaseStabilizer",
     "COLLISION_CONFIGS",
     "COLLISION_REGISTRY",
     "CollideStep",
@@ -112,6 +125,7 @@ __all__ = [
     "CollisionConfigBase",
     "CorbettaCollision",
     "DEQSolverConfig",
+    "EntropicBGK",
     "EntropicBGKCollision",
     "EntropicCNNCollision",
     "EntropicDEQCollision",
@@ -127,12 +141,20 @@ __all__ = [
     "EntropicViTCollision",
     "FilterConfig",
     "FullyLearnedCollision",
+    "KBC",
     "KBCClosedFormCollision",
     "KBCCollision",
-    "LearnedStabilizer",
+    "KBCMLPCollision",
+    "LearnedEntropicBGK",
+    "LearnedEntropicBGKCollision",
+    "LearnedKBC",
+    "LearnedKBCCollision",
+    "LearnedRelaxationRate",
+    "LearnedRelaxationRateCollision",
     "MRTBasis",
     "MRTCollision",
     "NumericCollision",
+    "TauNetCollision",
     "list_collision_types",
     "register_collision",
 ]

@@ -15,7 +15,11 @@ from neurde.training.flops import (
 )
 from tests.support.cases import compose_case
 from tests.support.datasets import tiny_dataset
-from tests.support.solvers import build_solver, learned_closure_for, stabilizer_for
+from tests.support.solvers import (
+    build_solver,
+    learned_closure_for,
+    standalone_collision_for,
+)
 
 
 def test_branch_fractions_appear_in_the_cumulative_log_dict() -> None:
@@ -97,7 +101,7 @@ def test_a_learned_stabilizer_in_a_solver_is_part_of_each_steps_forward(
             "testing/minimal_stabilizer", ("model=stabilizer_mlp",), task="train_solver"
         )
     )
-    alone = stabilizer_for(
+    alone = standalone_collision_for(
         "testing/minimal_stabilizer", "model=stabilizer_mlp", task="train_collision"
     )
     dataset = tiny_dataset(
@@ -108,7 +112,7 @@ def test_a_learned_stabilizer_in_a_solver_is_part_of_each_steps_forward(
     )
 
     in_solver = TrainingFlopEstimator(solver, "solver", dataset, 1).estimate()
-    trained_alone = TrainingFlopEstimator(alone, "stabilizer", dataset, 1).estimate()
+    trained_alone = TrainingFlopEstimator(alone, "collision", dataset, 1).estimate()
 
     assert in_solver.components == {"stabilizer_mlp": trained_alone.forward}
     assert in_solver.forward == trained_alone.forward > 0

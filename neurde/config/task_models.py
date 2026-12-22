@@ -197,8 +197,7 @@ class EvalTaskConfig(BaseModel):
     # The tag that selects this task in the ``TaskConfig`` union.
     name: Literal["eval"] = "eval"
     # What the task evaluates. ``solver`` rolls the solver out and scores the forecast.
-    # ``collision`` scores the learned part of the collision (the stabilizer) on
-    # snapshots of a rollout.
+    # ``collision`` scores the learned collision alone on snapshots of a rollout.
     target: Literal["solver", "collision"] = "solver"
     # The evaluation settings: dataset, forecast and evaluation terms. The evaluation
     # reads them as ``task.eval``.
@@ -218,8 +217,8 @@ class TrainComponentTaskConfig(TrainTaskConfig):
     # The loop budget of this task: ``train.loop.epochs``.
     LOOP_BUDGET: ClassVar[Literal["epochs", "curriculum"] | None] = "epochs"
     # The component the task trains. ``closure`` is the equilibrium closure of one
-    # population. ``collision`` is the part of the collision that learns, the
-    # stabilizer. Compose takes the one the model learns when the model learns only
+    # population. ``collision`` is the learned collision, which trains alone.
+    # Compose takes the one the model learns when the model learns only
     # one.
     target: Literal["closure", "collision"]
     # The label of the population whose closure the task trains. A ``closure`` task
@@ -245,8 +244,8 @@ class TrainComponentTaskConfig(TrainTaskConfig):
             )
         if self.target == "collision" and self.population is not None:
             raise ValueError(
-                "task.population belongs to target=closure: the collision has one "
-                "stabilizer"
+                "task.population belongs to target=closure: a collision task trains "
+                "the one collision of the model"
             )
         return self
 
@@ -255,8 +254,8 @@ class TrainSolverTaskConfig(TrainTaskConfig):
     """
     The ``train_solver`` task.
 
-    It trains the learned parts of the model (closure, collision or stabilizer)
-    through the solver. :class:`~neurde.config.run_models.NeurdeRunConfig` requires at
+    It trains the learned parts of the model (closures and collision) through the
+    solver. :class:`~neurde.config.run_models.NeurdeRunConfig` requires at
     least one of them.
     """
 

@@ -12,19 +12,16 @@ from __future__ import annotations
 from typing import ClassVar, Literal
 
 from neurde.config.collisions.common.base_collision import COLLISION_CONFIGS
-from neurde.config.collisions.entropic.entropic import (
-    EntropicBGKCollision,
-    LearnedStabilizerConfig,
-)
+from neurde.config.collisions.entropic.entropic import LearnedEntropicBGKCollision
 
 
 @COLLISION_CONFIGS.register
-class EntropicDEQCollision(LearnedStabilizerConfig, EntropicBGKCollision):
-    """The learned stabilizer that finds ``alpha`` as a DEQ fixed point."""
+class EntropicDEQCollision(LearnedEntropicBGKCollision):
+    """The learned entropic collision that finds ``alpha`` as a DEQ fixed point."""
 
     # The fixed-point solve: the same fixed point at any of these.
     INTERFACE_EXEMPT: ClassVar[frozenset[str]] = (
-        LearnedStabilizerConfig.INTERFACE_EXEMPT
+        LearnedEntropicBGKCollision.INTERFACE_EXEMPT
         | {
             "step_size",
             "deq_max_iterations",

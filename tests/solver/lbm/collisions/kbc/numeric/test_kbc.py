@@ -1,7 +1,8 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-`neurde/solver/lbm/collisions/kbc/kbc.py`: the entropic multi-relaxation collision.
+`neurde/solver/lbm/collisions/kbc/kbc.py` and its closed-form realization
+(`kbc/numeric/closed_form.py`): the entropic multi-relaxation collision.
 
 Oracles that do not share the code under test: the lattice weights' orthogonal
 projections onto the conserved and the deviatoric-stress moments written out densely
@@ -15,21 +16,16 @@ viscosity through the real solver.
 
 from __future__ import annotations
 
-import functools
 import itertools
-from typing import Any, cast
+from typing import Any
 
 import pytest
 import torch
 from neurde.config.collisions.common.base_collision import COLLISION_CONFIGS
-from neurde.config.collisions.kbc.kbc import KBCCollision
 from neurde.config.collisions.kbc.numeric.closed_form import KBCClosedFormCollision
 from neurde.fields import Fields
 from neurde.kinetic.polynomials.hermite.basis import hermite_polynomials
 from neurde.lattice import Lattice
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    BaseStabilizer,
-)
 from neurde.solver.lbm.collisions.kbc.kbc import KBC
 from pydantic import ValidationError
 from tests.solver.lbm.collisions.mrt.test_mrt import (
@@ -43,7 +39,6 @@ from tests.support.physics import lattice
 from tests.support.solvers import (
     collision_for,
     fresh_solver_for,
-    stabilizer_for,
 )
 
 SPATIAL = (3, 2, 2)
@@ -52,9 +47,22 @@ ORTHOGONAL_SETS = ["D2Q9", "D3Q27", "D2Q16", "D3Q64"]
 FRAMES = ["hermite", "central_hermite"]
 
 
-def kbc(lattice_: Lattice, basis: str = "hermite") -> KBC:
-    config = KBCCollision.model_validate(
-        {"type": "KBC", "method": "closed_form", "basis": basis}
+def kbc(
+    lattice_: Lattice,
+    basis: str = "hermite",
+    rule: str = "entropic",
+    bound: str | None = None,
+) -> KBC:
+    """The closed-form KBC collision on *lattice_*, with its *rule* and *bound* for
+    ``gamma``."""
+    config = KBCClosedFormCollision.model_validate(
+        {
+            "type": "KBC",
+            "method": "closed_form",
+            "basis": basis,
+            "rule": rule,
+            "bound": bound,
+        }
     )
     collision = collision_for(config, {"F": lattice_})
     assert isinstance(collision, KBC)
@@ -151,30 +159,14 @@ def draw(
     return parts, feq, size * noise, tau
 
 
-@functools.cache
-def stabilizer(rule: str = "entropic", bound: str | None = None) -> BaseStabilizer[Any]:
-    """The KBC stabilizer (built on D2Q9: it reads no lattice, only what the collision
-    hands it)."""
-    overrides = [
-        "collision@case.collision=kbc/numeric/closed_form",
-        f"++case.collision.rule={rule}",
-    ]
-    if bound is not None:
-        overrides.append(f"++case.collision.bound={bound}")
-    return stabilizer_for("testing/minimal_weakly", *overrides, task="simulate")
-
-
 def collide(
     collision: KBC,
     F: torch.Tensor,
     feq: torch.Tensor,
     tau: torch.Tensor,
-    given: BaseStabilizer[Any] | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """``(F_collided, entropic_scale)``: the collision, with *given* (the entropic
-    stabilizer when unset) for its ``gamma``."""
+    """``(F_collided, entropic_scale)``: one collide of ``F``."""
     fields = lattice_carrier({}, {"F": F.clone(), "Feq": feq}, {"time_scale": tau})
-    collision.bind_stabilizer(given or stabilizer())
     collision(fields, dist_label="F")
     return fields.dists["F_collided"], fields.mesoscopic["entropic_scale"]
 
@@ -210,7 +202,7 @@ def test_about_the_weights_the_collision_is_the_regularized_one(
 def test_a_departure_in_every_other_mode_is_relaxed_completely(
     name: str, frame: str
 ) -> None:
-    """With nothing in the shear part the stabilizer is ``1 / beta``: the other modes,
+    """With nothing in the shear part ``gamma`` is ``1 / beta``: the other modes,
     the trace of the stress among them, go to equilibrium in one step."""
     lattice_ = lattice(name)
     parts, feq, noise, tau = draw(lattice_, central=frame == "central_hermite")
@@ -245,11 +237,11 @@ def test_the_collision_is_the_mirror_state_form(name: str, frame: str) -> None:
 
 @pytest.mark.parametrize("frame", FRAMES)
 @pytest.mark.parametrize("name", ORTHOGONAL_SETS)
-def test_the_stabilizer_is_the_first_order_root_of_the_entropy_condition(
+def test_gamma_is_the_first_order_root_of_the_entropy_condition(
     name: str, frame: str
 ) -> None:
     """
-    The stabilizer is the first-order root of the entropy condition.
+    The closed-form ``gamma`` is the first-order root of the entropy condition.
 
     The formula ``gamma = 1 / beta - (2 - 1 / beta) <ds|dh> / <dh|dh>``
     [@Bosch2015, Eq. 39] is, to the first order in the departure, the root of
@@ -289,9 +281,7 @@ def test_the_stabilizer_is_the_first_order_root_of_the_entropy_condition(
 
 @pytest.mark.parametrize("frame", FRAMES)
 @pytest.mark.parametrize("name", ["D2Q9", "D3Q27", "D2Q16", "D3Q64", "D2Q49"])
-def test_mass_and_momentum_are_conserved_whatever_the_stabilizer(
-    name: str, frame: str
-) -> None:
+def test_mass_and_momentum_are_conserved_whatever_gamma(name: str, frame: str) -> None:
     lattice_ = lattice(name)
     parts, feq, noise, tau = draw(lattice_, central=False, size=0.2)
     F = feq + noise
@@ -345,7 +335,7 @@ def test_a_lattice_without_a_stress_is_refused(name: str, frame: str) -> None:
 
 
 def test_the_collision_needs_its_lattice() -> None:
-    config = KBCCollision.model_validate(
+    config = KBCClosedFormCollision.model_validate(
         {"type": "KBC", "method": "closed_form", "basis": "hermite"}
     )
     with pytest.raises(ValueError, match="moments of the lattice"):
@@ -422,9 +412,7 @@ def test_the_contraction_bound_keeps_the_ghost_part_from_being_amplified(
     beta = 0.5 / tau
 
     _, free = collide(kbc(lattice_, frame), F, feq, tau)
-    collided, bounded = collide(
-        kbc(lattice_, frame), F, feq, tau, stabilizer(bound="contraction")
-    )
+    collided, bounded = collide(kbc(lattice_, frame, bound="contraction"), F, feq, tau)
 
     outside = (free < 0) | (beta * free > 2)
     assert bool(outside.any()), "the state must give the bound something to do"
@@ -437,7 +425,7 @@ def test_the_contraction_bound_keeps_the_ghost_part_from_being_amplified(
 
 
 @pytest.mark.parametrize("frame", FRAMES)
-def test_the_regularized_stabilizer_relaxes_the_ghost_part_completely(
+def test_the_regularized_rule_relaxes_the_ghost_part_completely(
     frame: str,
 ) -> None:
     """``gamma = 1 / beta`` leaves ``f' = f_eq + (1 - 2 beta) ds``: the higher-order
@@ -449,9 +437,7 @@ def test_the_regularized_stabilizer_relaxes_the_ghost_part_completely(
     F = feq + noise
     beta = 0.5 / tau
 
-    collided, gamma = collide(
-        kbc(lattice_, frame), F, feq, tau, stabilizer(rule="regularized")
-    )
+    collided, gamma = collide(kbc(lattice_, frame, rule="regularized"), F, feq, tau)
 
     torch.testing.assert_close(gamma, 1.0 / beta, atol=0, rtol=1e-15)
     ds = parts.shear(F - feq, F)
@@ -471,22 +457,21 @@ def test_a_bound_is_for_the_entropic_rule() -> None:
         )
 
 
-def test_the_collision_takes_gamma_from_whatever_the_stabilizer_model_writes() -> None:
-    """The stabilizer is the only coupling: any scale written as the
+def test_the_collision_takes_gamma_from_whatever_its_realization_writes() -> None:
+    """The realization is the only coupling: any scale written as the
     ``entropic_scale`` is the ``gamma`` of the mirror state."""
     lattice_ = lattice("D2Q9")
     parts, feq, noise, tau = draw(lattice_, central=False, size=0.2)
     F = feq + noise
     beta = 0.5 / tau
 
-    def constant(fields: Fields, **kwargs: object) -> None:
-        del kwargs
+    def constant(fields: Fields) -> None:
         fields.mesoscopic["entropic_scale"] = torch.full_like(tau, 1.3)
 
     carrier = lattice_carrier({}, {"F": F.clone(), "Feq": feq}, {"time_scale": tau})
     collision = kbc(lattice_)
-    # A callable is all the collision asks of its stabilizer here.
-    collision.bind_stabilizer(cast(BaseStabilizer[Any], constant))
+    # The collision reads gamma from whatever its ``entropic_scale`` writes.
+    object.__setattr__(collision, "entropic_scale", constant)
     collision(carrier, dist_label="F")
 
     ds = parts.shear(F - feq, F)
@@ -496,31 +481,6 @@ def test_the_collision_takes_gamma_from_whatever_the_stabilizer_model_writes() -
         atol=1e-13,
         rtol=0,
     )
-
-
-def test_a_gamma_of_two_is_the_bgk_collision() -> None:
-    """The stand-in ``bgk`` stabilizer of a collision with no method writes the scale 2,
-    which is the BGK collision."""
-    lattice_ = lattice("D2Q9")
-    _, feq, noise, tau = draw(lattice_, central=False, size=0.2)
-    F = feq + noise
-    bgk = stabilizer_for(
-        "testing/minimal_weakly", "collision@case.collision=bgk/bgk", task="simulate"
-    )
-
-    collided, gamma = collide(kbc(lattice_), F, feq, tau, bgk)
-
-    torch.testing.assert_close(gamma, torch.full_like(gamma, 2.0))
-    torch.testing.assert_close(collided, F + (feq - F) / tau, atol=1e-13, rtol=0)
-
-
-def test_the_collision_needs_a_stabilizer() -> None:
-    lattice_ = lattice("D2Q9")
-    _, feq, _, tau = draw(lattice_, central=False)
-    fields = lattice_carrier({}, {"F": feq, "Feq": feq}, {"time_scale": tau})
-
-    with pytest.raises(ValueError, match="needs a stabilizer"):
-        kbc(lattice_)(fields, dist_label="F")
 
 
 @pytest.mark.parametrize("method", ["newton", "piecewise"])
@@ -549,7 +509,7 @@ def test_a_method_of_another_collision_is_refused_where_the_run_is_composed(
 )
 def test_a_shear_wave_decays_at_the_viscosity(preset: str) -> None:
     """The stress keeps the physics' relaxation time, so ``nu = theta (tau - 1/2)``
-    whatever the stabilizer does to the rest (the lattice's wavenumber error, 0.3 % at
+    whatever ``gamma`` does to the rest (the lattice's wavenumber error, 0.3 % at
     this wavelength, is BGK's too)."""
     assert shear_wave_decay_over_nu_k2(preset) == pytest.approx(1.0, abs=0.01)
 
@@ -560,5 +520,5 @@ def test_a_shear_wave_decays_at_the_viscosity(preset: str) -> None:
 def test_a_nearly_inviscid_flow_does_not_grow_noise(preset: str) -> None:
     """Reynolds number a million, flow at 0.1 of the lattice speed, 500 steps: the
     regularized collision, which drops what the entropy would keep, grows the noise by a
-    factor of 200 here; the entropic stabilizer does not."""
+    factor of 200 here; the entropic rule does not."""
     assert uniform_flow_with_noise_growth(preset, 0.1) < NOISE_LIMIT

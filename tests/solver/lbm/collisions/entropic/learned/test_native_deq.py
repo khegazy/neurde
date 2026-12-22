@@ -21,7 +21,7 @@ from tests.support.fields import (
     nonequilibrium_carrier,
     predicted_scale,
 )
-from tests.support.solvers import learned_stabilizer_overrides, stabilizer_for
+from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 from tests.support.training import backward_gradients
 
 CASE = "testing/minimal_stabilizer"
@@ -31,8 +31,8 @@ ALPHA_MIN, ALPHA_MAX = 1.0, 3.0
 def small_model(**params: object) -> NativeDEQ:
     torch.manual_seed(0)
     settings = {"hidden_dim": 8, "num_layers": 3, **params}
-    model = stabilizer_for(
-        CASE, *learned_stabilizer_overrides("native_deq", **settings)
+    model = standalone_collision_for(
+        CASE, *learned_entropic_overrides("native_deq", **settings)
     )
     assert isinstance(model, NativeDEQ)
     return model

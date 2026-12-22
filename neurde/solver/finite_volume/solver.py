@@ -1169,8 +1169,8 @@ class FiniteVolumeSolver(KineticSolver, SpatialDerivativeHost):
             effective, BruggemanEffectiveViscosity
         ):
             raise ValueError(
-                f"case.subgrid.effective {effective.type!r} is a learned closure of "
-                "the lattice step; the finite-volume step takes the 'bruggeman' ratio"
+                f"case.subgrid.effective {effective.type!r} is a closure of the lattice "
+                "step; the finite-volume step takes the 'bruggeman' ratio"
             )
         return PorousViscosity(
             self.numeric,

@@ -208,21 +208,15 @@ def test_a_finite_volume_run_may_state_a_porous_medium_between_open_faces() -> N
     assert validate_finite_volume_run(run_cfg) is None
 
 
-@pytest.mark.parametrize(
-    ("overrides", "message"),
-    [
-        (
-            [POROUS, "++case.subgrid.effective={type: tau_net}"],
-            "learned closure",
-        ),
-    ],
-    ids=("learned_effective_viscosity",),
-)
-def test_a_finite_volume_run_is_refused_a_medium_it_cannot_carry(
-    overrides: list[str], message: str
-) -> None:
-    with pytest.raises(ValueError, match=message):
-        compose_case("testing/finite_volume_weakly_compressible_2d", overrides)
+def test_a_finite_volume_run_refuses_a_deployed_learned_relaxation_rate() -> None:
+    """TauNet is the run's collision when a task deploys ``model=tau_net``, and the
+    finite-volume step relaxes by BGK only."""
+    with pytest.raises(ValueError, match="relaxes by BGK only"):
+        compose_case(
+            "testing/finite_volume_weakly_compressible_2d",
+            ["model=tau_net"],
+            task="eval_solver",
+        )
 
 
 def test_a_finite_volume_run_is_refused_a_medium_its_physics_has_no_porous_variant_for() -> (

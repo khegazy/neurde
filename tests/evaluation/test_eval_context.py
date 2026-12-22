@@ -43,14 +43,14 @@ def test_the_weights_to_evaluate_are_the_newest_optimal_checkpoint_of_the_run_na
     assert build_eval_context(run_cfg).chkpt_path == newest
 
 
-def test_a_stabilizer_eval_reads_the_stabilizer_weights(tmp_path: Path) -> None:
-    weights = _checkpoint(tmp_path / "stabilizer" / "weights.pt")
+def test_a_collision_eval_reads_the_collision_weights(tmp_path: Path) -> None:
+    weights = _checkpoint(tmp_path / "collision" / "weights.pt")
     run_cfg = compose_case(
         "testing/minimal_stabilizer",
         [
             f"paths.run_dir={tmp_path / 'eval'}",
             "model=stabilizer_mlp",
-            f"weights.stabilizer={weights}",
+            f"weights.collision={weights}",
         ],
         task="eval_collision",
     )

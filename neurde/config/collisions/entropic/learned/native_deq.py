@@ -14,14 +14,11 @@ from typing import ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from neurde.config.collisions.common.base_collision import COLLISION_CONFIGS
-from neurde.config.collisions.entropic.entropic import (
-    EntropicBGKCollision,
-    LearnedStabilizerConfig,
-)
+from neurde.config.collisions.entropic.entropic import LearnedEntropicBGKCollision
 
 
 class DEQSolverConfig(BaseModel):
-    """The fixed-point solve of a native DEQ stabilizer, with its gradient."""
+    """The fixed-point solve of a native DEQ collision, with its gradient."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -70,13 +67,13 @@ class DEQSolverConfig(BaseModel):
 
 
 @COLLISION_CONFIGS.register
-class EntropicNativeDEQCollision(LearnedStabilizerConfig, EntropicBGKCollision):
+class EntropicNativeDEQCollision(LearnedEntropicBGKCollision):
     """The entropy-root DEQ on the native solver (``DEQSolverConfig``)."""
 
     # The solve and its gradient (``solver``) and the entropy's implementation do not
     # change the function of the parameters.
     INTERFACE_EXEMPT: ClassVar[frozenset[str]] = (
-        LearnedStabilizerConfig.INTERFACE_EXEMPT | {"solver"}
+        LearnedEntropicBGKCollision.INTERFACE_EXEMPT | {"solver"}
     )
 
     reads_equilibrium = True

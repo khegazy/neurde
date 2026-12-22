@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold NativeDEQ, the entropy-root DEQ stabilizer on a native fixed-point solver.
+Hold NativeDEQ, the entropy-root DEQ collision on a native fixed-point solver.
 
 NativeDEQ is the same surrogate for the ELBM entropy root as
 :class:`~neurde.solver.lbm.collisions.entropic.learned.entropy_root_deq.EntropyRootDEQ`.
@@ -45,12 +45,13 @@ from neurde.config.collisions.entropic.learned.native_deq import (
 )
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
-from neurde.fields.variables.spec import VariableSpec, mesoscopic
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    LearnedStabilizer,
-)
+from neurde.fields.variables.spec import VariableSpec
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.entropic.learned.deq_jac import attach_jacobian_probe
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.entropic.learned.deq_jac import (
+    attach_jacobian_probe,
+    deq_variables,
+)
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
     ACTIVATIONS,
     EntropyProblem,
@@ -63,6 +64,8 @@ from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
 from neurde.solver.lbm.collisions.entropic.learned.fixed_point import solve
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
@@ -195,17 +198,18 @@ class UpdateMap(nn.Module):
 
 
 @register_collision("entropic", method="native_deq")
-class NativeDEQ(LearnedStabilizer[EntropicNativeDEQCollision]):
+class NativeDEQ(LearnedEntropicBGK[EntropicNativeDEQCollision]):
     """
     The entropy-root DEQ surrogate for the ELBM scale, on the native solver.
 
     Args:
-        model_config: The configuration of the model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        site: Where the model keeps its checkpoints. The default keeps none.
-        logger: The process log of the run.
+        config: The configuration of the model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+        lattice_config: The configuration of the lattice, which the checkpoints
+            record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
     """
 
     compile_targets: ClassVar[tuple[str, ...]] = ("encoder", "update_block")
@@ -215,40 +219,28 @@ class NativeDEQ(LearnedStabilizer[EntropicNativeDEQCollision]):
     @classmethod
     @override
     def variables(cls, D: int) -> tuple[VariableSpec, ...]:
-        """
-        Return the pre-collision H and the fixed-point report, with the stability scale.
-
-        Args:
-            D: The number of spatial dimensions.
-
-        Returns:
-            The specs of ``entropic_scale``, ``h_pre`` and ``deq_info``.
-        """
-        return (
-            *super().variables(D),
-            mesoscopic("h_pre", owner=cls.__name__),
-            mesoscopic("deq_info", owner=cls.__name__),
-        )
+        """Return the entropic scale, the pre-collision H and the fixed-point report."""
+        return (*super().variables(D), *deq_variables(cls.__name__))
 
     def __init__(
         self,
-        model_config: EntropicNativeDEQCollision,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
-        site: CheckpointSite = NO_CHECKPOINTS,
+        config: EntropicNativeDEQCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
         super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            site=site,
-            logger=logger,
+            config,
             context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
         )
-        cfg = self.model_config
+        cfg = self.config
         D = self.context.grid.D
 
         self.gains = HintGains(
@@ -307,7 +299,7 @@ class NativeDEQ(LearnedStabilizer[EntropicNativeDEQCollision]):
             mask: Ignored.
         """
         del mask
-        cfg = self.model_config
+        cfg = self.config
         problem = EntropyProblem.from_fields(
             fields,
             dist_label=self.input_spec.input_dists[0],

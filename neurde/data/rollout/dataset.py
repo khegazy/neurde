@@ -94,8 +94,8 @@ class NeurdeDataset(Dataset[Any]):
             ``transform``.
         model_type: Kind of model that the dataset feeds. A dataset that is not temporal
             accepts ``solver``, ``learned_closure`` and ``surrogate``, whose target is in the
-            input frame. It accepts ``stabilizer``, ``collision`` and ``streaming``,
-            whose target is in the next step.
+            input frame. It accepts ``collision``, whose target is in the next
+            step.
         pred_length: Horizon of the targets, in recorded frames after the input frame. A
             temporal dataset shortens a horizon above 75% of its window to 75% and
             warns.
@@ -171,7 +171,7 @@ class NeurdeDataset(Dataset[Any]):
         recorded_times: The time (``time``) of each recorded slot, in the units of the
             file.
         needs_adjacent_steps: Whether the target of a sample must be the step after its
-            input (a stabilizer label).
+            input (a collision label).
         frames: The input frames (indices into the recorded slots) that a sample can
             start at.
 
@@ -272,7 +272,7 @@ class NeurdeDataset(Dataset[Any]):
             self.n_targets = 1
             if model_type in ["solver", "learned_closure", "surrogate"]:
                 self._target_shift = 0
-            elif model_type in ["stabilizer", "collision", "streaming"]:
+            elif model_type == "collision":
                 self._target_shift = 1
                 self.needs_adjacent_steps = True
             else:

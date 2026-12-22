@@ -116,7 +116,7 @@ class SubgridClosures(nn.Module):
         shares_viscous_time: bool,
     ) -> torch.Tensor:
         """
-        Return the time scale of population *label* before any stabilizer.
+        Return the time scale of population *label* before the collision.
 
         The method starts from *time_scale*, the one the physics states. Each closure takes
         the one before it left, in a fixed order. The order is the medium, then the eddies,
@@ -134,9 +134,10 @@ class SubgridClosures(nn.Module):
           (*shares_viscous_time*). A population with a time of its own, such as a magnetic
           field's resistivity, is not what a shock sensor reads.
 
-        The stabilizer of the collision is not among them. It does not change the viscosity.
-        It sets the rate the collision relaxes by (``2 tau / alpha`` for the entropic BGK),
-        after this, inside the collision.
+        The scale or rate of the collision is not among them. It does not change the
+        viscosity. It sets the rate the collision relaxes by (``2 tau / alpha`` for the
+        entropic BGK, a learned rate for the learned relaxation rate), after this, inside
+        the collision.
 
         Args:
             fields: The carrier of the step.

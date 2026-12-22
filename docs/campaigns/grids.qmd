@@ -218,7 +218,7 @@ stages:
     after:
       - stage: stabilizer                  # the head of each chain starts from the
         match: [case, launch.seed]        # stabilizer ...
-        link: weights.stabilizer
+        link: weights.collision
         first_of: case.discretization.spatial.grid
       - chain: case.discretization.spatial.grid
         link: weights.solver              # ... and the rest from the solver before
@@ -251,7 +251,7 @@ An `after:` entry names the points that one point waits on, in one of two ways, 
   stage must write a dataset, and exactly one point of it matches.
 - **`link: <override key>`** gives the key the run directory of the point waited on.
   `weights.solver=<run dir>` starts a run from the weights that run trained.
-  [weights](../config/training.qmd#component-pretrain) names the keys `weights.stabilizer`,
+  [weights](../config/training.qmd#component-pretrain) names the keys `weights.collision`,
   `weights.G` and `weights.solver`. A link needs exactly one point to wait on. An entry without
   a link only orders the runs and can wait on several.
 

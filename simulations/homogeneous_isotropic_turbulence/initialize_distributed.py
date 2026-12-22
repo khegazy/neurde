@@ -334,16 +334,19 @@ def init_hit_distributed(
     # Observable-only IC (docs/utils/normalization.qmd, "Initialization policy"): PHYSICAL
     # observables and nothing else. The solver converts them once and builds the
     # equilibrium; the Skordos correction comes from the population corrector.
-    entropic_scale = torch.full(
-        (N_simulations, 1, *dd.local_grid),
-        2.0,
-        dtype=dtype,
-        device=device,
+    # The scale starts at BGK's 2, in a run whose collision declares it.
+    mesoscopic = (
+        {
+            "entropic_scale": torch.full(
+                (N_simulations, 1, *dd.local_grid), 2.0, dtype=dtype, device=device
+            )
+        }
+        if solver.context.variables.catalog.get("entropic_scale", "mesoscopic")
+        is not None
+        else {}
     )
     fields = solver.make_fields(
-        dists={},
-        mesoscopic={"entropic_scale": entropic_scale},
-        observables=observables,
+        dists={}, mesoscopic=mesoscopic, observables=observables
     )
     return InitializeResult(fields=fields)
 

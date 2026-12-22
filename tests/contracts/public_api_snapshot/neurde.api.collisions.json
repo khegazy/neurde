@@ -24,59 +24,21 @@
    "type": "object"
   }
  },
- "BGKStabilizerConfig": {
-  "kind": "model",
-  "schema": {
-   "additionalProperties": false,
-   "properties": {
-    "dist_label": {
-     "default": "F",
-     "type": "string"
-    },
-    "method": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "type": {
-     "const": "bgk",
-     "default": "bgk",
-     "type": "string"
-    }
-   },
-   "type": "object"
-  }
- },
  "BaseCollision": {
   "abstract": [],
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None) -> None",
   "kind": "class",
   "methods": {
    "bind_periodic_axes": "(self, periodic_axes: frozenset[int]) -> None",
-   "bind_stabilizer": "(self, stabilizer: BaseStabilizer[Any]) -> None",
+   "build_features": "(self, fields: Fields) -> Tensor",
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
    "forward": "(self, fields: Fields, *, dist_label: str, state_equilibrium: Tensor | None = None) -> None",
-   "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool) -> None"
-  }
- },
- "BaseStabilizer": {
-  "abstract": [],
-  "init": "(model_config: ConfigT, lattice_config: LatticeConfig, lattice: Lattice | None = None, *, logger: NeurdeProcessLog, context: NeurdeContext) -> None",
-  "kind": "class",
-  "methods": {
-   "bind_periodic_axes": "(self, periodic_axes: frozenset[int]) -> None",
-   "filter": "(self, fields: Fields) -> Tensor",
-   "forward": "(self, fields: Fields, *, state_equilibrium: Tensor | None = None) -> None",
+   "input_feature_channels": "(self) -> int",
+   "lattice": "property(self) -> Lattice",
+   "measuring": "(self, fields: Fields, state_equilibrium: Tensor | None = None) -> Generator[None]",
+   "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool) -> None",
    "scoped_variables": "classmethod(cls, *, spatial_ndim: int, dist_labels: tuple[str, ...] | list[str], observable_labels: tuple[str, ...] | list[str] = (), mesoscopic_labels: tuple[str, ...] | list[str] = ()) -> VariableCatalog",
-   "stabilize": "(self, fields: Fields, *, features: Tensor | None, mask: Tensor) -> None",
-   "step_diagnostics": "(self, fields: Fields) -> PendingSample | None",
-   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
+   "step_diagnostics": "(self, fields: Fields) -> PendingSample | None"
   }
  },
  "COLLISION_CONFIGS": {
@@ -247,6 +209,17 @@
     }
    },
    "type": "object"
+  }
+ },
+ "EntropicBGK": {
+  "abstract": [],
+  "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "collision_time_scale": "(self, fields: Fields) -> Tensor",
+   "entropic_scale": "(self, fields: Fields) -> None",
+   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None) -> None",
+   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
   }
  },
  "EntropicBGKCollision": {
@@ -2094,6 +2067,17 @@
    "type": "object"
   }
  },
+ "KBC": {
+  "abstract": [],
+  "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "central_shear": "(self, F: Tensor, departure: Tensor) -> Tensor",
+   "entropic_scale": "(self, fields: Fields) -> None",
+   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None) -> None",
+   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
+  }
+ },
  "KBCClosedFormCollision": {
   "kind": "model",
   "schema": {
@@ -2178,21 +2162,543 @@
    "type": "object"
   }
  },
- "LearnedStabilizer": {
+ "KBCMLPCollision": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "default": "relu",
+     "type": "string"
+    },
+    "basis": {
+     "enum": [
+      "hermite",
+      "central_hermite"
+     ],
+     "type": "string"
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "gamma_init": {
+     "default": 2.0,
+     "type": "number"
+    },
+    "gamma_max": {
+     "default": 3.0,
+     "type": "number"
+    },
+    "gamma_min": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "layer_widths": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "method": {
+     "const": "mlp",
+     "default": "mlp",
+     "type": "string"
+    },
+    "output_activation": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "KBC",
+     "default": "KBC",
+     "type": "string"
+    }
+   },
+   "required": [
+    "basis",
+    "layer_widths"
+   ],
+   "type": "object"
+  }
+ },
+ "LearnedEntropicBGK": {
   "abstract": [],
-  "init": "(model_config: ConfigT, lattice_config: LatticeConfig, lattice: Lattice | None = None, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None), *, logger: NeurdeProcessLog, context: NeurdeContext) -> None",
+  "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
   "methods": {
    "arm_network": "(self, policy: PrecisionPolicy) -> None",
-   "build_features": "(self, fields: Fields) -> Tensor",
-   "chart_fitted": "property(self) -> bool",
-   "compile_core": "(self) -> CompileLayout",
+   "entropic_scale": "(self, fields: Fields) -> None",
+   "filter": "(self, fields: Fields) -> Tensor",
    "fit": "(self) -> str",
-   "input_feature_channels": "(self) -> int",
    "needs_fit": "property(self) -> bool",
-   "observe": "(self, fields: Fields, teacher_scale: Tensor | None) -> None",
-   "predict_scale": "(self, fields: Fields, *, features: Tensor, mask: Tensor) -> None",
-   "stabilize": "(self, fields: Fields, *, features: Tensor | None, mask: Tensor) -> None"
+   "observe": "(self, fields: Fields, target: PhysicsBuckets) -> None",
+   "predict_scale": "(self, fields: Fields, *, features: Tensor, mask: Tensor) -> None"
+  }
+ },
+ "LearnedEntropicBGKCollision": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "alpha_init": {
+     "default": 2.0,
+     "type": "number"
+    },
+    "alpha_max": {
+     "default": 3.0,
+     "type": "number"
+    },
+    "alpha_min": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "method": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "entropic",
+     "default": "entropic",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "LearnedKBC": {
+  "abstract": [],
+  "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
+  "kind": "class",
+  "methods": {
+   "arm_network": "(self, policy: PrecisionPolicy) -> None",
+   "entropic_scale": "(self, fields: Fields) -> None",
+   "fit": "(self) -> str",
+   "needs_fit": "property(self) -> bool",
+   "observe": "(self, fields: Fields, target: PhysicsBuckets) -> None",
+   "predict_scale": "(self, fields: Fields, *, features: Tensor) -> None"
+  }
+ },
+ "LearnedKBCCollision": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "enum": [
+      "hermite",
+      "central_hermite"
+     ],
+     "type": "string"
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "gamma_init": {
+     "default": 2.0,
+     "type": "number"
+    },
+    "gamma_max": {
+     "default": 3.0,
+     "type": "number"
+    },
+    "gamma_min": {
+     "default": 1.0,
+     "type": "number"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "method": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "KBC",
+     "default": "KBC",
+     "type": "string"
+    }
+   },
+   "required": [
+    "basis"
+   ],
+   "type": "object"
+  }
+ },
+ "LearnedRelaxationRate": {
+  "abstract": [],
+  "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
+  "kind": "class",
+  "methods": {
+   "arm_network": "(self, policy: PrecisionPolicy) -> None",
+   "collision_time_scale": "(self, fields: Fields) -> Tensor",
+   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None) -> None",
+   "predict_rate": "(self, fields: Fields, *, features: Tensor) -> None",
+   "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
+  }
+ },
+ "LearnedRelaxationRateCollision": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "method": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "learned_relaxation_rate",
+     "default": "learned_relaxation_rate",
+     "type": "string"
+    }
+   },
+   "type": "object"
   }
  },
  "MRTBasis": {
@@ -2303,6 +2809,136 @@
   "init": "()",
   "kind": "class",
   "methods": {}
+ },
+ "TauNetCollision": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "FrontEndConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cells_per_batch": {
+       "default": 65536,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "fit_batches": {
+       "default": 16,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "transform": {
+       "default": "asinh",
+       "enum": [
+        "asinh",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "default": "gelu",
+     "type": "string"
+    },
+    "front_end": {
+     "$ref": "#/$defs/FrontEndConfig"
+    },
+    "input_dists": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "input_observables": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/DistRef"
+       },
+       "type": "array"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "kernel_size": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      }
+     ],
+     "default": 3
+    },
+    "layer_widths": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "log_clamp": {
+     "default": 15.0,
+     "exclusiveMinimum": 0.0,
+     "type": "number"
+    },
+    "method": {
+     "const": "tau_net",
+     "default": "tau_net",
+     "type": "string"
+    },
+    "type": {
+     "const": "learned_relaxation_rate",
+     "default": "learned_relaxation_rate",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
  },
  "list_collision_types": {
   "kind": "function",

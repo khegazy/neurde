@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The learned stabilizer MLP (`neurde.solver.lbm.collisions.entropic.learned.mlp`) as `get_model`
+The learned entropic MLP (`neurde.solver.lbm.collisions.entropic.learned.mlp`) as `get_model`
 builds it from a composed case: how a physics parameter (a Reynolds or Prandtl number)
 becomes an input channel, and which a sampled field overrides.
 """
@@ -25,14 +25,15 @@ from tests.support.fields import (
     nonequilibrium_carrier,
     predicted_scale,
 )
-from tests.support.solvers import learned_stabilizer_overrides, stabilizer_for
+from tests.support.physics import lattice
+from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 
 COMPRESSIBLE = "testing/minimal_compressible"
 SWE = "testing/minimal_swe"
 
 
 def mlp_over(*observables: str) -> tuple[str, ...]:
-    """Overrides that make a case's trained stabilizer a small MLP on *observables*."""
+    """Overrides that make the model's collision a small entropic MLP on *observables*."""
     return (
         "~model.collision",
         "+model.collision={type: entropic, method: mlp, input_dists: [], input_observables: "
@@ -61,7 +62,7 @@ def test_a_physics_parameter_feature_is_broadcast_over_the_grid() -> None:
     channel 4 carries the physics' Prandtl number, the same one the model's parameters
     hold.
     """
-    model = stabilizer_for(
+    model = standalone_collision_for(
         COMPRESSIBLE, *mlp_over("density", "velocity", "temperature", "prandtl")
     )
     assert isinstance(model, MLP)
@@ -80,7 +81,7 @@ def test_a_parameter_feature_is_broadcast_over_the_shape_of_a_configured_observa
     None
 ):
     """With no density to take the grid from, ``height`` sets the broadcast shape."""
-    model = stabilizer_for(SWE, *mlp_over("height", "velocity", "reynolds"))
+    model = standalone_collision_for(SWE, *mlp_over("height", "velocity", "reynolds"))
     assert isinstance(model, MLP)
     height = torch.tensor([[[[1.0, 1.05], [0.98, 1.02]]]], dtype=torch.float64)
 
@@ -98,7 +99,7 @@ def test_a_parameter_feature_is_broadcast_over_the_shape_of_a_configured_observa
 
 
 def test_a_sampled_observable_takes_precedence_over_the_physics_parameter() -> None:
-    model = stabilizer_for(
+    model = standalone_collision_for(
         COMPRESSIBLE, *mlp_over("density", "velocity", "temperature", "prandtl")
     )
     assert isinstance(model, MLP)
@@ -115,27 +116,19 @@ def test_a_sampled_observable_takes_precedence_over_the_physics_parameter() -> N
 def test_a_feature_that_is_neither_observed_nor_a_physics_scalar_is_refused() -> None:
     """``initial_conditions`` is a nested block of the case, not a number a network can
     be fed: asking for it names the missing input."""
-    model = stabilizer_for(COMPRESSIBLE, *mlp_over("density", "initial_conditions"))
+    model = standalone_collision_for(
+        COMPRESSIBLE, *mlp_over("density", "initial_conditions")
+    )
 
     with pytest.raises(KeyError, match="initial_conditions"):
         model(lattice_carrier(flow_observables()))
 
 
-def test_a_learned_stabilizer_model_refuses_to_run_without_features() -> None:
-    """The base contract lets a stabilizer run on no features (the numeric ones); a
-    learned one has nothing to predict from and names itself."""
-    model = stabilizer_for(COMPRESSIBLE, *mlp_over("density"))
-    fields = lattice_carrier(flow_observables())
-
-    with pytest.raises(ValueError, match="MLP is learned and needs its features"):
-        model.stabilize(fields, features=None, mask=torch.ones(1, dtype=torch.bool))
-
-
-def test_stabilizer_mlp_ddp_wraps_without_lazy_parameters() -> None:
+def test_an_entropic_mlp_ddp_wraps_without_lazy_parameters() -> None:
     """A real DDP wrapper over the MLP: every parameter exists (none is lazy), so DDP
     can register them all."""
     logger = NeurdeProcessLog("tests.feature_channels")
-    model_config = collision_config(
+    config = collision_config(
         {
             "type": "entropic",
             "method": "mlp",
@@ -152,7 +145,8 @@ def test_stabilizer_mlp_ddp_wraps_without_lazy_parameters() -> None:
     )
     lattice_config = LatticeConfig(type="D2Q9")
     model = MLP(
-        model_config=model_config,
+        config,
+        lattices={"F": lattice("D2Q9")},
         lattice_config=lattice_config,
         logger=logger,
         context=grid_context((4, 4)),
@@ -171,9 +165,9 @@ def test_an_mlp_on_derived_populations_only_runs_on_the_grid_of_the_stored_one()
     ``Feq``): the filter's grid is then that of a stored population, not of the first
     name in the input list."""
     carrier = nonequilibrium_carrier()
-    model = stabilizer_for(
+    model = standalone_collision_for(
         "testing/minimal_stabilizer",
-        *learned_stabilizer_overrides(
+        *learned_entropic_overrides(
             "mlp",
             input_dists=[
                 {
@@ -198,9 +192,9 @@ def test_an_mlp_on_derived_populations_only_runs_on_the_grid_of_the_stored_one()
 def filtered_mlp(cutoff: float) -> MLP:
     """A small MLP that runs only where the departure of ``F`` from ``Feq`` has an L2
     norm of at least *cutoff*."""
-    model = stabilizer_for(
+    model = standalone_collision_for(
         "testing/minimal_stabilizer",
-        *learned_stabilizer_overrides(
+        *learned_entropic_overrides(
             "mlp",
             layer_widths=[-1, 8, 1],
             alpha_min=1.0,
@@ -229,7 +223,7 @@ def test_the_mlp_runs_only_where_its_filter_holds_and_the_other_cells_keep_alpha
     model(fields)
     acts = model.filter(fields)
     scale = fields.mesoscopic["entropic_scale"]
-    alpha_init = model.model_config.alpha_init
+    alpha_init = model.config.alpha_init
 
     assert model.do_filter
     assert acts.any()
@@ -240,9 +234,9 @@ def test_the_mlp_runs_only_where_its_filter_holds_and_the_other_cells_keep_alpha
 
 
 def test_an_mlp_without_a_filter_acts_in_every_cell() -> None:
-    model = stabilizer_for(
+    model = standalone_collision_for(
         "testing/minimal_stabilizer",
-        *learned_stabilizer_overrides("mlp", layer_widths=[-1, 8, 1]),
+        *learned_entropic_overrides("mlp", layer_widths=[-1, 8, 1]),
     )
     assert isinstance(model, MLP)
 

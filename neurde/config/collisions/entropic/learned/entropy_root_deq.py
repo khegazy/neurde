@@ -12,14 +12,11 @@ from __future__ import annotations
 from typing import ClassVar, Literal
 
 from neurde.config.collisions.common.base_collision import COLLISION_CONFIGS
-from neurde.config.collisions.entropic.entropic import (
-    EntropicBGKCollision,
-    LearnedStabilizerConfig,
-)
+from neurde.config.collisions.entropic.entropic import LearnedEntropicBGKCollision
 
 
 @COLLISION_CONFIGS.register
-class EntropicEntropyRootDEQCollision(LearnedStabilizerConfig, EntropicBGKCollision):
+class EntropicEntropyRootDEQCollision(LearnedEntropicBGKCollision):
     """
     The learned surrogate for the ELBM entropy root ``alpha⋆``.
 
@@ -28,7 +25,7 @@ class EntropicEntropyRootDEQCollision(LearnedStabilizerConfig, EntropicBGKCollis
 
     # The fixed-point solve and its gradient: the same fixed point at any of these.
     INTERFACE_EXEMPT: ClassVar[frozenset[str]] = (
-        LearnedStabilizerConfig.INTERFACE_EXEMPT
+        LearnedEntropicBGKCollision.INTERFACE_EXEMPT
         | {
             "deq_max_iterations",
             "deq_tol",

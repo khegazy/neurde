@@ -66,7 +66,7 @@ class LBMMHD(LBMPhysics[MhdPhysicsParameters], MHD):
         """
         Collide ``F``, then ``Gmag``, then deliver the sources.
 
-        ``F`` takes the stabilizer. ``Gmag`` relaxes at its own resistive time and reuses
+        ``F`` sets the scale of the collision. ``Gmag`` relaxes at its own resistive time and reuses
         the scale of ``F``.
 
         Args:

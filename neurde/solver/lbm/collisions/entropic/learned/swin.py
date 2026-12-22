@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold Swin, the learned stabilizer that predicts the scale with a Swin transformer.
+Hold Swin, the learned entropic collision whose scale is a Swin transformer's.
 
 The model uses shifted-window self-attention [@Liu2021]. It has no absolute
 positional encoding, only a relative bias inside each window. So the weights transfer
@@ -24,22 +24,22 @@ from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.entropic.learned.swin import EntropicSwinCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    LearnedStabilizer,
-)
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.utils.ml.swin import SwinBlock
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
 
 
 @register_collision("entropic", method="swin")
-class Swin(LearnedStabilizer[EntropicSwinCollision]):
+class Swin(LearnedEntropicBGK[EntropicSwinCollision]):
     """
-    The stabilizer that predicts the scale ``alpha`` with a Swin transformer.
+    The learned entropic collision that predicts ``alpha`` with a Swin transformer.
 
     The blocks alternate between window attention (W-MSA) and shifted-window attention
     (SW-MSA), with a relative window bias and no absolute positional encoding. The stem is
@@ -48,12 +48,13 @@ class Swin(LearnedStabilizer[EntropicSwinCollision]):
     takes a two-dimensional grid.
 
     Args:
-        model_config: The configuration of the Swin model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        site: Where the model keeps its checkpoints. The default keeps none.
-        logger: The process log of the run.
+        config: The configuration of the Swin model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+        lattice_config: The configuration of the lattice, which the checkpoints
+            record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
 
     Raises:
         ValueError: If ``window_size`` is below 2, ``depth`` is below 1 or the number of
@@ -81,23 +82,23 @@ class Swin(LearnedStabilizer[EntropicSwinCollision]):
 
     def __init__(
         self,
-        model_config: EntropicSwinCollision,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
-        site: CheckpointSite = NO_CHECKPOINTS,
+        config: EntropicSwinCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
         super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            site=site,
-            logger=logger,
+            config,
             context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
         )
-        cfg = self.model_config
+        cfg = self.config
 
         configured_in_channels = cfg.in_channels if cfg.in_channels is not None else -1
         if configured_in_channels == -1:

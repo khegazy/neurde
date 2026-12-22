@@ -17,11 +17,11 @@ import torch
 
 from neurde.context.precision import PrecisionPolicy
 from neurde.normalization.normalize import Normalize
+from neurde.solver.base.compile_layout import CompileLayout
 
 if TYPE_CHECKING:
     from neurde.checkpoints.component import ComponentCheckpoints
     from neurde.logging import NeurdeProcessLog
-    from neurde.solver.base.compile_layout import CompileLayout
 
 
 class LearnedComponent(Normalize):
@@ -49,6 +49,13 @@ class LearnedComponent(Normalize):
     precision: PrecisionPolicy
     compile_layout: CompileLayout | None
     supports_autocast: ClassVar[bool] = False
+    compile_targets: ClassVar[tuple[str, ...]] = ()
+    """
+    The names of the members that hold the network, which :meth:`compile_core` compiles.
+
+    Each member is a module, or a ``ModuleList`` that is compiled per element. What is
+    around them (the dict handling, a front end, a chart) stays eager.
+    """
 
     @property
     def needs_fit(self) -> bool:
@@ -132,14 +139,31 @@ class LearnedComponent(Normalize):
 
     def compile_core(self) -> CompileLayout:
         """
-        Compile the numeric core and report what compiled.
+        Compile :attr:`compile_targets` and report what compiled.
 
-        The core excludes the dict handling around it.
+        The method stashes each eager module as ``_<name>_eager`` beside its compiled one.
+        Compiling again recompiles the eager one. The full ``forward`` stays eager.
+        ``model.compile()`` on it traced the calculator glue and segfaulted ROCm
+        Inductor under DDP, and the dict featurization of a learned equilibrium blows up
+        VRAM. A component with no targets compiles nothing.
 
         Returns:
-            The layout of what the method compiled.
-
-        Raises:
-            NotImplementedError: Always. Each kind implements it.
+            The layout of the compiled members, for the ``learned_network`` arm.
         """
-        raise NotImplementedError
+        compiled: list[str] = []
+        for name in self.compile_targets:
+            target = getattr(self, name)
+            if isinstance(target, torch.nn.ModuleList):
+                for index, module in enumerate(target):
+                    eager = f"_{name}_{index}_eager"
+                    if not hasattr(self, eager):
+                        setattr(self, eager, module)
+                    target[index] = torch.compile(getattr(self, eager))
+                    compiled.append(f"{name}[{index}]")
+            else:
+                eager = f"_{name}_eager"
+                if not hasattr(self, eager):
+                    setattr(self, eager, target)
+                setattr(self, name, torch.compile(getattr(self, eager)))
+                compiled.append(name)
+        return CompileLayout(arm="learned_network", compiled=compiled)

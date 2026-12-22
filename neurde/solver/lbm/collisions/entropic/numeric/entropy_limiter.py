@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold EntropyLimiter, the stabilizer that limits a cell by its entropy.
+Hold EntropyLimiter, the entropic collision that limits a cell by its entropy.
 
 The model scales the departure of a cell from equilibrium by a function of the
 nonequilibrium entropy [@Brownlee2008]. It registers as
@@ -41,25 +41,24 @@ import torch
 from neurde.config.collisions.entropic.numeric.entropy_limiter import (
     EntropicEntropyLimiterCollision,
 )
-from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    BaseStabilizer,
-)
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.subgrid.sensors import neighbourhood_median
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
 
 
 @register_collision("entropic", method="entropy_limiter")
-class EntropyLimiter(BaseStabilizer[EntropicEntropyLimiterCollision]):
+class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
     """
-    The stabilizer that scales the departure of a cell from equilibrium.
+    The entropic collision that scales the departure of a cell from equilibrium.
 
     The factor is a function of the nonequilibrium entropy of the cell. The mode of the
     config selects the function: ``trim``, ``homothety``, ``median`` or ``smooth``. The
@@ -67,11 +66,10 @@ class EntropyLimiter(BaseStabilizer[EntropicEntropyLimiterCollision]):
     ``input_dists``.
 
     Args:
-        model_config: The configuration of the model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        logger: The process log of the run.
+        config: The configuration of the model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
 
     Raises:
         NotImplementedError: If the domain is decomposed across ranks.
@@ -81,27 +79,23 @@ class EntropyLimiter(BaseStabilizer[EntropicEntropyLimiterCollision]):
 
     def __init__(
         self,
-        model_config: EntropicEntropyLimiterCollision,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
+        config: EntropicEntropyLimiterCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
     ) -> None:
-        super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            logger=logger,
-            context=context,
-        )
+        super().__init__(config, context=context, logger=logger, lattices=lattices)
+        # Every axis wraps until the solver binds the axes of the domain; a collision
+        # built alone is never bound.
+        self.periodic = (True,) * self.lattice.D
         if self.context.layout.enabled:
             raise NotImplementedError(
                 "EntropyLimiter reads a cell's neighbours (median) and the domain's "
                 "state, which a decomposed domain does not exchange"
             )
         input_dists = self.input_spec.input_dists
-        self.stabilizer_dists: list[tuple[str, str]] = []
+        self.measured_dists: list[tuple[str, str]] = []
         for dist in input_dists:
             if not dist.endswith("eq"):
                 if dist + "eq" not in input_dists:
@@ -109,17 +103,27 @@ class EntropyLimiter(BaseStabilizer[EntropicEntropyLimiterCollision]):
                         f"entropy_limiter reads {dist} with its equilibrium "
                         f"{dist + 'eq'}; input_dists is {input_dists}"
                     )
-                self.stabilizer_dists.append((dist, dist + "eq"))
-        if not self.stabilizer_dists:
+                self.measured_dists.append((dist, dist + "eq"))
+        if not self.measured_dists:
             raise ValueError(
                 "entropy_limiter needs a population and its equilibrium in input_dists"
             )
+
+    @override
+    def bind_periodic_axes(self, periodic_axes: frozenset[int]) -> None:
+        """
+        Keep which axes of the grid wrap, for the median over the neighbours of a cell.
+
+        Args:
+            periodic_axes: The indices of the grid axes that are periodic.
+        """
+        self.periodic = tuple(axis in periodic_axes for axis in range(self.lattice.D))
 
     @classmethod
     @override
     def variables(cls, D: int) -> tuple[VariableSpec, ...]:
         """
-        Return the nonequilibrium entropy, with the scale of every stabilizer.
+        Return the nonequilibrium entropy, with the scale of the entropic collision.
 
         Args:
             D: The number of spatial dimensions.
@@ -141,7 +145,7 @@ class EntropyLimiter(BaseStabilizer[EntropicEntropyLimiterCollision]):
             The entropy of each cell, shape ``(B, 1, *spatial)``.
         """
         terms = []
-        for dist, dist_eq in self.stabilizer_dists:
+        for dist, dist_eq in self.measured_dists:
             departure = fields.dists[dist] - fields.dists[dist_eq]
             reference = self.numeric.clamp_eps(fields.dists[dist_eq].abs())
             terms.append((departure**2 / reference).sum(dim=1, keepdim=True))
@@ -163,7 +167,7 @@ class EntropyLimiter(BaseStabilizer[EntropicEntropyLimiterCollision]):
         Returns:
             The factor ``phi``, same shape as *entropy*.
         """
-        cfg = self.model_config
+        cfg = self.config
         ones = torch.ones_like(entropy)
         safe = self.numeric.clamp_eps(entropy)
         match cfg.mode:
@@ -186,22 +190,13 @@ class EntropyLimiter(BaseStabilizer[EntropicEntropyLimiterCollision]):
                 return 1.0 / (1.0 + cfg.steepness * entropy**cfg.exponent)
 
     @override
-    def stabilize(
-        self,
-        fields: Fields,
-        *,
-        features: torch.Tensor | None,
-        mask: torch.Tensor,
-    ) -> None:
+    def entropic_scale(self, fields: Fields) -> None:
         """
         Write ``entropic_scale`` as ``2 tau - 2 phi (tau - 1)`` and the entropy.
 
         Args:
             fields: The run's fields. ``fields.mesoscopic["time_scale"]`` gives ``tau``.
-            features: Ignored. The model reads no features.
-            mask: Ignored. The model acts in every cell.
         """
-        del features, mask
         entropy = self.nonequilibrium_entropy(fields)
         tau = self.numeric.clamp_eps(fields.mesoscopic["time_scale"])
         fields.mesoscopic["nonequilibrium_entropy"] = entropy

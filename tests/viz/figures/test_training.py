@@ -84,7 +84,7 @@ def test_default_variables_are_the_targets_of_the_train_dataset(
         learned_closure.train_loader.dataset, model_type="learned_closure"
     ) == ["Feq"]
     assert default_training_viz_variables(
-        stabilizer.train_loader.dataset, model_type="stabilizer"
+        stabilizer.train_loader.dataset, model_type="collision"
     ) == ["entropic_scale"]
 
 

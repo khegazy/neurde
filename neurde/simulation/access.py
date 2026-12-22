@@ -21,9 +21,9 @@ if TYPE_CHECKING:
     from neurde.lattice.lattice import Lattice
     from neurde.solver.base import BaseSolver, KineticSolver
     from neurde.solver.lbm.checkpoints import LBMCheckpoints
-    from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
+    from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 
-    type ModelCore = BaseSolver | BaseEquilibrium[Any] | BaseStabilizer[Any]
+    type ModelCore = BaseSolver | BaseEquilibrium[Any] | BaseCollision[Any]
     type CheckpointedCore = LBMCheckpoints | ComponentCheckpoints[Any]
 
 

@@ -301,7 +301,7 @@ For `eval` with `target=collision`, compose uses the deploy stack (the model lai
 ```bash
 python -m neurde.apps.eval \
     case=doubly_periodic/shear_layer task=eval task.target=collision \
-    weights.stabilizer=outputs/doubly_periodic/shear_layer/train_component/<job> \
+    weights.collision=outputs/doubly_periodic/shear_layer/train_component/<job> \
     task.eval.evaluate.times=[500,1000]
 ```
 

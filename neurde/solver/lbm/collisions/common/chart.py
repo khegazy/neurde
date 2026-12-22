@@ -3,8 +3,8 @@
 """
 Define AlphaChart, the chart from a learned model's output to a departure from BGK.
 
-``LearnedStabilizer`` in ``base_stabilizer.py`` builds the chart, and the entropy-root
-learned models import it. A separate file keeps the fitted mapping apart from the model
+``LearnedEntropicBGK`` and ``LearnedKBC`` build the chart, and the entropy-root learned
+models import it. A separate file keeps the fitted mapping apart from the model
 classes that use it.
 
 The entropic scale ``alpha`` is ``2`` plus a departure ``delta``. Near equilibrium,

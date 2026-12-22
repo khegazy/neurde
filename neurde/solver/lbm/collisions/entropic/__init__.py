@@ -3,6 +3,6 @@
 """
 The entropic BGK collision and what sets its scale ``alpha``.
 
-The ``numeric/`` folder holds the entropy root and the stabilizers built on it. The
-``learned/`` folder holds the networks that predict the scale.
+The ``numeric/`` folder holds the entropy root and the realizations built on it. The
+``learned/`` folder holds the realizations whose networks predict the scale.
 """

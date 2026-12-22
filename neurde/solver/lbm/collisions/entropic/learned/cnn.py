@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold CNN, the learned stabilizer that predicts the scale with a CNN.
+Hold CNN, the learned entropic collision that predicts the scale with a CNN.
 
 The network has a convolutional stack and a dense head. The model registers as ``cnn``.
 Each network architecture has its own file under ``learned/``, and ``collisions/plugins.py``
@@ -22,33 +22,34 @@ from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.entropic.learned.cnn import EntropicCNNCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    LearnedStabilizer,
-)
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.utils.ml.layers import ConvNet, DenseNet, resolve_layer_widths
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
 
 
 @register_collision("entropic", method="cnn")
-class CNN(LearnedStabilizer[EntropicCNNCollision]):
+class CNN(LearnedEntropicBGK[EntropicCNNCollision]):
     """
-    The stabilizer that predicts the scale ``alpha`` with a CNN.
+    The learned entropic collision that predicts the scale ``alpha`` with a CNN.
 
     A convolutional stack reads the features. A dense head maps its output to the chart
     coordinate. The chart turns the coordinate into ``alpha``.
 
     Args:
-        model_config: The configuration of the CNN model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        site: Where the model keeps its checkpoints. The default keeps none.
-        logger: The process log of the run.
+        config: The configuration of the CNN model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+        lattice_config: The configuration of the lattice, which the checkpoints
+            record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
     """
 
     compile_targets: ClassVar[tuple[str, ...]] = ("conv_model", "mlp_model")
@@ -57,23 +58,23 @@ class CNN(LearnedStabilizer[EntropicCNNCollision]):
 
     def __init__(
         self,
-        model_config: EntropicCNNCollision,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
-        site: CheckpointSite = NO_CHECKPOINTS,
+        config: EntropicCNNCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
         super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            site=site,
-            logger=logger,
+            config,
             context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
         )
-        cfg = self.model_config
+        cfg = self.config
 
         conv_filters = resolve_layer_widths(
             cfg.conv_filters,

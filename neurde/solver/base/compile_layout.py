@@ -21,8 +21,7 @@ type CompileArm = Literal[
     "finite_volume_kernels",
     "iterative_equilibrium",
     "full_step",
-    "learned_equilibrium",
-    "learned_stabilizer",
+    "learned_network",
 ]
 """
 Which way a model was compiled.
@@ -30,8 +29,8 @@ Which way a model was compiled.
 ``finite_volume_kernels`` is the cached transform kernels of the finite-volume solver. The trial and
 accept stages stay eager. ``iterative_equilibrium`` is the collide/advect split of an LBM
 solver. The iterative equilibrium stays eager. ``full_step`` is the whole ``step`` of a
-closed-form LBM solver or a surrogate. ``learned_equilibrium`` and ``learned_stabilizer``
-are the network that a learned component holds, and nothing around it.
+closed-form LBM solver or a surrogate. ``learned_network`` is the network that a learned
+component holds (a learned equilibrium or a learned collision), and nothing around it.
 """
 
 
@@ -40,8 +39,8 @@ class CompileLayout:
     """
     The record of which kernels a model compiled and which compile arm it used.
 
-    A model's ``compile_core`` returns it. The model can be a solver, a stabilizer
-    or a learned closure core. :func:`~neurde.solver.compile.compile_solver_step_kernel` keeps it
+    A model's ``compile_core`` returns it. The model can be a solver, a learned
+    collision or a learned closure core. :func:`~neurde.solver.compile.compile_solver_step_kernel` keeps it
     on the model, and the rollout log reads it.
 
     Args:
@@ -71,7 +70,7 @@ def log_compile_layout(host: object, *, logger: NeurdeProcessLog | None = None) 
     Log how a host was compiled, when it was.
 
     The function logs nothing when *host* has no ``compile_layout`` or the layout is
-    ``None``. A ``learned_stabilizer`` layout with no compiled names logs a warning. Any
+    ``None``. A ``learned_network`` layout with no compiled names logs a warning. Any
     other layout logs its arm and its compiled names.
 
     Args:
@@ -83,9 +82,9 @@ def log_compile_layout(host: object, *, logger: NeurdeProcessLog | None = None) 
         return
     layout = host.compile_layout
     log = logger or NeurdeProcessLog("neurde.simulation")
-    if layout.arm == "learned_stabilizer" and not layout.compiled:
+    if layout.arm == "learned_network" and not layout.compiled:
         log.warning(
-            "%s learned stabilizer has no registered compile targets; "
+            "%s learned network has no registered compile targets; "
             "forward stays eager (no full-module compile)",
             LogTag.NEURDE_COMPILE,
         )

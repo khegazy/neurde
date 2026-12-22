@@ -162,7 +162,7 @@ def test_a_split_with_no_samples_names_the_split_and_the_file(tmp_path: Path) ->
     with pytest.raises(ValueError, match="Dataset split has no samples") as excinfo:
         _data(
             short,
-            model_type="stabilizer",
+            model_type="collision",
             is_temporal=False,
             input_dists=["F"],
             target_dists=["Feq"],

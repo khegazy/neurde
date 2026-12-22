@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold DEQ, the learned stabilizer that finds the scale ``alpha`` as a fixed point.
+Hold DEQ, the learned entropic collision that finds ``alpha`` as a fixed point.
 
 The model is a Deep Equilibrium Model [@Bai2019]. Its fixed-point
 iteration computes the entropy balance residual ``H(f_new) - H(f_pre)`` at each step. The
@@ -29,14 +29,15 @@ from neurde.config.collisions.entropic.learned.deq import EntropicDEQCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.constants import ELBM_BGK_ALPHA
 from neurde.fields import Fields
-from neurde.fields.variables.spec import VariableSpec, mesoscopic
+from neurde.fields.variables.spec import VariableSpec
 from neurde.kinetic.entropy import boltzmann_h
 from neurde.solver.base.compile_layout import CompileLayout
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    LearnedStabilizer,
-)
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.entropic.learned.deq_jac import attach_jacobian_probe
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.entropic.learned.deq_jac import (
+    attach_jacobian_probe,
+    deq_variables,
+)
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import ACTIVATIONS
 from neurde.solver.lbm.collisions.entropic.numeric.entropy_root import (
     calculate_entropy_alpha,
@@ -47,6 +48,8 @@ from neurde.utils.newton.direction import scalar_newton_direction
 from neurde.utils.tensor import dtype_eps
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
@@ -244,67 +247,53 @@ class DEQFunction(nn.Module):
 
 
 @register_collision("entropic", method="deq")
-class DEQ(LearnedStabilizer[EntropicDEQCollision]):
+class DEQ(LearnedEntropicBGK[EntropicDEQCollision]):
     """
     The physics-informed deep equilibrium model that predicts the scale ``alpha``.
 
     The model learns to update ``alpha`` from the current entropy violations.
 
     Args:
-        model_config: The configuration of the DEQ model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        site: Where the model keeps its checkpoints. The default keeps none.
-        logger: The process log of the run.
+        config: The configuration of the DEQ model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+        lattice_config: The configuration of the lattice, which the checkpoints
+            record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
     """
 
     @override
     def compile_core(self) -> CompileLayout:
         """Compile the update net of the fixed-point function."""
         self.deq_func.compile_update_net()
-        return CompileLayout(arm="learned_stabilizer", compiled=["deq_func.update_net"])
+        return CompileLayout(arm="learned_network", compiled=["deq_func.update_net"])
 
     @classmethod
     @override
     def variables(cls, D: int) -> tuple[VariableSpec, ...]:
-        """
-        Return the pre-collision H and the fixed-point report, with the stability scale.
-
-        Solving for the scale produces them. So they belong to the models that solve, and
-        not to the solver whose step they describe. The run records neither.
-
-        Args:
-            D: The number of spatial dimensions.
-
-        Returns:
-            The specs of ``entropic_scale``, ``h_pre`` and ``deq_info``.
-        """
-        return (
-            *super().variables(D),
-            mesoscopic("h_pre", owner=cls.__name__),
-            mesoscopic("deq_info", owner=cls.__name__),
-        )
+        """Return the entropic scale, the pre-collision H and the fixed-point report."""
+        return (*super().variables(D), *deq_variables(cls.__name__))
 
     def __init__(
         self,
-        model_config: EntropicDEQCollision,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
-        site: CheckpointSite = NO_CHECKPOINTS,
+        config: EntropicDEQCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
         super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            site=site,
-            logger=logger,
+            config,
             context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
         )
-        cfg = self.model_config
+        cfg = self.config
 
         # Build update network
         layer_widths = resolve_layer_widths(

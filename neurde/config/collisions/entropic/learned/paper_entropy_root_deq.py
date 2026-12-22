@@ -14,16 +14,11 @@ from typing import ClassVar, Literal
 from pydantic import Field
 
 from neurde.config.collisions.common.base_collision import COLLISION_CONFIGS
-from neurde.config.collisions.entropic.entropic import (
-    EntropicBGKCollision,
-    LearnedStabilizerConfig,
-)
+from neurde.config.collisions.entropic.entropic import LearnedEntropicBGKCollision
 
 
 @COLLISION_CONFIGS.register
-class EntropicPaperEntropyRootDEQCollision(
-    LearnedStabilizerConfig, EntropicBGKCollision
-):
+class EntropicPaperEntropyRootDEQCollision(LearnedEntropicBGKCollision):
     """
     The entropy-root DEQ as the entropic learned closure paper describes it.
 
@@ -36,7 +31,7 @@ class EntropicPaperEntropyRootDEQCollision(
 
     # The fixed-point solve and its gradient: the same fixed point at any of these.
     INTERFACE_EXEMPT: ClassVar[frozenset[str]] = (
-        LearnedStabilizerConfig.INTERFACE_EXEMPT
+        LearnedEntropicBGKCollision.INTERFACE_EXEMPT
         | {"deq_max_iterations", "deq_tol", "f_solver", "b_solver", "ift"}
     )
 

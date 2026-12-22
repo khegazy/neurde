@@ -60,5 +60,5 @@ def test_the_pipeline_model_reads_the_inputs_of_algorithm_1(tmp_path: Path) -> N
     # F and F_eq (9 populations each), density, velocity (2) and vorticity.
     assert model.input_feature_channels() == 22
     assert _convolution_parameters(model.update_block) == TABLE_4_UPDATE_BLOCK
-    assert model.model_config.residual_hint_gain == 1e10
-    assert model.model_config.newton_hint_gain == 1e3
+    assert model.config.residual_hint_gain == 1e10
+    assert model.config.newton_hint_gain == 1e3

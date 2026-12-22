@@ -135,8 +135,8 @@ def _validate_finite_volume_collision(
     - the shock viscosities (a physics with a pressure of its own),
     - the Bruggeman ratio of the medium.
 
-    The step refuses another closure and does not run without it. It also refuses a
-    stabilizer.
+    The step refuses another closure and does not run without it. It also refuses
+    every collision but BGK, the learned ones included.
 
     Args:
         run_cfg: The composed run config.
@@ -169,9 +169,9 @@ def _validate_finite_volume_collision(
         case.subgrid.effective, BruggemanEffectiveViscosity
     ):
         raise ValueError(
-            f"case.subgrid.effective ({case.subgrid.effective.type!r}) is a learned "
-            "closure of the lattice step's relaxation time; the finite-volume step takes "
-            "the 'bruggeman' ratio of the porosity of its cells."
+            f"case.subgrid.effective ({case.subgrid.effective.type!r}) is a closure of "
+            "the lattice step's relaxation time; the finite-volume step takes the "
+            "'bruggeman' ratio of the porosity of its cells."
         )
     if case.subgrid.shock is not None:
         if physics_cls.pressure_convention is not PressureConvention.ABSOLUTE:

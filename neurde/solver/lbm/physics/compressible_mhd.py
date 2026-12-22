@@ -93,7 +93,7 @@ class LBMCompressibleMhd(
         """
         Collide ``F``, ``Gmom``, ``G`` and ``Gmag``, then deliver the sources.
 
-        ``F`` takes the stabilizer. The others reuse the scale that ``F`` set.
+        ``F`` sets the scale of the collision. The others reuse the scale that ``F`` set.
 
         Args:
             fields: The fields of the run.

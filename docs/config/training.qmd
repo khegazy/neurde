@@ -290,7 +290,7 @@ python -m neurde.apps.train \
     model=stabilizer_mlp task=train_component task.target=collision
 # one model, two Reynolds numbers (a case file each); evaluate it on each separately
 python -m neurde.apps.eval case=<group>/<case_b> model=stabilizer_mlp \
-    task=eval task.target=collision weights.stabilizer=outputs/<group>/<case_a>/train_component/<job>
+    task=eval task.target=collision weights.collision=outputs/<group>/<case_a>/train_component/<job>
 ```
 
 The cases can differ in their physics (a Reynolds number, an initial condition) and in **how many cells they are
@@ -346,32 +346,32 @@ name). Give `hydra.run.dir` to name the directory otherwise.
 
 `weights.<component>=<ref>` says where the learned components of a run start from. It is one
 spelling for every stage. The stages are a closure finetune, a solver that starts from a trained closure
-and stabilizer, and an eval of a trained solver. It names no case: the weights of a
+and collision, and an eval of a trained solver. It names no case: the weights of a
 closure trained on one problem can start a run on another.
 
 | Name                                     | Component                                                                  |
 | ---------------------------------------- | -------------------------------------------------------------------------- |
-| `solver`                                 | the whole solver (its closures and stabilizer inside), or a surrogate |
+| `solver`                                 | the whole solver (its closures and collision inside), or a surrogate  |
 | a population label (`F`, `G`, `Gmag`, …) | that closure                                                               |
-| `stabilizer`                              | the stabilizer                                                        |
+| `collision`                              | the learned collision                                                 |
 
 A `<ref>` is a checkpoint file or a training run (its directory, or its `checkpoints/`).
 A run means the newest `*_save-optimal_step-*.pt` that it holds for that name. That file is in the component's own directory
-when the run trained several (`checkpoints/G/`, `checkpoints/stabilizer/`, as a
+when the run trained several (`checkpoints/G/`, `checkpoints/collision/`, as a
 solver run keeps them). Otherwise it is the own file of the run. Compose replaces the ref with that file, so
 `resolved_config.yaml` records what the run used, and a ref with no checkpoint fails before
 anything is built. The names that a task accepts are the learned components that it builds.
-`train_component` of a closure accepts its `task.population`. `train_component` and `eval` of the collision accept `stabilizer`.
-`train_solver` and `eval` of the solver accept `solver` plus each learned closure and a learned stabilizer
-model of the model. Any other task accepts none. Compose refuses another name and lists the accepted names.
+`train_component` of a closure accepts its `task.population`. `train_component` and `eval` of the collision accept `collision`.
+`train_solver` and `eval` of the solver accept `solver` plus each learned closure and a learned collision
+of the model. Any other task accepts none. Compose refuses another name and lists the accepted names.
 
 ```bash
 # finetune a closure from a synthetic pretrain
 python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component \
     task.population=G weights.G=outputs/flow_around_objects/cylinder/train_component/seed-683
-# a solver from a trained closure and stabilizer (two runs)
+# a solver from a trained closure and collision (two runs)
 python -m neurde.apps.train case=... model=<model> task=train_solver \
-    weights.G=outputs/.../train_component/seed-683 weights.stabilizer=outputs/.../train_component/seed-683
+    weights.G=outputs/.../train_component/seed-683 weights.collision=outputs/.../train_component/seed-683
 # evaluate a trained solver
 python -m neurde.apps.eval case=... model=<model> task=eval \
     weights.solver=outputs/.../train_solver/seed-683
@@ -385,18 +385,18 @@ numeric baseline. A `train_solver` run after a closure run names that run.
 
 **Stable optimal alias:** every time `CheckpointStore` writes an optimal checkpoint, it also updates
 `checkpoints/save-optimal.pt` (a symlink to the latest step file, or a copy). It is a checkpoint file,
-so campaigns can name `weights.stabilizer=outputs/.../checkpoints/save-optimal.pt` without parsing step
+so campaigns can name `weights.collision=outputs/.../checkpoints/save-optimal.pt` without parsing step
 numbers. Compose resolves a symlink, so the run records the step file that it pointed at.
 
 **What a checkpoint is checked against.** The checkpoint of a learned component (a learned closure, a
-stabilizer) carries its _interface_. The interface holds which component it is (the label of a closure, or `stabilizer`),
+learned collision) carries its _interface_. The interface holds which component it is (the label of a closure, or `collision`),
 its resolved config and its lattice. Neurde writes it under `interface` beside the weights
 (`neurde/checkpoints/interface.py`). Loading the checkpoint, from `weights` or a resume, compares the interface with that of the
 loading component and refuses a difference by name (`component: checkpoint 'G', this run 'F'`,
 `model.method.activation: checkpoint 'relu', this run 'tanh'`). Before, a different
 activation, renormalization, front-end transform or input list loaded without a word and computed
 another function. Only a width that changed a shape was caught. The settings that leave the function
-of the parameters alone are exempt. `INTERFACE_EXEMPT` on each stabilizer config lists them: the filter, how the
+of the parameters alone are exempt. `INTERFACE_EXEMPT` on each learned collision config lists them: the filter, how the
 front end was fitted, and the solver tolerances of a DEQ. A checkpoint written before this carries no
 interface and loads with a warning.
 

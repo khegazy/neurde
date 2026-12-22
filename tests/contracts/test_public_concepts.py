@@ -150,7 +150,8 @@ CONCEPTS = (
         ),
         bases=(
             "neurde.solver.lbm.collisions.common.base_collision:BaseCollision",
-            "neurde.solver.lbm.collisions.common.base_stabilizer:BaseStabilizer",
+            "neurde.solver.lbm.collisions.entropic.entropic:EntropicBGK",
+            "neurde.solver.lbm.collisions.kbc.kbc:KBC",
         ),
         configs=(
             "neurde.config.collisions.common.base_collision:CollisionConfigBase",

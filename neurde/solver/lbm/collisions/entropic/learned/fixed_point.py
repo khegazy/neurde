@@ -9,7 +9,7 @@ iteration. It uses the implicit function theorem ([@Bai2019]). With
 
     dL/dθ = (∂g/∂θ)ᵀ (I − Jᵀ)⁻¹ dL/dy⋆,        J = ∂g/∂y at y⋆.
 
-The file knows nothing of entropy or stabilizer, so ``native_deq.py``, its only importer,
+The file knows nothing of entropy or collisions, so ``native_deq.py``, its only importer,
 hands it any map ``g``. A merge into the model would tie the solver to one model.
 
 The forward solve runs without a graph, in the precision of the state. The solver then

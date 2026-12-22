@@ -92,9 +92,9 @@ A case names a physics by its `type`. A plugin registers one with `register_phys
 
 Guide: [Collisions and stabilizers in Python](collisions.qmd).
 
-A collision relaxes the populations toward the equilibrium. A plugin registers one, or a new method of one, with `register_collision(type, method=...)`.
+A collision relaxes the populations toward the equilibrium. A plugin registers one, or a new realization of one, with `register_collision(type, method=...)`.
 
-`BGKCollision`, `BGKStabilizerConfig`, `BaseCollision`, `BaseStabilizer`, `COLLISION_CONFIGS`, `CollideStep`, `CollisionConfig`, `CollisionConfigBase`, `CorbettaCollision`, `DEQSolverConfig`, `EntropicBGKCollision`, `EntropicCNNCollision`, `EntropicDEQCollision`, `EntropicEntropyLimiterCollision`, `EntropicEntropyRootDEQCollision`, `EntropicMLPCollision`, `EntropicNativeDEQCollision`, `EntropicNewtonCollision`, `EntropicPaperEntropyRootDEQCollision`, `EntropicPiecewiseCollision`, `EntropicSwinCollision`, `EntropicUNetCollision`, `EntropicViTCollision`, `FilterConfig`, `FullyLearnedCollision`, `KBCClosedFormCollision`, `KBCCollision`, `LearnedStabilizer`, `MRTBasis`, `MRTCollision`, `NumericCollision`, `register_collision`
+`BGKCollision`, `BaseCollision`, `COLLISION_CONFIGS`, `CollideStep`, `CollisionConfig`, `CollisionConfigBase`, `CorbettaCollision`, `DEQSolverConfig`, `EntropicBGK`, `EntropicBGKCollision`, `EntropicCNNCollision`, `EntropicDEQCollision`, `EntropicEntropyLimiterCollision`, `EntropicEntropyRootDEQCollision`, `EntropicMLPCollision`, `EntropicNativeDEQCollision`, `EntropicNewtonCollision`, `EntropicPaperEntropyRootDEQCollision`, `EntropicPiecewiseCollision`, `EntropicSwinCollision`, `EntropicUNetCollision`, `EntropicViTCollision`, `FilterConfig`, `FullyLearnedCollision`, `KBC`, `KBCClosedFormCollision`, `KBCCollision`, `KBCMLPCollision`, `LearnedEntropicBGK`, `LearnedEntropicBGKCollision`, `LearnedKBC`, `LearnedKBCCollision`, `LearnedRelaxationRate`, `LearnedRelaxationRateCollision`, `MRTBasis`, `MRTCollision`, `NumericCollision`, `TauNetCollision`, `register_collision`
 
 ## Equilibrium closures
 
@@ -134,7 +134,7 @@ Guide: [Subgrid closures in Python](subgrid.qmd).
 
 A case names a closure by its `type`. A plugin registers a closure and its config model with the registry of its kind.
 
-`BaseEddyClosure`, `BruggemanEffectiveViscosity`, `DucrosSensor`, `EFFECTIVE_VISCOSITY_CONFIGS`, `EddyConfig`, `EffectiveViscosity`, `EffectiveViscosityConfig`, `EffectiveViscosityConfigBase`, `GRADIENT_OPERATORS`, `GradientOperator`, `PressureSensor`, `SHOCK_VISCOSITY_CONFIGS`, `SHOCK_VISCOSITY_REGISTRY`, `ShockConfig`, `ShockViscosityConfigBase`, `ShockViscositySensor`, `SubgridConfig`, `TauNetEffectiveViscosity`, `register_eddy_closure`, `register_effective_viscosity`, `register_gradient_operator`, `register_shock_viscosity`
+`BaseEddyClosure`, `BruggemanEffectiveViscosity`, `DucrosSensor`, `EFFECTIVE_VISCOSITY_CONFIGS`, `EddyConfig`, `EffectiveViscosity`, `EffectiveViscosityConfig`, `EffectiveViscosityConfigBase`, `GRADIENT_OPERATORS`, `GradientOperator`, `PressureSensor`, `SHOCK_VISCOSITY_CONFIGS`, `SHOCK_VISCOSITY_REGISTRY`, `ShockConfig`, `ShockViscosityConfigBase`, `ShockViscositySensor`, `SubgridConfig`, `register_eddy_closure`, `register_effective_viscosity`, `register_gradient_operator`, `register_shock_viscosity`
 
 ## Boundary faces
 

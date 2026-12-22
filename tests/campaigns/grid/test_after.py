@@ -196,7 +196,7 @@ def test_a_point_that_waits_on_two_stages_lists_the_dependencies_in_order(
                 "name": "c",
                 "axes": [{N: [3]}],
                 "after": [
-                    {"stage": "b", "link": "weights.stabilizer"},
+                    {"stage": "b", "link": "weights.collision"},
                     {"stage": "a", "link": "weights.solver"},
                 ],
             },
@@ -205,10 +205,10 @@ def test_a_point_that_waits_on_two_stages_lists_the_dependencies_in_order(
 
     point = manifests["c"].points[0]
     assert [(p.stage, p.link) for p in point.after] == [
-        ("b", "weights.stabilizer"),
+        ("b", "weights.collision"),
         ("a", "weights.solver"),
     ]
-    assert point.launch_params()["weights.stabilizer"].endswith(
+    assert point.launch_params()["weights.collision"].endswith(
         f"pipe/b/{point_id({N: 3})}"
     )
     assert point.launch_params()["weights.solver"].endswith(
@@ -230,7 +230,7 @@ def test_a_dependency_on_a_stage_can_be_the_head_of_each_chain_only(
                     {
                         "stage": "stab",
                         "match": [SEED],
-                        "link": "weights.stabilizer",
+                        "link": "weights.collision",
                         "first_of": N,
                     },
                     {"chain": N, "link": "weights.solver"},
@@ -242,7 +242,7 @@ def test_a_dependency_on_a_stage_can_be_the_head_of_each_chain_only(
     waits = [
         [(w.stage, w.link) for w in point.after] for point in manifests["solver"].points
     ]
-    head = [("stab", "weights.stabilizer")]
+    head = [("stab", "weights.collision")]
     rest = [("solver", "weights.solver")]
     assert waits == [head, rest, rest, head, rest, rest]
 

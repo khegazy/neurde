@@ -55,14 +55,14 @@ STABILIZER_DATASET_TRAIN = pytest.param(
     "doubly_periodic/shear_layer",
     "train_collision",
     ["model=stabilizer_deq_fneq", "task.train.dataset.input_dists=[F]"],
-    r"stabilizer reads \['Feq'\] from each batch",
+    r"collision reads \['Feq'\] from each batch",
     id="a stabilizer dataset without what the model reads, train",
 )
 STABILIZER_DATASET_EVAL = pytest.param(
     "doubly_periodic/shear_layer",
     "eval_collision",
     ["model=stabilizer_deq_fneq", "task.eval.dataset.input_dists=[F]"],
-    r"stabilizer reads \['Feq'\] from each batch",
+    r"collision reads \['Feq'\] from each batch",
     id="a stabilizer dataset without what the model reads, eval",
 )
 REFUSED = [

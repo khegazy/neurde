@@ -1,18 +1,19 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Define EntropicBGKCollision and LearnedStabilizerConfig, bases of the entropic configs.
+Define EntropicBGKCollision and LearnedEntropicBGKCollision, the entropic config bases.
 
-``EntropicBGKCollision`` is not registered: an entropic block names its method, and each
-method's config subclasses it (``numeric/`` and ``learned/``). The learned methods also
-subclass ``LearnedStabilizerConfig``, the fields that every learned scale shares.
+Neither is registered: an entropic block names its method, and each method's config
+subclasses one of them. The numeric methods (``numeric/``) subclass
+``EntropicBGKCollision``. The learned methods (``learned/``) subclass
+``LearnedEntropicBGKCollision``, which holds the fields that every learned scale shares.
 """
 
 from __future__ import annotations
 
 from typing import ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
 from neurde.config.collisions.common.base_collision import CollisionConfigBase
 from neurde.config.common.normalization import FrontEndConfig
@@ -26,9 +27,9 @@ class EntropicBGKCollision(CollisionConfigBase):
     type: Literal["entropic"] = "entropic"
 
 
-class LearnedStabilizerConfig(BaseModel):
+class LearnedEntropicBGKCollision(EntropicBGKCollision):
     """
-    The fields that every learned stabilizer shares.
+    The fields that every learned entropic collision shares.
 
     They are its inputs, the front end of its features and the interval of its scale.
     Most models output a point ``y`` of an unbounded chart of the departure of the scale
@@ -40,8 +41,6 @@ class LearnedStabilizerConfig(BaseModel):
     class builds the chart for every learned model, and its buffers are keys of the
     checkpoints, so removing it from these two would break their saved checkpoints.
     """
-
-    model_config = ConfigDict(extra="forbid")
 
     INTERFACE_EXEMPT: ClassVar[frozenset[str]] = frozenset(
         {"front_end.fit_batches", "front_end.cells_per_batch"}
@@ -83,7 +82,7 @@ class LearnedStabilizerConfig(BaseModel):
     alpha_max: float = 3.0
 
     @model_validator(mode="after")
-    def _interval_surrounds_the_centre(self) -> LearnedStabilizerConfig:
+    def _interval_surrounds_the_centre(self) -> LearnedEntropicBGKCollision:
         if not self.alpha_min < self.alpha_init < self.alpha_max:
             raise ValueError(
                 "alpha_init must lie strictly inside [alpha_min, alpha_max], "

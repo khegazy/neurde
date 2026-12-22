@@ -278,10 +278,12 @@ FULL_ON_IMPORT = [
         {
             "BGK/None",
             "KBC/closed_form",
+            "KBC/mlp",
             "MRT/None",
             "entropic/mlp",
             "entropic/piecewise",
             "learned/corbetta",
+            "learned_relaxation_rate/tau_net",
         },
     ),
     (
@@ -292,7 +294,7 @@ FULL_ON_IMPORT = [
     (
         "neurde.solver.lbm.subgrid.effective_viscosity.registry",
         "EFFECTIVE_VISCOSITY_REGISTRY",
-        {"bruggeman", "tau_net"},
+        {"bruggeman"},
     ),
 ]
 

@@ -42,7 +42,7 @@ def tiny_dataset(
     min_time_index: int | None = None,
     is_temporal: bool = True,
     model_type: Literal[
-        "solver", "learned_closure", "stabilizer", "surrogate"
+        "solver", "learned_closure", "collision", "surrogate"
     ] = "solver",
     backend: Literal["hdf5", "adios2"] = "hdf5",
 ) -> NeurdeDataset:
@@ -85,7 +85,7 @@ def rollout_dataset(
     *,
     is_train: bool = True,
     model_type: Literal[
-        "solver", "learned_closure", "stabilizer", "surrogate"
+        "solver", "learned_closure", "collision", "surrogate"
     ] = "solver",
     is_temporal: bool = True,
     pred_length: int = 1,

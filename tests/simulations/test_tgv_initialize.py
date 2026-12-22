@@ -32,7 +32,8 @@ def test_3d_tgv_initialize(case: str) -> None:
     solver, discretization = build_solver(run_cfg)
     fields = run_initialize(kinetic_solver_of(solver), run_cfg, discretization).fields
     grid = tuple(present(discretization.spatial.grid))
-    # The seeded stability scale is the only mesoscopic leaf an observable-only IC paints.
+    # The seeded entropic scale, which the entropic collision declares, is the only
+    # mesoscopic leaf an observable-only IC paints.
     assert set(fields.mesoscopic) == {"entropic_scale"}
     assert len(fields.dists) == 0
     assert fields.observables["density"].shape == (1, 1, *grid)

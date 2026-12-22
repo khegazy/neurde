@@ -75,8 +75,8 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
     * A collision task scores the stability scale only. It reads the populations that
       its model declares.
 
-    A solver run with a learned stabilizer scores its scale too. It scores it
-    against the scale that the numeric stabilizer of the case recorded. A
+    A solver run whose learned collision is of the case's type scores its scale too. It
+    scores it against the scale that the numeric method of the case recorded. A
     finite-volume (``finite_volume``) case has no populations to read, so nothing derives. A
     surrogate reads and predicts the populations that its model names, and every
     observable. A macroscopic surrogate therefore reads no population, so it trains on
@@ -316,7 +316,7 @@ def _applicable_loss(cfg: DictConfig) -> dict[str, Any]:
 
 def _load_equilibrium_for_the_loss(cfg: DictConfig) -> None:
     """
-    Add the equilibrium of the mass population to the inputs of a stabilizer dataset.
+    Add the equilibrium of the mass population to the inputs of a collision dataset.
 
     The mirror entropy and the scale regularizer of the loss read it from the batch. A
     model that reads it already has it. The step changes nothing when the loss holds no

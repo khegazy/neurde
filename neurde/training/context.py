@@ -72,8 +72,8 @@ class TrainRunContext:
             case "learned_closure":
                 assert self.population is not None
                 return self.population
-            case "stabilizer":
-                return "stabilizer"
+            case "collision":
+                return "collision"
             case _:
                 return "solver"
 
@@ -119,7 +119,7 @@ def build_train_context(run_cfg: NeurdeRunConfig) -> TrainRunContext:
         model_config = run_cfg.equilibrium_closures[population]
     elif isinstance(task, TrainComponentTaskConfig):
         assert run_cfg.collision is not None
-        model_type = "stabilizer"
+        model_type = "collision"
         model_config = run_cfg.collision
     elif isinstance(task, TrainSolverTaskConfig):
         model_type = "solver"

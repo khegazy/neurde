@@ -8,8 +8,8 @@ as departure from equilibrium.
 
 The oracles share no code with the collisions: the momentum a constant force adds (exactly
 ``F`` a step per unit mass), the rate at which a collision relaxes a shift of the equilibrium
-it is handed, and the stabilizer's reading of a flow with and without a uniform force (a
-uniform force boosts and translates a periodic flow, so it must not move the stabilizer).
+it is handed, and the entropic scale's reading of a flow with and without a uniform force (a
+uniform force boosts and translates a periodic flow, so it must not move the scale).
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ import pytest
 import torch
 from neurde.solver.base import BaseSolver
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
+from neurde.solver.lbm.collisions.learned_relaxation_rate.tau_net import TauNet
 from tests.support.assertions import present
 from tests.support.cases import compose_case
 from tests.support.forcing import COLLISIONS
@@ -42,15 +43,17 @@ def constant_force(dimension: int, force: float) -> str:
     return f"+case.physics.forcing_term={{type: constant, force: [{force}, {zeros}]}}"
 
 
-def stabilizer_departures(solver: BaseSolver) -> list[float]:
-    """Record ``max |entropic_scale - 2|`` each time the stabilizer is evaluated."""
+def scale_departures(solver: BaseSolver) -> list[float]:
+    """Record ``max |entropic_scale - 2|`` after each collide that leaves a scale."""
     seen: list[float] = []
-    model = present(lbm_solver(solver).collision).stabilizer
-    present(model).register_forward_hook(
-        lambda _module, args, _kwargs, _output: seen.append(
-            float((args[0].mesoscopic["entropic_scale"] - 2.0).abs().max())
-        ),
-        with_kwargs=True,
+
+    def record(_module: object, args: tuple, _kwargs: dict, _output: object) -> None:
+        scale = args[0].mesoscopic.get("entropic_scale")
+        if scale is not None:
+            seen.append(float((scale - 2.0).abs().max()))
+
+    present(lbm_solver(solver).collision).register_forward_hook(
+        record, with_kwargs=True
     )
     return seen
 
@@ -80,7 +83,7 @@ def box(
         ],
     )
     solver, discretization = build_solver(run_cfg)
-    departures = stabilizer_departures(solver)
+    departures = scale_departures(solver)
     _, observables = rollout_from_case_initialize(
         solver, run_cfg, discretization, steps=steps, equilibrium_start=True
     )
@@ -91,7 +94,7 @@ def box(
 
 @pytest.mark.parametrize("name", COLLISIONS)
 def test_a_constant_force_adds_its_momentum_through_every_collision(name: str) -> None:
-    """``F`` a step per unit mass, where the stabilizer acts (Re 5e3, Ma 0.25 on 32^2,
+    """``F`` a step per unit mass, where the entropic scale acts (Re 5e3, Ma 0.25 on 32^2,
     where plain BGK blows up): a collision that relaxed the half step of the force at a
     rate of its own (KBC's ``beta gamma``) delivered a different momentum, 39 to 50 %
     off."""
@@ -100,7 +103,7 @@ def test_a_constant_force_adds_its_momentum_through_every_collision(name: str) -
 
     assert (late - early) / 20 == pytest.approx(FORCE * mass, rel=1e-11)
     if name in STABILIZED:
-        assert max(departures) > 0.1, "the stabilizer never acted: nothing was tested"
+        assert max(departures) > 0.1, "the scale never acted: nothing was tested"
 
 
 @pytest.mark.parametrize("name", ["regularized", "kbc"])
@@ -185,12 +188,12 @@ def test_a_collision_relaxes_the_shift_of_its_equilibrium_at_the_viscous_rate(
     torch.testing.assert_close(shifted - plain, rate * delta, rtol=1e-12, atol=1e-14)
 
 
-def test_a_uniform_force_does_not_move_the_entropic_stabilizer() -> None:
+def test_a_uniform_force_does_not_move_the_entropic_scale() -> None:
     """
     A uniform force boosts a periodic flow and moves nothing else, so the entropic
     scale.
 
-    of the flow is the unforced one to ``O(F^2)``. A stabilizer that measured the half step
+    of the flow is the unforced one to ``O(F^2)``. A realization that measured the half step
     of the force as departure from equilibrium went to ``alpha - 2`` of order 1e3.
     """
     _, _, forced = box("entropic_bgk", force=FORCE, steps=5)
@@ -198,3 +201,22 @@ def test_a_uniform_force_does_not_move_the_entropic_stabilizer() -> None:
 
     assert max(unforced) > 0.1
     assert max(forced) == pytest.approx(max(unforced), abs=1e-3)
+
+
+def test_a_forced_run_builds_with_a_learned_relaxation_rate() -> None:
+    """TauNet relaxes as BGK does, so a forcing term takes it as it takes BGK."""
+    run_cfg = compose_case(
+        BOX,
+        [
+            "case.discretization.spatial.grid=[8,8]",
+            "~case.physics.forcing_term",
+            constant_force(2, FORCE),
+            "collision@case.collision=bgk/bgk",
+            "model=tau_net",
+        ],
+        task="eval_solver",
+    )
+
+    solver, _ = build_solver(run_cfg)
+
+    assert isinstance(lbm_solver(solver).collision, TauNet)

@@ -376,10 +376,9 @@ and the prose. A **learned closure** is the trained model of a closure (`train_c
   `SOLVER_REGISTRY` (`lbm`, `finite_volume`, `surrogate`): the family's `from_run` builds it on a
   finished context and binds it to the run (`neurde.solver.compile` compiles a built model)
 - `neurde.get_model()` — one learned component trained alone (`learned_closure` closures or the
-  stabilizer)
+  collision)
 - `neurde.solver.lbm.collisions.get_collision()`
 - `neurde.equilibrium_closures.get_equilibrium()` (one) and `get_equilibriums()` (the set)
-- `neurde.solver.lbm.collisions.get_stabilizer()`
 
 ### Training pipeline
 

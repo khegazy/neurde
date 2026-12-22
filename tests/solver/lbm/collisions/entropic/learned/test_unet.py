@@ -11,7 +11,7 @@ import torch
 from neurde.solver.lbm.collisions.entropic.learned.unet import UNet
 from tests.support.assertions import present
 from tests.support.fields import nonequilibrium_carrier, predicted_scale
-from tests.support.solvers import learned_stabilizer_overrides, stabilizer_for
+from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 from tests.support.training import backward_gradients
 
 CASE = "testing/minimal_stabilizer"
@@ -20,9 +20,9 @@ ALPHA_MIN, ALPHA_MAX = 1.5, 2.5
 
 def small_unet(*features: int) -> UNet:
     torch.manual_seed(0)
-    model = stabilizer_for(
+    model = standalone_collision_for(
         CASE,
-        *learned_stabilizer_overrides(
+        *learned_entropic_overrides(
             "unet",
             features=list(features),
             alpha_min=ALPHA_MIN,

@@ -24,7 +24,6 @@ from neurde.config.components.subgrid import (
     ShockConfig,
     ShockViscosityConfigBase,
     SubgridConfig,
-    TauNetEffectiveViscosity,
 )
 from neurde.solver.lbm.subgrid.eddy.base_eddy_closure import BaseEddyClosure
 from neurde.solver.lbm.subgrid.eddy.registry import (
@@ -32,7 +31,6 @@ from neurde.solver.lbm.subgrid.eddy.registry import (
     register_eddy_closure,
 )
 from neurde.solver.lbm.subgrid.effective_viscosity.base_effective_viscosity import (
-    ClosureContext,
     EffectiveViscosity,
 )
 from neurde.solver.lbm.subgrid.effective_viscosity.registry import (
@@ -53,7 +51,6 @@ from neurde.subgrid.shock_registry import (
 __all__ = [
     "BaseEddyClosure",
     "BruggemanEffectiveViscosity",
-    "ClosureContext",
     "DucrosSensor",
     "EDDY_CLOSURE_REGISTRY",
     "EFFECTIVE_VISCOSITY_CONFIGS",
@@ -71,7 +68,6 @@ __all__ = [
     "ShockViscosityConfigBase",
     "ShockViscositySensor",
     "SubgridConfig",
-    "TauNetEffectiveViscosity",
     "register_eddy_closure",
     "register_effective_viscosity",
     "register_gradient_operator",

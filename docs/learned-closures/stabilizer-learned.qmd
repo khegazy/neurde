@@ -27,15 +27,15 @@ python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_de
   task=train_component task.target=collision
 ```
 
-To train the solver with a pretrained stabilizer checkpoint, name the run directory of the first command in `weights.stabilizer`:
+To train the solver with a pretrained stabilizer checkpoint, name the run directory of the first command in `weights.collision`:
 
 ```bash
 python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_deq_fneq \
   "case.discretization.spatial.grid=[256,256]" case.discretization.temporal.grid=10000 \
-  task=train_solver weights.stabilizer=<run directory of the train_component run>
+  task=train_solver weights.collision=<run directory of the train_component run>
 ```
 
-Without `weights.stabilizer`, the solver run trains the stabilizer network from its initial weights.
+Without `weights.collision`, the solver run trains the stabilizer network from its initial weights.
 
 ## System-parameter input features
 
@@ -121,7 +121,7 @@ window. The BGK baseline of this loss is $2.2\times10^{-4}$.
 
 Every learned model has the same front end. Every one but `deq` and `paper_entropy_root_deq`
 (whose state is $\alpha$ itself, clamped to its interval) has the same output chart. Both
-are set once on `LearnedStabilizerConfig`:
+are set once on `LearnedEntropicBGKCollision`:
 
 - **Front end** (`front_end:`, `neurde/normalization/front_end.py`). The front end centres each feature channel
   on its median, divides it by its median absolute deviation and compresses it by

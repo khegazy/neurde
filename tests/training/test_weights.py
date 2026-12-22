@@ -61,18 +61,18 @@ def test_a_solver_run_keeps_each_component_in_its_own_directory(
     tmp_path: Path,
 ) -> None:
     """
-    The solver's file sits in ``checkpoints/``, beside ``G/`` and ``stabilizer/``:
+    The solver's file sits in ``checkpoints/``, beside ``G/`` and ``collision/``:
 
     a name takes its own directory, not whichever file is newest.
     """
     _touch(tmp_path / "checkpoints" / "_save-optimal_step-9.pt")
     closure = _touch(tmp_path / "checkpoints" / "G" / "_save-optimal_step-4.pt")
-    stabilizer = _touch(
-        tmp_path / "checkpoints" / "stabilizer" / "_save-optimal_step-2.pt"
+    collision = _touch(
+        tmp_path / "checkpoints" / "collision" / "_save-optimal_step-2.pt"
     )
 
     assert resolve_weights_ref(tmp_path, "G") == closure
-    assert resolve_weights_ref(tmp_path / "checkpoints", "stabilizer") == stabilizer
+    assert resolve_weights_ref(tmp_path / "checkpoints", "collision") == collision
 
 
 def test_a_reference_that_holds_no_optimal_checkpoint_says_where_it_looked(
@@ -149,15 +149,15 @@ def test_an_eval_that_names_only_a_component_loads_it_without_a_solver_checkpoin
 
 
 @pytest.mark.parametrize("by", ["training", "eval"])
-def test_a_solver_run_takes_its_stabilizer_model_from_the_run_that_trained_it(
+def test_a_solver_run_takes_its_collision_from_the_run_that_trained_it(
     tmp_path: Path, by: str
 ) -> None:
     """A training run loads it when it starts; an eval loads it with no solver file to
-    read (`eval_solver weights.stabilizer=<run>`)."""
+    read (`eval_solver weights.collision=<run>`)."""
     _, trained = trainer_for(
         "testing/minimal_stabilizer",
         task="train_collision",
-        tmp_path=tmp_path / "stabilizer",
+        tmp_path=tmp_path / "collision",
     )
     with torch.no_grad():
         for parameter in trained.parameters():
@@ -167,7 +167,7 @@ def test_a_solver_run_takes_its_stabilizer_model_from_the_run_that_trained_it(
     trainer, model = trainer_for(
         "testing/minimal_stabilizer",
         "model=stabilizer_mlp",
-        f"weights.stabilizer={tmp_path / 'stabilizer' / 'run'}",
+        f"weights.collision={tmp_path / 'collision' / 'run'}",
         task="train_solver",
         tmp_path=tmp_path / "solver",
     )
@@ -178,7 +178,7 @@ def test_a_solver_run_takes_its_stabilizer_model_from_the_run_that_trained_it(
 
     for name, value in trained.state_dict().items():
         torch.testing.assert_close(
-            present(present(_lbm(model).collision).stabilizer).state_dict()[name], value
+            present(_lbm(model).collision).state_dict()[name], value
         )
 
 

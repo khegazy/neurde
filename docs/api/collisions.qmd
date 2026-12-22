@@ -1,5 +1,5 @@
 ---
-title: "Collisions and stabilizers in Python"
+title: "Collisions in Python"
 date: 2026-11-26
 author:
   - name: Alexander Kiefer
@@ -19,31 +19,31 @@ jupyter: python3
 
 A collision relaxes the populations of a lattice-Boltzmann step toward their equilibrium. A case names its collision in
 the `collision` block. The block is a config model that two tags select: its `type`, which names the collision, and its
-`method`, which names how the collision computes the scale it relaxes with. The types are `BGK`, `MRT`, `entropic`, `KBC`
-and `learned`. `BGK` and `MRT` have one way only and state no method. `entropic` and `KBC` need one, and `learned` is the
-network of a task's model. The solver builds a collision class from that model and calls it once for each population that
-it relaxes.
+`method`, which names the **realization**: the class that computes what the collision leaves open. The types are `BGK`,
+`MRT`, `entropic`, `KBC`, `learned_relaxation_rate` and `learned`. `BGK` and `MRT` have one way only and state no method.
+The others need one. The solver builds the class of the pair and calls it once for each population that it relaxes.
 
-Some collisions read a scale that a **stabilizer** sets in each cell. The method of the block names it: `newton`,
-`piecewise` or `entropy_limiter` for `entropic`, `closed_form` for `KBC`, or a learned network such as `mlp`. Every
-stabilizer writes the field `entropic_scale`, and the collision relaxes with it. A collision with no method relaxes with
-the scale of plain BGK, 2.
+The `entropic` and `KBC` collisions relax with a scale that their realization sets in each cell. The method names the
+realization: `newton`, `piecewise` or `entropy_limiter` for `entropic`, `closed_form` for `KBC`, or a learned network such
+as `mlp` for either. Every realization writes the field `entropic_scale`, and the collision relaxes with it. The
+`learned_relaxation_rate` collision relaxes as BGK does at a rate that a network predicts, and `learned` is a network that
+replaces the relaxation of whole populations. The learned realizations are the `collision` of a task's model.
 
 The module `neurde.api.collisions` holds the config models of the collisions. It also holds the base classes, the
 registries and the decorator that a new collision or a new method uses. A script validates a block and a plugin package
-adds a collision. A case's `initialize.py` does not need the module.
+adds a collision or a realization. A case's `initialize.py` does not need the module.
 
 ```python
 from neurde.api.collisions import BGKCollision, COLLISION_CONFIGS, register_collision
 ```
 
 This page maps the module, runs four collisions on a periodic box and shows the recipe of a plugin collision and
-a plugin method. The theory is in the pages of [See also](#see-also).
+a plugin realization. The theory is in the pages of [See also](#see-also).
 `tests/contracts/test_guide_collisions.py` runs this page, and the recipes in it.
 
 ## What the module holds
 
-The module holds 34 names. The pair `(type, method)` names every config model, and the pair selects one model among the
+The module holds 41 names. The pair `(type, method)` names every config model, and the pair selects one model among the
 registered ones. So `{type: MRT, basis: central_hermite}` is an `MRTCollision`, and
 `{type: entropic, method: newton, input_dists: [F, Feq]}` is an `EntropicNewtonCollision`.
 
@@ -63,17 +63,19 @@ takes the models that extend `NumericCollision`, which have no learned parameter
 | `EntropicBGKCollision`            | none                          | The base of the `entropic` models. It is not registered, so a block must name its method.                                                                |
 | `KBCCollision`                    | none                          | The base of the `KBC` models, with the field `basis`. It is not registered either.                                                                       |
 | `MRTBasis`                        | none                          | The moments that an MRT or KBC collision relaxes: `hermite`, `central_hermite` or `orthogonal`.                                                          |
-| `BGKStabilizerConfig`             | none                          | The scale of plain BGK, 2 in every cell, which a collision with no method gets. `dist_label` (default `F`) names the population whose grid it takes.     |
 
 ### The collisions of a model
 
-A learned method predicts the scale with a trained network. It is the `collision` of a task's model, and a case refuses it.
-Every one shares the fields of the learned base. Two fields name the inputs, `input_dists` and `input_observables`. The
-field `front_end` transforms them. The interval of the scale is `alpha_min` (1), `alpha_init` (2) and `alpha_max` (3). The
-config refuses an `alpha_init` outside the interval.
+A learned realization predicts with a trained network. It is the `collision` of a task's model, and a case refuses it.
+Two fields name the inputs, `input_dists` and `input_observables`, and the field `front_end` transforms them. A learned
+entropic realization predicts `alpha` in the interval `alpha_min` (1), `alpha_init` (2) and `alpha_max` (3), and a learned
+KBC realization predicts `gamma` in `gamma_min` (1), `gamma_init` (2) and `gamma_max` (3). The config refuses an initial
+value outside its interval. The learned entropic and KBC realizations train alone (`train_component task.target=collision`);
+the learned relaxation rate and the fully learned collision train only inside the solver.
 
 | Name                                   | `(type, method)`                    | What it is for                                                                                                     |
 | -------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `LearnedEntropicBGKCollision`          | none                                | The base of the learned entropic models, with the inputs, the front end and the interval of `alpha`.               |
 | `EntropicMLPCollision`                 | `(entropic, mlp)`                   | A dense network. It needs `layer_widths`, and an optional `filter_config` restricts the cells.                     |
 | `EntropicCNNCollision`                 | `(entropic, cnn)`                   | A convolution stack with a dense head: `conv_filters`, `conv_kernels` and `mlp_widths`.                            |
 | `EntropicUNetCollision`                | `(entropic, unet)`                  | A U-Net. It needs `features`, the channels of each encoder level.                                                  |
@@ -85,6 +87,10 @@ config refuses an `alpha_init` outside the interval.
 | `EntropicNativeDEQCollision`           | `(entropic, native_deq)`            | The entropy-root DEQ on the native fixed-point solver, which its field `solver` configures.                        |
 | `DEQSolverConfig`                      | none                                | The fixed-point solve of a native DEQ model: `max_iterations` (18), `tol`, `damping` and the `adjoint` method.     |
 | `FilterConfig`                         | none                                | The cells where a learned scale acts: a calculator `function` and a `cutoff`. It refuses a calculator that differentiates over the grid. |
+| `LearnedKBCCollision`                  | none                                | The base of the learned KBC models, with the inputs, the front end and the interval of `gamma`.                    |
+| `KBCMLPCollision`                      | `(KBC, mlp)`                        | A dense network that predicts `gamma`, as `models/kbc_mlp.yaml` states it. It needs `layer_widths`.                |
+| `LearnedRelaxationRateCollision`       | none                                | The base of a collision that relaxes as BGK does at a learned rate, `type: learned_relaxation_rate`.               |
+| `TauNetCollision`                      | `(learned_relaxation_rate, tau_net)` | A convolution stack that predicts the log of the viscosity ratio, as `models/tau_net.yaml` states it. The rate is `1 / tau`. |
 | `FullyLearnedCollision`                | none                                | The base of a network that replaces the collision of whole populations, `type: learned`. Its `populations` name them, at least one. |
 | `CorbettaCollision`                    | `(learned, corbetta)`               | That network for each population it names, as `models/corbetta.yaml` states it. Its default has 3 hidden layers of 50. |
 
@@ -104,16 +110,19 @@ config refuses an `alpha_init` outside the interval.
 | Name                 | What it is for                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BaseCollision`      | The class that every collision implements, `BaseCollision[Config]`. A subclass writes `forward`, which collides one population. `time_scale` returns the scale that it applied. |
-| `BaseStabilizer`     | The class of what a method computes, `BaseStabilizer[Config]`. A subclass writes `stabilize`, which sets `entropic_scale` in place.                                             |
-| `LearnedStabilizer`  | The base of a learned method with trained weights. It fits a front end and an output chart, and a subclass writes `predict_scale`.                                              |
+| `EntropicBGK`        | The entropic collision, `EntropicBGK[Config]`. A realization extends it and writes `entropic_scale`, which sets the field `entropic_scale` in place.                           |
+| `LearnedEntropicBGK` | The base of a learned entropic realization with trained weights. It fits a front end and an output chart, and a subclass writes `predict_scale`.                               |
+| `KBC`                | The KBC collision, `KBC[Config]`. A realization extends it and writes `entropic_scale`, which sets `gamma`.                                                                      |
+| `LearnedKBC`         | The base of a learned KBC realization, with its front end and its chart of `gamma`. A subclass writes `predict_scale`.                                                           |
+| `LearnedRelaxationRate` | The BGK collision at a learned rate. A subclass writes `predict_rate`, which sets the field `learned_rate`.                                                                   |
 | `register_collision` | The decorator that registers a class under `(type, method)`: `register_collision(type, method=...)`. A class of the wrong kind raises `TypeError`, and a second class under the pair raises `ValueError`. |
 | `CollideStep`        | What a physics calls from `collide`. `relax(label, viscous_time, ...)` collides one population, `deliver_sources()` adds the sources, and `require_complete()` checks both happened.               |
 
 The reference holds the fields and the docstring of each name: see the [API reference](../reference/index.qmd).
 
 Two registries stand behind one pair. `COLLISION_CONFIGS` holds the config model, and `COLLISION_REGISTRY` holds the class
-that `register_collision` adds. The class of `(BGK, None)` or `(MRT, None)` is the collision. The class of a pair with a
-method is what computes the scale, and the solver builds it beside the `entropic` or `KBC` collision. A pair with a model
+that `register_collision` adds. The class of every pair is the collision the solver builds: `(BGK, None)` is the BGK
+collision, and `(entropic, newton)` is the entropic collision with its Newton realization. A pair with a model
 and no class fails when the solver builds. A pair that no model has fails when a block is validated. Both refusals are a
 `ValueError` that lists the registered pairs and says where a plugin registers from. The class registry fills when the
 package `neurde/solver/lbm/collisions` first imports. It ends its `__init__.py` with an import of its `plugins.py`, which
@@ -138,7 +147,6 @@ from neurde.api.collisions import (
     COLLISION_CONFIGS,
     COLLISION_REGISTRY,
     BaseCollision,
-    BaseStabilizer,
     BGKCollision,
     EntropicNewtonCollision,
     EntropicPiecewiseCollision,
@@ -211,8 +219,9 @@ for name, build in refusals.items():
         print(f"{name}: {refusal(error)}")
 ```
 
-The registries hold six numeric pairs and ten learned ones. The numeric pairs are `BGK`, `MRT`, the three entropic
-methods and `KBC` with `closed_form`. The learned pairs are the nine entropic networks and `(learned, corbetta)`. A
+The registries hold six numeric pairs and twelve learned ones. The numeric pairs are `BGK`, `MRT`, the three entropic
+methods and `KBC` with `closed_form`. The learned pairs are `(KBC, mlp)`, the nine entropic networks, `(learned, corbetta)`
+and `(learned_relaxation_rate, tau_net)`. A
 `ValidationError` is a `ValueError`, so one `except` catches both refusals.
 
 The next cell puts a collision into a case and steps it. The case is a weakly compressible isothermal gas in a periodic
@@ -286,8 +295,6 @@ for name, (collision, stepped) in runs.items():
     print(
         f"{name}: {type(collision).__name__}, "
         f"{isinstance(collision, BaseCollision)}, "
-        f"{type(collision.stabilizer).__name__}, "
-        f"{isinstance(collision.stabilizer, BaseStabilizer)}, "
         f"relaxes {collision.relaxes!r}"
     )
     print(
@@ -313,8 +320,8 @@ except ValueError as error:
 
 The painted wave has amplitude 0.05. The mass of every run stays at 256, the sum of 256 cells of unit density. After 20 steps
 the largest speed is below 0.05 under each collision, and the four speeds differ by less than 1e-4. The solver builds the
-collision with a stabilizer bound to it, the class of the block's pair. A collision with no method, BGK and MRT, gets the
-scale of plain BGK, `NumericBGK`, which the cell shows by its class. The `KBC` collision reports `relaxes 'mass'`, so the
+class of the block's pair, which the cell shows: `EntropicNewtonRaphson` is the entropic collision with its Newton
+realization, and `KBCClosedForm` is KBC with its closed-form `gamma`. The `KBC` collision reports `relaxes 'mass'`, so the
 build refuses a physics with an energy or a field population. The piecewise method with one band that holds `alpha = 2`
 everywhere is plain BGK. The `gap` line shows that its velocity equals the BGK velocity. The last line shows that a case
 refuses a learned method, which belongs to a task's model. The import of the module registered the classes of the built-in
@@ -323,13 +330,12 @@ pairs before these builds. The first cell shows that the class registry holds a 
 ## Extend it
 
 A plugin adds a collision with two registrations that share one pair: the config model with `COLLISION_CONFIGS.register`
-and the class with `register_collision`. The decorator checks that the class extends `BaseCollision` or `BaseStabilizer`
-and that the pair belongs to no other class. A new method of an existing collision has the same two registrations. Its
-config extends the collision's base config and states its `method`, and its class extends `BaseStabilizer`.
+and the class with `register_collision`. The decorator checks that the class extends `BaseCollision` and that the pair
+belongs to no other class. A new realization of an existing collision has the same two registrations. Its config extends
+the collision's base config and states its `method`, and its class extends the collision's class.
 
-The first block adds a collision `tempered_bgk`. It relaxes at the rate `alpha / (2 tau)` of the entropic collision, with
-`alpha` read from the field `entropic_scale`. It states no method, so it gets the scale of plain BGK: `alpha` is 2 and the
-collision is plain BGK. Its config extends `NumericCollision`, so a case may state it.
+The first block adds a collision `tempered_bgk`. It relaxes each population at the rate `1 / tau`, so it is plain BGK
+written as a plugin. It states no method. Its config extends `NumericCollision`, so a case may state it.
 
 ```python
 # plugin: tempered_bgk
@@ -354,11 +360,8 @@ class TemperedBGKCollision(CollisionConfigBase, NumericCollision):
 
 @register_collision("tempered_bgk")
 class TemperedBGK(BaseCollision[TemperedBGKCollision]):
-    reads = frozenset({"entropic_scale"})
-
     def collision_time_scale(self, fields: Fields) -> torch.Tensor:
-        tau = fields.mesoscopic["time_scale"]
-        return 2 * tau / fields.mesoscopic["entropic_scale"]
+        return fields.mesoscopic["time_scale"]
 
     def forward(
         self,
@@ -368,24 +371,21 @@ class TemperedBGK(BaseCollision[TemperedBGKCollision]):
         state_equilibrium: torch.Tensor | None = None,
     ) -> None:
         del state_equilibrium
-        if self.stabilizer is not None and dist_label == self.mass_label:
-            self.stabilizer(fields)
         F = fields.dists[dist_label]
         Feq = fields.dists[dist_label + "eq"]
         tau = self.collision_time_scale(fields)
         fields.dists[f"{dist_label}_collided"] = F + (Feq - F) / tau
 ```
 
-The class sets `reads` because the collision reads the variable `entropic_scale` that a stabilizer declares. The
-build refuses a run in which no model declares a variable that the collision reads. `forward` writes the collided
-population `{label}_collided` into `fields.dists`. The solver streams that population. For the mass population, the
-collision calls the stabilizer first, which writes `entropic_scale`. A population that relaxes beside the mass population
-reuses the scale already in `fields.mesoscopic`. The collide step reads the time that the collision applied from
-`collision_time_scale`.
+`forward` writes the collided population `{label}_collided` into `fields.dists`. The solver streams that population.
+The collide step reads the time that the collision applied from `collision_time_scale`. A collision that reads a variable
+sets `reads`, and the build refuses a run in which no component declares a variable that the collision reads.
 
-The second block adds the method `fixed_scale` to the `entropic` collision. It writes one scale in every cell. The
+The second block adds the realization `fixed_scale` of the `entropic` collision. It writes one scale in every cell. The
 config extends `EntropicBGKCollision` and `NumericCollision` and states its `method`. The class extends
-`BaseStabilizer[Config]` and implements `stabilize`, which sets `entropic_scale` in place.
+`EntropicBGK[Config]` and implements `entropic_scale`, which sets the field `entropic_scale` in place. `EntropicBGK`
+calls it for the mass population, before it relaxes; a population that relaxes beside the mass population reuses the
+scale already in `fields.mesoscopic`.
 
 ```python
 # plugin: fixed_scale
@@ -396,7 +396,7 @@ from pydantic import Field
 
 from neurde.api.collisions import (
     COLLISION_CONFIGS,
-    BaseStabilizer,
+    EntropicBGK,
     EntropicBGKCollision,
     NumericCollision,
     register_collision,
@@ -408,24 +408,20 @@ from neurde.api.core import Fields
 class EntropicFixedScaleCollision(EntropicBGKCollision, NumericCollision):
     method: Literal["fixed_scale"] = "fixed_scale"
     scale: float = Field(gt=0.0)
-    dist_label: str = "F"
 
 
 @register_collision("entropic", method="fixed_scale")
-class FixedScale(BaseStabilizer[EntropicFixedScaleCollision]):
-    def stabilize(
-        self, fields: Fields, *, features: torch.Tensor | None, mask: torch.Tensor
-    ) -> None:
-        del features, mask
-        reference = fields.dists[self.model_config.dist_label]
+class FixedScale(EntropicBGK[EntropicFixedScaleCollision]):
+    def entropic_scale(self, fields: Fields) -> None:
+        reference = fields.dists[self.mass_label]
         fields.mesoscopic["entropic_scale"] = torch.full_like(
-            reference[:, :1], self.model_config.scale
+            reference[:, :1], self.config.scale
         )
 ```
 
-The scale has shape `(batch, 1, *grid)`, one value for each cell. A numeric method has no features, so `features` is
-`None`. `mask` is the cells where the method acts, which is every cell unless the class overrides `filter`. A learned
-method extends `LearnedStabilizer` instead and writes `predict_scale`.
+The scale has shape `(batch, 1, *grid)`, one value for each cell. A learned realization extends `LearnedEntropicBGK`
+instead and writes `predict_scale`, which takes the features after the front end and the mask of the cells where the
+network acts.
 
 A case now names both as it names a built-in. `collision` takes `{type: tempered_bgk}`, or
 `{type: entropic, method: fixed_scale, scale: 1.5}`. In the run of [Use it](#use-it), the second relaxes with
@@ -443,9 +439,9 @@ imports it is in [Extending Neurde with plugins](../tutorials/plugins.qmd).
 ## See also
 
 - [Collisions](../lattice-boltzmann/collisions.qmd): the collisions, the methods each one takes, and what one relaxation applies in order.
-- [Stabilizer](../learned-closures/stabilizer.qmd): the methods that set the scale and the choice of a numeric or a learned one.
-- [Numeric stabilizers](../learned-closures/stabilizer-numeric.qmd): the entropic `alpha`, the KBC `gamma` and the limiters.
-- [Learned stabilizers](../learned-closures/stabilizer-learned.qmd): training a stabilizer, its front end and chart, and the entropy-root DEQ.
+- [Realizations](../learned-closures/stabilizer.qmd): the realizations that set the scale and the choice of a numeric or a learned one.
+- [Numeric realizations](../learned-closures/stabilizer-numeric.qmd): the entropic `alpha`, the KBC `gamma` and the limiters.
+- [Learned realizations](../learned-closures/stabilizer-learned.qmd): training a learned collision, its front end and chart, and the entropy-root DEQ.
 - [Case blocks](../config/case-blocks.qmd): the other blocks of a case, such as boundary conditions and initial conditions.
 - [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
 - [Using Neurde from Python](../tutorials/library.qmd): the build of a run that this page copies.

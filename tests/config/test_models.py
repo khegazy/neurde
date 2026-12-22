@@ -35,6 +35,12 @@ TRAINED_ON = {
         "train_solver",
         ["collision@case.collision=bgk/bgk"],
     ),
+    "kbc_mlp": (
+        "testing/minimal_weakly",
+        "train_collision",
+        ["collision@case.collision=kbc/numeric/closed_form"],
+    ),
+    "tau_net": ("testing/minimal_weakly", "train_solver", []),
     "stabilizer_deq": (STABILIZER_CASE, "train_collision", []),
     "stabilizer_deq_mlp": (STABILIZER_CASE, "train_collision", []),
     "stabilizer_deq_fneq": (

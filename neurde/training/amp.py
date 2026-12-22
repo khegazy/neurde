@@ -5,7 +5,7 @@ Mixed precision of the learned components: the policy and its application.
 
 ``resolve_precision`` turns ``precision.dtype``, ``precision.amp_enabled`` and
 ``precision.amp_dtype`` into one :class:`~neurde.context.precision.PrecisionPolicy`.
-``apply_precision_to_model`` hands it to every learned stabilizer and learned
+``apply_precision_to_model`` hands it to every learned collision and learned
 equilibrium, and each scopes autocast to its own network body. Physics and
 renormalization stay in ``precision.dtype``. The one trainer-level autocast region is
 :meth:`Amp.forward` for a surrogate.
@@ -34,12 +34,12 @@ if TYPE_CHECKING:
     from neurde.logging.experiment import LoggerClass
 
 MIXED_PRECISION_MODELS = frozenset(
-    {"stabilizer", "learned_closure", "solver", "surrogate"}
+    {"collision", "learned_closure", "solver", "surrogate"}
 )
 """
 The model types that a policy can arm.
 
-They are a learned stabilizer, a learned equilibrium, a solver that holds either and a
+They are a learned collision, a learned equilibrium, a solver that holds either and a
 surrogate. A surrogate runs its forward pass inside autocast.
 """
 
@@ -106,8 +106,8 @@ def apply_precision_to_model(
     """
     Hand a precision policy to the learned components of a model.
 
-    A stabilizer is the model of ``train_component`` and ``eval`` of the collision, or
-    the stabilizer of a solver. A learned equilibrium is the model of
+    A learned collision is the model of ``train_component`` and ``eval`` of the
+    collision, or the collision of a solver. A learned equilibrium is the model of
     ``train_component`` of a closure, or one equilibrium of a solver. A solver with neither has nothing
     to cast.
 
@@ -120,11 +120,11 @@ def apply_precision_to_model(
 
     Returns:
         True if any component took the policy. False if the policy is not mixed, the
-        ``model_type`` has no learned component, a ``stabilizer`` model is not a learned
-        stabilizer, or no component took it.
+        ``model_type`` has no learned component, a ``collision`` model is not a
+        collision, or no component took it.
     """
     if not policy.mixed or model_type not in (
-        "stabilizer",
+        "collision",
         "learned_closure",
         "solver",
     ):
@@ -135,7 +135,7 @@ def apply_precision_to_model(
     from neurde.simulation.access import solver_of
     from neurde.solver.base import BaseSolver
     from neurde.solver.base.learned import LearnedComponent
-    from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
+    from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
     from neurde.solver.lbm.solver import LBMSolver
 
     applied = False
@@ -149,8 +149,8 @@ def apply_precision_to_model(
         return core.apply_precision(policy, logger=logger)
 
     core = solver_of(model)
-    if model_type == "stabilizer" and not isinstance(core, BaseStabilizer | LBMSolver):
-        logger.warning("AMP enabled but the model is not a stabilizer; skipping")
+    if model_type == "collision" and not isinstance(core, BaseCollision | LBMSolver):
+        logger.warning("AMP enabled but the model is not a collision; skipping")
         return False
     components: Collection[LearnedComponent] = []
     if isinstance(core, LearnedComponent):

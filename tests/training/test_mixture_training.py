@@ -17,7 +17,7 @@ from neurde.data.rollout.mixture import MixtureDataset
 from neurde.data.sample import collate_supervised_samples
 from neurde.data.sampling import MixtureTrainSampler
 from neurde.evaluation.evaluate import evaluate_groups
-from neurde.solver.lbm.collisions.common.base_stabilizer import LearnedStabilizer
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.training.train import TrainerClass
 from tests.support.datasets import rollout_dataset
 from tests.support.rollout_files import written_rollout
@@ -80,7 +80,7 @@ def _last_channel_of_each_case(
     case."""
     train = trainer.train_loader.dataset
     assert isinstance(train, MixtureDataset)
-    assert isinstance(model, LearnedStabilizer)
+    assert isinstance(model, LearnedEntropicBGK)
     return [
         float(
             model.build_features(
@@ -169,7 +169,7 @@ def test_a_model_built_on_one_grid_validates_rollouts_on_two(tmp_path: Path) -> 
                 steps=40,
             ),
             is_train=False,
-            model_type="stabilizer",
+            model_type="collision",
             is_temporal=False,
             input_dists=["F"],
             input_observables=["density", "velocity"],

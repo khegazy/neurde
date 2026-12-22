@@ -4,7 +4,7 @@
 Which carrier variables a component reads, observed while a run steps.
 
 `recording_reads` patches the carrier's partition view and attributes each read to the
-nearest frame whose ``self`` is a `ReadsVariables` (a physics, a collision, a stabilizer
+nearest frame whose ``self`` is a `ReadsVariables` (a physics, a collision
 model, an equilibrium). A read through ``.get`` is optional (the component copes with the
 name being absent) and is not recorded as required.
 """

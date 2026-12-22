@@ -406,10 +406,10 @@ reads. A collision reads only one of two quantities:
 | `KBC`                       | the stabilizer $\gamma$                                  | `closed_form`                                                                  |
 | `BGK`, `MRT`                | nothing: they relax with the physics' $\tau$             | none                                                                           |
 
-The stabilizer is the collision's own. The solver builds it from the run's collision block, the case's or, when the task's `model=` states one, the model's, and hands it over (`BaseCollision.bind_stabilizer`).
-The collision runs the stabilizer for the mass population of the physics, `step.relax("F", times["F"])`.
+The realization is the collision's class. The solver builds the class of the run's collision block, the case's or, when the task's `model=` states one, the model's.
+The collision measures its scale for the mass population of the physics, `step.relax("F", times["F"])`.
 The other populations reuse the scale that it set, `step.relax("G", times["G"])`, so the `collide` of the physics
-relaxes the mass population first. A collision with no stabilizer runs at the scale of plain BGK.
+relaxes the mass population first.
 
 The run's config refuses a method that is not in the row of the collision, where the run
 is composed. A swap of the preset, such as `collision@case.collision=mrt/regularized`, replaces the whole block,

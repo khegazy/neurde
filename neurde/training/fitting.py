@@ -13,10 +13,10 @@ and differentiates nothing.
 It is a separate file because ``train.py`` calls it once, from the trainer init, and
 ``tests/training/test_fitting.py`` tests it alone.
 
-Only a stabilizer trained on its own has a pre-pass. A stabilizer inside a
-rollout (``train_solver``) sees features that the rollout makes. A batch of recorded
-states does not hold them. The stabilizer is pretrained instead and carries its fit
-from there.
+Only a learned collision trained on its own has a pre-pass: a learned entropic collision
+or a learned KBC, which hold ``observe`` and ``fit``. A collision inside a rollout
+(``train_solver``) sees features that the rollout makes. A batch of recorded states does
+not hold them. The collision is pretrained instead and carries its fit from there.
 """
 
 from __future__ import annotations
@@ -27,7 +27,8 @@ import torch
 
 from neurde.simulation.access import solver_of
 from neurde.solver.base import BaseSolver
-from neurde.solver.lbm.collisions.common.base_stabilizer import LearnedStabilizer
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
 
 if TYPE_CHECKING:
     from torch.utils.data import DataLoader
@@ -49,9 +50,9 @@ def fit_learned_models(
     logger: NeurdeProcessLog,
 ) -> None:
     """
-    Fit the front end and the chart of a stabilizer that trains on its own.
+    Fit the front end and the chart of a learned collision that trains on its own.
 
-    A stabilizer inside a rollout has no pre-pass. The function logs a warning when
+    A collision inside a rollout has no pre-pass. The function logs a warning when
     it needs a fit, and changes nothing. A model that carries a fit also changes
     nothing. Otherwise the function reads up to ``front_end.fit_batches`` batches under
     ``torch.no_grad`` and fits the model on them.
@@ -66,18 +67,18 @@ def fit_learned_models(
     """
     core = solver_of(model)
     if isinstance(core, BaseSolver):
-        stabilizer = core.learned_components().get("stabilizer")
-        if stabilizer is not None and stabilizer.needs_fit:
+        collision = core.learned_components().get("collision")
+        if collision is not None and collision.needs_fit:
             logger.warning(
-                f"{type(stabilizer).__name__} has no fitted front end or chart and is "
+                f"{type(collision).__name__} has no fitted front end or chart and is "
                 "trained inside a rollout, where there is no pre-pass: it runs on its "
                 "features as they are. Pretrain it with train_component (target=collision)."
             )
         return
-    if not isinstance(core, LearnedStabilizer) or not core.needs_fit:
+    if not isinstance(core, (LearnedEntropicBGK, LearnedKBC)) or not core.needs_fit:
         return
 
-    batches = core.model_config.front_end.fit_batches
+    batches = core.front_end.config.fit_batches
     seen = 0
     with torch.no_grad():
         for batch in loader:
@@ -85,7 +86,7 @@ def fit_learned_models(
             if reconstructor is not None:
                 sample = reconstructor.complete(model, sample)
             fields = sample.live_input(model)
-            core.observe(fields, sample.target.mesoscopic.get("entropic_scale"))
+            core.observe(fields, sample.target)
             seen += 1
             if seen >= batches:
                 break

@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from neurde.solver.lbm.collisions.common.base_stabilizer import LearnedStabilizer
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from tests.support.training import trainer_for
 
 CASE = "testing/minimal_weakly"
@@ -36,7 +36,7 @@ def test_a_stabilizer_that_reads_vorticity_is_refused_on_a_rollout_without_it(
 def test_the_refusal_names_the_component_and_the_case(tmp_path: Path) -> None:
     with pytest.raises(
         ValueError,
-        match=r"stabilizer model \(entropic, entropy_root_deq\).*minimal_weakly",
+        match=r"collision model \(entropic, entropy_root_deq\).*minimal_weakly",
     ):
         trainer_for(
             CASE, "model=stabilizer_deq", task="train_collision", tmp_path=tmp_path
@@ -53,7 +53,7 @@ def test_a_stabilizer_that_reads_vorticity_trains_on_a_rollout_that_recorded_it(
         task="train_collision",
         tmp_path=tmp_path,
     )
-    assert isinstance(model, LearnedStabilizer)
+    assert isinstance(model, LearnedEntropicBGK)
     trainer.train(model=model)
     assert model.front_end.is_fitted
 
@@ -65,5 +65,5 @@ def test_a_stabilizer_that_reads_no_derivative_trains_on_a_rollout_without_it(
         CASE, "model=stabilizer_mlp", task="train_collision", tmp_path=tmp_path
     )
     trainer.train(model=model)
-    assert isinstance(model, LearnedStabilizer)
+    assert isinstance(model, LearnedEntropicBGK)
     assert model.front_end.is_fitted

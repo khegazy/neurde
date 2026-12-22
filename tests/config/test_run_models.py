@@ -167,6 +167,23 @@ def test_a_model_without_a_collision_leaves_the_cases_in_place() -> None:
     assert run_cfg.collision == run_cfg.case.collision
 
 
+@pytest.mark.parametrize("task", ["train_collision", "eval_collision"])
+@pytest.mark.parametrize(
+    ("case", "model"),
+    [
+        pytest.param("testing/minimal_compressible", "corbetta", id="corbetta"),
+        pytest.param("testing/minimal_weakly", "tau_net", id="tau_net"),
+    ],
+)
+def test_a_collision_task_refuses_a_collision_that_cannot_train_alone(
+    task: str, case: str, model: str
+) -> None:
+    """Only the learned entropic and KBC collisions train or are scored alone; the
+    others need data that no rollout records."""
+    with pytest.raises(ValidationError, match="a collision that trains alone"):
+        compose_case(case, [f"model={model}"], task=task)
+
+
 # --------------------------------------------------------------------------- #
 # Case-level run blocks are merged into the root blocks and not kept.
 # --------------------------------------------------------------------------- #

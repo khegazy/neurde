@@ -31,7 +31,7 @@ class BGK(BaseCollision[BGKCollision]):
     """
     The collision that relaxes each population toward ``Feq`` at the rate ``1 / tau``.
 
-    The collision has no stabilizer. It reads ``fields.mesoscopic["time_scale"]``
+    The collision sets no scale. It reads ``fields.mesoscopic["time_scale"]``
     without change.
     """
 

@@ -175,7 +175,9 @@ def paint_observables(
     everywhere. For example, ``"velocity": 0.0`` is a fluid at rest. The ``velocity``
     can also have shape ``(*grid, k)``. A gas can state ``pressure`` instead of
     ``temperature``, with ``p = R rho T``. *mesoscopic* gives a uniform value to each
-    mesoscopic field that a model starts from, such as ``{"entropic_scale": 2.0}``.
+    mesoscopic field that a model starts from, such as ``{"entropic_scale": 2.0}``. A name
+    that the run does not declare is skipped: the scale of an entropic collision is
+    painted only in a run whose collision declares it.
 
     The result holds the observables only. The solver seeds the populations when the rollout
     starts, in its own units. This function does not stage the domain boundary. The
@@ -187,8 +189,8 @@ def paint_observables(
         solver: The solver of the run.
         ctx: The initialize context of the case. It gives the batch size.
         observables: The function of the cell centres that returns the observables by name.
-        mesoscopic: A uniform value for each mesoscopic field, by name. `None` means
-            none.
+        mesoscopic: A uniform value for each mesoscopic field, by name. A name that the
+            run does not declare is skipped. `None` means none.
 
     Returns:
         The fields of the initial state, with the observables only.
@@ -240,11 +242,13 @@ def paint_observables(
             gas.R_specific * torch.clamp(density, min=dtype_tiny(density))
         )
     shape = (ctx.N_simulations, 1, *grid.counts)
+    catalog = solver.context.variables.catalog
     return solver.initialize_from_primitives(
         painted_observables,
         {
             name: solver.numeric.full(shape, value)
             for name, value in (mesoscopic or {}).items()
+            if catalog.get(name, "mesoscopic") is not None
         },
     )
 

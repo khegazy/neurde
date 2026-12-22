@@ -32,7 +32,6 @@ from neurde.equilibrium_closures.registry import register_equilibrium
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import learned_closure_forward_flops
 from neurde.simulation.flops import add_simulation_flops
-from neurde.solver.base.compile_layout import CompileLayout
 from neurde.solver.base.learned import LearnedComponent
 from neurde.utils.ml.layers import resolve_method_config_layer_widths
 from neurde.utils.newton.warm_start import BULK
@@ -82,19 +81,11 @@ class LearnedEquilibrium(LearnedComponent, BaseEquilibrium[LearnedClosure]):
     """
 
     supports_autocast = True
+    compile_targets = ("method", "renormalization")
     renormalization_name: str
     output_layout: str
     method: Any
     renormalization: Any
-    _method_eager: EquilibriumMethod[Any] | None
-    """
-    The eager method, once ``method`` holds the compiled module.
-
-    ``apply_model_compile`` replaces ``method`` with the compiled module. ``__init__``
-    sets this attribute and no class default does, because a default would shadow the
-    submodule that ``nn.Module.__setattr__`` registers under this name.
-    """
-    _renormalization_eager: torch.nn.Module | None
 
     def __init__(
         self,
@@ -162,8 +153,6 @@ class LearnedEquilibrium(LearnedComponent, BaseEquilibrium[LearnedClosure]):
                 label=self.label,
                 mass_observable=self.context.physics_cls.populations.mass_observable,
             )
-        self._method_eager = None
-        self._renormalization_eager = None
         self.precision = PrecisionPolicy(physics=self.numeric.dtype)
 
     def input_feature_channels(self) -> int:
@@ -201,34 +190,11 @@ class LearnedEquilibrium(LearnedComponent, BaseEquilibrium[LearnedClosure]):
         The method as built, whether or not ``method`` is compiled.
 
         ``method`` itself until the compile. After it, ``method`` is the compiled
-        wrapper and this property is the module under it.
+        wrapper and this property is the module under it, which
+        :meth:`~neurde.solver.base.learned.LearnedComponent.compile_core` stashes as
+        ``_method_eager``.
         """
-        eager = self._method_eager
-        return self.method if eager is None else eager
-
-    @override
-    def compile_core(self) -> CompileLayout:
-        """
-        Replace the method and the renormalization with their compiled modules.
-
-        The eager modules stay beside them (:attr:`eager_method`). A full
-        ``model.compile()`` would wrap ``forward``. Its dict featurization blows up
-        VRAM, so ``forward`` stays eager. Compiling again recompiles the eager modules
-        and not the wrappers.
-
-        Returns:
-            The compile layout, which names the arm ``learned_equilibrium`` and the
-            compiled ``method`` and ``renormalization``.
-        """
-        if self._method_eager is None:
-            self._method_eager = self.method
-        if self._renormalization_eager is None:
-            self._renormalization_eager = self.renormalization
-        self.method = torch.compile(self._method_eager)
-        self.renormalization = torch.compile(self._renormalization_eager)
-        return CompileLayout(
-            arm="learned_equilibrium", compiled=["method", "renormalization"]
-        )
+        return getattr(self, "_method_eager", self.method)
 
     @override
     def arm_network(self, policy: PrecisionPolicy) -> None:

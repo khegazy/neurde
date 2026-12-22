@@ -18,7 +18,6 @@ import subprocess
 import sys
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
-from dataclasses import FrozenInstanceError, fields
 from typing import Any, cast
 
 import neurde
@@ -40,7 +39,7 @@ from neurde.api.physics import (
     constant_temperature,
 )
 from neurde.api.runtime import NeurdeProcessLog, single_process_config
-from neurde.api.solvers import FiniteVolumeSolverConfig
+from neurde.api.solvers import FiniteVolumeSolverConfig, LBMSolver
 from neurde.api.subgrid import (
     EDDY_CLOSURE_REGISTRY,
     EFFECTIVE_VISCOSITY_CONFIGS,
@@ -50,7 +49,6 @@ from neurde.api.subgrid import (
     SHOCK_VISCOSITY_REGISTRY,
     BaseEddyClosure,
     BruggemanEffectiveViscosity,
-    ClosureContext,
     DucrosSensor,
     EddyConfig,
     EffectiveViscosity,
@@ -280,7 +278,6 @@ def test_the_config_refusals_of_the_page_are_the_ones_it_prints(page: Page) -> N
         "unknown effective viscosity type 'no_such'"
         in messages["an effective viscosity nobody registered"]
     )
-    assert "ends in 1" in messages["a net that ends in two channels"]
     assert messages["a sensor with a negative coefficient"] == (
         "Input should be greater than or equal to 0"
     )
@@ -355,14 +352,14 @@ def test_the_pressure_sensor_of_the_page_acts_beside_the_step(page: Page) -> Non
 # --- the registries and the closure context of the page
 
 
-def test_the_registries_cell_builds_a_closure_from_a_closure_context(
+def test_the_registries_cell_builds_a_closure_from_its_config_and_numeric(
     page: Page,
 ) -> None:
-    context = narrow(page["closure_context"], ClosureContext)
+    numeric = narrow(page["lbm"], LBMSolver).numeric
     closure = narrow(page["bruggeman"], EffectiveViscosity)
     after = cast(torch.Tensor, page["tau_after"])
 
-    assert {"bruggeman", "tau_net"} <= set(EFFECTIVE_VISCOSITY_REGISTRY)
+    assert set(EFFECTIVE_VISCOSITY_REGISTRY) == {"bruggeman"}
     assert {
         "smagorinsky",
         "dynamic_gradient_smagorinsky",
@@ -370,21 +367,10 @@ def test_the_registries_cell_builds_a_closure_from_a_closure_context(
         "vreman",
         "sigma",
     } <= set(EDDY_CLOSURE_REGISTRY)
-    assert [field.name for field in fields(ClosureContext)] == [
-        "numeric",
-        "lattice_config",
-        "lattice",
-        "logger",
-        "context",
-        "device",
-        "site",
-    ]
-    assert closure.numeric is context.numeric
+    assert closure.numeric is numeric
     torch.testing.assert_close(
         after, torch.full_like(after, 0.5 + 0.3 * 0.6**-0.5), rtol=1e-12, atol=0.0
     )
-    with pytest.raises(FrozenInstanceError):
-        setattr(context, "device", torch.device("cpu"))  # noqa: B010
 
 
 # --- the registries at import
@@ -427,7 +413,7 @@ def test_the_import_of_the_module_fills_the_three_class_registries() -> None:
         "vreman",
         "wale",
     ]
-    assert effective == ["bruggeman", "tau_net"]
+    assert effective == ["bruggeman"]
     assert shock == ["ducros_sensor", "pressure_sensor"]
 
 
@@ -619,15 +605,15 @@ def test_the_effective_viscosity_triples_the_viscous_time(
     )
 
 
-def test_the_solver_hands_a_closure_context_to_the_class_of_the_page(
+def test_the_solver_hands_the_numeric_to_the_class_of_the_page(
     effective: dict[str, object], page: Page
 ) -> None:
     config = cast(Callable[..., Any], effective["ScaledViscosityConfig"])
-    context = narrow(page["closure_context"], ClosureContext)
+    numeric = narrow(page["lbm"], LBMSolver).numeric
 
-    closure = EFFECTIVE_VISCOSITY_REGISTRY[EFFECTIVE](config(factor=3.0), context)
+    closure = EFFECTIVE_VISCOSITY_REGISTRY[EFFECTIVE](config(factor=3.0), numeric)
 
-    assert closure.numeric is context.numeric
+    assert closure.numeric is numeric
     tau = closure(
         page["medium_fields"],
         dist_label="F",
