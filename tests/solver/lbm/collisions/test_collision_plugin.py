@@ -21,7 +21,6 @@ from neurde.solver.lbm.collisions.common.collision_registry import (
     COLLISION_REGISTRY,
     register_collision,
 )
-from neurde.units.relaxation import relaxation_rate
 from pydantic import ValidationError
 from tests.support.assertions import narrow
 from tests.support.cases import compose_case
@@ -49,11 +48,10 @@ class ScaledBGK(BaseCollision[ScaledBGKConfig]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
-        stabilized: bool = True,
     ) -> None:
-        del state_equilibrium, stabilized
+        del state_equilibrium
         F, Feq = fields.dists[dist_label], fields.dists[dist_label + "eq"]
-        rate = self.config.factor * relaxation_rate(fields.mesoscopic["time_scale"])
+        rate = self.config.factor * (1.0 / fields.mesoscopic["time_scale"])
         fields.dists[f"{dist_label}_collided"] = F + rate * (Feq - F)
 
 
@@ -95,7 +93,7 @@ def test_a_collision_that_a_project_registers_relaxes_at_its_rate() -> None:
     collision(fields, dist_label="F")
 
     torch.testing.assert_close(
-        fields.dists["F_collided"], F + FACTOR * relaxation_rate(tau) * (Feq - F)
+        fields.dists["F_collided"], F + FACTOR * (1.0 / tau) * (Feq - F)
     )
 
 

@@ -376,7 +376,7 @@ good approximation of the root of Eq. 37 and leaves $(0, 2)$ (below).
 ## The time scale a collision applied
 
 A collision states the time scale it applied to the mass population in each cell
-(`BaseCollision.time_scale`):
+(`BaseCollision.collision_time_scale`):
 
 - BGK, MRT and the regularized collisions state the physics' $\tau$. Their ghost modes
   have rates of their own, and their shear modes relax at $1/\tau$.
@@ -407,10 +407,9 @@ reads. A collision reads only one of two quantities:
 | `BGK`, `MRT`                | nothing: they relax with the physics' $\tau$             | none                                                                           |
 
 The stabilizer is the collision's own. The solver builds it from the run's collision block, the case's or, when the task's `model=` states one, the model's, and hands it over (`BaseCollision.bind_stabilizer`).
-The collision runs the stabilizer for the populations that the `collide` of its physics calls
-`stabilized`. That is the mass population, `step.relax("F", times["F"], stabilized=True)`. The other populations
-reuse the scale that it set, `step.relax("G", times["G"], stabilized=False)`. A collision with none runs at
-the scale of plain BGK.
+The collision runs the stabilizer for the mass population of the physics, `step.relax("F", times["F"])`.
+The other populations reuse the scale that it set, `step.relax("G", times["G"])`, so the `collide` of the physics
+relaxes the mass population first. A collision with no stabilizer runs at the scale of plain BGK.
 
 The run's config refuses a method that is not in the row of the collision, where the run
 is composed. A swap of the preset, such as `collision@case.collision=mrt/regularized`, replaces the whole block,
@@ -444,7 +443,7 @@ the last step is the collision's. The first three build $\tau$, the one that the
 4. **The collision**, with the stabilizer inside it. Entropic BGK sets $\alpha$ from the
    departure of $F$ from $F_{eq}$, then relaxes by $\tau_{eff} = 2\tau/\alpha$. KBC sets
    $\gamma$. BGK and MRT have no stabilizer and relax by $\tau$. `relax` returns the time the collision
-   applied, `collision.time_scale(fields)`, and the mass population publishes it as
+   applied, `collision.collision_time_scale(fields)`, and the mass population publishes it as
    `momentum_time_scale`.
 
 A closure therefore changes the viscosity, the stabilizer changes the rate the collision relaxes

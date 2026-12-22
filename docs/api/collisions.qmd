@@ -356,7 +356,7 @@ class TemperedBGKCollision(CollisionConfigBase, NumericCollision):
 class TemperedBGK(BaseCollision[TemperedBGKCollision]):
     reads = frozenset({"stability_scale"})
 
-    def time_scale(self, fields: Fields) -> torch.Tensor:
+    def collision_time_scale(self, fields: Fields) -> torch.Tensor:
         tau = fields.mesoscopic["time_scale"]
         return 2 * tau / fields.mesoscopic["stability_scale"]
 
@@ -366,21 +366,22 @@ class TemperedBGK(BaseCollision[TemperedBGKCollision]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
-        stabilized: bool = True,
     ) -> None:
         del state_equilibrium
-        if self.stabilizer is not None and stabilized:
+        if self.stabilizer is not None and dist_label == self.mass_label:
             self.stabilizer(fields)
         F = fields.dists[dist_label]
         Feq = fields.dists[dist_label + "eq"]
-        fields.dists[f"{dist_label}_collided"] = F + (Feq - F) / self.time_scale(fields)
+        tau = self.collision_time_scale(fields)
+        fields.dists[f"{dist_label}_collided"] = F + (Feq - F) / tau
 ```
 
 The class sets `reads` because the collision reads the variable `stability_scale` that a stabilizer declares. The
 build refuses a run in which no model declares a variable that the collision reads. `forward` writes the collided
-population `{label}_collided` into `fields.dists`. The solver streams that population. When `stabilized` is true, the
+population `{label}_collided` into `fields.dists`. The solver streams that population. For the mass population, the
 collision calls the stabilizer first, which writes `stability_scale`. A population that relaxes beside the mass population
-passes `stabilized=False` and reuses the scale already in `fields.mesoscopic`.
+reuses the scale already in `fields.mesoscopic`. The collide step reads the time that the collision applied from
+`collision_time_scale`.
 
 The second block adds the method `fixed_scale` to the `entropic` collision. It writes one scale in every cell. The
 config extends `EntropicBGKCollision` and `NumericCollision` and states its `method`. The class extends

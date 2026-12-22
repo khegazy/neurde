@@ -60,9 +60,9 @@
   "methods": {
    "bind_periodic_axes": "(self, periodic_axes: frozenset[int]) -> None",
    "bind_stabilizer": "(self, stabilizer: BaseStabilizer[Any]) -> None",
-   "forward": "(self, fields: Fields, *, dist_label: str, state_equilibrium: Tensor | None = None, stabilized: bool = True) -> None",
-   "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool) -> None",
-   "time_scale": "(self, fields: Fields) -> Tensor"
+   "collision_time_scale": "(self, fields: Fields) -> Tensor",
+   "forward": "(self, fields: Fields, *, dist_label: str, state_equilibrium: Tensor | None = None) -> None",
+   "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool) -> None"
   }
  },
  "BaseStabilizer": {
@@ -93,7 +93,7 @@
   "kind": "class",
   "methods": {
    "deliver_sources": "(self) -> None",
-   "relax": "(self, label: str, viscous_time: Tensor, *, stabilized: bool, own_time: bool = False) -> Tensor",
+   "relax": "(self, label: str, viscous_time: Tensor, *, own_time: bool = False) -> Tensor",
    "require_complete": "(self) -> None",
    "time_scale": "(self, label: str, viscous_time: Tensor, *, own_time: bool = False) -> Tensor"
   }

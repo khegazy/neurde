@@ -334,7 +334,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
 
         The ``momentum_time_scale`` is the solver's too. The solver writes it, after the
         mass population relaxes, as the time scale that the collision applied
-        (:meth:`BaseCollision.time_scale`), whatever the collision.
+        (:meth:`BaseCollision.collision_time_scale`), whatever the collision.
 
         Args:
             physics_cls: The physics class of the run.

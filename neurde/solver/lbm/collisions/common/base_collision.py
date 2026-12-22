@@ -144,7 +144,6 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
-        stabilized: bool = True,
     ) -> None:
         """
         Collide one population label in ``fields``.
@@ -161,19 +160,13 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                 :attr:`reads_state_equilibrium` measures the departure against it. It
                 relaxes the shift ``Feq - state_equilibrium`` at the viscous rate. A Guo
                 source, delivered at ``1 - 1/(2 tau)``, assumes that rate.
-            stabilized: Whether the stabilizer sets the scale for this population. Only
-                a collision with a stabilizer, the entropic BGK, reads it. A population
-                that relaxes beside the one the stabilizer set the scale for reuses the
-                scale on ``fields.mesoscopic``. The ``G`` of the compressible physics
-                reuses the scale that ``F`` computed before it. A collision without a
-                stabilizer takes no notice.
 
         Raises:
             NotImplementedError: Always. A subclass overrides the method.
         """
         raise NotImplementedError
 
-    def time_scale(self, fields: Fields) -> torch.Tensor:
+    def collision_time_scale(self, fields: Fields) -> torch.Tensor:
         """
         Return the time scale this collision applied, per cell, in the current step.
 

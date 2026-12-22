@@ -260,7 +260,7 @@ The paper's own cases are all at rest. The mean-flow checks are Neurde's.
 Limits. The application accepts a BGK or an entropic BGK collision, on one rank. The
 application places the sources on the global grid and differences the quadrupole on the local
 tile. The prefactor $1 - 1/2\tau$ takes the time scale that the collision actually
-applied in each cell (`BaseCollision.time_scale`: the physics' $\tau$ for BGK, the
+applied in each cell (`BaseCollision.collision_time_scale`: the physics' $\tau$ for BGK, the
 stabilized $2\tau/\alpha$ for the entropic collision). The sources therefore deliver $q$ and $F + q u$
 exactly in every cell and step, equilibrium or not
 (`tests/solver/lbm/forcing/test_multipole_relaxation.py`). With the constant $\tau$

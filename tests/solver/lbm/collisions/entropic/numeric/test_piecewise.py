@@ -9,7 +9,6 @@ import torch
 from neurde.simulation.access import kinetic_solver_of
 from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.entropic.numeric.piecewise import Piecewise
-from neurde.units.relaxation import relaxation_rate
 from tests.support.cases import compose_case
 from tests.support.solvers import build_solver
 
@@ -52,5 +51,5 @@ def test_the_top_tier_relaxes_a_population_to_its_equilibrium() -> None:
     scale = fields.mesoscopic["stability_scale"]
     assert scale[0, 0, 0, 0].item() == pytest.approx(model.scales[0].item())
     assert scale[0, 0, 0, 1].item() == pytest.approx(2 * tau)
-    rate = relaxation_rate(collision.time_scale(fields))
+    rate = 1.0 / collision.collision_time_scale(fields)
     assert rate[0, 0, 0, 1].item() == pytest.approx(1.0)

@@ -194,10 +194,11 @@ class LBMPhysics[PhysicsParametersT: BasePhysicsParameters](
         """
         Run the collide step of the LBM, in the order that the physics paper states.
 
-        The method collides every population with ``step.relax(label, stabilized=...)``
-        and delivers the sources of the step with ``step.deliver_sources()``. It adds
-        what the physics couples between the populations. It writes in place on
-        ``fields.dists["<label>_collided"]``.
+        The method collides every population with ``step.relax(label, viscous_time)``
+        and delivers the sources of the step with ``step.deliver_sources()``. It relaxes
+        the mass population first, because a stabilizer sets the scale there and the
+        other populations reuse it. It adds what the physics couples between the
+        populations. It writes in place on ``fields.dists["<label>_collided"]``.
 
         The solver says how a population is collided. This covers the collision of the
         case, its closures, its stabilizer and a learned collision. The physics says which

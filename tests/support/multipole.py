@@ -221,7 +221,7 @@ def forced_step(
             object.__delattr__(solver, "populations_equilibrium")
         unforced_equilibrium = solver.populations_equilibrium(fields)
         assert unforced_equilibrium is not None
-        omega = 1.0 / collision.time_scale(fields)
+        omega = 1.0 / collision.collision_time_scale(fields)
         unforced = before + omega * (unforced_equilibrium - before)
         after = fields.dists["F_collided"].clone()
         weights = solver.lattice.weights(fields.observables["temperature"])

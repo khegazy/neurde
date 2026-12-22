@@ -28,7 +28,7 @@ class RecordingStep(CollideStep):
 
     def __init__(self, solver: LBMSolver, fields: Fields) -> None:
         super().__init__(solver, fields)
-        self.calls: list[tuple[str, bool | None, bool | None]] = []
+        self.calls: list[tuple[str, bool | None]] = []
         self.times: dict[str, torch.Tensor] = {}
 
     def relax(
@@ -36,17 +36,14 @@ class RecordingStep(CollideStep):
         label: str,
         viscous_time: torch.Tensor,
         *,
-        stabilized: bool,
         own_time: bool = False,
     ) -> torch.Tensor:
-        self.calls.append((label, stabilized, own_time))
+        self.calls.append((label, own_time))
         self.times[label] = viscous_time
-        return super().relax(
-            label, viscous_time, stabilized=stabilized, own_time=own_time
-        )
+        return super().relax(label, viscous_time, own_time=own_time)
 
     def deliver_sources(self) -> None:
-        self.calls.append(("sources", None, None))
+        self.calls.append(("sources", None))
         super().deliver_sources()
 
 
@@ -82,9 +79,9 @@ def test_the_compressible_collide_relaxes_f_then_g_with_the_scale_f_set_and_then
         solver.physics.collide(fields, step)
 
     assert step.calls == [
-        ("F", True, False),
-        ("G", False, False),
-        ("sources", None, None),
+        ("F", False),
+        ("G", False),
+        ("sources", None),
     ]
     step.require_complete()
 
@@ -100,9 +97,9 @@ def test_the_mhd_collide_relaxes_f_then_gmag_at_its_own_time_and_then_delivers()
         solver.physics.collide(fields, step)
 
     assert step.calls == [
-        ("F", True, False),
-        ("Gmag", False, True),
-        ("sources", None, None),
+        ("F", False),
+        ("Gmag", True),
+        ("sources", None),
     ]
     step.require_complete()
 
@@ -138,7 +135,7 @@ def test_a_collide_flags_the_populations_whose_time_is_not_the_viscous_one(
     with torch.no_grad():
         physics.collide(fields, step)
 
-    own = {label: own_time for label, _, own_time in step.calls[:-1]}
+    own = dict(step.calls[:-1])
     assert list(own) == list(physics.populations.labels)
     assert {label: step.times[label] is not step.times[mass] for label in own} == own
     step.require_complete()
@@ -157,26 +154,19 @@ def test_the_step_floors_a_viscous_time_below_its_validity_bound() -> None:
     assert bool((scale == floor).all())
 
 
-def test_the_stabilizer_sets_the_scale_of_the_population_the_physics_says_so() -> None:
-    """The mass population's by default, and a population that relaxes beside it reuses
-    the scale on the carrier unless it is asked to be stabilized too."""
+def test_g_reuses_the_scale_that_f_set() -> None:
+    """The stabilizer sets the scale of the mass population, and a population that
+    relaxes beside it reuses the scale on the carrier."""
     solver, start = solver_and_start(GAS)
     times = times_of(solver, start)
 
     with torch.no_grad():
-        reused = start.clone()
-        step = CollideStep(solver, reused)
-        step.relax("F", times["F"], stabilized=True)
-        scale = reused.mesoscopic["stability_scale"]
-        step.relax("G", times["G"], stabilized=False)
-        assert reused.mesoscopic["stability_scale"] is scale
-
-        recomputed = start.clone()
-        step = CollideStep(solver, recomputed)
-        step.relax("F", times["F"], stabilized=True)
-        scale = recomputed.mesoscopic["stability_scale"]
-        step.relax("G", times["G"], stabilized=True)
-        assert recomputed.mesoscopic["stability_scale"] is not scale
+        fields = start.clone()
+        step = CollideStep(solver, fields)
+        step.relax("F", times["F"])
+        scale = fields.mesoscopic["stability_scale"]
+        step.relax("G", times["G"])
+        assert fields.mesoscopic["stability_scale"] is scale
 
 
 def test_the_time_a_relax_returns_is_the_time_the_collision_applied() -> None:
@@ -186,12 +176,12 @@ def test_the_time_a_relax_returns_is_the_time_the_collision_applied() -> None:
     step = CollideStep(solver, fields)
 
     with torch.no_grad():
-        applied = step.relax("F", times["F"], stabilized=True)
+        applied = step.relax("F", times["F"])
 
     assert solver.collision is not None
     assert step.momentum_time_scale is applied
     assert fields.mesoscopic["momentum_time_scale"] is applied
-    torch.testing.assert_close(applied, solver.collision.time_scale(fields))
+    torch.testing.assert_close(applied, solver.collision.collision_time_scale(fields))
     assert not torch.allclose(applied, fields.mesoscopic["time_scale"]), (
         "the stabilizer never intervened"
     )
@@ -207,7 +197,7 @@ def test_the_recorded_time_is_the_one_before_the_stabilizer_and_the_applied_one_
 
     with torch.no_grad():
         before = step.time_scale("F", times["F"])
-        applied = step.relax("F", times["F"], stabilized=True)
+        applied = step.relax("F", times["F"])
 
     torch.testing.assert_close(fields.mesoscopic["time_scale"], before)
     torch.testing.assert_close(
@@ -224,11 +214,11 @@ def test_a_step_refuses_a_population_twice_and_one_the_physics_does_not_have() -
     step = CollideStep(solver, start.clone())
 
     with torch.no_grad():
-        step.relax("F", times["F"], stabilized=True)
+        step.relax("F", times["F"])
         with pytest.raises(ValueError, match="relaxed twice"):
-            step.relax("F", times["F"], stabilized=True)
+            step.relax("F", times["F"])
         with pytest.raises(ValueError, match="no population 'H'"):
-            step.relax("H", times["F"], stabilized=False)
+            step.relax("H", times["F"])
 
 
 def test_a_collide_that_leaves_a_population_or_the_sources_out_is_refused() -> None:
@@ -237,14 +227,14 @@ def test_a_collide_that_leaves_a_population_or_the_sources_out_is_refused() -> N
 
     with torch.no_grad():
         step = CollideStep(solver, start.clone())
-        step.relax("F", times["F"], stabilized=True)
+        step.relax("F", times["F"])
         step.deliver_sources()
         with pytest.raises(RuntimeError, match=r"did not relax \['G'\]"):
             step.require_complete()
 
         step = CollideStep(solver, start.clone())
-        step.relax("F", times["F"], stabilized=True)
-        step.relax("G", times["G"], stabilized=False)
+        step.relax("F", times["F"])
+        step.relax("G", times["G"])
         with pytest.raises(RuntimeError, match="did not deliver the step's sources"):
             step.require_complete()
         step.deliver_sources()

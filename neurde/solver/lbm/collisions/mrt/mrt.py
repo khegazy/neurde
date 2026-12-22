@@ -50,7 +50,6 @@ from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.mrt.modal import ModalRelaxationSet
-from neurde.units.relaxation import relaxation_rate
 
 if TYPE_CHECKING:
     from neurde.context.context import NeurdeContext
@@ -141,7 +140,6 @@ class MRT(BaseCollision[MRTCollision]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
-        stabilized: bool = True,
     ) -> None:
         """
         Collide one population with its modal relaxation.
@@ -158,16 +156,14 @@ class MRT(BaseCollision[MRTCollision]):
             dist_label: The population to collide.
             state_equilibrium: The equilibrium of the moments of the populations.
                 ``None`` means ``feq``.
-            stabilized: Unused.
 
         Raises:
             ValueError: If the collision has no lattice for ``dist_label``.
         """
-        del stabilized
         dists = fields.dists
         F = dists[dist_label]
         omega = torch.broadcast_to(
-            relaxation_rate(fields.mesoscopic["time_scale"]),
+            1.0 / fields.mesoscopic["time_scale"],
             (F.shape[0], 1, *F.shape[2:]),
         )
 

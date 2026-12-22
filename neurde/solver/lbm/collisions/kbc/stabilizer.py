@@ -31,7 +31,6 @@ from neurde.solver.lbm.collisions.common.base_stabilizer import (
     BaseStabilizer,
 )
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.units.relaxation import relaxation_rate
 
 if TYPE_CHECKING:
     from neurde.context.context import NeurdeContext
@@ -107,7 +106,7 @@ class KBCStabilizer(BaseStabilizer[KBCClosedFormCollision]):
         shear_ghost = fields.mesoscopic["kbc_shear_ghost"]
         ghost_ghost = fields.mesoscopic["kbc_ghost_ghost"]
         beta = 0.5 * torch.broadcast_to(
-            relaxation_rate(fields.mesoscopic["time_scale"]), shear_ghost.shape
+            1.0 / fields.mesoscopic["time_scale"], shear_ghost.shape
         )
         if self.regularized:
             gamma = 1.0 / beta

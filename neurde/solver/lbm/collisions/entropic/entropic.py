@@ -23,7 +23,6 @@ from neurde.fields import Fields
 from neurde.simulation.flop_formulas import bgk_collision_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.units.relaxation import relaxation_rate
 
 if TYPE_CHECKING:
     pass
@@ -55,7 +54,7 @@ class EntropicBGK(BaseCollision[EntropicBGKCollision]):
     """
 
     @override
-    def time_scale(self, fields: Fields) -> torch.Tensor:
+    def collision_time_scale(self, fields: Fields) -> torch.Tensor:
         """
         Return the stabilized time scale ``2 tau / alpha`` of each cell.
 
@@ -79,18 +78,18 @@ class EntropicBGK(BaseCollision[EntropicBGKCollision]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
-        stabilized: bool = True,
     ) -> None:
         """
         Collide the population ``dist_label`` with the entropic BGK operator.
 
-        The stabilizer sets the scale when *stabilized* is true. Otherwise the population
-        reuses the ``stability_scale`` already on ``fields.mesoscopic``. The collision of
-        ``G`` in the compressible physics reuses the scale that ``F`` computed before it. When
-        there is a *state_equilibrium*, the stabilizer measures the scale against it. Then
-        the half step of a force is not read as nonequilibrium. The population relaxes
-        toward ``Feq`` at the stabilized rate. That delivers the shift at the rate that the
-        source assumes.
+        The stabilizer sets the scale when *dist_label* is the mass population of the
+        physics. Any other population reuses the ``stability_scale`` already on
+        ``fields.mesoscopic``, so the physics relaxes the mass population first. The
+        collision of ``G`` in the compressible physics reuses the scale that ``F``
+        computed before it. When there is a *state_equilibrium*, the stabilizer
+        measures the scale against it. Then the half step of a force is not read as
+        nonequilibrium. The population relaxes toward ``Feq`` at the stabilized rate.
+        That delivers the shift at the rate that the source assumes.
 
         Args:
             fields: The run's fields. The method writes ``{dist_label}_collided`` to
@@ -98,17 +97,16 @@ class EntropicBGK(BaseCollision[EntropicBGKCollision]):
             dist_label: The label of the population to collide.
             state_equilibrium: The equilibrium of the moments of the populations, or
                 ``None``. See :meth:`BaseCollision.forward`.
-            stabilized: Whether the stabilizer sets the scale for this population.
         """
         F = fields.dists[dist_label]
         Feq = fields.dists[dist_label + "eq"]
 
-        if self.stabilizer is not None and stabilized:
+        if self.stabilizer is not None and dist_label == self.mass_label:
             # Sets ``stability_scale`` (alpha) from the departure of F from Feq: this is
             # where the stabilizer acts, after the closures have settled tau.
             self.stabilizer(fields, state_equilibrium=state_equilibrium)
         # Relaxes by the stabilized time 2 tau / alpha, not by tau.
-        F = F + relaxation_rate(self.time_scale(fields)) * (Feq - F)
+        F = F + (1.0 / self.collision_time_scale(fields)) * (Feq - F)
 
         add_simulation_flops(
             self,

@@ -3,10 +3,9 @@
 """
 Hold the BGK collision, which relaxes each population toward its equilibrium.
 
-The rate is ``omega = 1 / tau``, so ``F += omega (Feq - F)``
-(:func:`~neurde.units.relaxation.relaxation_rate`). The file is the one file of the
-``bgk`` family folder. ``collisions/plugins.py`` imports it to register the collision
-as ``BGK``, and the solver and the forcing compatibility code import the class.
+The rate is ``omega = 1 / tau``, so ``F += omega (Feq - F)``. The file is the one
+file of the ``bgk`` family folder. ``collisions/plugins.py`` imports it to register the
+collision as ``BGK``, and the solver and the forcing compatibility code import the class.
 """
 
 from __future__ import annotations
@@ -22,7 +21,6 @@ from neurde.simulation.flop_formulas import bgk_collision_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.units.relaxation import relaxation_rate
 
 if TYPE_CHECKING:
     pass
@@ -43,7 +41,6 @@ class BGK(BaseCollision[BGKCollision]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
-        stabilized: bool = True,
     ) -> None:
         """
         Relax the population ``dist_label`` toward its equilibrium.
@@ -56,14 +53,13 @@ class BGK(BaseCollision[BGKCollision]):
                 ``(batch, Q, *grid)``.
             dist_label: The label of the population to collide.
             state_equilibrium: Ignored. BGK needs no more than ``Feq``.
-            stabilized: Ignored. BGK has no stabilizer.
         """
-        del state_equilibrium, stabilized
+        del state_equilibrium
         dists = fields.dists
         F = dists[dist_label]
         Feq = dists[dist_label + "eq"]
 
-        F = F + relaxation_rate(fields.mesoscopic["time_scale"]) * (Feq - F)
+        F = F + (1.0 / fields.mesoscopic["time_scale"]) * (Feq - F)
         add_simulation_flops(
             self,
             f"collision/{dist_label}/bgk",

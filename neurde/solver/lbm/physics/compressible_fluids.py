@@ -35,7 +35,6 @@ from neurde.physics_schemes.compressible_fluids.parameters import (
 from neurde.physics_schemes.compressible_fluids.physics import CompressibleFluids
 from neurde.physics_schemes.registry import register_physics_family
 from neurde.solver.lbm.physics.base import LBMPhysics
-from neurde.units.relaxation import relaxation_rate
 
 if TYPE_CHECKING:
     from neurde.solver.lbm.collide_step import CollideStep
@@ -108,8 +107,8 @@ class LBMCompressibleFluids(
             step: The collide step that provides the relaxation and the source delivery.
         """
         times = self.viscous_times(fields.observables, **self.lattice_step())
-        tau_momentum = step.relax("F", times["F"], stabilized=True)
-        step.relax("G", times["G"], stabilized=False)  # G reuses the scale F set
+        tau_momentum = step.relax("F", times["F"])
+        step.relax("G", times["G"])  # G reuses the scale F set
         step.deliver_sources()
 
         corrections = self.corrections
@@ -134,7 +133,7 @@ class LBMCompressibleFluids(
         fields.dists["G_collided"] = (
             G_collided
             + corrections.heat_flux_excess(fields)
-            * (relaxation_rate(tau_momentum) - relaxation_rate(tau_thermal))
+            * (1.0 / tau_momentum - 1.0 / tau_thermal)
             + corrections.energy_flux_compensation(fields)
         )
 

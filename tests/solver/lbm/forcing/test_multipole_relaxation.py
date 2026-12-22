@@ -87,7 +87,7 @@ def test_the_sources_deliver_q_and_force_in_every_cell(collision: str) -> None:
         physics.finalize_step_observables(fields)
         fields = solver.compute_equilibrium_populations(fields)
         solver.collide(fields)
-        rate = collide.time_scale(fields)
+        rate = collide.collision_time_scale(fields)
         after = fields.dists["F_collided"]
         velocity = fields.observables["velocity"]
 

@@ -343,8 +343,8 @@ def test_every_collision_carries_the_closure(collision: str) -> None:
 
 def test_the_closure_keeps_the_delivery_of_a_population_source() -> None:
     """A source built for the physics' time reads the one the collision applied
-    (`BaseCollision.time_scale`), the raised one: delivered mass and momentum are the
-    source's, cell by cell."""
+    (`BaseCollision.collision_time_scale`), the raised one: delivered mass and momentum
+    are the source's, cell by cell."""
     from tests.support.solvers import solver_default_dtype
 
     grid = 8
@@ -392,7 +392,7 @@ def test_the_closure_keeps_the_delivery_of_a_population_source() -> None:
         physics.finalize_step_observables(fields)
         fields = solver.compute_equilibrium_populations(fields)
         solver.collide(fields)
-        rate = collide.time_scale(fields)
+        rate = collide.collision_time_scale(fields)
         after = fields.dists["F_collided"]
         velocity = fields.observables["velocity"]
 

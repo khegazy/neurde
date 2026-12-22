@@ -88,7 +88,6 @@ from neurde.solver.lbm.collisions.common.moment_bases import (
     product_hermite,
     shift_along_axis,
 )
-from neurde.units.relaxation import relaxation_rate
 
 if TYPE_CHECKING:
     from neurde.context.context import NeurdeContext
@@ -234,7 +233,6 @@ class KBC(BaseCollision[KBCCollision]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
-        stabilized: bool = True,
     ) -> None:
         """
         Collide one population with the KBC split of its departure.
@@ -255,13 +253,11 @@ class KBC(BaseCollision[KBCCollision]):
             dist_label: The population to collide. It must be ``F``.
             state_equilibrium: The equilibrium of the moments of the populations.
                 ``None`` means ``feq``.
-            stabilized: Unused.
 
         Raises:
             NotImplementedError: If ``dist_label`` is not ``F``.
             ValueError: If the collision has no stabilizer.
         """
-        del stabilized
         if dist_label != POPULATION:
             raise NotImplementedError(
                 f"The KBC collision takes the population {POPULATION!r} of a single "
@@ -272,7 +268,7 @@ class KBC(BaseCollision[KBCCollision]):
         reference = Feq if state_equilibrium is None else state_equilibrium
         departure = F - reference
         beta = 0.5 * torch.broadcast_to(
-            relaxation_rate(fields.mesoscopic["time_scale"]),
+            1.0 / fields.mesoscopic["time_scale"],
             (F.shape[0], 1, *F.shape[2:]),
         )
 

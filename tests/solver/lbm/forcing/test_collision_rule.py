@@ -19,7 +19,6 @@ import pytest
 import torch
 from neurde.solver.base import BaseSolver
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.units.relaxation import relaxation_rate
 from tests.support.assertions import present
 from tests.support.cases import compose_case
 from tests.support.forcing import COLLISIONS
@@ -164,7 +163,7 @@ def collided_with(
             dist_label="F",
             state_equilibrium=state,
         )
-        rate = relaxation_rate(collision.time_scale(fields))
+        rate = 1.0 / collision.collision_time_scale(fields)
     return fields.dists["F_collided"], collision, rate
 
 
