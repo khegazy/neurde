@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 
 import torch
 
+from neurde.config.collisions.entropic.numeric.newton import EntropicNewtonCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import EntropicStabilizerConfig
 from neurde.constants import ELBM_ALPHA_PRECISION, ELBM_SERIES_S2_MAX
 from neurde.fields import Fields
 from neurde.simulation.cell_maps import CellMapProducer
@@ -30,7 +30,7 @@ from neurde.simulation.statistics import SolverStepStats, iter_stats_on_device
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     BaseStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.entropic.numeric.entropy_root import (
     EntropyAlpha,
     entropy_alpha,
@@ -42,8 +42,8 @@ if TYPE_CHECKING:
     from neurde.logging import NeurdeProcessLog
 
 
-@register_stabilizer("entropic")
-class EntropicNewtonRaphson(CellMapProducer, BaseStabilizer[EntropicStabilizerConfig]):
+@register_collision("entropic", method="newton")
+class EntropicNewtonRaphson(CellMapProducer, BaseStabilizer[EntropicNewtonCollision]):
     """
     The stabilizer that finds the ELBM path length ``alpha`` by Newton iteration.
 
@@ -67,7 +67,7 @@ class EntropicNewtonRaphson(CellMapProducer, BaseStabilizer[EntropicStabilizerCo
 
     def __init__(
         self,
-        model_config: EntropicStabilizerConfig,
+        model_config: EntropicNewtonCollision,
         lattice_config: LatticeConfig,
         lattice: Lattice | None = None,
         *,

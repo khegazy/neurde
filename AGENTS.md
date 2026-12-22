@@ -309,7 +309,7 @@ benchmarks. Learned LBM components are typically trained in sequence
 | Collisions           | `neurde/solver/lbm/collisions/`          | One folder per family (`bgk/`, `entropic/`, `kbc/`, `mrt/`), `common/` for what they share, `learned/` (per-population networks)                                                                                                               |
 | Equilibrium closures | `neurde/equilibrium_closures/`           | `numeric/` (closed-form, solved) or `learned/` (learned closure)                                                                                                                                                                               |
 | Nonlinear solves     | `neurde/utils/newton/`                   | The chunked per-cell Newton loop (sets finished cells aside), the Newton direction, warm starts; the solves are with what they solve: `equilibrium_closures/numeric/maxent_solve.py`, `solver/lbm/collisions/entropic/numeric/entropy_root.py` |
-| Stabilizer           | `neurde/solver/lbm/collisions/`          | The scale a collision relaxes with (numeric or learned), in its family's folder (`entropic/{numeric,learned}/`, `kbc/stabilizer.py`), owned by the collision: `case.collision.stabilizer` / `model.stabilizer`                                 |
+| Stabilizer           | `neurde/solver/lbm/collisions/`          | The scale a collision relaxes with (numeric or learned), in its family's folder (`entropic/{numeric,learned}/`, `kbc/stabilizer.py`), named by the collision's `method`: `case.collision` / `model.collision`                                 |
 | Stream / BCs         | `neurde/solver/lbm/{stream,boundaries}/` | Streaming, domain BCs, obstacle wall conditions                                                                                                                                                                                                |
 | Obstacles            | `neurde/obstacles/`                      | The case's obstacles: geometry, pose and motion, mesh assets, `CaseObstacles` (the solver's `Obstacles` handle is `solver/base/obstacles.py`)                                                                                                  |
 | Immersed boundary    | `neurde/ibm/`                            | Continuum IBM operators shared by LBM and the finite-volume solver: markers, delta kernels, the manager, fixed regions                                                                                                                         |
@@ -365,7 +365,7 @@ tableau) is a registry with a `register_*` function, not a dict literal. Guide:
 
 A component that is not learned is **numeric** and one that is trained is **learned**, the
 same two words in the packages (`closures/{numeric,learned}/`,
-`collisions/entropic/{numeric,learned}/`), the Hydra groups (`collision/stabilizer`, `collision/stabilizer/learned`) and the case key `equilibrium_closure`
+`collisions/entropic/{numeric,learned}/`), the Hydra presets (`collision/entropic/{numeric,learned}`) and the case key `equilibrium_closure`
 and the prose. A **learned closure** is the trained model of a closure (`train_component`,
 `models/learned_closure_*`); the config of any closure is a `ClosureConfig`
 (`neurde/config/components/closure.py`), and that of a learned one is `LearnedClosure`.

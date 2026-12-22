@@ -14,8 +14,10 @@ from typing import TYPE_CHECKING, override
 
 import torch
 
+from neurde.config.collisions.entropic.numeric.piecewise import (
+    EntropicPiecewiseCollision,
+)
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import PiecewiseStabilizerConfig
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.simulation.metrics import PendingSample
@@ -23,7 +25,7 @@ from neurde.simulation.statistics import StabilizerStepStats
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     BaseStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 
 if TYPE_CHECKING:
     from neurde.context.context import NeurdeContext
@@ -31,8 +33,8 @@ if TYPE_CHECKING:
     from neurde.logging import NeurdeProcessLog
 
 
-@register_stabilizer("piecewise")
-class Piecewise(BaseStabilizer[PiecewiseStabilizerConfig]):
+@register_collision("entropic", method="piecewise")
+class Piecewise(BaseStabilizer[EntropicPiecewiseCollision]):
     """
     The stabilizer that sets the scale from the relative departure of a cell.
 
@@ -54,7 +56,7 @@ class Piecewise(BaseStabilizer[PiecewiseStabilizerConfig]):
 
     def __init__(
         self,
-        model_config: PiecewiseStabilizerConfig,
+        model_config: EntropicPiecewiseCollision,
         lattice_config: LatticeConfig,
         lattice: Lattice | None = None,
         *,
@@ -182,8 +184,8 @@ class Piecewise(BaseStabilizer[PiecewiseStabilizerConfig]):
         # The top tier relaxes the population to its equilibrium. The entropic collision
         # applies the time 2 tau / alpha, so a relaxation of 1 (lattice dt = 1) is
         # alpha = 2 tau. The 2 is the BGK value of the entropic ``alpha``. It is not tied
-        # to a wrong collision, because ``STABILIZERS_TAKEN`` lets only the entropic
-        # collision take this model. ``time_scale`` is the time before the stabilizer.
+        # to a wrong collision, because only the entropic collision has the method
+        # ``piecewise``. ``time_scale`` is the time before the stabilizer.
         tau = self.numeric.clamp_eps(fields.mesoscopic["time_scale"])
         scale = torch.where(stability_eps >= final_tol, 2 * tau, scale)
 

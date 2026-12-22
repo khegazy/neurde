@@ -5,11 +5,15 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import ClassVar, Literal
+from typing import Literal
 
 import pytest
 import torch
-from neurde.config.common.collision import COLLISION_CONFIGS, CollisionConfigBase
+from neurde.config.collisions.common.base_collision import (
+    COLLISION_CONFIGS,
+    CollisionConfigBase,
+    NumericCollision,
+)
 from neurde.fields import Fields
 from neurde.simulation.access import kinetic_solver_of
 from neurde.solver.lbm.collisions import get_collision
@@ -31,10 +35,8 @@ TAG = "scaled_bgk_for_test"
 FACTOR = 0.5
 
 
-class ScaledBGKConfig(CollisionConfigBase):
+class ScaledBGKConfig(CollisionConfigBase, NumericCollision):
     """The block of a collision that a project adds: BGK at a fraction of the rate."""
-
-    STABILIZERS_TAKEN: ClassVar[frozenset[str]] = frozenset()
 
     type: Literal["scaled_bgk_for_test"] = "scaled_bgk_for_test"
     factor: float
@@ -63,18 +65,15 @@ def scaled_bgk() -> Iterator[None]:
     COLLISION_CONFIGS.register(ScaledBGKConfig)
     register_collision(TAG)(ScaledBGK)
     yield
-    del COLLISION_CONFIGS.models[TAG]
-    del COLLISION_REGISTRY[TAG]
+    COLLISION_CONFIGS.unregister((TAG, None))
+    del COLLISION_REGISTRY[(TAG, None)]
 
 
-def named(*extra: str) -> list[str]:
-    """The overrides that make the collision of the case the project's."""
-    return [
-        "++case.collision.stabilizer=null",
-        f"++case.collision.type={TAG}",
-        f"++case.collision.factor={FACTOR}",
-        *extra,
-    ]
+def named(*fields: str) -> list[str]:
+    """The overrides that make the collision of the case the project's, with *fields*
+    (``"key: value"``) added to its block."""
+    block = ", ".join((f"type: {TAG}", f"factor: {FACTOR}", *fields))
+    return ["++case.collision=null", f"++case.collision={{{block}}}"]
 
 
 @pytest.mark.usefixtures("scaled_bgk")
@@ -110,9 +109,6 @@ def test_the_solver_builds_the_collision_that_a_project_registers() -> None:
 
 
 @pytest.mark.usefixtures("scaled_bgk")
-def test_a_collision_that_takes_no_stabilizer_refuses_one() -> None:
-    with pytest.raises(ValidationError, match="discards a stabilizer"):
-        compose_case(
-            CASE,
-            named("++case.collision.stabilizer={type: kbc}"),
-        )
+def test_a_collision_that_has_no_method_refuses_one() -> None:
+    with pytest.raises(ValidationError, match="closed_form"):
+        compose_case(CASE, named("method: closed_form"))

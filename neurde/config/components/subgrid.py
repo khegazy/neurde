@@ -39,7 +39,7 @@ from pydantic import (
     model_validator,
 )
 
-from neurde.config.components.stabilizer import LearnedStabilizerConfig
+from neurde.config.collisions.entropic.entropic import LearnedStabilizerConfig
 from neurde.config.variants import Variants
 
 DYNAMIC_CLOSURES = frozenset({"dynamic_gradient_smagorinsky"})

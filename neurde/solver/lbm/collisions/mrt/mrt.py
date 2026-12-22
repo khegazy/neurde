@@ -40,7 +40,8 @@ from typing import TYPE_CHECKING, override
 
 import torch
 
-from neurde.config.common.collision import MRTBasis, MRTCollision
+from neurde.config.collisions.common.moment_bases import MRTBasis
+from neurde.config.collisions.mrt.mrt import MRTCollision
 from neurde.config.components.subgrid import require_periodic_stencil
 from neurde.fields import Fields
 from neurde.lattice import Lattice

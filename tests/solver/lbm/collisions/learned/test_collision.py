@@ -26,9 +26,9 @@ from tests.support.lbm import lbm_solver
 from tests.support.solvers import build_solver
 
 CASE = "testing/minimal_compressible"
-NO_STABILIZER = "++case.collision.stabilizer=null"
-LEARNED = (NO_STABILIZER, "model=corbetta")
-NUMERIC = (NO_STABILIZER,)
+BGK = "collision@case.collision=bgk/bgk"
+LEARNED = (BGK, "model=corbetta")
+NUMERIC = (BGK,)
 
 
 def _collided(run_cfg: NeurdeRunConfig) -> tuple[LBMSolver, Fields, Fields]:
@@ -76,7 +76,9 @@ def test_only_the_populations_the_model_names_collide_by_a_network() -> None:
     """Learning G leaves F colliding as the numeric run's does."""
     numeric = _collided(compose_case(CASE, NUMERIC))
     learned_g = _collided(
-        compose_case(CASE, (*LEARNED, "~model.collision.F"), task="train_solver")
+        compose_case(
+            CASE, (*LEARNED, "model.collision.populations=[G]"), task="train_solver"
+        )
     )
 
     assert not numeric[0].learned_collisions
@@ -173,7 +175,7 @@ def test_a_checkpoint_is_refused_by_a_collision_of_another_architecture(
     lbm_solver(saved).checkpoints.save(1, True)
     wider, _ = build_solver(
         compose_case(
-            CASE, (*LEARNED, "model.collision.F.hidden=[20,20]"), task="train_solver"
+            CASE, (*LEARNED, "model.collision.hidden=[20,20]"), task="train_solver"
         ),
         site=CheckpointSite(tmp_path),
     )

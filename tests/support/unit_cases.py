@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from functools import cache
 
 import torch
-from neurde.config.common.collision import BGKCollision
+from neurde.config.collisions.bgk.bgk import BGKCollision
 from neurde.config.components.closure import PolynomialClosure
 from neurde.config.components.initial_conditions import CaseInitialConditions
 from neurde.config.physics.acoustic import (

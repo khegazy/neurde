@@ -3,8 +3,8 @@
 """
 The cells of the LBM conformance matrix: every physics crossed with every physics component.
 
-A *cell* takes one physics' minimal case and swaps in ONE component: a closure, a collision,
-a stabilizer, a shock viscosity, an eddy closure, a domain face, an obstacle wall,
+A *cell* takes one physics' minimal case and swaps in ONE component: a closure, a collision
+(with its method), a shock viscosity, an eddy closure, a domain face, an obstacle wall,
 an immersed-boundary mode or a forcing law. `tests.support.conformance.observe` says what it
 does; the standard and the baseline are in `docs/notes/research/lbm_conformance_matrix.md`.
 """
@@ -14,8 +14,6 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-import yaml
-from neurde.config.project import Project
 from tests.support.solvers import flow_literal
 
 type Overrides = tuple[str, ...]
@@ -53,22 +51,18 @@ CLOSURES = (
     "mhd_g",
 )
 COLLISIONS = (
-    "bgk",
-    "entropic_bgk",
-    "kbc",
-    "kbc_central",
-    "mrt",
-    "hrr",
-    "recursive_regularized",
-    "regularized",
+    "bgk/bgk",
+    "entropic/numeric/newton",
+    "entropic/numeric/piecewise",
+    "entropic/numeric/entropy_limiter",
+    "kbc/numeric/closed_form",
+    "kbc/numeric/closed_form_central",
+    "mrt/mrt",
+    "mrt/hrr",
+    "mrt/recursive_regularized",
+    "mrt/regularized",
 )
-STABILIZERS = (
-    "none",
-    "entropic",
-    "entropy_limiter",
-    "piecewise",
-    "kbc",
-)
+"""The collision presets a case can select, by their path under ``configs/collision``."""
 SHOCK = ("ducros_sensor", "pressure_sensor")
 EDDY = ("smagorinsky", "wale", "vreman", "sigma", "dynamic_gradient_smagorinsky")
 
@@ -99,20 +93,6 @@ class Cell:
 
 def _set(path: str, value: object) -> str:
     return f"++case.{path}={flow_literal(value)}"
-
-
-def stabilizer(name: str) -> Overrides:
-    """The collision's stabilizer set to the preset *name* of
-    ``configs/collision/stabilizer``, or to none for ``"none"``, whether the case ships
-    one or not (a preset cannot be swapped into a case that has none)."""
-    if name == "none":
-        return (_set("collision.stabilizer", None),)
-    block = yaml.safe_load(
-        (
-            Project.current().configs / "collision/stabilizer" / f"{name}.yaml"
-        ).read_text()
-    )
-    return (_set("collision.stabilizer", None), _set("collision.stabilizer", block))
 
 
 def _faces(low: dict[str, object], high: dict[str, object]) -> Overrides:
@@ -402,17 +382,9 @@ def cells(physics: str) -> Iterator[Cell]:
     """Every cell of *physics*: the case as shipped, then one component swapped in."""
     yield _cell(physics, "case", "as shipped", ())
     yield from _closure_cells(physics)
-    unstabilized = stabilizer("none")
     for name in COLLISIONS:
-        # A collision that relaxes with the physics' time scale discards a stabilizer,
-        # which a case that ships one is refused for.
-        swap = (f"collision@case.collision={name}",)
-        reads_no_scale = name not in ("entropic_bgk", "kbc", "kbc_central")
-        yield _cell(physics, "collision", name, (*swap, *unstabilized * reads_no_scale))
-    for name in STABILIZERS:
-        # `none` is the case with no stabilizer, the control the others are held to.
-        control = None if name == "none" else unstabilized
-        yield _cell(physics, "stabilizer", name, stabilizer(name), control)
+        # The swap replaces the case's whole block, its method included.
+        yield _cell(physics, "collision", name, (f"collision@case.collision={name}",))
     for name in SHOCK:
         yield _cell(
             physics,

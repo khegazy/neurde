@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import torch
 
-from neurde.config.common.collision import BGKCollision
+from neurde.config.collisions.bgk.bgk import BGKCollision
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import bgk_collision_flops
 from neurde.simulation.flops import add_simulation_flops

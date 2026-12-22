@@ -33,12 +33,12 @@ from tests.support.solvers import (
 
 GRID = 8
 COLLISIONS = [
-    pytest.param("bgk", id="bgk"),
-    pytest.param("entropic_bgk", id="entropic"),
-    pytest.param("regularized", id="regularized"),
-    pytest.param("recursive_regularized", id="recursive-regularized"),
-    pytest.param("hrr", id="hrr"),
-    pytest.param("mrt", id="mrt"),
+    pytest.param("bgk/bgk", id="bgk"),
+    pytest.param("entropic/numeric/newton", id="entropic"),
+    pytest.param("mrt/regularized", id="regularized"),
+    pytest.param("mrt/recursive_regularized", id="recursive-regularized"),
+    pytest.param("mrt/hrr", id="hrr"),
+    pytest.param("mrt/mrt", id="mrt"),
 ]
 
 
@@ -48,7 +48,6 @@ def test_the_sources_deliver_q_and_force_in_every_cell(collision: str) -> None:
         "testing/minimal_weakly",
         f"case.discretization.spatial.grid=[{GRID},{GRID}]",
         f"collision@case.collision={collision}",
-        *(() if collision == "entropic_bgk" else ("++case.collision.stabilizer=null",)),
     )
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)
@@ -99,7 +98,7 @@ def test_the_sources_deliver_q_and_force_in_every_cell(collision: str) -> None:
     torch.testing.assert_close(
         delivered_momentum, force + q * velocity, rtol=1e-10, atol=1e-13
     )
-    if collision == "entropic_bgk":
+    if collision == "entropic/numeric/newton":
         constant = physics.get_collision_time_scale()
         assert (rate - constant).abs().max() > 1e-3
 

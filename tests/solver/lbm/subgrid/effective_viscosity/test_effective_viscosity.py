@@ -44,11 +44,7 @@ from tests.support.training import backward_gradients
 CASE = "testing/minimal_weakly"
 TAU_0 = 0.8
 DTYPE = torch.float64
-KBC = (
-    "++case.equilibrium_closure.F=entropic",
-    "++case.collision.stabilizer=null",
-    "++case.collision.stabilizer={type: kbc}",
-)
+KBC = ("++case.equilibrium_closure.F=entropic",)
 
 
 def closure_overrides(**block: object) -> list[str]:
@@ -197,7 +193,6 @@ def overrides(collision: str, *closure: str) -> list[str]:
     ]
 
 
-UNSTABILIZED = ("++case.collision.stabilizer=null",)
 BRUGGEMAN = closure_overrides(
     type="bruggeman", porosity_observable="density", exponent=1.0
 )
@@ -228,12 +223,12 @@ def first_step(run_cfg: Any, *modules: str) -> dict[str, torch.Tensor]:
     return seen[0]
 
 
-@pytest.mark.parametrize("collision", ["bgk", "mrt", "regularized"])
+@pytest.mark.parametrize("collision", ["bgk/bgk", "mrt/mrt", "mrt/regularized"])
 def test_a_closure_reaches_every_collision_that_reads_the_time_scale(
     collision: str,
 ) -> None:
-    plain = compose_case(CASE, overrides(collision, *UNSTABILIZED))
-    closed = compose_case(CASE, overrides(collision, *UNSTABILIZED, *BRUGGEMAN))
+    plain = compose_case(CASE, overrides(collision))
+    closed = compose_case(CASE, overrides(collision, *BRUGGEMAN))
 
     physical = first_step(plain)["viscous"]
     scaled = first_step(closed)
@@ -244,7 +239,7 @@ def test_a_closure_reaches_every_collision_that_reads_the_time_scale(
 
 @pytest.mark.parametrize(
     ("collision", "stabilizer"),
-    [("entropic_bgk", ()), ("kbc", KBC)],
+    [("entropic/numeric/newton", ()), ("kbc/numeric/closed_form", KBC)],
     ids=["entropic_bgk", "kbc"],
 )
 def test_a_closure_composes_with_the_stabilizer_of_a_collision_that_reads_a_scale(
@@ -270,7 +265,7 @@ def test_the_medium_closes_the_viscosity_before_the_eddies_read_it() -> None:
     run_cfg = compose_case(
         CASE,
         [
-            *overrides("bgk", *UNSTABILIZED, *BRUGGEMAN),
+            *overrides("bgk/bgk", *BRUGGEMAN),
             "+subgrid/eddy@case.subgrid.eddy=smagorinsky",
         ],
     )
@@ -295,7 +290,7 @@ def test_the_medium_closes_the_viscosity_before_the_eddies_read_it() -> None:
         with_kwargs=True,
     )
     rollout_from_case_initialize(solver, run_cfg, discretization, steps=2)
-    plain = first_step(compose_case(CASE, overrides("bgk", *UNSTABILIZED)))
+    plain = first_step(compose_case(CASE, overrides("bgk/bgk")))
     viscous, subgrid, density = relaxed[0]
 
     medium = 0.5 + plain["viscous"] / density
@@ -304,25 +299,18 @@ def test_the_medium_closes_the_viscosity_before_the_eddies_read_it() -> None:
     assert float(subgrid.abs().max()) > 0.0
 
 
-@pytest.mark.parametrize("collision", ["bgk", "mrt"])
-def test_a_collision_that_reads_no_scale_refuses_a_stabilizer_it_would_discard(
+@pytest.mark.parametrize("collision", ["bgk/bgk", "mrt/mrt"])
+def test_a_collision_that_reads_no_scale_refuses_a_method_that_would_set_one(
     collision: str,
 ) -> None:
-    with pytest.raises(ValueError, match="discards a stabilizer"):
-        compose_case(
-            CASE,
-            overrides(
-                collision,
-                "++case.collision.stabilizer=null",
-                "++case.collision.stabilizer={type: entropic, input_dists: [F, Feq]}",
-            ),
-        )
+    with pytest.raises(ValueError, match="newton"):
+        compose_case(CASE, overrides(collision, "++case.collision.method=newton"))
 
 
 def test_a_physics_with_more_populations_than_one_refuses_a_closure() -> None:
     run_cfg = compose_case(
         CASE_SOD_SUBSONIC,
-        ["collision@case.collision=bgk", *UNSTABILIZED, *BRUGGEMAN],
+        ["collision@case.collision=bgk/bgk", "~case.collision.scales", *BRUGGEMAN],
     )
 
     with pytest.raises(ValueError, match="relaxation time of the one population"):
@@ -333,7 +321,7 @@ def test_a_closure_that_reads_the_porosity_needs_a_medium_to_read_it_from() -> N
     run_cfg = compose_case(
         CASE,
         [
-            *overrides("bgk", *UNSTABILIZED),
+            *overrides("bgk/bgk"),
             *closure_overrides(type="bruggeman", exponent=1.0),
         ],
     )

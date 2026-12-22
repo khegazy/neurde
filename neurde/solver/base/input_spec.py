@@ -19,9 +19,9 @@ import torch
 from pydantic import BaseModel as PydanticBaseModel
 
 from neurde.calculators import Calculator
+from neurde.config.collisions.common.base_collision import CollisionConfigBase
 from neurde.config.components.calculators import DistRef
 from neurde.config.components.closure_base import ClosureConfig
-from neurde.config.components.stabilizer import StabilizerConfig
 from neurde.fields import Fields
 from neurde.fields.constants import TIME_KEYS
 from neurde.fields.variables.spec import observable_label_channels
@@ -375,7 +375,7 @@ def resolve_input_spec(model_config: PydanticBaseModel) -> InputSpec:
 
 
 def require_recorded_derivatives(
-    component: ClosureConfig | StabilizerConfig,
+    component: ClosureConfig | CollisionConfigBase,
     recorded: Collection[str] | None,
     *,
     weights_name: str,
@@ -405,8 +405,10 @@ def require_recorded_derivatives(
     if calculator is None:
         return
     if missing := calculator.labels_needing_grid(recorded):
+        method = getattr(component, "method", None)
+        label = component.type if method is None else f"{component.type}, {method}"
         raise ValueError(
-            f"the {weights_name} model ({component.type}) reads {missing}, which "
+            f"the {weights_name} model ({label}) reads {missing}, which "
             f"the rollout of {case_id!r} did not record. A model that runs on its "
             "own has no grid to derive it from. Add the field to "
             "`physics.output_variables` of the case and simulate again."

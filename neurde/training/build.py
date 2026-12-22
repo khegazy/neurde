@@ -58,7 +58,7 @@ def _require_recorded_derivatives(
     """
     match ctx.model_type:
         case "stabilizer":
-            component = ctx.run_cfg.stabilizer
+            component = ctx.run_cfg.collision
         case "learned_closure":
             assert ctx.run_cfg.equilibrium_closures is not None
             assert ctx.population is not None

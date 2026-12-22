@@ -166,22 +166,22 @@ def test_a_finite_volume_solver_refuses_an_initial_population_corrector() -> Non
 
 
 @pytest.mark.parametrize(
-    "collision", ("mrt", "regularized", "recursive_regularized", "kbc", "entropic_bgk")
+    "collision",
+    (
+        "mrt/mrt",
+        "mrt/regularized",
+        "mrt/recursive_regularized",
+        "kbc/numeric/closed_form",
+        "entropic/numeric/newton",
+    ),
 )
 def test_a_finite_volume_run_is_refused_a_collision_other_than_bgk(
     collision: str,
 ) -> None:
     """The lattice step reads ``case.collision``; the finite-volume step relaxes by BGK
     and used to run a case that stated another as if it had not."""
-    stabilizer = (
-        ["+collision/stabilizer@case.collision.stabilizer=kbc"]
-        if collision == "kbc"
-        else []
-    )
     with pytest.raises(ValueError, match="relaxes by BGK only"):
-        compose_case(
-            "sod/default", [f"+collision@case.collision={collision}", *stabilizer]
-        )
+        compose_case("sod/default", [f"+collision@case.collision={collision}"])
 
 
 POROUS = "++case.porous_medium={value: 0.5}"
@@ -233,7 +233,7 @@ def test_a_finite_volume_run_is_refused_a_medium_its_physics_has_no_porous_varia
 
 
 def test_a_finite_volume_run_may_state_bgk() -> None:
-    run_cfg = compose_case("sod/default", ["+collision@case.collision=bgk"])
+    run_cfg = compose_case("sod/default", ["+collision@case.collision=bgk/bgk"])
 
     assert validate_finite_volume_run(run_cfg) is None
 
@@ -255,11 +255,10 @@ def test_a_finite_volume_run_is_refused_an_eddy_closure_that_is_not_registered()
         )
 
 
-def test_a_finite_volume_run_is_refused_a_stabilizer_model() -> None:
-    """A stabilizer corrects the lattice step's time from its populations: only a
-    deployed model can state one on a finite-volume case, which has no collision to
-    state a stabilizer on."""
-    with pytest.raises(ValueError, match="stabilizer"):
+def test_a_finite_volume_run_is_refused_a_learned_collision_model() -> None:
+    """A deployed model's collision is the run's collision, and the finite-volume step
+    relaxes by BGK only, so an entropic learned method is refused."""
+    with pytest.raises(ValueError, match="'entropic' \\(method 'mlp'\\).*BGK only"):
         compose_case("sod/default", ["model=stabilizer_mlp"], task="eval_solver")
 
 

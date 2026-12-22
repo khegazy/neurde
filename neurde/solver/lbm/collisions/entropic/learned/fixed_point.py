@@ -38,7 +38,7 @@ from typing import NamedTuple
 import torch
 from torch import Tensor
 
-from neurde.config.components.stabilizer import DEQSolverConfig
+from neurde.config.collisions.entropic.learned.native_deq import DEQSolverConfig
 from neurde.utils.tensor import dtype_tiny
 
 

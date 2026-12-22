@@ -275,12 +275,14 @@ FULL_ON_IMPORT = [
     (
         "neurde.solver.lbm.collisions.common.collision_registry",
         "COLLISION_REGISTRY",
-        {"BGK", "KBC", "MRT", "entropic_BGK"},
-    ),
-    (
-        "neurde.solver.lbm.collisions.common.stabilizer_registry",
-        "STABILIZER_REGISTRY",
-        {"bgk", "kbc", "mlp", "piecewise"},
+        {
+            "BGK/None",
+            "KBC/closed_form",
+            "MRT/None",
+            "entropic/mlp",
+            "entropic/piecewise",
+            "learned/corbetta",
+        },
     ),
     (
         "neurde.solver.lbm.subgrid.eddy.registry",
@@ -299,8 +301,11 @@ FULL_ON_IMPORT = [
 def test_a_registry_is_full_when_the_module_that_owns_it_is_imported(
     module: str, registry: str, entries: set[str]
 ) -> None:
+    # A key of several tags, such as a collision's ``(type, method)``, prints as
+    # ``type/method``.
     held = run_in_a_fresh_interpreter(
-        f"from {module} import {registry}\nprint(*{registry})"
+        f"from {module} import {registry}\n"
+        f"print(*('/'.join(map(str, k)) if isinstance(k, tuple) else k for k in {registry}))"
     )
 
     assert entries <= set(held)

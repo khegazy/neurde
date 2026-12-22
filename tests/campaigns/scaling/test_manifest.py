@@ -43,7 +43,7 @@ def test_stabilizer_deq_manifest_plans() -> None:
                 "deq_max_iterations": 10,
             },
             "launcher": {"nodes": 1, "gpus_per_node": 1},
-            "fixed_overrides": ["model.stabilizer.type=deq"],
+            "fixed_overrides": ["model.collision.method=deq"],
         }
     )
     manifest = build_manifest(campaign)
@@ -56,7 +56,7 @@ def test_stabilizer_deq_manifest_plans() -> None:
         assert seed.capacity.layer_widths[-1] == 1
         joined = "\n".join(seed.hydra_overrides)
         assert "task=train_collision" in joined
-        assert "model.stabilizer.layer_widths=" in joined
+        assert "model.collision.layer_widths=" in joined
         assert "task.population=" not in joined
         assert seed.n_parameters > 0
         assert seed.flops_per_step > 0

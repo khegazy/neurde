@@ -27,14 +27,14 @@ rest decides how a flow that is nearly inviscid, under-resolved or fast behaves.
 
 | `collision` preset      | $R$                                                                                                                                     | Needs                                                                             |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `bgk`                   | $1/\tau$ on everything                                                                                                                  |                                                                                   |
-| `entropic_bgk`          | $\alpha/(2\tau)$ on everything, $\alpha$ from the entropy                                                                               | a stabilizer                                                                      |
-| `regularized`           | $1/\tau$ on the hydrodynamic modes, 1 on the ghost modes, in the frame of the lattice                                                   | a product lattice                                                                 |
-| `recursive_regularized` | the same, about the velocity of the populations                                                                                         | a product lattice                                                                 |
-| `hrr`                   | `recursive_regularized` with the stress of the populations mixed with the stress of the central-difference strain rate, weight $\sigma$ | a product lattice, one isothermal population, a periodic domain without obstacles |
-| `mrt`                   | Lallemand–Luo rates, in the frame of the lattice                                                                                        | D2Q9                                                                              |
-| `kbc`                   | $1/\tau$ on the deviatoric stress, one rate from the entropy on the rest, in the frame of the lattice                                   | a product lattice, the entropic closure                                           |
-| `kbc_central`           | the same, the stress about the velocity of the populations                                                                              | a product lattice, the entropic closure                                           |
+| `bgk/bgk`                      | $1/\tau$ on everything                                                                                                                  |                                                                                   |
+| `entropic/numeric/newton`      | $\alpha/(2\tau)$ on everything, $\alpha$ from the entropy                                                                               | the populations it reads (`input_dists`)                                                                      |
+| `mrt/regularized`              | $1/\tau$ on the hydrodynamic modes, 1 on the ghost modes, in the frame of the lattice                                                   | a product lattice                                                                 |
+| `mrt/recursive_regularized`    | the same, about the velocity of the populations                                                                                         | a product lattice                                                                 |
+| `mrt/hrr`                      | `recursive_regularized` with the stress of the populations mixed with the stress of the central-difference strain rate, weight $\sigma$ | a product lattice, one isothermal population, a periodic domain without obstacles |
+| `mrt/mrt`                      | Lallemand–Luo rates, in the frame of the lattice                                                                                        | D2Q9                                                                              |
+| `kbc/numeric/closed_form`      | $1/\tau$ on the deviatoric stress, one rate from the entropy on the rest, in the frame of the lattice                                   | a product lattice, the entropic closure                                           |
+| `kbc/numeric/closed_form_central` | the same, the stress about the velocity of the populations                                                                              | a product lattice, the entropic closure                                           |
 
 A _product_ lattice is $n$ nodes along each of $D$ axes: D2Q9, D3Q27, D2Q16, D3Q64.
 
@@ -79,7 +79,7 @@ ghost rates:
 
 ## Regularized
 
-`collision@case.collision=regularized` is the Hermite basis with the ghost rate at its
+`collision@case.collision=mrt/regularized` is the Hermite basis with the ghost rate at its
 default, 1. The collision then keeps only the hydrodynamic part of the departure,
 
 $$
@@ -127,7 +127,7 @@ step of adaptive stencils, and Neurde does not implement it.
 
 ## Hybrid recursive regularized (HRR)
 
-`collision@case.collision=hrr` is `recursive_regularized` with one change. Before the recursion,
+`collision@case.collision=mrt/hrr` is `recursive_regularized` with one change. Before the recursion,
 it replaces the second-order coefficient of the departure, the stress, by a mix. The mix
 takes the populations' own stress and the stress of the strain rate $S$. The collision computes the second by a central
 difference of the velocity [@Jacob2018, Eqs. 31 and 36]:
@@ -228,7 +228,7 @@ test checks the formula above, not this reading.
 
 ## MRT
 
-`collision@case.collision=mrt` is the orthogonal basis with the rates Lallemand and Luo
+`collision@case.collision=mrt/mrt` is the orthogonal basis with the rates Lallemand and Luo
 use (Sec. V). Those rates are 1.64 for the energy mode, 1.54 for the energy-square mode
 and 1.9 for the heat-flux modes.
 
@@ -261,7 +261,7 @@ viscosity. So it relaxes at $1/\tau$ (BGK's bulk viscosity) until the case state
 
 ## KBC: the entropic multi-relaxation collision
 
-`collision@case.collision=kbc` splits the populations of a cell into a conserved part
+`collision@case.collision=kbc/numeric/closed_form` splits the populations of a cell into a conserved part
 $k$, a shear part $s$ (the deviatoric stress) and a part $h$, so that
 $f = k + s + h$. That part carries every other moment, the trace of the stress included.
 The shear part over-relaxes at the rate the physics asks for, $\beta = 1/(2\tau)$. The
@@ -290,11 +290,11 @@ $\xi = c_s^2(1/(\gamma\beta) - \tfrac12)$ [@Bosch2015, Eq. 36] moves with $\gamm
 $\gamma$, written as the `stability_scale` (2 is BGK, as it is for the entropic
 collision's $\alpha$). The collision splits the departure and hands the stabilizer the
 two entropic scalar products that the stabilizer depends on,
-$\langle \Delta s|\Delta h\rangle$ and $\langle \Delta h|\Delta h\rangle$. Pair the
-collision with `collision/stabilizer@case.collision.stabilizer=kbc` (the formula above),
-with none ($\gamma = 2$, the BGK collision) or with a learned model. A case that ships no stabilizer takes a leading `+`. The run's config
-refuses the scale of another collision (`entropic`, `piecewise`) where the run is
-composed (`STABILIZERS_TAKEN`). The collision would read that scale as $\gamma$, run and
+$\langle \Delta s|\Delta h\rangle$ and $\langle \Delta h|\Delta h\rangle$. The method
+`closed_form` computes $\gamma$ by the formula above: `collision@case.collision=kbc/numeric/closed_form`
+(or `kbc/numeric/closed_form_central` on the central Hermite basis). A KBC block must name its method.
+The config refuses the method of another collision (`newton`, `piecewise`) where the run is
+composed, because the pair `(KBC, newton)` is not registered. The collision would read that scale as $\gamma$, run and
 be wrong.
 
 **The partition.** $s$ is the Hermite expansion of the departure with the order-2 moments
@@ -330,11 +330,11 @@ $\gamma$ is a ratio of two small numbers, and the entropy hardly depends on it. 
 the exact root. The harm criterion is the rate at which each step multiplies $h$, $|1 - \beta\gamma|
 \le 1$. This means $0 \le \gamma \le 2/\beta = 4\tau$ ($(0, 2)$ only at $\tau = \tfrac12$).
 
-The `kbc` stabilizer has two options, both off by default. With both off, $\gamma$ is the
+The `closed_form` method has two options, both off by default. With both off, $\gamma$ is the
 paper's:
 
-- `collision.stabilizer.bound=contraction` keeps $0 \le \beta\gamma \le 2$. It is not in the paper.
-- `collision.stabilizer.rule=regularized` fixes $\gamma = 1/\beta$: the paper's regularized control.
+- `collision.bound=contraction` keeps $0 \le \beta\gamma \le 2$. It is not in the paper.
+- `collision.rule=regularized` fixes $\gamma = 1/\beta$: the paper's regularized control.
 
 The table compares the runs at $64^2$ with the filtered $256^2$ run
 (`doubly_periodic/shear_layer`, $Re = 5\times10^4$, 2.26 convective times, one initial
@@ -396,30 +396,30 @@ regularized collisions, and refuses KBC.
 
 ## Which stabilizer a collision takes
 
-The collision's `stabilizer` (`case.collision.stabilizer`, presets under
-`configs/collision/stabilizer/`) sets the scale that the relaxation of the collision
+The `method` of the collision block (`case.collision.method`, presets under
+`configs/collision/<type>/`) names the stabilizer, which sets the scale that the relaxation of the collision
 reads. A collision reads only one of two quantities:
 
-| Collision                   | Reads from the slot                                      | Takes                                                                                     |
-| --------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `entropic_BGK`              | the entropic scale $\alpha$, $\tau_{eff} = 2\tau/\alpha$ | `entropic`, `piecewise`, `entropy_limiter`, none ($\alpha = 2$), a learned $\alpha$ model |
-| `KBC`                       | the stabilizer $\gamma$                                  | `kbc`, none ($\gamma = 2$), or a learned model trained on it                              |
-| `BGK`, `MRT`, `regularized` | nothing: they relax with the physics' $\tau$             | none                                                                                      |
+| Collision (`type`)          | Reads from the slot                                      | Methods                                                                        |
+| --------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `entropic`                  | the entropic scale $\alpha$, $\tau_{eff} = 2\tau/\alpha$ | `newton`, `piecewise`, `entropy_limiter`, or a learned $\alpha$ model (`mlp`, ...) |
+| `KBC`                       | the stabilizer $\gamma$                                  | `closed_form`                                                                  |
+| `BGK`, `MRT`                | nothing: they relax with the physics' $\tau$             | none                                                                           |
 
-The stabilizer is the collision's own. The solver builds it, as a numeric one from the case
-or a learned one from the task's `model=`, and hands it over (`BaseCollision.bind_stabilizer`).
+The stabilizer is the collision's own. The solver builds it from the run's collision block, the case's or, when the task's `model=` states one, the model's, and hands it over (`BaseCollision.bind_stabilizer`).
 The collision runs the stabilizer for the populations that the `collide` of its physics calls
 `stabilized`. That is the mass population, `step.relax("F", times["F"], stabilized=True)`. The other populations
 reuse the scale that it set, `step.relax("G", times["G"], stabilized=False)`. A collision with none runs at
 the scale of plain BGK.
 
-The run's config refuses a stabilizer that is not in the row of the collision, where the run
-is composed. The config used to discard it silently for BGK and MRT. A case that ships an entropic stabilizer
-needs `++case.collision.stabilizer=null` with those collisions.
+The run's config refuses a method that is not in the row of the collision, where the run
+is composed. A swap of the preset, such as `collision@case.collision=mrt/regularized`, replaces the whole block,
+so the method of the case goes with it. A case body that sets keys of its collision, such as the `scales` of a
+piecewise method, needs them deleted as well (`~case.collision.scales`).
 
 Each collision has its own config model, and it holds only the keys its collision reads. The
 config refuses any other key. `sigma` on `KBC` and `basis` on `BGK` are errors. A plugin
-adds a collision and a stabilizer with one registration for the config and one for
+adds a collision, or a method of one, with one registration for the config and one for
 the class. [Collisions and stabilizers in Python](../api/collisions.qmd#extend-it) shows both.
 
 The viscosity of a homogenized medium is not a stabilizer and has its own slot, `subgrid.effective`

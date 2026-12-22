@@ -337,7 +337,7 @@ def get_model(
         from neurde.solver.lbm.collisions import get_stabilizer
 
         model = get_stabilizer(
-            stabilizer_config=run_cfg.stabilizer,
+            collision_config=run_cfg.collision,
             lattice_config=case.lattice,
             context=context,
             logger=logger,

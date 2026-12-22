@@ -23,11 +23,9 @@ import torch
 from neurde.checkpoints.component import ComponentCheckpoints
 from neurde.checkpoints.interface import component_interface
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.learned.corbetta import CorbettaCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.learned_collision import (
-    LearnedCollisionConfig,
-    learned_collision_name,
-)
+from neurde.config.components.learned_collision import learned_collision_name
 from neurde.context.context import NeurdeContext
 from neurde.context.precision import PrecisionPolicy
 from neurde.fields import Fields
@@ -72,7 +70,7 @@ class LearnedCollision(LearnedComponent):
     def __init__(
         self,
         label: str,
-        model_config: LearnedCollisionConfig,
+        model_config: CorbettaCollision,
         lattice_config: LatticeConfig,
         *,
         nodes: torch.Tensor,

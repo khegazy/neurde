@@ -56,6 +56,7 @@ def _recipes_of_a_task(group: str) -> bool:
 
 def test_the_readme_names_no_group_that_is_not_there() -> None:
     groups = _groups() | {path.parent.name for path in PRESETS}
+    groups |= {str(parent) for group in _groups() for parent in Path(group).parents}
     named = set(re.findall(r"^\| `([a-z_/]+)/`", README.read_text(), flags=re.M))
 
     assert not sorted(named - groups), "configs/README.md names a group that is gone"

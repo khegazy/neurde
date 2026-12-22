@@ -38,14 +38,16 @@ from typing import TYPE_CHECKING, override
 
 import torch
 
+from neurde.config.collisions.entropic.numeric.entropy_limiter import (
+    EntropicEntropyLimiterCollision,
+)
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import EntropyLimiterStabilizerConfig
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     BaseStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.subgrid.sensors import neighbourhood_median
 
 if TYPE_CHECKING:
@@ -54,8 +56,8 @@ if TYPE_CHECKING:
     from neurde.logging import NeurdeProcessLog
 
 
-@register_stabilizer("entropy_limiter")
-class EntropyLimiter(BaseStabilizer[EntropyLimiterStabilizerConfig]):
+@register_collision("entropic", method="entropy_limiter")
+class EntropyLimiter(BaseStabilizer[EntropicEntropyLimiterCollision]):
     """
     The stabilizer that scales the departure of a cell from equilibrium.
 
@@ -79,7 +81,7 @@ class EntropyLimiter(BaseStabilizer[EntropyLimiterStabilizerConfig]):
 
     def __init__(
         self,
-        model_config: EntropyLimiterStabilizerConfig,
+        model_config: EntropicEntropyLimiterCollision,
         lattice_config: LatticeConfig,
         lattice: Lattice | None = None,
         *,

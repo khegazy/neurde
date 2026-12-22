@@ -19,6 +19,7 @@ the initial state of the case.
 from __future__ import annotations
 
 from neurde.calculators.composite import populations_read
+from neurde.config.collisions.learned.learned_collisions import FullyLearnedCollision
 from neurde.config.run_models import NeurdeRunConfig, SolverRunConfig
 from neurde.config.task_models import (
     SimulateTaskConfig,
@@ -145,36 +146,52 @@ def _a_learned_collision_acts_on_the_populations_its_physics_advects(
     run_cfg: SolverRunConfig,
 ) -> None:
     """
-    Require a learned collision only for an unsigned scalar population.
+    Require a learned collision only for unsigned scalar populations it can relax.
 
-    The learned collision of the mass population sets its own relaxation, so a
-    stabilizer on it would never run. The config checks the other options that a
-    learned collision makes void (:class:`~neurde.config.run_models.SolverRunConfig`).
+    The case's collision relaxes the populations that the learned collision leaves
+    out. When the learned collision relaxes the mass population, nothing measures the
+    scale of a case collision with a method, which the populations left out would
+    reuse. A learned collision of every population is not refused: the case's
+    collision is then not used. The config checks the other options that a learned
+    collision makes void (:class:`~neurde.config.run_models.SolverRunConfig`).
 
     Args:
         run_cfg: The validated run config.
 
     Raises:
         ValueError: If the model learns a collision for a population that is not an
-            unsigned scalar. Also if the learned collision of the mass population meets
-            a stabilizer.
+            unsigned scalar. Also if the learned collision relaxes the mass population
+            and leaves another to a case collision with a method.
     """
     learned = run_cfg.model.collision if run_cfg.model else None
-    if not learned or not run_cfg.deploy or run_cfg.case.solver.type == "finite_volume":
+    if (
+        not isinstance(learned, FullyLearnedCollision)
+        or not run_cfg.deploy
+        or run_cfg.case.solver.type == "finite_volume"
+    ):
         return
     populations = get_populations(run_cfg.case.physics.type, "lbm")
     unsigned = populations.relaxed_by("unsigned")
-    if unknown := sorted(set(learned) - set(unsigned)):
+    if unknown := sorted(set(learned.populations) - set(unsigned)):
         raise ValueError(
             f"the model learns collisions for {unknown}, which the "
             f"{run_cfg.case.physics.type!r} physics does not advect as an unsigned "
             f"scalar population (those are {list(unsigned)})"
         )
-    if populations.mass_label in learned and run_cfg.stabilizer is not None:
+    left_out = sorted(set(populations.labels) - set(learned.populations))
+    case_collision = run_cfg.case.collision
+    if (
+        populations.mass_label in learned.populations
+        and left_out
+        and case_collision is not None
+        and case_collision.method is not None
+    ):
         raise ValueError(
-            f"the learned collision of {populations.mass_label} sets its own "
-            "relaxation, so a stabilizer would never run: take it off the case with "
-            "++case.collision.stabilizer=null and leave model.stabilizer out"
+            f"the learned collision relaxes {populations.mass_label} and leaves "
+            f"{left_out} to the case's {case_collision.type} collision, whose "
+            f"{case_collision.method!r} scale nothing would measure: name every "
+            "population in model.collision.populations, or take a case collision "
+            "with no method (collision=bgk/bgk)"
         )
 
 
@@ -197,7 +214,7 @@ def _a_stabilizer_dataset_holds_what_the_model_reads(run_cfg: NeurdeRunConfig) -
         return
     dataset = rollout_dataset(run_cfg.task)
     # Not every stabilizer declares inputs: ``bgk`` and ``none`` read nothing.
-    declared = getattr(run_cfg.stabilizer, "input_dists", None)
+    declared = getattr(run_cfg.collision, "input_dists", None)
     if dataset is None or not declared:
         return
     missing = populations_read(declared) - set(dataset.input_dists or ())

@@ -13,22 +13,22 @@ loss:
   mse:
     mesoscopic: [stability_scale]
     unless: &fixed_point
-      - stabilizer:deq
-      - stabilizer:entropy_root_deq
-      - stabilizer:native_deq
-      - stabilizer:paper_entropy_root_deq
+      - method:deq
+      - method:entropy_root_deq
+      - method:native_deq
+      - method:paper_entropy_root_deq
   weighted_mse:
     scale: 1.0e-5
     mesoscopic: [stability_scale]
     params: { w_non_bgk: 1.0e5 }
-    any: [stabilizer:deq, stabilizer:entropy_root_deq, stabilizer:native_deq]
+    any: [method:deq, method:entropy_root_deq, method:native_deq]
   # The paper's pretraining loss (Appendix F.5), for the paper's model: the plain MSE of
   # alpha - 2 weighted by 1 + 1e5 |alpha - 2|, at weight 1.
   weighted_mse_paper:
     metric: weighted_mse
     mesoscopic: [stability_scale]
     params: { w_non_bgk: 1.0e5, normalize_by_target_rms: false }
-    any: [stabilizer:paper_entropy_root_deq]
+    any: [method:paper_entropy_root_deq]
   jac_reg:
     scale: 0.1
     observables: all

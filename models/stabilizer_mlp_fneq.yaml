@@ -1,7 +1,7 @@
 # A stabilizer MLP on the non-equilibrium part of F and the vorticity. Chosen with model=stabilizer_mlp_fneq.
 defaults:
-  - /collision/stabilizer/learned@stabilizer: mlp_fneq
-stabilizer:
+  - /collision@collision: entropic/learned/mlp
+collision:
   input_dists:
     - F
     - type: neq

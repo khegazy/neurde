@@ -54,7 +54,7 @@ Example (Hydra override):
 
 ```bash
 python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=stabilizer_deq task=train_component task.target=collision \
-  '+model.stabilizer.input_observables=[density,velocity,vorticity,reynolds]'
+  '+model.collision.input_observables=[density,velocity,vorticity,reynolds]'
 ```
 
 Some fixed-Re rollouts never wrote `reynolds` into HDF5. On them the code broadcasts the physics value
@@ -84,7 +84,7 @@ $$
 [@Hosseini2023b, Eqs. 59–60]. The leading term is a ratio of the third and second invariants of the
 strain rate [@Malaspinas2008]. Its variations, one
 channel per cell each, are `rms` $=\sqrt{M_2}$, the size of the departure, and `m3`, `m4` and
-`m5` $=M_n/M_2^{n/2}$, its shape (O(1) whatever its size). Declare it on the `stabilizer` block of the model
+`m5` $=M_n/M_2^{n/2}$, its shape (O(1) whatever its size). Declare it on the `collision` block of the model
 (`models/<name>.yaml`) as
 
 ```yaml
@@ -94,7 +94,7 @@ input_dists:
 input_observables: []
 ```
 
-(The dataset then loads `Feq`, because the task reads what the calculators of the model require.) `collision/stabilizer/learned: mlp_departure`
+(The dataset then loads `Feq`, because the task reads what the calculators of the model require.) `collision: entropic/learned/mlp_departure`
 is a pointwise MLP on these four channels.
 
 The table gives measurements on `doubly_periodic/shear_layer` ($Re = 5\times10^4$, 256$^2$, fp64, 600 steps, validation
@@ -203,7 +203,7 @@ config). A stabilizer task therefore loads it for them, whether or not it is one
      $(G,H')$ (default) or high-gain symlog of $H'$ itself (`derivative`),
    - instability indicator $\log(1+1/|H'|)$.
 
-Preset: `configs/collision/stabilizer/learned/entropy_root_deq.yaml`.
+Preset: `configs/collision/entropic/learned/entropy_root_deq.yaml`.
 
 ### The paper's model (`paper_entropy_root_deq`) {#the-papers-model-paper_entropy_root_deq}
 
@@ -211,7 +211,7 @@ Preset: `configs/collision/stabilizer/learned/entropy_root_deq.yaml`.
 Appendix C [@LaraBenitez2026, App. C]. The appendix has the encoder of equation 50, the update block of Table 3 and Algorithm 1. The model has the hint gains,
 initialisation, solver and precision of its Table 4 [@LaraBenitez2026, Table 4]. It can be compared with `entropy_root_deq`
 and `native_deq`, which grew out of it. The code is in `entropic/learned/paper_entropy_root_deq.py`. The preset is
-`configs/collision/stabilizer/learned/paper_entropy_root_deq.yaml`, and the model is
+`configs/collision/entropic/learned/paper_entropy_root_deq.yaml`, and the model is
 `models/stabilizer_paper_entropy_root_deq.yaml`. Where it differs from `entropy_root_deq`:
 
 |                | `paper_entropy_root_deq`                                                                      | `entropy_root_deq`                                                      |

@@ -16,15 +16,15 @@ from torch import Tensor
 
 from neurde.calculators import BaseCalculator, build_calculator
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import MLPStabilizerConfig
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import stabilizer_mlp_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     LearnedStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.utils.ml.layers import DenseNet
 
 if TYPE_CHECKING:
@@ -33,8 +33,8 @@ if TYPE_CHECKING:
     from neurde.logging import NeurdeProcessLog
 
 
-@register_stabilizer("mlp")
-class MLP(LearnedStabilizer[MLPStabilizerConfig]):
+@register_collision("entropic", method="mlp")
+class MLP(LearnedStabilizer[EntropicMLPCollision]):
     """
     The stabilizer that predicts the scale ``alpha`` of each cell with an MLP.
 
@@ -59,7 +59,7 @@ class MLP(LearnedStabilizer[MLPStabilizerConfig]):
 
     def __init__(
         self,
-        model_config: MLPStabilizerConfig,
+        model_config: EntropicMLPCollision,
         lattice_config: LatticeConfig,
         lattice: Lattice | None = None,
         site: CheckpointSite = NO_CHECKPOINTS,

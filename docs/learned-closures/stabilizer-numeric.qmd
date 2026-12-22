@@ -230,7 +230,7 @@ learned model (whose chart is centred on 2) takes the place of the numeric one. 
 scale does. $\alpha$ scales the relaxation of the whole departure. $\gamma$ scales only the relaxation of the part outside the
 stress. A model trained on the teacher of one collision is therefore not a model of the other.
 
-`collision/stabilizer@case.collision.stabilizer=kbc` is the entropy's $\gamma$
+`collision@case.collision=kbc/numeric/closed_form` is the entropy's $\gamma$
 [@Bosch2015, Eq. 39]. It comes from the two entropic scalar products that the collision hands over, $\langle\Delta s|\Delta h\rangle$
 and $\langle\Delta h|\Delta h\rangle$. These are all of the collision's partition that a $\gamma$ depends
 on. They are Q-independent, so a model of them is not tied to a lattice. Composition refuses a KBC run with a

@@ -10,7 +10,8 @@ from typing import Any, Literal, override
 
 import pytest
 from neurde import build_solver
-from neurde.config.common.collision import CollisionConfigBase
+from neurde.config.collisions.common.base_collision import CollisionConfigBase
+from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.config.components.closure import LevermoreClosure
 from neurde.config.components.solver import (
@@ -18,7 +19,6 @@ from neurde.config.components.solver import (
     LBMSolverConfig,
     SolverConfigBase,
 )
-from neurde.config.components.stabilizer import MLPStabilizerConfig
 from neurde.config.physics.base import PhysicsBlockConfig
 from neurde.config.run_models import SolverRunConfig
 from neurde.equilibrium_closures import get_equilibrium
@@ -53,7 +53,7 @@ def test_the_lbm_solver_type_maps_to_the_lbm_solver() -> None:
     [
         pytest.param(
             lambda: get_stabilizer(
-                MLPStabilizerConfig.model_construct(type="missing"),
+                EntropicMLPCollision.model_construct(type="missing"),
                 LatticeConfig(type="D2Q9"),
                 logger=NeurdeProcessLog.null("tests.registry"),
                 context=case_context(compose_case("testing/minimal")),

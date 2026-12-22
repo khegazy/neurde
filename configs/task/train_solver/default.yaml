@@ -4,7 +4,7 @@
 # The loss is every term whose condition the run's facts meet (see
 # neurde/runtime/hydra/recipe_terms.py): `when` lists facts that must all hold, `any` at least
 # one, `unless` none; facts are `physics:<type>`, `feature:<tag>` (the case's `features:`),
-# `stabilizer:<type>` and `targets:<name>` (what the dataset supervises). `metric` names the
+# `method:<method>` and `targets:<name>` (what the dataset supervises). `metric` names the
 # function when the key is not it. In an `observables` list `target_dists` stands for the
 # dataset's target populations.
 defaults:

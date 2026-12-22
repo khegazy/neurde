@@ -341,7 +341,7 @@ def test_the_hybrid_collision_keeps_the_slab_no_worse_than_the_coarse_level_at_a
     regularized collision, whose damping does not vanish with the viscosity, it is
     not."""
     composite, coarse_only = whole_box_errors(
-        lbm_levels(reynolds=1000.0, collision="hrr", sigma=0.9), 200
+        lbm_levels(reynolds=1000.0, collision="mrt/hrr", sigma=0.9), 200
     )
 
     assert composite < 1.1 * coarse_only

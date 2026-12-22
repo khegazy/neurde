@@ -97,12 +97,7 @@ def test_a_run_reports_how_hard_its_stabilizer_worked() -> None:
 
 def test_a_stabilizer_that_reports_nothing_adds_no_component() -> None:
     """The entropic one reports its Newton solve (``lbm.entropic``), not an ``eps``."""
-    tracker = run_and_capture(
-        [
-            "++case.collision.stabilizer=null",
-            "++case.collision.stabilizer={type: entropic, max_iterations: 50, input_dists: [F, Feq]}",
-        ]
-    )
+    tracker = run_and_capture(["collision@case.collision=entropic/numeric/newton"])
 
     assert not any("lbm.stabilizer" in key for key in tracker.run_scalars)
     assert not any("lbm.stabilizer" in key for m in tracker.metrics for key in m)

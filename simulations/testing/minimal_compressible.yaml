@@ -7,9 +7,8 @@
 
 defaults:
   - /physics: compressible_fluids
-  - /collision: entropic_bgk
+  - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /collision/stabilizer@collision.stabilizer: piecewise
   - /forecast: default
 
 equilibrium_closure:

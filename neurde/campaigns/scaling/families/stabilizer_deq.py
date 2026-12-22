@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from neurde.campaigns.scaling.flop_planner import FlopPlan
     from neurde.campaigns.scaling.manifest import CampaignManifest, ManifestEntry
 
-LAYERS_PREFIX = "model.stabilizer.layer_widths"
+LAYERS_PREFIX = "model.collision.layer_widths"
 
 
 @dataclass(frozen=True)
@@ -71,7 +71,7 @@ def deq_layer_stack(width: int, *, input_dim: int) -> list[int]:
     """
     Build the layer sizes ``[input, width, width // 2, 1]`` of the update network.
 
-    The shape matches ``configs/collision/stabilizer/learned/deq.yaml``. The output size
+    The shape matches ``configs/collision/entropic/learned/deq.yaml``. The output size
     is 1, a scalar α.
 
     Args:
@@ -267,7 +267,7 @@ class StabilizerDEQFamily(ScalingFamily[DeqScalePoint]):
             f"model={model}",
             f"task={task}",
             render_override(LAYERS_PREFIX, list(point.layer_widths)),
-            f"model.stabilizer.deq_max_iterations={point.deq_max_iterations}",
+            f"model.collision.deq_max_iterations={point.deq_max_iterations}",
         ]
         if run_dir is not None:
             overrides.append(f"paths.run_dir={run_dir}")
@@ -382,7 +382,7 @@ class StabilizerDEQFamily(ScalingFamily[DeqScalePoint]):
         """
         from neurde.runtime.resume import load_resolved_config
 
-        stored = load_resolved_config(resume_dir)["model"]["stabilizer"]["layer_widths"]
+        stored = load_resolved_config(resume_dir)["model"]["collision"]["layer_widths"]
         expected = list(point.layer_widths)
         if stored != expected:
             raise ValueError(

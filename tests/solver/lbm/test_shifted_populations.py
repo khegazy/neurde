@@ -35,13 +35,12 @@ STEPS = 20
 SHIFT = "++case.solver.shifted_populations=true"
 
 
-def weakly(collision: str = "bgk", *extra: str, shifted: bool = False) -> list[str]:
+def weakly(collision: str = "bgk/bgk", *extra: str, shifted: bool = False) -> list[str]:
     """The weakly compressible box on a collision that reads no stability scale, in the
     polynomial equilibrium, over a small grid."""
     return [
         f"collision@case.collision={collision}",
         "++case.equilibrium_closure.F=polynomial",
-        "++case.collision.stabilizer=null",
         "++case.discretization.spatial.grid=[16,16]",
         f"++case.discretization.temporal.grid={STEPS}",
         *extra,
@@ -56,7 +55,8 @@ def observables_after(overrides: Sequence[str]) -> dict[str, torch.Tensor]:
 
 
 @pytest.mark.parametrize(
-    "collision", ["bgk", "mrt", "regularized", "recursive_regularized"]
+    "collision",
+    ["bgk/bgk", "mrt/mrt", "mrt/regularized", "mrt/recursive_regularized"],
 )
 def test_a_shifted_run_is_the_full_run_to_roundoff(collision: str) -> None:
     full = observables_after(weakly(collision))
@@ -74,8 +74,8 @@ def test_a_shifted_run_with_a_convective_outflow_is_the_full_run() -> None:
         "++case.boundary_conditions.Periodic.axes=[y]",
         f"++case.boundary_conditions.x={flow_literal(faces)}",
     )
-    full = observables_after(weakly("bgk", *open_x))
-    shifted = observables_after(weakly("bgk", *open_x, shifted=True))
+    full = observables_after(weakly("bgk/bgk", *open_x))
+    shifted = observables_after(weakly("bgk/bgk", *open_x, shifted=True))
 
     torch.testing.assert_close(
         shifted["velocity"], full["velocity"], rtol=0.0, atol=1e-13
@@ -86,8 +86,8 @@ def test_a_shifted_run_with_a_convective_outflow_is_the_full_run() -> None:
 def test_a_shifted_run_with_a_body_force_is_the_full_run() -> None:
     """Guo's source is added to the collided populations, whole or shifted."""
     force = ("+forcing@case.physics.forcing_term=constant",)
-    full = observables_after(weakly("bgk", *force))
-    shifted = observables_after(weakly("bgk", *force, shifted=True))
+    full = observables_after(weakly("bgk/bgk", *force))
+    shifted = observables_after(weakly("bgk/bgk", *force, shifted=True))
 
     torch.testing.assert_close(
         shifted["velocity"], full["velocity"], rtol=0.0, atol=1e-13
@@ -181,19 +181,17 @@ def test_an_in_memory_forecast_holds_the_whole_populations() -> None:
     [
         (
             [
-                "collision@case.collision=entropic_bgk",
+                "collision@case.collision=entropic/numeric/newton",
                 "++case.equilibrium_closure.F=polynomial",
-                "++case.collision.stabilizer=null",
-                "++case.collision.stabilizer={type: entropic, max_iterations: 50, input_dists: [F, Feq]}",
             ],
             "logarithm",
         ),
         (
-            [*weakly("bgk")[:1], "++case.collision.stabilizer=null"],
+            weakly("bgk/bgk")[:1],
             "not the polynomial one",
         ),
         (
-            weakly("bgk", "+subgrid/eddy@case.subgrid.eddy=smagorinsky"),
+            weakly("bgk/bgk", "+subgrid/eddy@case.subgrid.eddy=smagorinsky"),
             "eddy closure",
         ),
     ],

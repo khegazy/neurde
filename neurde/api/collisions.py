@@ -4,7 +4,8 @@
 The collision of the lattice solver, its stabilizers and how to add one.
 
 A collision relaxes the populations toward the equilibrium. A plugin registers one with
-``register_collision`` and a stabilizer with ``register_stabilizer``.
+``register_collision(type, method=...)``, under the pair of its config's ``type`` and
+``method``.
 
 ``neurde.public`` lists the names. Each one imports from this module, and the module that
 defines it is free to move.
@@ -12,43 +13,83 @@ defines it is free to move.
 
 from __future__ import annotations
 
-from neurde.config.common.collision import (
-    COLLISION_CONFIGS,
+from neurde.config.collisions.bgk.bgk import (
     BGKCollision,
+)
+from neurde.config.collisions.common.base_collision import (
+    COLLISION_CONFIGS,
     CollisionConfig,
     CollisionConfigBase,
-    EntropicBGKCollision,
-    KBCCollision,
+    NumericCollision,
+)
+from neurde.config.collisions.common.moment_bases import (
     MRTBasis,
+)
+from neurde.config.collisions.entropic.entropic import (
+    EntropicBGKCollision,
+)
+from neurde.config.collisions.entropic.learned.cnn import (
+    EntropicCNNCollision,
+)
+from neurde.config.collisions.entropic.learned.deq import (
+    EntropicDEQCollision,
+)
+from neurde.config.collisions.entropic.learned.entropy_root_deq import (
+    EntropicEntropyRootDEQCollision,
+)
+from neurde.config.collisions.entropic.learned.mlp import (
+    EntropicMLPCollision,
+    FilterConfig,
+)
+from neurde.config.collisions.entropic.learned.native_deq import (
+    DEQSolverConfig,
+    EntropicNativeDEQCollision,
+)
+from neurde.config.collisions.entropic.learned.paper_entropy_root_deq import (
+    EntropicPaperEntropyRootDEQCollision,
+)
+from neurde.config.collisions.entropic.learned.swin import (
+    EntropicSwinCollision,
+)
+from neurde.config.collisions.entropic.learned.unet import (
+    EntropicUNetCollision,
+)
+from neurde.config.collisions.entropic.learned.vit import (
+    EntropicViTCollision,
+)
+from neurde.config.collisions.entropic.numeric.entropy_limiter import (
+    EntropicEntropyLimiterCollision,
+)
+from neurde.config.collisions.entropic.numeric.newton import (
+    EntropicNewtonCollision,
+)
+from neurde.config.collisions.entropic.numeric.piecewise import (
+    EntropicPiecewiseCollision,
+)
+from neurde.config.collisions.kbc.kbc import (
+    KBCCollision,
+)
+from neurde.config.collisions.kbc.numeric.closed_form import (
+    KBCClosedFormCollision,
+)
+from neurde.config.collisions.learned.corbetta import (
+    CorbettaCollision,
+)
+from neurde.config.collisions.learned.learned_collisions import (
+    FullyLearnedCollision,
+)
+from neurde.config.collisions.mrt.mrt import (
     MRTCollision,
 )
-from neurde.config.components.learned_collision import LearnedCollisionConfig
 from neurde.config.components.stabilizer import (
-    NUMERIC_STABILIZER_CONFIGS,
-    STABILIZER_CONFIGS,
     BGKStabilizerConfig,
-    CNNStabilizerConfig,
-    DEQSolverConfig,
-    DEQStabilizerConfig,
-    EntropicStabilizerConfig,
-    EntropyLimiterStabilizerConfig,
-    EntropyRootDEQStabilizerConfig,
-    FilterConfig,
-    KBCStabilizerConfig,
-    MLPStabilizerConfig,
-    NativeDEQStabilizerConfig,
-    NumericStabilizer,
-    NumericStabilizerConfig,
-    PaperEntropyRootDEQStabilizerConfig,
-    PiecewiseStabilizerConfig,
-    StabilizerConfig,
-    StabilizerConfigBase,
-    SwinStabilizerConfig,
-    UNetStabilizerConfig,
-    ViTStabilizerConfig,
 )
-from neurde.solver.lbm.collide_step import CollideStep
-from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
+from neurde.solver.lbm.collide_step import (
+    CollideStep,
+)
+from neurde.solver.lbm.collisions.common.base_collision import (
+    BaseCollision,
+)
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     BaseStabilizer,
     LearnedStabilizer,
@@ -58,52 +99,40 @@ from neurde.solver.lbm.collisions.common.collision_registry import (
     list_collision_types,
     register_collision,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import (
-    STABILIZER_REGISTRY,
-    list_stabilizer_types,
-    register_stabilizer,
-)
 
 __all__ = [
     "BGKCollision",
     "BGKStabilizerConfig",
     "BaseCollision",
     "BaseStabilizer",
-    "CNNStabilizerConfig",
     "COLLISION_CONFIGS",
     "COLLISION_REGISTRY",
     "CollideStep",
     "CollisionConfig",
     "CollisionConfigBase",
+    "CorbettaCollision",
     "DEQSolverConfig",
-    "DEQStabilizerConfig",
     "EntropicBGKCollision",
-    "EntropicStabilizerConfig",
-    "EntropyLimiterStabilizerConfig",
-    "EntropyRootDEQStabilizerConfig",
+    "EntropicCNNCollision",
+    "EntropicDEQCollision",
+    "EntropicEntropyLimiterCollision",
+    "EntropicEntropyRootDEQCollision",
+    "EntropicMLPCollision",
+    "EntropicNativeDEQCollision",
+    "EntropicNewtonCollision",
+    "EntropicPaperEntropyRootDEQCollision",
+    "EntropicPiecewiseCollision",
+    "EntropicSwinCollision",
+    "EntropicUNetCollision",
+    "EntropicViTCollision",
     "FilterConfig",
+    "FullyLearnedCollision",
+    "KBCClosedFormCollision",
     "KBCCollision",
-    "KBCStabilizerConfig",
-    "LearnedCollisionConfig",
     "LearnedStabilizer",
-    "MLPStabilizerConfig",
     "MRTBasis",
     "MRTCollision",
-    "NUMERIC_STABILIZER_CONFIGS",
-    "NativeDEQStabilizerConfig",
-    "NumericStabilizer",
-    "NumericStabilizerConfig",
-    "PaperEntropyRootDEQStabilizerConfig",
-    "PiecewiseStabilizerConfig",
-    "STABILIZER_CONFIGS",
-    "STABILIZER_REGISTRY",
-    "StabilizerConfig",
-    "StabilizerConfigBase",
-    "SwinStabilizerConfig",
-    "UNetStabilizerConfig",
-    "ViTStabilizerConfig",
+    "NumericCollision",
     "list_collision_types",
-    "list_stabilizer_types",
     "register_collision",
-    "register_stabilizer",
 ]

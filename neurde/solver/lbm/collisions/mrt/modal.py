@@ -63,7 +63,8 @@ from typing import TYPE_CHECKING, Literal, cast, override
 import torch
 from torch import Tensor, nn
 
-from neurde.config.common.collision import MRTBasis, MRTCollision
+from neurde.config.collisions.common.moment_bases import MRTBasis
+from neurde.config.collisions.mrt.mrt import MRTCollision
 from neurde.solver.lbm.collisions.common.moment_bases import (
     MomentBasis,
     ProductHermite,

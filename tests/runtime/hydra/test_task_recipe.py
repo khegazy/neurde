@@ -127,12 +127,20 @@ def test_the_physics_and_the_model_fix_the_populations_a_case_does_not_author(
     [
         pytest.param("train_solver", [], ["F", "G"], id="both"),
         pytest.param(
-            "train_solver", ["~model.collision.F"], ["G"], id="the energy population"
+            "train_solver",
+            ["model.collision.populations=[G]"],
+            ["G"],
+            id="the energy population",
         ),
         pytest.param("eval_solver", [], ["F", "G"], id="eval"),
         pytest.param(
             "train_solver",
-            ["model=learned_closure_mlp_g", "+model.collision.G={hidden: [8]}"],
+            [
+                "model=learned_closure_mlp_g",
+                "+collision@model.collision=learned/corbetta",
+                "+model.collision.populations=[G]",
+                "model.collision.hidden=[8]",
+            ],
             ["Geq", "G"],
             id="a closure's equilibrium too",
         ),
@@ -145,7 +153,12 @@ def test_a_solver_run_scores_the_populations_whose_collision_the_model_learns(
     it, so a learned collision is scored on the population itself."""
     run_cfg = compose_case(
         "sod/subsonic",
-        ["model=corbetta", "++case.collision.stabilizer=null", *overrides],
+        [
+            "model=corbetta",
+            "collision@case.collision=bgk/bgk",
+            "~case.collision.scales",
+            *overrides,
+        ],
         task=task,
     )
     dataset = (

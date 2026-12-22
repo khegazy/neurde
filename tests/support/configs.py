@@ -12,33 +12,33 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import overload
 
+from neurde.config.collisions.common.base_collision import CollisionConfig
 from neurde.config.common.lattice import LatticeConfig
 from neurde.config.components.closure_base import ClosureConfig, ClosureConfigBase
-from neurde.config.components.stabilizer import StabilizerConfig
 from neurde.config.tagged_unions import validate_closure_config
 from neurde.config.tagged_unions import validate_physics_config as physics_config
 from pydantic import BaseModel, TypeAdapter
 from tests.support.assertions import narrow
 
-_STABILIZER = TypeAdapter(StabilizerConfig)
+_COLLISION = TypeAdapter(CollisionConfig)
 
 
 @overload
-def stabilizer_config(payload: Mapping[str, object]) -> StabilizerConfig: ...
+def collision_config(payload: Mapping[str, object]) -> CollisionConfig: ...
 
 
 @overload
-def stabilizer_config[T: BaseModel](
+def collision_config[T: BaseModel](
     payload: Mapping[str, object], kind: type[T]
 ) -> T: ...
 
 
-def stabilizer_config(
+def collision_config(
     payload: Mapping[str, object], kind: type[BaseModel] | None = None
-) -> StabilizerConfig | BaseModel:
-    """The concrete ``StabilizerConfig`` member a plain ``stabilizer:`` block names, as
+) -> CollisionConfig | BaseModel:
+    """The concrete ``CollisionConfig`` member a plain ``collision:`` block names, as
     a *kind* when the test needs that member's own fields."""
-    config = _STABILIZER.validate_python(payload)
+    config = _COLLISION.validate_python(payload)
     return config if kind is None else narrow(config, kind)
 
 
@@ -70,5 +70,5 @@ __all__ = [
     "lattice_config",
     "learned_closure_config",
     "physics_config",
-    "stabilizer_config",
+    "collision_config",
 ]

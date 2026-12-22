@@ -2022,9 +2022,9 @@
    "setup_collision": "(self, collision_config: CollisionConfigBase | None, stabilizer: BaseStabilizer[Any]) -> BaseCollision[Any]",
    "setup_eddy": "(self, eddy_config: EddyConfig | None) -> BaseEddyClosure | None",
    "setup_effective_viscosity": "(self, config: EffectiveViscosityConfig | None, site: CheckpointSite) -> EffectiveViscosity[Any] | None",
-   "setup_learned_collisions": "(self, configs: Mapping[str, LearnedCollisionConfig], site: CheckpointSite) -> ModuleDict",
+   "setup_learned_collisions": "(self, configs: Mapping[str, CorbettaCollision], site: CheckpointSite) -> ModuleDict",
    "setup_shock": "(self, shock_config: ShockConfig | None) -> ShockViscosity | None",
-   "setup_stabilizer": "(self, stabilizer_config: StabilizerConfig | None, site: CheckpointSite) -> BaseStabilizer[Any]",
+   "setup_stabilizer": "(self, collision_config: CollisionConfigBase | None, site: CheckpointSite) -> BaseStabilizer[Any]",
    "setup_transport": "(self, transport_config: LBMSolverConfig | None) -> StandardStream",
    "single_step_collide_advect": "(self, fields: Fields) -> Fields",
    "solver_variables": "classmethod(cls, physics_cls: type[BasePhysics[Any]], components: int) -> tuple[VariableSpec, ...]",
@@ -2210,6 +2210,29 @@
      ],
      "type": "object"
     },
+    "CollisionConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "method": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "DistRef": {
      "anyOf": [
       {
@@ -2219,62 +2242,6 @@
        "$ref": "#/$defs/CalculatorConfig"
       }
      ]
-    },
-    "LearnedCollisionConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "activation": {
-       "default": "relu",
-       "enum": [
-        "relu",
-        "gelu",
-        "tanh",
-        "selu"
-       ],
-       "type": "string"
-      },
-      "bias": {
-       "default": true,
-       "type": "boolean"
-      },
-      "correct": {
-       "default": true,
-       "type": "boolean"
-      },
-      "hidden": {
-       "default": [
-        50,
-        50,
-        50
-       ],
-       "items": {
-        "type": "integer"
-       },
-       "minItems": 1,
-       "type": "array"
-      },
-      "softmax": {
-       "default": false,
-       "type": "boolean"
-      },
-      "symmetrize": {
-       "default": true,
-       "type": "boolean"
-      }
-     },
-     "type": "object"
-    },
-    "StabilizerConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
     }
    },
    "additionalProperties": false,
@@ -2282,10 +2249,7 @@
     "collision": {
      "anyOf": [
       {
-       "additionalProperties": {
-        "$ref": "#/$defs/LearnedCollisionConfig"
-       },
-       "type": "object"
+       "$ref": "#/$defs/CollisionConfigBase"
       },
       {
        "type": "null"
@@ -2300,17 +2264,6 @@
         "$ref": "#/$defs/ClosureConfigBase"
        },
        "type": "object"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "stabilizer": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/StabilizerConfigBase"
       },
       {
        "type": "null"

@@ -392,7 +392,7 @@ def _get_data(
         logger=logger,
         **enrich_dataset_kwargs(ctx.run_cfg, body),
     )
-    stabilizer = ctx.run_cfg.stabilizer
+    stabilizer = ctx.run_cfg.collision
     if ctx.model_type == "stabilizer" and stabilizer is not None:
         require_recorded_derivatives(
             stabilizer,

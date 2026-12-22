@@ -32,8 +32,7 @@ PHYSICS = {
     "weakly_compressible": (
         "testing/minimal_weakly",
         [
-            "collision@case.collision=bgk",
-            "++case.collision.stabilizer=null",
+            "collision@case.collision=bgk/bgk",
             "case.physics.parameters.reynolds=5000",
         ],
     ),

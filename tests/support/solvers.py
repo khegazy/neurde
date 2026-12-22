@@ -487,13 +487,14 @@ def learned_stabilizer_overrides(
     *params* are the architecture's own fields (widths, depth, heads, ``alpha_min`` ...).
     """
     block: dict[str, object] = {
-        "type": stabilizer_type,
+        "type": "entropic",
+        "method": stabilizer_type,
         "input_dists": ["F"],
         "input_observables": ["density", "velocity"],
         **params,
     }
     body = ",".join(f"{key}: {flow_literal(val)}" for key, val in block.items())
-    return ("~model.stabilizer", f"+model.stabilizer={{{body}}}")
+    return ("~model.collision", f"+model.collision={{{body}}}")
 
 
 def solver_unit_moves(forward: Callable[[], object]) -> int:

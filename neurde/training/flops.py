@@ -21,14 +21,18 @@ from typing import TYPE_CHECKING, Any
 import torch.nn as nn
 from torch.nn.parallel import DistributedDataParallel
 
-from neurde.config.components.closure_base import ClosureConfig
-from neurde.config.components.stabilizer import (
-    DEQStabilizerConfig,
-    EntropyRootDEQStabilizerConfig,
-    MLPStabilizerConfig,
-    NativeDEQStabilizerConfig,
-    PaperEntropyRootDEQStabilizerConfig,
+from neurde.config.collisions.entropic.learned.deq import EntropicDEQCollision
+from neurde.config.collisions.entropic.learned.entropy_root_deq import (
+    EntropicEntropyRootDEQCollision,
 )
+from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
+from neurde.config.collisions.entropic.learned.native_deq import (
+    EntropicNativeDEQCollision,
+)
+from neurde.config.collisions.entropic.learned.paper_entropy_root_deq import (
+    EntropicPaperEntropyRootDEQCollision,
+)
+from neurde.config.components.closure_base import ClosureConfig
 from neurde.config.components.training import FlopEstimateConfig
 from neurde.equilibrium_closures.base_equilibrium import BaseEquilibrium
 from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
@@ -419,7 +423,7 @@ class TrainingFlopEstimator:
 
         cfg = core.model_config
         if isinstance(core, EntropyRootDEQ | PaperEntropyRootDEQ) and isinstance(
-            cfg, EntropyRootDEQStabilizerConfig | PaperEntropyRootDEQStabilizerConfig
+            cfg, EntropicEntropyRootDEQCollision | EntropicPaperEntropyRootDEQCollision
         ):
             # The module resolved the config's defaults when it was built.
             f = estimate_entropy_root_deq_forward_flops(
@@ -433,7 +437,7 @@ class TrainingFlopEstimator:
             components["stabilizer_entropy_root_deq"] = f
             return f, components
 
-        if isinstance(core, NativeDEQ) and isinstance(cfg, NativeDEQStabilizerConfig):
+        if isinstance(core, NativeDEQ) and isinstance(cfg, EntropicNativeDEQCollision):
             f = estimate_entropy_root_deq_forward_flops(
                 in_channels=core.input_feature_channels(),
                 hidden_dim=cfg.hidden_dim,
@@ -445,7 +449,7 @@ class TrainingFlopEstimator:
             components["stabilizer_native_deq"] = f
             return f, components
 
-        if isinstance(cfg, DEQStabilizerConfig):
+        if isinstance(cfg, EntropicDEQCollision):
             widths = list(cfg.layer_widths)
             in_ch = widths[0]
             if in_ch == -1:
@@ -463,7 +467,7 @@ class TrainingFlopEstimator:
             components["stabilizer_deq"] = f
             return f, components
 
-        if isinstance(cfg, MLPStabilizerConfig):
+        if isinstance(cfg, EntropicMLPCollision):
             widths = list(cfg.layer_widths)
             in_ch = widths[0]
             if in_ch == -1:

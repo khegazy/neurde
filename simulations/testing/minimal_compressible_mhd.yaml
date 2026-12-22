@@ -7,7 +7,7 @@
 
 defaults:
   - /physics: compressible_mhd
-  - /collision: bgk
+  - /collision: bgk/bgk
   - /lattice: d2q9
   - /forecast: short
 

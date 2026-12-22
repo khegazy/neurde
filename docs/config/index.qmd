@@ -77,7 +77,7 @@ configs/
   config.yaml                 # Hydra root: defaults list + runtime knobs
   task/                       # simulate, train_component, train_solver, eval, ...; task/<option>/ are the recipes (loop, loss terms, diagnostics) of a task option
   solver/ physics/ lattice/ boundary_conditions/   # what a case runs on (solver: lbm, surrogate, finite_volume_*)
-  collision/ collision/stabilizer/ collision/stabilizer/learned/   # the collision and the scale it relaxes with
+  collision/{bgk,mrt,entropic,kbc,learned}/                       # the collision, by type/method
   equilibrium_closure/learned/                                     # learned equilibrium closures
   subgrid/eddy/ subgrid/shock/ forcing/ conservation_monitor/   # opt-in closures, body forces, what a run monitors
   dataloader/ forecast/ sampling/           # dataset and forecast presets a recipe selects
@@ -354,11 +354,11 @@ one of the accessors of the run. Nothing builds a second copy:
   the lattice Boltzmann solver (`CaseConfig.solver` in `neurde/config/case_models.py`). The finite-volume knobs live in the same block ([the solver block](#the-solver-block)).
 - **Convection selector**: `apply_case_physics` resolves it on `case.physics.parameters.convection_velocity`
   at compose, so the identity hashes the resolved value.
-- **Closures and stabilizer are task-dependent.** Readers go through
-  `run_cfg.equilibrium_closures` and `run_cfg.stabilizer`. For `task=simulate` and `task=eval`,
-  they read `case.equilibrium_closure` and `case.collision.stabilizer`. For a
+- **Closures and collision are task-dependent.** Readers go through
+  `run_cfg.equilibrium_closures` and `run_cfg.collision`. For `task=simulate` and `task=eval`,
+  they read `case.equilibrium_closure` and `case.collision`. For a
   deploy task (training tasks and `eval` of a trained model), the run lays `model.equilibrium_closure` over
-  `case.equilibrium_closure` per population, and it uses `model.stabilizer`.
+  `case.equilibrium_closure` per population, and it uses `model.collision` when the model states one.
 - **Precision**: the root `precision` block (`run_cfg.precision`) is the one home. Nothing copies it.
 - **Normalization targets**: the home is the root `normalization` block (`run_cfg.normalization`).
 - **Surrogate**: it comes from the root `surrogate` group (not the case), which compose folds into `solver.model`. It requires `solver.type=surrogate`. For `train_surrogate`, compose creates `{"type": "fno"}` if the group is absent. The FNO model then supplies its defaults (`n_modes: 32`, `hidden_channels: 64`). Compose derives `n_dim` from `len(case.discretization.spatial.grid)`. The dataset reads the populations that `solver.model.dists` names and every observable, so a macroscopic surrogate (`dists: []`) reads no population. It can train on the rollout of a finite-volume case, which records none. The surrogate steps one recorded frame at a time, and the dataset gives it the time and the step count of each frame of the horizon, so a rollout thinned by `io.save_every_n` or taking a CFL step is a valid source. The network reads the time of its step as a Courant number through `time_conditioning` and `output: tendency` ([The time of a step](../learned-closures/windowed-surrogates.qmd#the-time-of-a-step)).
@@ -388,15 +388,15 @@ equilibrium_closure:
     input_observables: [density, velocity, temperature] # what the network is fed
 ```
 
-A model file is mostly a `defaults:` list that picks architecture fragments from `configs/equilibrium_closure/learned` and `configs/collision/stabilizer/learned`, plus the inputs the network reads. To add one, drop a YAML in `models/`. `tests/config/test_models.py` asks for a case on which the model trains.
+A model file is mostly a `defaults:` list that picks architecture fragments from `configs/equilibrium_closure/learned` and `configs/collision/entropic/learned`, plus the inputs the network reads. To add one, drop a YAML in `models/`. `tests/config/test_models.py` asks for a case on which the model trains.
 
-- **Simulate** runs the case's own numerics (`equilibrium_closure`, `collision.stabilizer`). `model=` does not apply.
-- **A task that deploys** (`train_component`, `train_solver`, `eval` of a trained model, `train_surrogate`) lays the model over the case per population. A model that learns only `G` keeps the numeric `F` of the case. A model with no stabilizer keeps the stabilizer of the case. A learned closure that states no `reference_equilibrium` takes the block of the numeric closure, with its settings.
-- **A task that trains** needs something to train. `train_component` with `target=closure` needs a closure (compose infers `task.population` from the single key of `model.equilibrium_closure`), with `target=collision` it needs a stabilizer, and `train_solver` needs either. Compose refuses the run otherwise. Compose also refuses a model that learns a population that its physics does not advect.
-- **A learned collision** (`model.collision.<label>`, `models/corbetta.yaml`) replaces the collision of the case for an unsigned scalar population (`F`, `G`). The replacement is the symmetric, conserving MLP [@Corbetta2023]. The case keeps its own numeric collision for the other populations, and `train_solver` trains the learned collision through the rollout. The network reads neither the relaxation time nor the scale of a stabilizer. Compose therefore refuses what acts through them: a stabilizer with a learned `F` (take it off with `++case.collision.stabilizer=null`), a forcing term, `case.subgrid.eddy`, `effective` or `shock`. The weights of the learned collision are `weights.collision_<label>` and `checkpoints/collision_<label>/`.
+- **Simulate** runs the case's own numerics (`equilibrium_closure`, `collision`). `model=` does not apply.
+- **A task that deploys** (`train_component`, `train_solver`, `eval` of a trained model, `train_surrogate`) lays the model over the case per population. A model that learns only `G` keeps the numeric `F` of the case. A model with no `collision` keeps the collision of the case, and a model that states one replaces it whole. A learned closure that states no `reference_equilibrium` takes the block of the numeric closure, with its settings.
+- **A task that trains** needs something to train. `train_component` with `target=closure` needs a closure (compose infers `task.population` from the single key of `model.equilibrium_closure`), with `target=collision` it needs a `model.collision`, and `train_solver` needs either. Compose refuses the run otherwise. Compose also refuses a model that learns a population that its physics does not advect.
+- **A learned collision** (`model.collision` with `type: learned`, `models/corbetta.yaml`) replaces the collision of the case for the unsigned scalar populations that its `populations` name (`F`, `G`). The replacement is the symmetric, conserving MLP [@Corbetta2023]. The case keeps its own numeric collision for the other populations, and `train_solver` trains the learned collision through the rollout. The network reads neither the relaxation time nor the scale of a stabilizer. Compose therefore refuses what acts through them: a learned `F` beside a population left to a case collision with a method (name every population in `model.collision.populations`, or take `collision@case.collision=bgk/bgk`), a forcing term, `case.subgrid.eddy`, `effective` or `shock`. The weights of the learned collision are `weights.collision_<label>` and `checkpoints/collision_<label>/`.
 - The case and the model are two choices, so the same model can run on any case whose physics it fits: `python -m neurde.apps.train case=<case> model=learned_closure_mlp_g task=train_component`. Tune a model with the usual overrides (`model.equilibrium_closure.G.method.coeff_layers=[...]`).
 
-Presets for the fragments live under `configs/equilibrium_closure/learned/` and `configs/collision/stabilizer/learned/` (`entropy_root_deq`, `mlp`, `mlp_simple`, …). The numeric closures have no presets: a case names their `type`. The numeric stabilizers live under `configs/collision/stabilizer/` (`entropic`, `piecewise`, `entropy_limiter`, `kbc`).
+Presets for the fragments live under `configs/equilibrium_closure/learned/` and `configs/collision/entropic/learned/` (`entropy_root_deq`, `mlp`, `mlp_departure`, …). The numeric closures have no presets: a case names their `type`. The numeric collisions of a case live under `configs/collision/` by type and method (`bgk/bgk`, `mrt/regularized`, `entropic/numeric/piecewise`, `kbc/numeric/closed_form`, …).
 
 Example (the Taylor-Green vortex at high Reynolds number, with reference data from a numeric stabilizer, training a learned DEQ):
 
@@ -449,7 +449,7 @@ One function, `rewrite_overrides` (`neurde/runtime/hydra/overrides.py`), turns w
 | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `optimizer.lr=1e-4`, `task.train.dataset.batch_size=7`, `data_tier=64`, `case.discretization.temporal.grid=100` | `++key=value`                                                                                                       | `++` sets a key whether or not the composed config has it (a preset lacking `scheduler.T_max`, a key built later). The run refuses a key that no model declares when it validates |
 | `io.save_every_n=5`, `runtime_logging.every_n=10`                                                               | `++case.<key>=value`                                                                                                | these blocks belong to the case, so the root spelling means `case.`                                                                                                               |
-| `collision=bgk`, `lattice=d2q16`, `conservation_monitor=open`                                                   | `collision@case.collision=bgk` (`+collision@case.collision=…` when the case file does not select that group itself) | Hydra composes a group that the case selects under `case`, and the case file says which                                                                                           |
+| `collision=bgk/bgk`, `lattice=d2q16`, `conservation_monitor=open`                                                   | `collision@case.collision=bgk/bgk` (`+collision@case.collision=…` when the case file does not select that group itself) | Hydra composes a group that the case selects under `case`, and the case file says which                                                                                           |
 | `task=…`, `launch=…`, `optimizer=muon`, `~key`, `hydra.*`, `--cfg job`                                          | unchanged                                                                                                           | the spelling of Hydra itself                                                                                                                                                      |
 
 You never write the prefixes yourself.
@@ -478,14 +478,14 @@ You attach a component preset (`collision`, `subgrid/eddy`, `forcing`, `equilibr
 
 | Situation                                              | Spelling                                                                                                                                    |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Group is in the case's `defaults:`                     | `collision@case.collision=bgk` replaces it                                                                                                  |
+| Group is in the case's `defaults:`                     | `collision@case.collision=bgk/bgk` replaces it                                                                                                  |
 | Group is not in the case                               | `+subgrid/eddy@case.subgrid.eddy=wale` appends it, and a `~` before it deletes what it adds                                                 |
 | Block already exists (forcing term, learned stabilizer) | `~case.physics.forcing_term`, then `+forcing@case.physics.forcing_term=<preset>`. A bare `+` merges into the block and fails `extra=forbid` |
 | Force-add of a group                                   | `++group@…` is unsupported. A key already in the schema takes `++key=value`                                                                 |
-| Package path                                           | must start with `case.`: `collision/stabilizer@collision.stabilizer` fails                                                                  |
+| Package path                                           | must start with `case.`: `collision@collision=bgk/bgk` fails                                                                                |
 | Inline structured value                                | Put a space after the colon (`+case.x={type: constant, force: [...]}`) and quote YAML-special words (`'off'`)                               |
 
-A preset that looks broken can be a preset that the physics refuses. Multipole sources and the `mrt`, `regularized`, `recursive_regularized`, `hrr`, `kbc` and `kbc_central` collisions refuse `testing/minimal` (acoustic). Subgrid closures need `testing/minimal_weakly`. Guo forcing needs BGK with the polynomial equilibrium (`collision@case.collision=bgk`, `++case.equilibrium_closure.F=polynomial`). `random_modes` forcing is weak-fluid only on the LBM, and the finite-volume step takes it on its three models. D2Q16 and D3Q64 have no exact streaming. Shallow water needs D2Q9.
+A preset that looks broken can be a preset that the physics refuses. Multipole sources and the `mrt/*` and `kbc/numeric/*` collisions refuse `testing/minimal` (acoustic). Subgrid closures need `testing/minimal_weakly`. Guo forcing needs BGK with the polynomial equilibrium (`collision@case.collision=bgk/bgk`, `++case.equilibrium_closure.F=polynomial`). `random_modes` forcing is weak-fluid only on the LBM, and the finite-volume step takes it on its three models. D2Q16 and D3Q64 have no exact streaming. Shallow water needs D2Q9.
 
 ## Sweeps and scaling campaigns
 

@@ -22,13 +22,13 @@ from neurde.calculators.registry import (
     default_config,
     register_calculator,
 )
+from neurde.config.collisions.entropic.learned.mlp import FilterConfig
 from neurde.config.components.calculators import (
     CALCULATOR_CONFIGS,
     CalculatorConfig,
     DistRef,
     NeqConfig,
 )
-from neurde.config.components.stabilizer import FilterConfig
 from neurde.fields import Fields
 from neurde.units.dimension import UnitDimension
 from neurde.units.quantities import DENSITY

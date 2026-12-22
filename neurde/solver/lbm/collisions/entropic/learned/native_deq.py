@@ -40,14 +40,16 @@ import torch.nn.functional as functional
 from torch import Tensor
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.entropic.learned.native_deq import (
+    EntropicNativeDEQCollision,
+)
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import NativeDEQStabilizerConfig
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     LearnedStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.entropic.learned.deq_jac import attach_jacobian_probe
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
     ACTIVATIONS,
@@ -192,8 +194,8 @@ class UpdateMap(nn.Module):
             return self.net[1:](h + injected).to(latent.dtype)
 
 
-@register_stabilizer("native_deq")
-class NativeDEQ(LearnedStabilizer[NativeDEQStabilizerConfig]):
+@register_collision("entropic", method="native_deq")
+class NativeDEQ(LearnedStabilizer[EntropicNativeDEQCollision]):
     """
     The entropy-root DEQ surrogate for the ELBM scale, on the native solver.
 
@@ -230,7 +232,7 @@ class NativeDEQ(LearnedStabilizer[NativeDEQStabilizerConfig]):
 
     def __init__(
         self,
-        model_config: NativeDEQStabilizerConfig,
+        model_config: EntropicNativeDEQCollision,
         lattice_config: LatticeConfig,
         lattice: Lattice | None = None,
         site: CheckpointSite = NO_CHECKPOINTS,

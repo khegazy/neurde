@@ -5,7 +5,8 @@ Entropic multi-relaxation (KBC) collision.
 
 The file holds the collision and its split of the departure. The stabilizer that
 sets ``gamma`` is in ``stabilizer.py``, so a learned model can replace it.
-``plugins.py`` registers the collision as ``KBC``.
+The class is not registered: the factory builds it for a block of ``type: KBC``, and the
+stabilizer registers under ``("KBC", "closed_form")``.
 
 The collision splits the populations of a cell into three parts. The conserved part is
 ``k``. The shear part ``s`` is the deviatoric stress. The part ``h`` carries every other
@@ -73,7 +74,8 @@ from typing import TYPE_CHECKING, override
 
 import torch
 
-from neurde.config.common.collision import KBCCollision, MRTBasis
+from neurde.config.collisions.common.moment_bases import MRTBasis
+from neurde.config.collisions.kbc.kbc import KBCCollision
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.kinetic.populations import Relaxes
@@ -81,7 +83,6 @@ from neurde.lattice import Lattice
 from neurde.simulation.flop_formulas import bgk_collision_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.common.moment_bases import (
     ProductHermite,
     product_hermite,
@@ -134,7 +135,6 @@ def shear_modes(lattice: Lattice) -> tuple[ProductHermite, list[int], torch.Tens
     return hermite, rows, deviator
 
 
-@register_collision("KBC")
 class KBC(BaseCollision[KBCCollision]):
     """
     The KBC collision of the single isothermal population.

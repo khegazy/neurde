@@ -19,7 +19,7 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 import torch
-from neurde.config.common.collision import MRTCollision
+from neurde.config.collisions.mrt.mrt import MRTCollision
 from neurde.lattice import Lattice
 from neurde.solver.lbm.collisions.mrt.modal import ModalRelaxation
 from numpy.polynomial import hermite_e

@@ -1,0 +1,14 @@
+# ViT stabilizer — vision transformer with patch embedding.
+#
+# Forward inputs: declare on the model's ``collision`` block (``models/<name>.yaml``).
+#
+# Selected via: defaults: [/collision@collision: entropic/learned/vit]
+type: entropic
+method: vit
+in_channels: -1
+patch_size: 8
+embed_dim: 32
+depth: 2
+num_heads: 2
+mlp_dim: 64
+dropout: 0.1

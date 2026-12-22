@@ -41,14 +41,16 @@ from torch import Tensor
 from torchdeq import get_deq
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.entropic.learned.entropy_root_deq import (
+    EntropicEntropyRootDEQCollision,
+)
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import EntropyRootDEQStabilizerConfig
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     LearnedStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.entropic.learned.deq_jac import attach_jacobian_probe
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
     ACTIVATIONS,
@@ -182,8 +184,8 @@ class UpdateBlock(nn.Module):
         return (1.0 - self.damping) * state_model + self.damping * candidate
 
 
-@register_stabilizer("entropy_root_deq")
-class EntropyRootDEQ(LearnedStabilizer[EntropyRootDEQStabilizerConfig]):
+@register_collision("entropic", method="entropy_root_deq")
+class EntropyRootDEQ(LearnedStabilizer[EntropicEntropyRootDEQCollision]):
     """
     The entropy-root DEQ surrogate for the ELBM ``stability_scale``.
 
@@ -231,7 +233,7 @@ class EntropyRootDEQ(LearnedStabilizer[EntropyRootDEQStabilizerConfig]):
 
     def __init__(
         self,
-        model_config: EntropyRootDEQStabilizerConfig,
+        model_config: EntropicEntropyRootDEQCollision,
         lattice_config: LatticeConfig,
         lattice: Lattice | None = None,
         site: CheckpointSite = NO_CHECKPOINTS,

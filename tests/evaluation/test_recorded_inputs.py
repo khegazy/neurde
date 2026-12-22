@@ -70,7 +70,7 @@ def test_a_stabilizer_that_reads_vorticity_is_refused_on_a_rollout_without_it(
 
     with pytest.raises(
         ValueError,
-        match=r"stabilizer model \(entropy_root_deq\).*reads \['vorticity'\]",
+        match=r"stabilizer model \(entropic, entropy_root_deq\).*reads \['vorticity'\]",
     ):
         _eval(tmp_path, weights)
 

@@ -3,7 +3,7 @@
 """
 Define BaseStabilizer and LearnedStabilizer, the base classes of the stabilizers.
 
-Every numeric and learned stabilizer subclasses them, and ``stabilizer_registry.py``
+Every numeric and learned stabilizer subclasses them, and ``collision_registry.py``
 imports :class:`BaseStabilizer`. They sit in ``common/`` because no one family owns them.
 """
 
@@ -22,11 +22,9 @@ from neurde.calculators import ChannelDims
 from neurde.checkpoints.component import ComponentCheckpoints
 from neurde.checkpoints.interface import component_interface
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.common.base_collision import CollisionConfigBase
+from neurde.config.collisions.entropic.entropic import LearnedStabilizerConfig
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import (
-    LearnedStabilizerConfig,
-    StabilizerConfigBase,
-)
 from neurde.context.precision import PrecisionPolicy
 from neurde.fields import Fields
 from neurde.fields.variables.catalog import VariableCatalog
@@ -51,7 +49,7 @@ if TYPE_CHECKING:
     from neurde.logging import NeurdeProcessLog
 
 
-class BaseStabilizer[ConfigT: StabilizerConfigBase | LearnedStabilizerConfig](
+class BaseStabilizer[ConfigT: CollisionConfigBase | LearnedStabilizerConfig](
     ReadsVariables, Normalize
 ):
     """

@@ -38,7 +38,7 @@ def overrides(
     step: float,
     *,
     reynolds: float = 100.0,
-    collision: str = "bgk",
+    collision: str = "bgk/bgk",
     sigma: float | None = None,
 ) -> tuple[str, ...]:
     """A level of the box on *cells* of the size *cell* and step *step*: the same fluid
@@ -50,7 +50,6 @@ def overrides(
         "++case.units.characteristic_scales.temperature=300.0",
         f"collision@case.collision={collision}",
         *(() if sigma is None else (f"++case.collision.sigma={sigma}",)),
-        "++case.collision.stabilizer=null",
         f"++case.physics.parameters.reynolds={reynolds}",
         f"++case.physics.parameters.reference.length={LENGTH}",
         f"++case.discretization.spatial={{grid: {list(cells)}, resolution: {cell}}}",
@@ -88,7 +87,7 @@ def lbm_levels(
     patch: Patch = PATCH,
     *,
     reynolds: float = 100.0,
-    collision: str = "bgk",
+    collision: str = "bgk/bgk",
     sigma: float | None = None,
 ) -> Levels:
     """

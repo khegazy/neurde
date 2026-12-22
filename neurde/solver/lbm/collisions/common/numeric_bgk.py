@@ -1,9 +1,9 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold NumericBGK, the stabilizer of plain BGK, registered as ``bgk``.
+Hold NumericBGK, the stabilizer of plain BGK.
 
-``collisions/__init__.py`` builds it when the stabilizer config is ``None``. The LBM
+``collisions/__init__.py`` builds it for a collision block with no method. The LBM
 solver tests for it, to tell a stabilizer that reads the population. The file sits in
 ``common/`` beside ``base_stabilizer.py`` because it belongs to no family.
 ``collisions/plugins.py`` does not import it.
@@ -21,7 +21,6 @@ from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     BaseStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
 
 if TYPE_CHECKING:
     from neurde.context.context import NeurdeContext
@@ -29,7 +28,6 @@ if TYPE_CHECKING:
     from neurde.logging import NeurdeProcessLog
 
 
-@register_stabilizer("bgk")
 class NumericBGK(BaseStabilizer[BGKStabilizerConfig]):
     """
     The scale of plain BGK, ``alpha = 2`` in every cell.

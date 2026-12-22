@@ -32,14 +32,12 @@ import torch
 
 from neurde.calculators.stencil import LatticeStencil, SpatialDerivativeHost
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
-from neurde.config.common.collision import CollisionConfigBase, MRTCollision
+from neurde.config.collisions.common.base_collision import CollisionConfigBase
+from neurde.config.collisions.learned.corbetta import CorbettaCollision
+from neurde.config.collisions.mrt.mrt import MRTCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.learned_collision import (
-    LearnedCollisionConfig,
-    learned_collision_name,
-)
+from neurde.config.components.learned_collision import learned_collision_name
 from neurde.config.components.solver import LBMSolverConfig
-from neurde.config.components.stabilizer import StabilizerConfig
 from neurde.config.components.subgrid import (
     EddyConfig,
     EffectiveViscosityConfig,
@@ -226,8 +224,14 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
                 f"case {case.id!r} states no equilibrium closure: LBMSolver needs one "
                 "for each population (case.equilibrium_closure)"
             )
-        stabilizer_config = run_cfg.stabilizer
         learned_collision_configs = run_cfg.learned_collisions
+        # A learned collision relaxes the populations it names beside the case's
+        # collision, which relaxes the others; every other run relaxes by its own block.
+        collision_config = (
+            case.collision
+            if learned_collision_configs is not None
+            else run_cfg.collision
+        )
         self.forcing_application = "guo"
         self.forcing_term = None
         self.seed_unwritten = False
@@ -272,11 +276,11 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
 
         self.obstacles.build_walls()
 
-        stabilizer = self.setup_stabilizer(stabilizer_config, site.child("stabilizer"))
+        stabilizer = self.setup_stabilizer(collision_config, site.child("stabilizer"))
         effective_viscosity = self.setup_effective_viscosity(
             case.subgrid.effective, site.child("effective_viscosity")
         )
-        self.collision = self.setup_collision(case.collision, stabilizer)
+        self.collision = self.setup_collision(collision_config, stabilizer)
         self.collision.declare_units(context)
         self.learned_collisions = self.setup_learned_collisions(
             learned_collision_configs or {}, site
@@ -298,7 +302,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
             # solver was built with.
             model_config={
                 "equilibrium_closures": to_plain_value(closure_configs),
-                "stabilizer": to_plain_value(stabilizer_config),
+                "stabilizer": to_plain_value(collision_config),
                 "collision": to_plain_value(learned_collision_configs),
                 "effective_viscosity": to_plain_value(case.subgrid.effective),
             },
@@ -877,21 +881,22 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
 
     def setup_stabilizer(
         self,
-        stabilizer_config: StabilizerConfig | None,
+        collision_config: CollisionConfigBase | None,
         site: CheckpointSite,
     ) -> BaseStabilizer[Any]:
         """
         Build the stabilizer of the collision.
 
         Args:
-            stabilizer_config: The stabilizer. None builds ``NumericBGK``.
+            collision_config: The collision block, whose ``(type, method)`` names the
+                stabilizer. A block with no method, or None, builds ``NumericBGK``.
             site: Where a learned model keeps its checkpoints.
 
         Returns:
             The stabilizer.
         """
         return get_stabilizer(
-            stabilizer_config=stabilizer_config,
+            collision_config=collision_config,
             lattice_config=self.lattice_config,
             logger=self.logger,
             lattice=self.lattice,
@@ -968,7 +973,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
 
     def setup_learned_collisions(
         self,
-        configs: Mapping[str, LearnedCollisionConfig],
+        configs: Mapping[str, CorbettaCollision],
         site: CheckpointSite,
     ) -> torch.nn.ModuleDict:
         """

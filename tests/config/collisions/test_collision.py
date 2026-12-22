@@ -1,0 +1,269 @@
+# Copyright (c) 2025-2026 The Neurde authors
+# SPDX-License-Identifier: Apache-2.0
+"""The collision configs (`neurde.config.collisions`): one model per ``(type, method)``,
+which holds the keys its collision reads and refuses the others."""
+
+from __future__ import annotations
+
+import pytest
+from neurde.calculators import registry
+from neurde.config.collisions.bgk.bgk import BGKCollision
+from neurde.config.collisions.common.base_collision import COLLISION_CONFIGS
+from neurde.config.collisions.entropic.learned.cnn import EntropicCNNCollision
+from neurde.config.collisions.entropic.learned.deq import EntropicDEQCollision
+from neurde.config.collisions.entropic.learned.entropy_root_deq import (
+    EntropicEntropyRootDEQCollision,
+)
+from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
+from neurde.config.collisions.entropic.numeric.entropy_limiter import (
+    EntropicEntropyLimiterCollision,
+)
+from neurde.config.collisions.entropic.numeric.newton import EntropicNewtonCollision
+from neurde.config.collisions.entropic.numeric.piecewise import (
+    EntropicPiecewiseCollision,
+)
+from neurde.config.collisions.kbc.numeric.closed_form import KBCClosedFormCollision
+from neurde.config.collisions.learned.corbetta import CorbettaCollision
+from neurde.config.collisions.mrt.mrt import MRTCollision
+from neurde.config.plugins import ensure_package_plugins
+from neurde.solver.lbm.collisions.common.collision_registry import COLLISION_REGISTRY
+from pydantic import ValidationError
+from tests.support.cases import compose_case
+from tests.support.configs import collision_config
+
+NEWTON = {"type": "entropic", "method": "newton", "input_dists": ["F", "Feq"]}
+FILTER = {"function": {"type": "neq", "variations": ["L2"]}, "cutoff": 1e-3}
+"""A ``filter_config`` block that the entropic ``mlp`` method accepts."""
+
+UNFILTERED: dict[str, dict[str, object]] = {
+    "piecewise": {
+        "type": "entropic",
+        "method": "piecewise",
+        "tolerances": [1e-3],
+        "scales": [2.0],
+        "input_dists": ["F", "Feq"],
+    },
+    "entropy_limiter": {
+        "type": "entropic",
+        "method": "entropy_limiter",
+        "mode": "trim",
+        "input_dists": ["F", "Feq"],
+    },
+    "newton": NEWTON,
+    "closed_form": {"type": "KBC", "method": "closed_form", "basis": "hermite"},
+    "bgk": {"type": "BGK"},
+    "cnn": {
+        "type": "entropic",
+        "method": "cnn",
+        "conv_filters": [-1, 4],
+        "conv_kernels": 3,
+        "mlp_widths": [4, 1],
+    },
+    "deq": {"type": "entropic", "method": "deq", "layer_widths": [-1, 4, 1]},
+    "entropy_root_deq": {"type": "entropic", "method": "entropy_root_deq"},
+    "paper_entropy_root_deq": {"type": "entropic", "method": "paper_entropy_root_deq"},
+}
+"""One valid block of each collision that has no filter, by name."""
+
+
+def mlp(**fields: object) -> dict[str, object]:
+    """A block of the entropic MLP with *fields*."""
+    return {"type": "entropic", "method": "mlp", "layer_widths": [-1, 4, 1], **fields}
+
+
+def test_every_collision_config_has_its_class_and_the_class_its_config() -> None:
+    ensure_package_plugins("neurde.solver.lbm.collisions")
+
+    assert set(COLLISION_CONFIGS.models) == set(COLLISION_REGISTRY)
+
+
+@pytest.mark.parametrize(
+    ("block", "model"),
+    [
+        ({"type": "BGK"}, BGKCollision),
+        ({"type": "MRT", "basis": "orthogonal"}, MRTCollision),
+        (NEWTON, EntropicNewtonCollision),
+        (UNFILTERED["piecewise"], EntropicPiecewiseCollision),
+        (UNFILTERED["entropy_limiter"], EntropicEntropyLimiterCollision),
+        (UNFILTERED["closed_form"], KBCClosedFormCollision),
+        (mlp(), EntropicMLPCollision),
+        (
+            {"type": "learned", "method": "corbetta", "populations": ["F"]},
+            CorbettaCollision,
+        ),
+    ],
+)
+def test_a_type_and_a_method_select_the_model_of_their_collision(
+    block: dict[str, object], model: type
+) -> None:
+    assert type(COLLISION_CONFIGS.validate(block)) is model
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        {"type": "BGK", "basis": "hermite"},
+        {"type": "BGK", "ghost_rate": 1.0},
+        {**NEWTON, "sigma": 0.9},
+        {**UNFILTERED["closed_form"], "rates": {"e": 1.5}},
+        {**UNFILTERED["closed_form"], "basis": "orthogonal"},
+        {"type": "KBC", "method": "closed_form"},
+        {"type": "MRT"},
+    ],
+)
+def test_a_collision_refuses_a_key_it_does_not_read_and_needs_the_one_it_reads(
+    block: dict[str, object],
+) -> None:
+    with pytest.raises(ValidationError):
+        COLLISION_CONFIGS.validate(block)
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        {"type": "KBC", "method": "newton", "basis": "hermite", "input_dists": ["F"]},
+        {"type": "entropic", "method": "closed_form", "basis": "hermite"},
+        {"type": "BGK", "method": "newton"},
+    ],
+)
+def test_a_method_of_another_collision_is_refused(block: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match=repr(block["method"])):
+        COLLISION_CONFIGS.validate(block)
+
+
+@pytest.mark.parametrize("family", ["entropic", "KBC"])
+def test_an_entropic_or_kbc_block_with_no_method_is_refused(family: str) -> None:
+    with pytest.raises(ValueError, match=rf"\('{family}', None\)"):
+        COLLISION_CONFIGS.validate({"type": family, "basis": "hermite"})
+
+
+def test_a_case_refuses_a_learned_method() -> None:
+    with pytest.raises(ValueError, match="numeric collision"):
+        compose_case(
+            "testing/minimal_weakly", ["collision@case.collision=entropic/learned/mlp"]
+        )
+
+
+@pytest.mark.parametrize("kind", UNFILTERED)
+def test_a_collision_that_acts_in_every_cell_refuses_a_filter(kind: str) -> None:
+    """
+    Only the entropic MLP reads a filter.
+
+    Any other model would ignore the key, so it refuses it.
+    """
+    block = UNFILTERED[kind]
+    collision_config(block)
+
+    with pytest.raises(ValidationError, match="filter_config"):
+        collision_config({**block, "filter_config": FILTER})
+
+
+@pytest.mark.parametrize("kind", ["piecewise", "entropy_limiter", "newton"])
+def test_a_numeric_method_states_the_populations_it_reads(kind: str) -> None:
+    """
+    The model reads ``F`` and ``Feq``, which it cannot guess.
+
+    A block without ``input_dists`` is refused where it is validated, not by an
+    ``assert`` when the model is built.
+    """
+    block = dict(UNFILTERED[kind])
+    collision_config(block)
+    del block["input_dists"]
+
+    with pytest.raises(ValidationError, match="input_dists"):
+        collision_config(block)
+
+
+def test_the_mlp_states_the_filter_that_it_reads() -> None:
+    config = collision_config(mlp(filter_config=FILTER), kind=EntropicMLPCollision)
+
+    assert config.filter_config is not None
+    assert config.filter_config.cutoff == 1e-3
+
+
+DIFFERENTIATING = sorted(
+    label
+    for label, calc in registry.CALCULATOR_REGISTRY.items()
+    if calc.Config.differentiates
+)
+"""The tags of the calculators that take a spatial derivative."""
+
+
+def test_the_registry_has_calculators_that_differentiate() -> None:
+    """The parametrized refusal below runs over at least the curl and the divergence."""
+    assert {"vorticity", "dilatation"} <= set(DIFFERENTIATING)
+
+
+@pytest.mark.parametrize("label", DIFFERENTIATING)
+def test_a_filter_refuses_a_calculator_that_needs_a_grid(label: str) -> None:
+    """The filter runs in a model with no grid, so a derivative would fail."""
+    block = mlp(filter_config={"function": {"type": label}, "cutoff": 1e-3})
+
+    with pytest.raises(ValidationError, match=f"{label}.*no grid"):
+        collision_config(block)
+
+
+def test_the_filter_does_not_make_a_checkpoint_incompatible() -> None:
+    """Where the MLP runs does not change the function of its weights."""
+    assert "filter_config" in EntropicMLPCollision.INTERFACE_EXEMPT
+
+
+@pytest.mark.parametrize(
+    ("block", "key"),
+    [
+        (mlp(), "normalize"),
+        (UNFILTERED["cnn"], "conv_normalize"),
+        (UNFILTERED["cnn"], "mlp_normalize"),
+    ],
+)
+def test_a_network_refuses_the_normalization_that_it_cannot_build(
+    block: dict[str, object], key: str
+) -> None:
+    """A network states no normalization, since it has no layer that could build one."""
+    with pytest.raises(ValidationError, match=key):
+        collision_config({**block, key: True})
+
+
+@pytest.mark.parametrize("kind", ["deq", "entropy_root_deq"])
+def test_the_deq_methods_refuse_an_activation_they_do_not_have(kind: str) -> None:
+    """An unknown name fails at validation and does not become ``relu``."""
+    with pytest.raises(ValidationError, match="activation"):
+        collision_config({**UNFILTERED[kind], "activation": "swish"})
+
+
+@pytest.mark.parametrize("activation", ["relu", "gelu", "silu", "tanh"])
+def test_the_deq_methods_take_every_activation_of_the_entropy_root_models(
+    activation: str,
+) -> None:
+    deq = collision_config(
+        {**UNFILTERED["deq"], "activation": activation}, kind=EntropicDEQCollision
+    )
+    root = collision_config(
+        {**UNFILTERED["entropy_root_deq"], "activation": activation},
+        kind=EntropicEntropyRootDEQCollision,
+    )
+
+    assert deq.activation == root.activation == activation
+
+
+def test_the_cnn_has_no_normalization_field() -> None:
+    assert not {"conv_normalize", "mlp_normalize"} & set(
+        EntropicCNNCollision.model_fields
+    )
+
+
+def test_a_swap_of_a_case_collision_keeps_the_keys_its_body_sets_and_is_refused() -> (
+    None
+):
+    """
+    The body of ``sod/subsonic`` tunes ``case.collision.scales`` over its preset.
+
+    Hydra merges the body onto whichever preset is chosen, so a swap to BGK that does
+    not delete ``scales`` is refused, and the message names the key.
+    """
+    with pytest.raises(ValueError, match="scales"):
+        compose_case("sod/subsonic", ["collision@case.collision=bgk/bgk"])
+
+    compose_case(
+        "sod/subsonic", ["collision@case.collision=bgk/bgk", "~case.collision.scales"]
+    )

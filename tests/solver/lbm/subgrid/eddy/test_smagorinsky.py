@@ -218,8 +218,7 @@ def shear_wave_amplitudes(*overrides: str) -> tuple[float, float, float]:
         f"case.discretization.spatial.grid=[{N},{N}]",
         f"case.discretization.temporal.grid={STEPS}",
         f"++case.physics.parameters.reynolds={REYNOLDS}",
-        "++case.collision.stabilizer=null",
-        "collision@case.collision=bgk",
+        "collision@case.collision=bgk/bgk",
         *overrides,
     )
     solver = kinetic_solver_of(solver)
@@ -308,14 +307,13 @@ def test_a_shear_wave_decays_as_the_filtered_equation_says() -> None:
 
 
 @pytest.mark.parametrize(
-    "collision", ["bgk", "regularized", "recursive_regularized", "mrt"]
+    "collision", ["bgk/bgk", "mrt/regularized", "mrt/recursive_regularized", "mrt/mrt"]
 )
 def test_every_collision_carries_the_closure(collision: str) -> None:
     solver = fresh_solver_for(
         "testing/minimal_weakly",
         f"case.discretization.spatial.grid=[{N},{N}]",
         "case.discretization.temporal.grid=60",
-        "++case.collision.stabilizer=null",
         f"collision@case.collision={collision}",
         "+subgrid/eddy@case.subgrid.eddy=smagorinsky",
     )
@@ -353,8 +351,7 @@ def test_the_closure_keeps_the_delivery_of_a_population_source() -> None:
     solver = fresh_solver_for(
         "testing/minimal_weakly",
         f"case.discretization.spatial.grid=[{grid},{grid}]",
-        "collision@case.collision=bgk",
-        "++case.collision.stabilizer=null",
+        "collision@case.collision=bgk/bgk",
         "+subgrid/eddy@case.subgrid.eddy=smagorinsky",
         "++case.subgrid.eddy.constant=0.5",
     )

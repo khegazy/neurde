@@ -183,7 +183,7 @@ def test_a_physical_mhd_case_relaxes_at_its_lattice_times_from_the_build() -> No
     )
 
 
-@pytest.mark.parametrize("collision", ["bgk", "mrt", "regularized"])
+@pytest.mark.parametrize("collision", ["bgk/bgk", "mrt/mrt", "mrt/regularized"])
 def test_magnetic_mode_decay_recovers_resistivity(collision: str) -> None:
     """Under every collision that relaxes the vector population ``Gmag`` one component
     at a time: the first-moment modes carry the resistivity at ``tau_G``, and the modes
@@ -397,7 +397,7 @@ def test_a_collision_that_needs_a_mass_like_population_is_refused_for_a_field() 
     finite)."""
     with pytest.raises(ValueError, match="vector population"):
         fresh_solver_for(
-            "testing/minimal_mhd", "collision@case.collision=recursive_regularized"
+            "testing/minimal_mhd", "collision@case.collision=mrt/recursive_regularized"
         )
 
 

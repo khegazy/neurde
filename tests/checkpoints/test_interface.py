@@ -135,7 +135,7 @@ def test_a_setting_that_leaves_the_function_alone_is_not_compared(
     )
     _, other = trainer_for(
         "testing/minimal_stabilizer",
-        "model.stabilizer.front_end.fit_batches=2",
+        "model.collision.front_end.fit_batches=2",
         task="train_collision",
         tmp_path=tmp_path / "other",
     )
@@ -157,7 +157,7 @@ def test_a_stabilizer_checkpoint_is_refused_under_another_front_end(
     )
     _, other = trainer_for(
         "testing/minimal_stabilizer",
-        "model.stabilizer.front_end.transform=none",
+        "model.collision.front_end.transform=none",
         task="train_collision",
         tmp_path=tmp_path / "other",
     )

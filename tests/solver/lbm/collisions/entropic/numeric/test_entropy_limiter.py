@@ -18,8 +18,8 @@ def stabilizer_model(block: str):
     """The model *block* configures on a box with open faces."""
     model = stabilizer_for(
         "testing/minimal_compressible",
-        "++case.collision.stabilizer=null",
-        f"++case.collision.stabilizer={block}",
+        "++case.collision=null",
+        f"++case.collision={block}",
         task="simulate",
         grid=(N, N),
     )
@@ -35,7 +35,7 @@ def applied_time_scale(fields: Fields) -> torch.Tensor:
 def limiter(mode: str, **params: object):
     body = ", ".join(f"{key}: {value}" for key, value in params.items())
     return stabilizer_model(
-        f"{{type: entropy_limiter, mode: {mode}, input_dists: [F, Feq], {body}}}"
+        f"{{type: entropic, method: entropy_limiter, mode: {mode}, input_dists: [F, Feq], {body}}}"
     )
 
 
@@ -125,12 +125,14 @@ def test_the_stabilizer_is_told_which_axes_of_the_domain_wrap(
     """A model that reads a cell's neighbours (the limiter's median) wraps or stops at
     the domain's faces as the case's boundary conditions say; the collision hands it
     that."""
-    block = "{type: entropy_limiter, mode: trim, input_dists: [F, Feq]}"
+    block = (
+        "{type: entropic, method: entropy_limiter, mode: trim, input_dists: [F, Feq]}"
+    )
     solver = lbm_solver(
         fresh_solver_for(
             "testing/minimal_compressible",
-            "++case.collision.stabilizer=null",
-            f"++case.collision.stabilizer={block}",
+            "++case.collision=null",
+            f"++case.collision={block}",
             *overrides,
         )
     )

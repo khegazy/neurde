@@ -46,11 +46,11 @@ The closure is a preset that you add to a case (`subgrid/eddy` is in no case's d
 
 ```bash
 python -m neurde.apps.simulate case=<group>/<case> \
-  collision@case.collision=regularized +subgrid/eddy@case.subgrid.eddy=smagorinsky \
+  collision@case.collision=mrt/regularized +subgrid/eddy@case.subgrid.eddy=smagorinsky \
   ++case.subgrid.eddy.constant=0.15
 ```
 
-A case that ships an entropic stabilizer also needs `++case.collision.stabilizer=null` with `regularized`.
+The swap replaces the case's whole collision block, an entropic method included.
 
 ### When it is the right closure
 
@@ -369,10 +369,10 @@ dissipation are in units of $U_0^2$ and $U_0^3 k_0$.
 
 **Runs.** The runs use $N = 32, 64, 128$ to $t^* = 20$ (1764, 3529 and 7057 steps), $\mathrm{Ma} = 0.1$, float64, and a frame every
 $0.25\,t^*$. The collisions without a closure are BGK, regularized, recursive regularized, entropic, KBC and KBC central
-(`collision/stabilizer@case.collision.stabilizer=kbc`). The closures on `regularized` are Smagorinsky ($0.02$–$0.17$), WALE
+(`collision@case.collision=kbc/numeric/closed_form` and `kbc/numeric/closed_form_central`). The closures on `regularized` are Smagorinsky ($0.02$–$0.17$), WALE
 ($0.1$–$0.7$), Vreman ($0.05$–$0.39$), $\sigma$ ($0.5$–$1.7$) and DGSM ($\alpha^2 = 4$–$20$). The closures on BGK have one or two
 constants each: Smagorinsky $0.1$ and $0.17$, WALE $0.5$, Vreman $0.26$, $\sigma$ $1.5$, DGSM $\alpha^2 = 4$ and $7$.
-The other collisions use `++case.equilibrium_closure.F=polynomial` and no stabilizer (`++case.collision.stabilizer=null` where the case ships one).
+The other collisions use `++case.equilibrium_closure.F=polynomial` and a collision with no method (`collision@case.collision=bgk/bgk` and the other swaps).
 The entropic and KBC runs keep the case's entropic closure. The sweep set the DGSM's $\alpha$ through a scratch hook, not a config field.
 
 **Measures**, all against the DNS in the same units:

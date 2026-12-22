@@ -1,0 +1,18 @@
+# MLP stabilizer.
+#
+# Forward inputs: declare on the model's ``collision`` block (``models/<name>.yaml``).
+#
+# Selected via: defaults: [/collision@collision: entropic/learned/mlp]
+type: entropic
+method: mlp
+layer_widths:
+  - -1
+  - 64
+  - 128
+  - 256
+  - 256
+  - 128
+  - 32
+  - 1
+alpha_min: 1.0
+alpha_max: 3.0

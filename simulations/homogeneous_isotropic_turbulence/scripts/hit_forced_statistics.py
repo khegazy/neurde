@@ -149,10 +149,7 @@ def build(
         "++case.equilibrium_closure.F=polynomial",
     ]
     if args.collision == "bgk":
-        overrides += [
-            "collision@case.collision=bgk",
-            "++case.collision.stabilizer=null",
-        ]
+        overrides += ["collision@case.collision=bgk/bgk"]
     if args.forcing == "linear":
         overrides += [
             "+case.physics.forcing_term.type=linear",

@@ -98,8 +98,8 @@ Cases in 3D: `sod/finite_volume_3d`, `isentropic_vortex/finite_volume_3d`, `obli
 
 | Feature                                                             | Options                                                                                                                                  |
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Collisions (`collision`)                                            | `bgk`, `entropic_bgk`, `mrt`, `regularized`, `recursive_regularized`, `hrr`, `kbc`, `kbc_central`                                        |
-| Stabilizers (`collision/stabilizer`)                                | `entropic`, `entropy_limiter`, `kbc`, `piecewise`, `learned`                                                                             |
+| Collisions (`collision`)                                            | `bgk/bgk`, `mrt/{mrt,regularized,recursive_regularized,hrr}`, `entropic/numeric/{newton,piecewise,entropy_limiter}`, `kbc/numeric/{closed_form,closed_form_central}` |
+| Learned collisions (`collision`, in a model)                        | `entropic/learned/{mlp,cnn,unet,swin,vit,deq,...}`, `learned/corbetta`                                                                   |
 | Numeric equilibria (`equilibrium_closure`)                          | `polynomial`, `extended`, `levermore`, `levermore_isothermal`, `entropic`, `flux_mass`, `flux_momentum`, `flux_energy`, `mhd_f`, `mhd_g` |
 | Learned equilibria, learned closure (`equilibrium_closure/learned`) | `mlp_exponential`, `cnn_lambda`, `vit_lambda`, and variants for compressible flow and MHD                                                |
 

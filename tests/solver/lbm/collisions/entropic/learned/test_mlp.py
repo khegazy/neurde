@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import pytest
 import torch
+from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import MLPStabilizerConfig
 from neurde.fields import Fields
 from neurde.logging import NeurdeProcessLog
 from neurde.solver.lbm.collisions.entropic.learned.mlp import MLP
 from tests.support.assertions import present
-from tests.support.configs import stabilizer_config
+from tests.support.configs import collision_config
 from tests.support.contexts import grid_context
 from tests.support.externals import ddp_wrapped, single_rank_process_group
 from tests.support.fields import (
@@ -34,8 +34,8 @@ SWE = "testing/minimal_swe"
 def mlp_over(*observables: str) -> tuple[str, ...]:
     """Overrides that make a case's trained stabilizer a small MLP on *observables*."""
     return (
-        "~model.stabilizer",
-        "+model.stabilizer={type: mlp, input_dists: [], input_observables: "
+        "~model.collision",
+        "+model.collision={type: entropic, method: mlp, input_dists: [], input_observables: "
         f"[{','.join(observables)}], layer_widths: [-1,8,1], activation: relu, "
         "alpha_min: 1.99, alpha_max: 2.01}",
     )
@@ -135,9 +135,10 @@ def test_stabilizer_mlp_ddp_wraps_without_lazy_parameters() -> None:
     """A real DDP wrapper over the MLP: every parameter exists (none is lazy), so DDP
     can register them all."""
     logger = NeurdeProcessLog("tests.feature_channels")
-    model_config = stabilizer_config(
+    model_config = collision_config(
         {
-            "type": "mlp",
+            "type": "entropic",
+            "method": "mlp",
             "layer_widths": [-1, 16, 8, 1],
             "input_dists": [
                 "F",
@@ -147,7 +148,7 @@ def test_stabilizer_mlp_ddp_wraps_without_lazy_parameters() -> None:
             "alpha_min": 1.0,
             "alpha_max": 3.0,
         },
-        kind=MLPStabilizerConfig,
+        kind=EntropicMLPCollision,
     )
     lattice_config = LatticeConfig(type="D2Q9")
     model = MLP(

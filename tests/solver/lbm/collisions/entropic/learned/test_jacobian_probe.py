@@ -12,7 +12,7 @@ from operator import attrgetter
 
 import pytest
 import torch
-from neurde.config.components.stabilizer import LearnedStabilizerConfig
+from neurde.config.collisions.entropic.entropic import LearnedStabilizerConfig
 from neurde.solver.lbm.collisions.common.base_stabilizer import LearnedStabilizer
 from neurde.solver.lbm.collisions.entropic.learned.deq_jac import JACOBIAN_KEY
 from tests.support.assertions import present

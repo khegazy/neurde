@@ -11,7 +11,7 @@ when the physics is MHD. A fact is a ``kind:value`` string:
 
 * ``physics:<type>``: the case's physics.
 * ``feature:<tag>``: a tag of the case's ``features:``.
-* ``stabilizer:<type>``: the type of the model's stabilizer.
+* ``method:<method>``: the method of the model's collision.
 * ``targets:<name>``: a mesoscopic variable the dataset supervises.
 
 ``when`` lists facts that must all hold. ``any`` lists facts of which at least one must

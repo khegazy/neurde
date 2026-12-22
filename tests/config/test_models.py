@@ -33,7 +33,7 @@ TRAINED_ON = {
     "corbetta": (
         "testing/minimal_compressible",
         "train_solver",
-        ["++case.collision.stabilizer=null"],
+        ["collision@case.collision=bgk/bgk"],
     ),
     "stabilizer_deq": (STABILIZER_CASE, "train_collision", []),
     "stabilizer_deq_mlp": (STABILIZER_CASE, "train_collision", []),
@@ -72,11 +72,7 @@ def test_a_model_is_trained_on_a_case_that_fits_it(model: str) -> None:
     run_cfg = compose_case(case, [f"model={model}", *extra], task=task)
 
     assert run_cfg.model is not None
-    assert (
-        run_cfg.model.equilibrium_closure
-        or run_cfg.model.collision
-        or run_cfg.model.stabilizer
-    )
+    assert run_cfg.model.equilibrium_closure or run_cfg.model.collision
 
 
 @pytest.mark.parametrize("model", sorted(TRAINED_ON))
@@ -84,7 +80,9 @@ def test_a_model_is_laid_over_the_numerics_of_the_case_it_is_deployed_on(
     model: str,
 ) -> None:
     case, _, extra = TRAINED_ON[model]
-    states_case = [item for item in extra if item.startswith("++case.")]
+    states_case = [
+        item for item in extra if item.startswith(("++case.", "collision@case."))
+    ]
     simulate = compose_case(case, states_case)
 
     run_cfg = compose_case(case, [f"model={model}", *states_case], task="eval_solver")
@@ -105,8 +103,7 @@ def test_a_model_is_laid_over_the_numerics_of_the_case_it_is_deployed_on(
         run_cfg.equilibrium_closures[dist] == simulate.equilibrium_closures[dist]
         for dist in kept
     )
-    stabilizer = run_cfg.model.stabilizer or simulate.stabilizer
-    assert run_cfg.stabilizer == stabilizer
+    assert run_cfg.collision == (run_cfg.model.collision or simulate.collision)
 
 
 def test_a_training_task_without_a_model_is_refused() -> None:

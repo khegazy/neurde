@@ -2,26 +2,12 @@
  "BGKCollision": {
   "kind": "model",
   "schema": {
-   "$defs": {
-    "StabilizerConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    }
-   },
    "additionalProperties": false,
    "properties": {
-    "stabilizer": {
+    "method": {
      "anyOf": [
       {
-       "$ref": "#/$defs/StabilizerConfigBase"
+       "type": "string"
       },
       {
        "type": "null"
@@ -46,6 +32,17 @@
     "dist_label": {
      "default": "F",
      "type": "string"
+    },
+    "method": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "type": {
      "const": "bgk",
@@ -84,7 +81,202 @@
    "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
   }
  },
- "CNNStabilizerConfig": {
+ "COLLISION_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "COLLISION_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "CollideStep": {
+  "abstract": [],
+  "init": "(solver: LBMSolver, fields: Fields) -> None",
+  "kind": "class",
+  "methods": {
+   "deliver_sources": "(self) -> None",
+   "relax": "(self, label: str, viscous_time: Tensor, *, stabilized: bool, own_time: bool = False) -> Tensor",
+   "require_complete": "(self) -> None",
+   "time_scale": "(self, label: str, viscous_time: Tensor, *, own_time: bool = False) -> Tensor"
+  }
+ },
+ "CollisionConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "CollisionConfigBase": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "method": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "CorbettaCollision": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "activation": {
+     "default": "relu",
+     "enum": [
+      "relu",
+      "gelu",
+      "tanh",
+      "selu"
+     ],
+     "type": "string"
+    },
+    "bias": {
+     "default": true,
+     "type": "boolean"
+    },
+    "correct": {
+     "default": true,
+     "type": "boolean"
+    },
+    "hidden": {
+     "default": [
+      50,
+      50,
+      50
+     ],
+     "items": {
+      "type": "integer"
+     },
+     "minItems": 1,
+     "type": "array"
+    },
+    "method": {
+     "const": "corbetta",
+     "default": "corbetta",
+     "type": "string"
+    },
+    "populations": {
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1,
+     "type": "array"
+    },
+    "softmax": {
+     "default": false,
+     "type": "boolean"
+    },
+    "symmetrize": {
+     "default": true,
+     "type": "boolean"
+    },
+    "type": {
+     "const": "learned",
+     "default": "learned",
+     "type": "string"
+    }
+   },
+   "required": [
+    "populations"
+   ],
+   "type": "object"
+  }
+ },
+ "DEQSolverConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "adjoint": {
+     "default": "broyden",
+     "enum": [
+      "broyden",
+      "neumann",
+      "jacobian_free"
+     ],
+     "type": "string"
+    },
+    "adjoint_max_iterations": {
+     "default": 18,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "adjoint_tol": {
+     "default": 0.01,
+     "minimum": 0.0,
+     "type": "number"
+    },
+    "check_every": {
+     "default": 1,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "damping": {
+     "default": 0.1,
+     "exclusiveMinimum": 0.0,
+     "maximum": 1.0,
+     "type": "number"
+    },
+    "max_iterations": {
+     "default": 18,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "neumann_terms": {
+     "default": 4,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "tol": {
+     "default": 0.01,
+     "minimum": 0.0,
+     "type": "number"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "EntropicBGKCollision": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "method": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "entropic",
+     "default": "entropic",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "EntropicCNNCollision": {
   "kind": "model",
   "schema": {
    "$defs": {
@@ -206,6 +398,11 @@
      ],
      "default": null
     },
+    "method": {
+     "const": "cnn",
+     "default": "cnn",
+     "type": "string"
+    },
     "mlp_activation": {
      "default": "relu",
      "type": "string"
@@ -228,8 +425,8 @@
      "type": "array"
     },
     "type": {
-     "const": "cnn",
-     "default": "cnn",
+     "const": "entropic",
+     "default": "entropic",
      "type": "string"
     }
    },
@@ -241,124 +438,7 @@
    "type": "object"
   }
  },
- "COLLISION_CONFIGS": {
-  "kind": "value",
-  "type": "Variants"
- },
- "COLLISION_REGISTRY": {
-  "kind": "value",
-  "type": "dict"
- },
- "CollideStep": {
-  "abstract": [],
-  "init": "(solver: LBMSolver, fields: Fields) -> None",
-  "kind": "class",
-  "methods": {
-   "deliver_sources": "(self) -> None",
-   "relax": "(self, label: str, viscous_time: Tensor, *, stabilized: bool, own_time: bool = False) -> Tensor",
-   "require_complete": "(self) -> None",
-   "time_scale": "(self, label: str, viscous_time: Tensor, *, own_time: bool = False) -> Tensor"
-  }
- },
- "CollisionConfig": {
-  "kind": "value",
-  "type": "_AnnotatedAlias"
- },
- "CollisionConfigBase": {
-  "kind": "model",
-  "schema": {
-   "$defs": {
-    "StabilizerConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    }
-   },
-   "additionalProperties": false,
-   "properties": {
-    "stabilizer": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/StabilizerConfigBase"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "type": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "type"
-   ],
-   "type": "object"
-  }
- },
- "DEQSolverConfig": {
-  "kind": "model",
-  "schema": {
-   "additionalProperties": false,
-   "properties": {
-    "adjoint": {
-     "default": "broyden",
-     "enum": [
-      "broyden",
-      "neumann",
-      "jacobian_free"
-     ],
-     "type": "string"
-    },
-    "adjoint_max_iterations": {
-     "default": 18,
-     "minimum": 1,
-     "type": "integer"
-    },
-    "adjoint_tol": {
-     "default": 0.01,
-     "minimum": 0.0,
-     "type": "number"
-    },
-    "check_every": {
-     "default": 1,
-     "minimum": 1,
-     "type": "integer"
-    },
-    "damping": {
-     "default": 0.1,
-     "exclusiveMinimum": 0.0,
-     "maximum": 1.0,
-     "type": "number"
-    },
-    "max_iterations": {
-     "default": 18,
-     "minimum": 1,
-     "type": "integer"
-    },
-    "neumann_terms": {
-     "default": 4,
-     "minimum": 1,
-     "type": "integer"
-    },
-    "tol": {
-     "default": 0.01,
-     "minimum": 0.0,
-     "type": "number"
-    }
-   },
-   "type": "object"
-  }
- },
- "DEQStabilizerConfig": {
+ "EntropicDEQCollision": {
   "kind": "model",
   "schema": {
    "$defs": {
@@ -517,13 +597,18 @@
      },
      "type": "array"
     },
+    "method": {
+     "const": "deq",
+     "default": "deq",
+     "type": "string"
+    },
     "step_size": {
      "default": 0.1,
      "type": "number"
     },
     "type": {
-     "const": "deq",
-     "default": "deq",
+     "const": "entropic",
+     "default": "entropic",
      "type": "string"
     }
    },
@@ -533,84 +618,7 @@
    "type": "object"
   }
  },
- "EntropicBGKCollision": {
-  "kind": "model",
-  "schema": {
-   "$defs": {
-    "StabilizerConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    }
-   },
-   "additionalProperties": false,
-   "properties": {
-    "stabilizer": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/StabilizerConfigBase"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "type": {
-     "const": "entropic_BGK",
-     "default": "entropic_BGK",
-     "type": "string"
-    }
-   },
-   "type": "object"
-  }
- },
- "EntropicStabilizerConfig": {
-  "kind": "model",
-  "schema": {
-   "additionalProperties": false,
-   "properties": {
-    "input_dists": {
-     "items": {
-      "type": "string"
-     },
-     "type": "array"
-    },
-    "max_iterations": {
-     "default": 20,
-     "type": "integer"
-    },
-    "tol": {
-     "anyOf": [
-      {
-       "type": "number"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "type": {
-     "const": "entropic",
-     "default": "entropic",
-     "type": "string"
-    }
-   },
-   "required": [
-    "input_dists"
-   ],
-   "type": "object"
-  }
- },
- "EntropyLimiterStabilizerConfig": {
+ "EntropicEntropyLimiterCollision": {
   "kind": "model",
   "schema": {
    "additionalProperties": false,
@@ -625,6 +633,11 @@
       "type": "string"
      },
      "type": "array"
+    },
+    "method": {
+     "const": "entropy_limiter",
+     "default": "entropy_limiter",
+     "type": "string"
     },
     "mode": {
      "enum": [
@@ -646,8 +659,8 @@
      "type": "number"
     },
     "type": {
-     "const": "entropy_limiter",
-     "default": "entropy_limiter",
+     "const": "entropic",
+     "default": "entropic",
      "type": "string"
     }
    },
@@ -658,7 +671,7 @@
    "type": "object"
   }
  },
- "EntropyRootDEQStabilizerConfig": {
+ "EntropicEntropyRootDEQCollision": {
   "kind": "model",
   "schema": {
    "$defs": {
@@ -866,6 +879,11 @@
      ],
      "default": null
     },
+    "method": {
+     "const": "entropy_root_deq",
+     "default": "entropy_root_deq",
+     "type": "string"
+    },
     "newton_hint_gain": {
      "anyOf": [
       {
@@ -915,8 +933,8 @@
      "default": null
     },
     "type": {
-     "const": "entropy_root_deq",
-     "default": "entropy_root_deq",
+     "const": "entropic",
+     "default": "entropic",
      "type": "string"
     },
     "update_kernel": {
@@ -945,187 +963,7 @@
    "type": "object"
   }
  },
- "FilterConfig": {
-  "kind": "model",
-  "schema": {
-   "$defs": {
-    "CalculatorConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    }
-   },
-   "additionalProperties": false,
-   "properties": {
-    "cutoff": {
-     "type": "number"
-    },
-    "function": {
-     "$ref": "#/$defs/CalculatorConfig"
-    }
-   },
-   "required": [
-    "function",
-    "cutoff"
-   ],
-   "type": "object"
-  }
- },
- "KBCCollision": {
-  "kind": "model",
-  "schema": {
-   "$defs": {
-    "StabilizerConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    }
-   },
-   "additionalProperties": false,
-   "properties": {
-    "basis": {
-     "enum": [
-      "hermite",
-      "central_hermite"
-     ],
-     "type": "string"
-    },
-    "stabilizer": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/StabilizerConfigBase"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "type": {
-     "const": "KBC",
-     "default": "KBC",
-     "type": "string"
-    }
-   },
-   "required": [
-    "basis"
-   ],
-   "type": "object"
-  }
- },
- "KBCStabilizerConfig": {
-  "kind": "model",
-  "schema": {
-   "additionalProperties": false,
-   "properties": {
-    "bound": {
-     "anyOf": [
-      {
-       "const": "contraction",
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "rule": {
-     "default": "entropic",
-     "enum": [
-      "entropic",
-      "regularized"
-     ],
-     "type": "string"
-    },
-    "type": {
-     "const": "kbc",
-     "default": "kbc",
-     "type": "string"
-    }
-   },
-   "type": "object"
-  }
- },
- "LearnedCollisionConfig": {
-  "kind": "model",
-  "schema": {
-   "additionalProperties": false,
-   "properties": {
-    "activation": {
-     "default": "relu",
-     "enum": [
-      "relu",
-      "gelu",
-      "tanh",
-      "selu"
-     ],
-     "type": "string"
-    },
-    "bias": {
-     "default": true,
-     "type": "boolean"
-    },
-    "correct": {
-     "default": true,
-     "type": "boolean"
-    },
-    "hidden": {
-     "default": [
-      50,
-      50,
-      50
-     ],
-     "items": {
-      "type": "integer"
-     },
-     "minItems": 1,
-     "type": "array"
-    },
-    "softmax": {
-     "default": false,
-     "type": "boolean"
-    },
-    "symmetrize": {
-     "default": true,
-     "type": "boolean"
-    }
-   },
-   "type": "object"
-  }
- },
- "LearnedStabilizer": {
-  "abstract": [],
-  "init": "(model_config: ConfigT, lattice_config: LatticeConfig, lattice: Lattice | None = None, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None), *, logger: NeurdeProcessLog, context: NeurdeContext) -> None",
-  "kind": "class",
-  "methods": {
-   "arm_network": "(self, policy: PrecisionPolicy) -> None",
-   "build_features": "(self, fields: Fields) -> Tensor",
-   "chart_fitted": "property(self) -> bool",
-   "compile_core": "(self) -> CompileLayout",
-   "fit": "(self) -> str",
-   "input_feature_channels": "(self) -> int",
-   "needs_fit": "property(self) -> bool",
-   "observe": "(self, fields: Fields, teacher_scale: Tensor | None) -> None",
-   "predict_scale": "(self, fields: Fields, *, features: Tensor, mask: Tensor) -> None",
-   "stabilize": "(self, fields: Fields, *, features: Tensor | None, mask: Tensor) -> None"
-  }
- },
- "MLPStabilizerConfig": {
+ "EntropicMLPCollision": {
   "kind": "model",
   "schema": {
    "$defs": {
@@ -1261,6 +1099,11 @@
      },
      "type": "array"
     },
+    "method": {
+     "const": "mlp",
+     "default": "mlp",
+     "type": "string"
+    },
     "output_activation": {
      "anyOf": [
       {
@@ -1273,8 +1116,8 @@
      "default": null
     },
     "type": {
-     "const": "mlp",
-     "default": "mlp",
+     "const": "entropic",
+     "default": "entropic",
      "type": "string"
     }
    },
@@ -1284,126 +1127,7 @@
    "type": "object"
   }
  },
- "MRTBasis": {
-  "kind": "enum",
-  "members": {
-   "CENTRAL_HERMITE": "'central_hermite'",
-   "HERMITE": "'hermite'",
-   "ORTHOGONAL": "'orthogonal'"
-  }
- },
- "MRTCollision": {
-  "kind": "model",
-  "schema": {
-   "$defs": {
-    "MRTBasis": {
-     "enum": [
-      "hermite",
-      "central_hermite",
-      "orthogonal"
-     ],
-     "type": "string"
-    },
-    "StabilizerConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    }
-   },
-   "additionalProperties": false,
-   "properties": {
-    "basis": {
-     "$ref": "#/$defs/MRTBasis"
-    },
-    "ghost_rate": {
-     "anyOf": [
-      {
-       "type": "number"
-      },
-      {
-       "const": "shear",
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "order_rates": {
-     "anyOf": [
-      {
-       "additionalProperties": {
-        "type": "number"
-       },
-       "type": "object"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "rates": {
-     "anyOf": [
-      {
-       "additionalProperties": {
-        "type": "number"
-       },
-       "type": "object"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "sigma": {
-     "anyOf": [
-      {
-       "type": "number"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "stabilizer": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/StabilizerConfigBase"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "type": {
-     "const": "MRT",
-     "default": "MRT",
-     "type": "string"
-    }
-   },
-   "required": [
-    "basis"
-   ],
-   "type": "object"
-  }
- },
- "NUMERIC_STABILIZER_CONFIGS": {
-  "kind": "value",
-  "type": "Subset"
- },
- "NativeDEQStabilizerConfig": {
+ "EntropicNativeDEQCollision": {
   "kind": "model",
   "schema": {
    "$defs": {
@@ -1575,6 +1299,11 @@
      ],
      "default": null
     },
+    "method": {
+     "const": "native_deq",
+     "default": "native_deq",
+     "type": "string"
+    },
     "newton_hint_gain": {
      "default": 1000.0,
      "type": "number"
@@ -1599,8 +1328,8 @@
      "$ref": "#/$defs/DEQSolverConfig"
     },
     "type": {
-     "const": "native_deq",
-     "default": "native_deq",
+     "const": "entropic",
+     "default": "entropic",
      "type": "string"
     },
     "update_kernel": {
@@ -1611,17 +1340,50 @@
    "type": "object"
   }
  },
- "NumericStabilizer": {
-  "abstract": [],
-  "init": "()",
-  "kind": "class",
-  "methods": {}
+ "EntropicNewtonCollision": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "input_dists": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "max_iterations": {
+     "default": 20,
+     "type": "integer"
+    },
+    "method": {
+     "const": "newton",
+     "default": "newton",
+     "type": "string"
+    },
+    "tol": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "entropic",
+     "default": "entropic",
+     "type": "string"
+    }
+   },
+   "required": [
+    "input_dists"
+   ],
+   "type": "object"
+  }
  },
- "NumericStabilizerConfig": {
-  "kind": "value",
-  "type": "_AnnotatedAlias"
- },
- "PaperEntropyRootDEQStabilizerConfig": {
+ "EntropicPaperEntropyRootDEQCollision": {
   "kind": "model",
   "schema": {
    "$defs": {
@@ -1758,6 +1520,11 @@
      ],
      "default": null
     },
+    "method": {
+     "const": "paper_entropy_root_deq",
+     "default": "paper_entropy_root_deq",
+     "type": "string"
+    },
     "newton_hint_gain": {
      "default": 1000.0,
      "exclusiveMinimum": 0.0,
@@ -1774,15 +1541,15 @@
      "type": "number"
     },
     "type": {
-     "const": "paper_entropy_root_deq",
-     "default": "paper_entropy_root_deq",
+     "const": "entropic",
+     "default": "entropic",
      "type": "string"
     }
    },
    "type": "object"
   }
  },
- "PiecewiseStabilizerConfig": {
+ "EntropicPiecewiseCollision": {
   "kind": "model",
   "schema": {
    "additionalProperties": false,
@@ -1792,6 +1559,11 @@
       "type": "string"
      },
      "type": "array"
+    },
+    "method": {
+     "const": "piecewise",
+     "default": "piecewise",
+     "type": "string"
     },
     "scales": {
      "items": {
@@ -1806,8 +1578,8 @@
      "type": "array"
     },
     "type": {
-     "const": "piecewise",
-     "default": "piecewise",
+     "const": "entropic",
+     "default": "entropic",
      "type": "string"
     }
    },
@@ -1819,34 +1591,7 @@
    "type": "object"
   }
  },
- "STABILIZER_CONFIGS": {
-  "kind": "value",
-  "type": "Variants"
- },
- "STABILIZER_REGISTRY": {
-  "kind": "value",
-  "type": "dict"
- },
- "StabilizerConfig": {
-  "kind": "value",
-  "type": "_AnnotatedAlias"
- },
- "StabilizerConfigBase": {
-  "kind": "model",
-  "schema": {
-   "additionalProperties": false,
-   "properties": {
-    "type": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "type"
-   ],
-   "type": "object"
-  }
- },
- "SwinStabilizerConfig": {
+ "EntropicSwinCollision": {
   "kind": "model",
   "schema": {
    "$defs": {
@@ -1965,6 +1710,11 @@
      ],
      "default": null
     },
+    "method": {
+     "const": "swin",
+     "default": "swin",
+     "type": "string"
+    },
     "mlp_ratio": {
      "type": "number"
     },
@@ -1972,8 +1722,8 @@
      "type": "integer"
     },
     "type": {
-     "const": "swin",
-     "default": "swin",
+     "const": "entropic",
+     "default": "entropic",
      "type": "string"
     },
     "window_size": {
@@ -1991,7 +1741,7 @@
    "type": "object"
   }
  },
- "UNetStabilizerConfig": {
+ "EntropicUNetCollision": {
   "kind": "model",
   "schema": {
    "$defs": {
@@ -2107,9 +1857,14 @@
      ],
      "default": null
     },
-    "type": {
+    "method": {
      "const": "unet",
      "default": "unet",
+     "type": "string"
+    },
+    "type": {
+     "const": "entropic",
+     "default": "entropic",
      "type": "string"
     },
     "use_batch_norm": {
@@ -2130,7 +1885,7 @@
    "type": "object"
   }
  },
- "ViTStabilizerConfig": {
+ "EntropicViTCollision": {
   "kind": "model",
   "schema": {
    "$defs": {
@@ -2243,6 +1998,11 @@
      ],
      "default": null
     },
+    "method": {
+     "const": "vit",
+     "default": "vit",
+     "type": "string"
+    },
     "mlp_dim": {
      "type": "integer"
     },
@@ -2253,8 +2013,8 @@
      "type": "integer"
     },
     "type": {
-     "const": "vit",
-     "default": "vit",
+     "const": "entropic",
+     "default": "entropic",
      "type": "string"
     }
    },
@@ -2268,20 +2028,290 @@
    "type": "object"
   }
  },
+ "FilterConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "cutoff": {
+     "type": "number"
+    },
+    "function": {
+     "$ref": "#/$defs/CalculatorConfig"
+    }
+   },
+   "required": [
+    "function",
+    "cutoff"
+   ],
+   "type": "object"
+  }
+ },
+ "FullyLearnedCollision": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "method": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "populations": {
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1,
+     "type": "array"
+    },
+    "type": {
+     "const": "learned",
+     "default": "learned",
+     "type": "string"
+    }
+   },
+   "required": [
+    "populations"
+   ],
+   "type": "object"
+  }
+ },
+ "KBCClosedFormCollision": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "enum": [
+      "hermite",
+      "central_hermite"
+     ],
+     "type": "string"
+    },
+    "bound": {
+     "anyOf": [
+      {
+       "const": "contraction",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "method": {
+     "const": "closed_form",
+     "default": "closed_form",
+     "type": "string"
+    },
+    "rule": {
+     "default": "entropic",
+     "enum": [
+      "entropic",
+      "regularized"
+     ],
+     "type": "string"
+    },
+    "type": {
+     "const": "KBC",
+     "default": "KBC",
+     "type": "string"
+    }
+   },
+   "required": [
+    "basis"
+   ],
+   "type": "object"
+  }
+ },
+ "KBCCollision": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "enum": [
+      "hermite",
+      "central_hermite"
+     ],
+     "type": "string"
+    },
+    "method": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "KBC",
+     "default": "KBC",
+     "type": "string"
+    }
+   },
+   "required": [
+    "basis"
+   ],
+   "type": "object"
+  }
+ },
+ "LearnedStabilizer": {
+  "abstract": [],
+  "init": "(model_config: ConfigT, lattice_config: LatticeConfig, lattice: Lattice | None = None, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None), *, logger: NeurdeProcessLog, context: NeurdeContext) -> None",
+  "kind": "class",
+  "methods": {
+   "arm_network": "(self, policy: PrecisionPolicy) -> None",
+   "build_features": "(self, fields: Fields) -> Tensor",
+   "chart_fitted": "property(self) -> bool",
+   "compile_core": "(self) -> CompileLayout",
+   "fit": "(self) -> str",
+   "input_feature_channels": "(self) -> int",
+   "needs_fit": "property(self) -> bool",
+   "observe": "(self, fields: Fields, teacher_scale: Tensor | None) -> None",
+   "predict_scale": "(self, fields: Fields, *, features: Tensor, mask: Tensor) -> None",
+   "stabilize": "(self, fields: Fields, *, features: Tensor | None, mask: Tensor) -> None"
+  }
+ },
+ "MRTBasis": {
+  "kind": "enum",
+  "members": {
+   "CENTRAL_HERMITE": "'central_hermite'",
+   "HERMITE": "'hermite'",
+   "ORTHOGONAL": "'orthogonal'"
+  }
+ },
+ "MRTCollision": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "MRTBasis": {
+     "enum": [
+      "hermite",
+      "central_hermite",
+      "orthogonal"
+     ],
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "$ref": "#/$defs/MRTBasis"
+    },
+    "ghost_rate": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "const": "shear",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "method": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "order_rates": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "type": "number"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "rates": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "type": "number"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "sigma": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "type": {
+     "const": "MRT",
+     "default": "MRT",
+     "type": "string"
+    }
+   },
+   "required": [
+    "basis"
+   ],
+   "type": "object"
+  }
+ },
+ "NumericCollision": {
+  "abstract": [],
+  "init": "()",
+  "kind": "class",
+  "methods": {}
+ },
  "list_collision_types": {
   "kind": "function",
-  "signature": "() -> list[str]"
- },
- "list_stabilizer_types": {
-  "kind": "function",
-  "signature": "() -> tuple[list[str], list[str]]"
+  "signature": "() -> list[tuple[str, str | None]]"
  },
  "register_collision": {
   "kind": "function",
-  "signature": "(name: str) -> Callable[[TCollision], TCollision]"
- },
- "register_stabilizer": {
-  "kind": "function",
-  "signature": "(name: str) -> Callable[[TStabilizer], TStabilizer]"
+  "signature": "(type: str, *, method: str | None = None) -> Callable[[TCollision], TCollision]"
  }
 }

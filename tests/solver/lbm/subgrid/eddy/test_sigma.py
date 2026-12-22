@@ -341,12 +341,13 @@ def test_the_closure_and_its_constant_move_the_identity_key() -> None:
     assert len(keys) == 4
 
 
-@pytest.mark.parametrize("collision", ["bgk", "regularized", "recursive_regularized"])
+@pytest.mark.parametrize(
+    "collision", ["bgk/bgk", "mrt/regularized", "mrt/recursive_regularized"]
+)
 def test_a_collision_carries_the_closure(collision: str) -> None:
     steps = 12
     solver, _ = sigma_solver(
         f"case.discretization.temporal.grid={steps}",
-        "++case.collision.stabilizer=null",
         f"collision@case.collision={collision}",
     )
 

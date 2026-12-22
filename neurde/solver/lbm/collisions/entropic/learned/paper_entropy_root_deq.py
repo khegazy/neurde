@@ -54,15 +54,17 @@ from torch import Tensor
 from torchdeq import get_deq
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.entropic.learned.paper_entropy_root_deq import (
+    EntropicPaperEntropyRootDEQCollision,
+)
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import PaperEntropyRootDEQStabilizerConfig
 from neurde.constants import ELBM_BGK_ALPHA
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     LearnedStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.entropic.learned.deq_jac import attach_jacobian_probe
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
     ACTIVATIONS,
@@ -264,8 +266,8 @@ class PaperUpdateBlock(nn.Module):
         return ELBM_BGK_ALPHA + update.to(dtype=alpha.dtype)
 
 
-@register_stabilizer("paper_entropy_root_deq")
-class PaperEntropyRootDEQ(LearnedStabilizer[PaperEntropyRootDEQStabilizerConfig]):
+@register_collision("entropic", method="paper_entropy_root_deq")
+class PaperEntropyRootDEQ(LearnedStabilizer[EntropicPaperEntropyRootDEQCollision]):
     """
     The entropy-root DEQ of the entropic learned closure paper.
 
@@ -306,7 +308,7 @@ class PaperEntropyRootDEQ(LearnedStabilizer[PaperEntropyRootDEQStabilizerConfig]
 
     def __init__(
         self,
-        model_config: PaperEntropyRootDEQStabilizerConfig,
+        model_config: EntropicPaperEntropyRootDEQCollision,
         lattice_config: LatticeConfig,
         lattice: Lattice | None = None,
         site: CheckpointSite = NO_CHECKPOINTS,

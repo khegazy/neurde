@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 import torch
-from neurde.config.components.stabilizer import LearnedStabilizerConfig
+from neurde.config.collisions.entropic.entropic import LearnedStabilizerConfig
 from neurde.solver.lbm.collisions.common.base_stabilizer import LearnedStabilizer
 from neurde.training.fitting import fit_learned_models
 from neurde.training.train import TrainerClass

@@ -18,13 +18,13 @@ import torch.nn as nn
 from torch import Tensor
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.entropic.learned.vit import EntropicViTCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import ViTStabilizerConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     LearnedStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.utils.ml.vit import PatchEmbed
 
 if TYPE_CHECKING:
@@ -92,8 +92,8 @@ class StabilizerPredictionHead(nn.Module):
         return self.head(x)
 
 
-@register_stabilizer("vit")
-class ViT(LearnedStabilizer[ViTStabilizerConfig]):
+@register_collision("entropic", method="vit")
+class ViT(LearnedStabilizer[EntropicViTCollision]):
     """
     The stabilizer that predicts the scale ``alpha`` with a vision transformer.
 
@@ -136,7 +136,7 @@ class ViT(LearnedStabilizer[ViTStabilizerConfig]):
 
     def __init__(
         self,
-        model_config: ViTStabilizerConfig,
+        model_config: EntropicViTCollision,
         lattice_config: LatticeConfig,
         lattice: Lattice | None = None,
         site: CheckpointSite = NO_CHECKPOINTS,

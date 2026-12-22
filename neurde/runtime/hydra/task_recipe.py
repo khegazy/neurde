@@ -147,8 +147,9 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
         else list(OmegaConf.select(cfg, "model.equilibrium_closure") or ())
     )
     collided = (
-        list(OmegaConf.select(cfg, "model.collision") or ())
+        list(OmegaConf.select(cfg, "model.collision.populations") or ())
         if label in ("train_solver", "eval_solver")
+        and OmegaConf.select(cfg, "model.collision.type") == "learned"
         else []
     )
     if learned or collided:
@@ -186,8 +187,8 @@ def _conditions_read(cfg: DictConfig) -> list[str]:
         return []
     typed = ModelConfig.model_validate(to_plain_dict(model))
     learned: list[BaseModel] = [*(typed.equilibrium_closure or {}).values()]
-    if typed.stabilizer is not None:
-        learned.append(typed.stabilizer)
+    if typed.collision is not None:
+        learned.append(typed.collision)
     return sorted(
         {
             label
@@ -199,28 +200,33 @@ def _conditions_read(cfg: DictConfig) -> list[str]:
 
 def _teaches_the_scale(cfg: DictConfig) -> bool:
     """
-    Whether a learned stabilizer is held to the scale in the data.
+    Whether a learned collision is held to the scale in the data.
 
-    The numeric stabilizer of the case recorded that scale. A solver run teaches it
-    when the model learns a stabilizer and the case has a numeric one.
+    The numeric method of the case's collision recorded that scale. A solver run
+    teaches it when the model states a collision of the case's type and the case's
+    collision has a method.
 
     Args:
         cfg: The composed root config.
 
     Returns:
-        True if the model has a stabilizer and the case has a numeric stabilizer.
+        True if the model's collision is of the case's type and the case's has a method.
     """
-    teacher = OmegaConf.select(cfg, "case.collision.stabilizer.type")
-    return bool(OmegaConf.select(cfg, "model.stabilizer")) and teacher is not None
+    model_type = OmegaConf.select(cfg, "model.collision.type")
+    return (
+        model_type is not None
+        and model_type == OmegaConf.select(cfg, "case.collision.type")
+        and OmegaConf.select(cfg, "case.collision.method") is not None
+    )
 
 
 def _populations_read(cfg: DictConfig) -> set[str]:
     """
-    The populations that the stabilizer of the run reads from each batch.
+    The populations that the collision of the run reads from each batch.
 
     A ``neq`` calculator of ``F`` reads ``Feq`` too. An entropy-root model reads the
-    equilibrium of its first population. The model's own stabilizer counts, else
-    the case's.
+    equilibrium of its first population. The model's own collision counts, else the
+    case's.
 
     Args:
         cfg: The composed root config.
@@ -230,19 +236,17 @@ def _populations_read(cfg: DictConfig) -> set[str]:
     """
     from neurde.calculators.composite import populations_read
     from neurde.config.components.model import ModelConfig
-    from neurde.config.components.stabilizer import LearnedStabilizerConfig
 
-    stabilizer = OmegaConf.select(cfg, "model.stabilizer") or OmegaConf.select(
-        cfg, "case.collision.stabilizer"
+    collision = OmegaConf.select(cfg, "model.collision") or OmegaConf.select(
+        cfg, "case.collision"
     )
-    if stabilizer is None:
+    if collision is None:
         return set()
-    typed = ModelConfig.model_validate({"stabilizer": to_plain_dict(stabilizer)})
-    entries = getattr(typed.stabilizer, "input_dists", None) or []
+    typed = ModelConfig.model_validate({"collision": to_plain_dict(collision)})
+    entries = getattr(typed.collision, "input_dists", None) or []
     reads = populations_read(entries)
-    if isinstance(typed.stabilizer, LearnedStabilizerConfig) and (
-        typed.stabilizer.reads_equilibrium
-    ):
+    # Only the learned entropic configs state the flag.
+    if getattr(typed.collision, "reads_equilibrium", False):
         reads.add(f"{entries[0]}eq")
     return reads
 
@@ -270,7 +274,7 @@ def _run_facts(cfg: DictConfig) -> set[str]:
     """
     What the conditions of a recipe are checked against.
 
-    These are the physics and the features of the case and the stabilizer type of the
+    These are the physics and the features of the case and the collision method of the
     model.
 
     Args:
@@ -281,9 +285,9 @@ def _run_facts(cfg: DictConfig) -> set[str]:
     """
     facts = {f"physics:{cfg.case.physics.type}"}
     facts |= {f"feature:{tag}" for tag in cfg.case.get("features") or ()}
-    stabilizer = OmegaConf.select(cfg, "model.stabilizer.type")
-    if stabilizer:
-        facts.add(f"stabilizer:{stabilizer}")
+    method = OmegaConf.select(cfg, "model.collision.method")
+    if method:
+        facts.add(f"method:{method}")
     return facts
 
 

@@ -19,13 +19,13 @@ from typing import TYPE_CHECKING, ClassVar
 import torch
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.entropic.learned.cnn import EntropicCNNCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import CNNStabilizerConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     LearnedStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.utils.ml.layers import ConvNet, DenseNet, resolve_layer_widths
 
 if TYPE_CHECKING:
@@ -34,8 +34,8 @@ if TYPE_CHECKING:
     from neurde.logging import NeurdeProcessLog
 
 
-@register_stabilizer("cnn")
-class CNN(LearnedStabilizer[CNNStabilizerConfig]):
+@register_collision("entropic", method="cnn")
+class CNN(LearnedStabilizer[EntropicCNNCollision]):
     """
     The stabilizer that predicts the scale ``alpha`` with a CNN.
 
@@ -57,7 +57,7 @@ class CNN(LearnedStabilizer[CNNStabilizerConfig]):
 
     def __init__(
         self,
-        model_config: CNNStabilizerConfig,
+        model_config: EntropicCNNCollision,
         lattice_config: LatticeConfig,
         lattice: Lattice | None = None,
         site: CheckpointSite = NO_CHECKPOINTS,

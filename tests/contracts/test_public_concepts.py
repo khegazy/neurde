@@ -143,30 +143,18 @@ CONCEPTS = (
         "collision",
         registries=(
             "neurde.solver.lbm.collisions.common.collision_registry:COLLISION_REGISTRY",
-            "neurde.config.common.collision:COLLISION_CONFIGS",
+            "neurde.config.collisions.common.base_collision:COLLISION_CONFIGS",
         ),
         decorators=(
             "neurde.solver.lbm.collisions.common.collision_registry:register_collision",
         ),
-        bases=("neurde.solver.lbm.collisions.common.base_collision:BaseCollision",),
+        bases=(
+            "neurde.solver.lbm.collisions.common.base_collision:BaseCollision",
+            "neurde.solver.lbm.collisions.common.base_stabilizer:BaseStabilizer",
+        ),
         configs=(
-            "neurde.config.common.collision:CollisionConfigBase",
-            "neurde.config.common.collision:COLLISION_CONFIGS",
-        ),
-    ),
-    Concept(
-        "stabilizer",
-        registries=(
-            "neurde.solver.lbm.collisions.common.stabilizer_registry:STABILIZER_REGISTRY",
-            "neurde.config.components.stabilizer:STABILIZER_CONFIGS",
-        ),
-        decorators=(
-            "neurde.solver.lbm.collisions.common.stabilizer_registry:register_stabilizer",
-        ),
-        bases=("neurde.solver.lbm.collisions.common.base_stabilizer:BaseStabilizer",),
-        configs=(
-            "neurde.config.components.stabilizer:StabilizerConfigBase",
-            "neurde.config.components.stabilizer:STABILIZER_CONFIGS",
+            "neurde.config.collisions.common.base_collision:CollisionConfigBase",
+            "neurde.config.collisions.common.base_collision:COLLISION_CONFIGS",
         ),
     ),
     Concept(
@@ -633,7 +621,7 @@ def test_a_block_and_its_classes_answer_to_the_same_tags() -> None:
         else:
             assert set(registry) == set(models), concept.name
         checked += 1
-    assert checked >= 12
+    assert checked >= 11
 
 
 def test_every_name_of_the_concept_table_resolves() -> None:

@@ -109,7 +109,7 @@ The run uses a term when the run's facts meet it. `when` lists facts that must a
 
 - `physics:<type>`.
 - `feature:<tag>`, one of the `features:` of the case (`shocks`, `turbulence`, `wake` or `magnetic_divergence`), what its flow has.
-- `stabilizer:<type>`, the stabilizer of the model, so the DEQ family gets `jac_reg`.
+- `method:<method>`, the method of the model's collision, so the DEQ family gets `jac_reg`.
 - `targets:<name>`, a mesoscopic variable the dataset supervises.
 
 `metric` names the function when the key is not it, and `target_dists` in an `observables` list stands for the target populations of the dataset. `neurde/runtime/hydra/recipe_terms.py` does the choosing. It refuses a metric that two conditioned terms both claim.
@@ -402,7 +402,7 @@ interface and loads with a warning.
 
 ## Numerical eval {#numerical-eval}
 
-`task=eval` with no `model` and no `weights` builds the **numeric** solver stack (`equilibrium_closure` / `collision.stabilizer`) and runs the same forecast and metrics path as a trained solver, **without** loading a `.pt` checkpoint.
+`task=eval` with no `model` and no `weights` builds the **numeric** solver stack (`equilibrium_closure` / `collision`) and runs the same forecast and metrics path as a trained solver, **without** loading a `.pt` checkpoint.
 
 ```bash
 python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval
@@ -410,7 +410,7 @@ python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval
 
 |                                             | `eval` with a `model`                | `eval` with no `model` and no `weights`                            |
 | ------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
-| Physics stack                               | deploy (`model` over the case)       | simulate (`equilibrium_closure` / `collision.stabilizer`) |
+| Physics stack                               | deploy (`model` over the case)       | simulate (`equilibrium_closure` / `collision`)            |
 | Checkpoint discovery / load                 | yes                                  | skipped                                                            |
 | `checkpoints/` under run dir                | created                              | not created (no `site` files)                                     |
 | Eval recipe (forecast, metrics, dataloader) | same case `eval` / `forecast` groups | same                                                               |

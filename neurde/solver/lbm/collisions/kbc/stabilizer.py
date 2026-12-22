@@ -24,13 +24,13 @@ from typing import TYPE_CHECKING
 
 import torch
 
+from neurde.config.collisions.kbc.numeric.closed_form import KBCClosedFormCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import KBCStabilizerConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     BaseStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.units.relaxation import relaxation_rate
 
 if TYPE_CHECKING:
@@ -39,8 +39,8 @@ if TYPE_CHECKING:
     from neurde.logging import NeurdeProcessLog
 
 
-@register_stabilizer("kbc")
-class KBCStabilizer(BaseStabilizer[KBCStabilizerConfig]):
+@register_collision("KBC", method="closed_form")
+class KBCStabilizer(BaseStabilizer[KBCClosedFormCollision]):
     """
     The stabilizer of the KBC collision, which sets ``gamma`` from the entropy.
 
@@ -61,7 +61,7 @@ class KBCStabilizer(BaseStabilizer[KBCStabilizerConfig]):
 
     def __init__(
         self,
-        model_config: KBCStabilizerConfig,
+        model_config: KBCClosedFormCollision,
         lattice_config: LatticeConfig,
         lattice: Lattice | None = None,
         *,

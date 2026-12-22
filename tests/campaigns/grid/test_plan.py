@@ -139,7 +139,7 @@ def test_a_point_of_a_case_that_derives_its_grid_derives_its_own_from_the_case_a
     grid = _optimal_grid(
         tmp_path,
         "io.save_results=false",
-        "collision@case.collision=entropic_bgk",
+        "collision@case.collision=entropic/numeric/newton",
         reynolds=[100],
     )
 
@@ -156,7 +156,7 @@ def test_a_point_of_a_case_that_derives_its_grid_derives_its_own_from_the_case_a
     assert "task=simulate" not in overrides
     assert "case=testing/minimal_weakly_optimal" in overrides
     assert "launch=local" in overrides
-    assert "collision@case.collision=entropic_bgk" in overrides
+    assert "collision@case.collision=entropic/numeric/newton" in overrides
     assert "launch.device=cpu" in overrides
     assert "case.physics.parameters.reynolds=100" in overrides
     assert "io.save_results=false" not in overrides

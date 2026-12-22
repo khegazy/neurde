@@ -6,8 +6,9 @@ Hold EntropicBGK, the BGK collision with an entropy-based stabilizer.
 The ``stabilizer`` of the collision computes a scale factor for each cell. The factor
 modifies the relaxation time. It enforces the H-theorem and prevents numerical blow-up
 at under-resolved resolutions. The file is the entry of the ``entropic`` family folder.
-``collisions/plugins.py`` imports it to register the collision as ``entropic_BGK``. The
-stabilizers that set the scale live in the sub-folders ``numeric/`` and ``learned/``.
+The class is not registered: the factory builds it for a block of ``type: entropic``.
+The stabilizers that set the scale live in the sub-folders ``numeric/`` and ``learned/``,
+and each registers under ``("entropic", <method>)``.
 """
 
 from __future__ import annotations
@@ -17,19 +18,17 @@ from typing import TYPE_CHECKING, override
 
 import torch
 
-from neurde.config.common.collision import EntropicBGKCollision
+from neurde.config.collisions.entropic.entropic import EntropicBGKCollision
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import bgk_collision_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.units.relaxation import relaxation_rate
 
 if TYPE_CHECKING:
     pass
 
 
-@register_collision("entropic_BGK")
 class EntropicBGK(BaseCollision[EntropicBGKCollision]):
     """
     The BGK collision with the stabilized rate ``alpha / (2 tau)``.

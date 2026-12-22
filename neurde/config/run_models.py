@@ -26,6 +26,10 @@ from pydantic import (
 )
 
 from neurde.config.case_models import CaseConfig
+from neurde.config.collisions.common.base_collision import CollisionConfigBase
+from neurde.config.collisions.entropic.entropic import LearnedStabilizerConfig
+from neurde.config.collisions.learned.corbetta import CorbettaCollision
+from neurde.config.collisions.learned.learned_collisions import FullyLearnedCollision
 from neurde.config.common.normalization import NormalizationType
 from neurde.config.components.closure_base import ClosureConfig
 from neurde.config.components.domain_decomposition import DomainDecompositionConfig
@@ -38,10 +42,7 @@ from neurde.config.components.forcing import MultipoleSourcesForcingTermConfig
 from neurde.config.components.io import IOConfig
 from neurde.config.components.launch import DistributedConfig, LaunchConfig
 from neurde.config.components.learned_closure import LearnedClosure
-from neurde.config.components.learned_collision import (
-    LearnedCollisionConfig,
-    learned_collision_name,
-)
+from neurde.config.components.learned_collision import learned_collision_name
 from neurde.config.components.model import ModelConfig
 from neurde.config.components.paths import PathsConfig, RequiredPath
 from neurde.config.components.plots import PlotsConfig
@@ -51,10 +52,6 @@ from neurde.config.components.runtime_control import (
     TrackConfig,
 )
 from neurde.config.components.runtime_logging import RuntimeLoggingConfig
-from neurde.config.components.stabilizer import (
-    LearnedStabilizerConfig,
-    StabilizerConfig,
-)
 from neurde.config.components.training import SYNTHETIC_DATA_TYPE
 from neurde.config.task_models import (
     DEPLOY_TASKS,
@@ -242,7 +239,7 @@ class SolverRunConfig(BaseModel):
                 Also if a subgrid closure is active.
         """
         learned = self.model.collision if self.model else None
-        if not learned or not self.deploy:
+        if not isinstance(learned, FullyLearnedCollision) or not self.deploy:
             return self
         if self.case.solver.type == "finite_volume":
             raise ValueError(
@@ -313,30 +310,31 @@ class SolverRunConfig(BaseModel):
         return merged or None
 
     @property
-    def learned_collisions(self) -> dict[str, LearnedCollisionConfig] | None:
+    def learned_collisions(self) -> dict[str, CorbettaCollision] | None:
         """
         The learned collision of each population that this task runs.
 
-        It replaces the collision of the case. On a deploy task it is the collision of
-        the model. Otherwise it is ``None``.
+        It replaces the collision of the case for the populations that it names. On a
+        deploy task whose model states a fully learned collision, it maps each of them
+        to the model's block. Otherwise it is ``None``.
         """
-        if self.deploy and self.model is not None:
-            return self.model.collision
-        return None
+        collision = self.collision
+        if not isinstance(collision, CorbettaCollision):
+            return None
+        return {label: collision for label in collision.populations}
 
     @property
-    def stabilizer(self) -> StabilizerConfig | None:
+    def collision(self) -> CollisionConfigBase | None:
         """
-        The stabilizer that this task runs.
+        The collision block that this task runs.
 
-        It is the stabilizer of the model when the model deploys one. Otherwise it is
-        the stabilizer of the collision of the case, and ``None`` means the scale of
-        plain BGK.
+        It is the model's block when the task deploys a model that states one.
+        Otherwise it is the case's, which may be ``None`` on a finite-volume case. No
+        check compares the two: the case describes the simulation that made the data.
         """
-        if self.deploy and self.model is not None and self.model.stabilizer is not None:
-            return self.model.stabilizer
-        collision = self.case.collision
-        return None if collision is None else collision.stabilizer
+        if self.deploy and self.model is not None and self.model.collision is not None:
+            return self.model.collision
+        return self.case.collision
 
     @property
     def case_path(self) -> str:
@@ -421,13 +419,12 @@ class NeurdeRunConfig(SolverRunConfig):
         needs = {
             "train_closure": (learned, "a learned closure"),
             "train_collision": (
-                self.model and self.model.stabilizer,
-                "a learned collision (a stabilizer)",
+                self.model and self.model.collision,
+                "a learned collision (model.collision)",
             ),
             "train_solver": (
-                self.model
-                and (learned or self.model.collision or self.model.stabilizer),
-                "a learned closure, collision or stabilizer",
+                self.model and (learned or self.model.collision),
+                "a learned closure or collision",
             ),
         }
         if label in needs and not needs[label][0]:
@@ -508,7 +505,7 @@ class NeurdeRunConfig(SolverRunConfig):
                 for label, closure in (self.equilibrium_closures or {}).items()
                 if isinstance(closure, LearnedClosure)
             }
-            if isinstance(self.stabilizer, LearnedStabilizerConfig):
+            if isinstance(self.collision, LearnedStabilizerConfig):
                 names.add("stabilizer")
             names |= {
                 learned_collision_name(label)

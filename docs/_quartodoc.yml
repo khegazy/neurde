@@ -168,43 +168,36 @@ quartodoc:
         - api.collisions.BGKStabilizerConfig
         - api.collisions.BaseCollision
         - api.collisions.BaseStabilizer
-        - api.collisions.CNNStabilizerConfig
         - api.collisions.COLLISION_CONFIGS
         - api.collisions.COLLISION_REGISTRY
         - api.collisions.CollideStep
         - api.collisions.CollisionConfig
         - api.collisions.CollisionConfigBase
+        - api.collisions.CorbettaCollision
         - api.collisions.DEQSolverConfig
-        - api.collisions.DEQStabilizerConfig
         - api.collisions.EntropicBGKCollision
-        - api.collisions.EntropicStabilizerConfig
-        - api.collisions.EntropyLimiterStabilizerConfig
-        - api.collisions.EntropyRootDEQStabilizerConfig
+        - api.collisions.EntropicCNNCollision
+        - api.collisions.EntropicDEQCollision
+        - api.collisions.EntropicEntropyLimiterCollision
+        - api.collisions.EntropicEntropyRootDEQCollision
+        - api.collisions.EntropicMLPCollision
+        - api.collisions.EntropicNativeDEQCollision
+        - api.collisions.EntropicNewtonCollision
+        - api.collisions.EntropicPaperEntropyRootDEQCollision
+        - api.collisions.EntropicPiecewiseCollision
+        - api.collisions.EntropicSwinCollision
+        - api.collisions.EntropicUNetCollision
+        - api.collisions.EntropicViTCollision
         - api.collisions.FilterConfig
+        - api.collisions.FullyLearnedCollision
+        - api.collisions.KBCClosedFormCollision
         - api.collisions.KBCCollision
-        - api.collisions.KBCStabilizerConfig
-        - api.collisions.LearnedCollisionConfig
         - api.collisions.LearnedStabilizer
-        - api.collisions.MLPStabilizerConfig
         - api.collisions.MRTBasis
         - api.collisions.MRTCollision
-        - api.collisions.NUMERIC_STABILIZER_CONFIGS
-        - api.collisions.NativeDEQStabilizerConfig
-        - api.collisions.NumericStabilizer
-        - api.collisions.NumericStabilizerConfig
-        - api.collisions.PaperEntropyRootDEQStabilizerConfig
-        - api.collisions.PiecewiseStabilizerConfig
-        - api.collisions.STABILIZER_CONFIGS
-        - api.collisions.STABILIZER_REGISTRY
-        - api.collisions.StabilizerConfig
-        - api.collisions.StabilizerConfigBase
-        - api.collisions.SwinStabilizerConfig
-        - api.collisions.UNetStabilizerConfig
-        - api.collisions.ViTStabilizerConfig
+        - api.collisions.NumericCollision
         - api.collisions.list_collision_types
-        - api.collisions.list_stabilizer_types
         - api.collisions.register_collision
-        - api.collisions.register_stabilizer
     - title: Equilibrium closures
       desc: The numeric and learned closures and the learned methods.
       contents:

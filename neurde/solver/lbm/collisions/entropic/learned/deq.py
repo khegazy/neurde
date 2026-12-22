@@ -25,8 +25,8 @@ from torch import Tensor, nn
 from torchdeq import get_deq
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.entropic.learned.deq import EntropicDEQCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import DEQStabilizerConfig
 from neurde.constants import ELBM_BGK_ALPHA
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
@@ -35,7 +35,7 @@ from neurde.solver.base.compile_layout import CompileLayout
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     LearnedStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.entropic.learned.deq_jac import attach_jacobian_probe
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import ACTIVATIONS
 from neurde.solver.lbm.collisions.entropic.numeric.entropy_root import (
@@ -243,8 +243,8 @@ class DEQFunction(nn.Module):
         return alpha_new
 
 
-@register_stabilizer("deq")
-class DEQ(LearnedStabilizer[DEQStabilizerConfig]):
+@register_collision("entropic", method="deq")
+class DEQ(LearnedStabilizer[EntropicDEQCollision]):
     """
     The physics-informed deep equilibrium model that predicts the scale ``alpha``.
 
@@ -288,7 +288,7 @@ class DEQ(LearnedStabilizer[DEQStabilizerConfig]):
 
     def __init__(
         self,
-        model_config: DEQStabilizerConfig,
+        model_config: EntropicDEQCollision,
         lattice_config: LatticeConfig,
         lattice: Lattice | None = None,
         site: CheckpointSite = NO_CHECKPOINTS,

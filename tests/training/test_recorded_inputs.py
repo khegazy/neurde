@@ -35,7 +35,8 @@ def test_a_stabilizer_that_reads_vorticity_is_refused_on_a_rollout_without_it(
 
 def test_the_refusal_names_the_component_and_the_case(tmp_path: Path) -> None:
     with pytest.raises(
-        ValueError, match=r"stabilizer model \(entropy_root_deq\).*minimal_weakly"
+        ValueError,
+        match=r"stabilizer model \(entropic, entropy_root_deq\).*minimal_weakly",
     ):
         trainer_for(
             CASE, "model=stabilizer_deq", task="train_collision", tmp_path=tmp_path

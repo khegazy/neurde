@@ -220,7 +220,7 @@ A task is the file `configs/task/<task>.yaml`, which holds its name and options.
 | `optimize_grid`         | `neurde.apps.optimize_grid`         | yes      | Derive the grid (dx, dt, N) of a case from its physics into `simulations/<exp>/preprocessing/<id>/optimal_grid.yaml` ([guide](../campaigns/optimize-grid.qmd)) |
 | `simulate`              | `neurde.apps.simulate`              | yes      | Generate rollout HDF5 files under `paths.data_root`                                                                                                            |
 | `coarse_grain`          | `neurde.apps.coarse_grain`          | yes      | Downsample a rollout tier (`task.targets_spatial=…`)                                                                                                           |
-| `train_component`       | `neurde.apps.train`                 | —        | Train one learned component alone. `task.target` is `closure` or `collision`, or Neurde takes the one that `model=` learns. A closure takes `task.population=F\|G\|…`, and Neurde infers it from a sole key in `model.equilibrium_closure`. A collision trains `model.stabilizer`. |
+| `train_component`       | `neurde.apps.train`                 | —        | Train one learned component alone. `task.target` is `closure` or `collision`, or Neurde takes the one that `model=` learns. A closure takes `task.population=F\|G\|…`, and Neurde infers it from a sole key in `model.equilibrium_closure`. A collision trains `model.collision`. |
 | `train_solver`          | `neurde.apps.train`                 | —        | Train the full LBM solver (curriculum). It starts from the checkpoints that `weights.*` names.                                                                 |
 | `train_surrogate`       | `neurde.apps.train`                 | —        | Train the end-to-end surrogate baseline (FNO, block CNN). It needs `solver=surrogate` and takes the architecture from the root `surrogate=` group.             |
 | `eval`                  | `neurde.apps.eval`                  | yes      | Compute the forecast and the metrics for a trained **solver** checkpoint. With no `model` and no `weights`, the same path for the **numeric** solver. With `task.target=collision`, evaluate a trained **stabilizer** pointwise (snapshot times and fields from `task/eval_collision`) |
@@ -248,7 +248,7 @@ python -m neurde.apps.train case=acoustic/mvp task=train_surrogate solver=surrog
 
 `eval` with a `model` refuses a run with no `weights`. The value is a training run or a checkpoint file.
 
-For a **numeric baseline**, which has no learned weights and uses `equilibrium_closure` / `collision.stabilizer`:
+For a **numeric baseline**, which has no learned weights and uses `equilibrium_closure` / `collision`:
 
 ```bash
 python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval

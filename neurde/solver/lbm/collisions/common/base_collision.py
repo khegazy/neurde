@@ -22,7 +22,7 @@ from neurde.fields.variables.spec import VariableSpec
 from neurde.kinetic.populations import Relaxes
 
 if TYPE_CHECKING:
-    from neurde.config.common.collision import CollisionConfigBase
+    from neurde.config.collisions.common.base_collision import CollisionConfigBase
     from neurde.context.context import NeurdeContext
     from neurde.context.numeric import Numeric
     from neurde.lattice import Lattice

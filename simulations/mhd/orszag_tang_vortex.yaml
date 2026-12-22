@@ -1,6 +1,6 @@
 defaults:
   - /physics: mhd
-  - /collision: bgk
+  - /collision: bgk/bgk
   - /lattice: d2q9
   - /forecast: short
 equilibrium_closure:

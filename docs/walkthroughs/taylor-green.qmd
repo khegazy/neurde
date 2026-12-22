@@ -51,10 +51,8 @@ from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
 from neurde.api.closures import PolynomialClosure
 from neurde.api.collisions import (
     BGKCollision,
-    EntropicBGKCollision,
-    EntropicStabilizerConfig,
-    KBCCollision,
-    KBCStabilizerConfig,
+    EntropicNewtonCollision,
+    KBCClosedFormCollision,
     MRTCollision,
 )
 from neurde.api.config import (
@@ -215,9 +213,9 @@ def run_vortex(collision, reynolds=REYNOLDS, cells=CELLS, steps=STEPS):
 
 COLLISIONS = {
     "BGK": BGKCollision(),
-    "entropic BGK": EntropicBGKCollision(stabilizer=EntropicStabilizerConfig(input_dists=["F", "Feq"])),
+    "entropic BGK": EntropicNewtonCollision(input_dists=["F", "Feq"]),
     "MRT": MRTCollision(basis="central_hermite"),
-    "KBC": KBCCollision(basis="hermite", stabilizer=KBCStabilizerConfig()),
+    "KBC": KBCClosedFormCollision(basis="hermite"),
 }
 results = {name: run_vortex(collision) for name, collision in COLLISIONS.items()}
 for name, result in results.items():
@@ -230,7 +228,7 @@ print(f"entropic alpha stays between {low:.3f} and {high:.3f}")
 Each collision is one block, such as `MRTCollision(basis="central_hermite")`, and nothing else in the case changes.
 A composed case holds the same blocks as presets in `configs/collision/`.
 All four runs have the same `tau` of 0.63856, so they share one viscosity.
-The entropic BGK collision reads the `alpha` that its stabilizer sets. Its `alpha` stays between 1.982 and 2.017, near the value 2 of plain BGK.
+The entropic BGK collision reads the `alpha` that its method, `newton`, sets. Its `alpha` stays between 1.982 and 2.017, near the value 2 of plain BGK.
 The four decay rates lie within 0.13% of the closed form.
 
 ```{python}

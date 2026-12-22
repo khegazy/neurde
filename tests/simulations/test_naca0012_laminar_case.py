@@ -35,7 +35,7 @@ SMALL = [
     "++case.obstacles.0.leading_edge=[24.5,24.0]",
     "++case.physics.parameters.reference.length=24.0",
 ]
-PLAIN_BGK = ["~case.collision.stabilizer", "++case.collision.type=BGK"]
+PLAIN_BGK = ["collision@case.collision=bgk/bgk"]
 BASE_THICKNESS = 0.14
 
 

@@ -21,13 +21,13 @@ import torch.nn as nn
 from torch import Tensor
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.entropic.learned.swin import EntropicSwinCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import SwinStabilizerConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     LearnedStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.utils.ml.swin import SwinBlock
 
 if TYPE_CHECKING:
@@ -36,8 +36,8 @@ if TYPE_CHECKING:
     from neurde.logging import NeurdeProcessLog
 
 
-@register_stabilizer("swin")
-class Swin(LearnedStabilizer[SwinStabilizerConfig]):
+@register_collision("entropic", method="swin")
+class Swin(LearnedStabilizer[EntropicSwinCollision]):
     """
     The stabilizer that predicts the scale ``alpha`` with a Swin transformer.
 
@@ -81,7 +81,7 @@ class Swin(LearnedStabilizer[SwinStabilizerConfig]):
 
     def __init__(
         self,
-        model_config: SwinStabilizerConfig,
+        model_config: EntropicSwinCollision,
         lattice_config: LatticeConfig,
         lattice: Lattice | None = None,
         site: CheckpointSite = NO_CHECKPOINTS,

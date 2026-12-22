@@ -19,12 +19,10 @@ from typing import Any
 
 import pytest
 import torch
-from neurde.config.common.collision import (
-    COLLISION_CONFIGS,
-    BGKCollision,
-    MRTBasis,
-    MRTCollision,
-)
+from neurde.config.collisions.bgk.bgk import BGKCollision
+from neurde.config.collisions.common.base_collision import COLLISION_CONFIGS
+from neurde.config.collisions.common.moment_bases import MRTBasis
+from neurde.config.collisions.mrt.mrt import MRTCollision
 from neurde.kinetic.polynomials.hermite.basis import hermite_polynomials
 from neurde.lattice import Lattice
 from neurde.simulation.access import kinetic_solver_of
@@ -644,7 +642,9 @@ def test_the_components_of_a_vector_population_are_on_its_lattice() -> None:
     """The solver collides a vector population one component at a time, so the collision
     is given a lattice for each of them."""
     solver = kinetic_solver_of(
-        fresh_solver_for("testing/minimal_mhd", "collision@case.collision=regularized")
+        fresh_solver_for(
+            "testing/minimal_mhd", "collision@case.collision=mrt/regularized"
+        )
     )
 
     assert isinstance(solver.collision, MRT)
@@ -674,7 +674,6 @@ def uniform_flow_with_noise_growth(collision: str, speed: float, *extra: str) ->
         f"case.discretization.spatial.grid=[{SHEAR_N},{SHEAR_N}]",
         f"case.discretization.temporal.grid={NOISE_STEPS}",
         "++case.physics.parameters.reynolds=1e6",
-        "++case.collision.stabilizer=null",
         f"collision@case.collision={collision}",
         *extra,
     )
@@ -717,7 +716,9 @@ def test_a_flow_near_mach_one_half_does_not_grow_noise_under_the_central_collisi
     the frame at rest: dropping the third-order modes there (``regularized``) grows
     grid-scale noise within a few hundred steps at Mach 0.5 and below. About the
     velocity of the flow it is nothing."""
-    assert uniform_flow_with_noise_growth("recursive_regularized", 0.3) < NOISE_LIMIT
+    assert (
+        uniform_flow_with_noise_growth("mrt/recursive_regularized", 0.3) < NOISE_LIMIT
+    )
 
 
 def test_a_lattice_shifted_to_the_flow_holds_a_supersonic_flow() -> None:
@@ -730,10 +731,10 @@ def test_a_lattice_shifted_to_the_flow_holds_a_supersonic_flow() -> None:
     shifted = ("++case.lattice.shifts=[1.0,0.0]",)
 
     assert (
-        uniform_flow_with_noise_growth("recursive_regularized", 1.0, *shifted)
+        uniform_flow_with_noise_growth("mrt/recursive_regularized", 1.0, *shifted)
         < NOISE_LIMIT
     )
-    assert uniform_flow_with_noise_growth("recursive_regularized", 1.0) == math.inf
+    assert uniform_flow_with_noise_growth("mrt/recursive_regularized", 1.0) == math.inf
 
 
 def shear_wave_decay_over_nu_k2(collision: str, *extra: str) -> float:
@@ -743,7 +744,6 @@ def shear_wave_decay_over_nu_k2(collision: str, *extra: str) -> float:
         f"case.discretization.spatial.grid=[{SHEAR_N},{SHEAR_N}]",
         f"case.discretization.temporal.grid={SHEAR_STEPS}",
         "++case.physics.parameters.reynolds=50",
-        "++case.collision.stabilizer=null",
         f"collision@case.collision={collision}",
         *extra,
     )
@@ -772,7 +772,7 @@ def shear_wave_decay_over_nu_k2(collision: str, *extra: str) -> float:
 
 
 @pytest.mark.parametrize(
-    "collision", ["bgk", "regularized", "recursive_regularized", "mrt"]
+    "collision", ["bgk/bgk", "mrt/regularized", "mrt/recursive_regularized", "mrt/mrt"]
 )
 def test_a_shear_wave_decays_at_the_viscosity_whatever_the_ghost_rates(
     collision: str,
@@ -788,8 +788,7 @@ def test_a_rate_per_order_reaches_the_collision_through_the_case() -> None:
     (``xxy``, ``xyy``) at 1.5, the fourth (``xxyy``) at the default ghost rate."""
     solver = fresh_solver_for(
         "testing/minimal_weakly",
-        "++case.collision.stabilizer=null",
-        "collision@case.collision=recursive_regularized",
+        "collision@case.collision=mrt/recursive_regularized",
         "++case.collision.order_rates.3=1.5",
     )
 

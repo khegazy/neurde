@@ -12,8 +12,8 @@ from neurde.solver.compile import apply_model_compile
 from tests.support.solvers import learned_stabilizer_for
 
 VORTICITY_MLP = (
-    "~model.stabilizer",
-    "+model.stabilizer={type: mlp, input_dists: [F], input_observables: "
+    "~model.collision",
+    "+model.collision={type: entropic, method: mlp, input_dists: [F], input_observables: "
     "[vorticity], layer_widths: [10,8,1], alpha_min: 1.0, alpha_max: 3.0}",
 )
 

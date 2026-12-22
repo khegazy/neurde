@@ -77,12 +77,12 @@ def test_train_tasks_share_the_simulate_identity_key(
     assert simulate.case.simulation_subdir == train.case.simulation_subdir
 
 
-def test_the_stabilizer_stacks_differ_on_the_row_that_pins_the_task_independence() -> (
+def test_the_collision_methods_differ_on_the_row_that_pins_the_task_independence() -> (
     None
 ):
     simulate = compose_case(CASE_TGV_RE50K)
     train = compose_case(CASE_TGV_RE50K, ["model=stabilizer_deq"], task="train_solver")
-    assert present(simulate.stabilizer).type != present(train.stabilizer).type
+    assert present(simulate.collision).method != present(train.collision).method
 
 
 def test_a_learned_closure_train_dataset_reads_the_simulate_subdir() -> None:

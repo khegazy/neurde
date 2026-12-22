@@ -4,7 +4,7 @@
 # cases and grids.
 # Chosen with model=stabilizer_mlp_tau.
 defaults:
-  - /collision/stabilizer/learned@stabilizer: mlp_simple
-stabilizer:
+  - /collision@collision: entropic/learned/mlp
+collision:
   input_dists: [F]
   input_observables: [density, velocity, viscous_time_F]

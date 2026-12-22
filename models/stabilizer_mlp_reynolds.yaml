@@ -3,7 +3,7 @@
 # not say how a case relaxes once the grids differ (compare stabilizer_mlp_tau).
 # Chosen with model=stabilizer_mlp_reynolds.
 defaults:
-  - /collision/stabilizer/learned@stabilizer: mlp_simple
-stabilizer:
+  - /collision@collision: entropic/learned/mlp
+collision:
   input_dists: [F]
   input_observables: [density, velocity, reynolds]

@@ -14,9 +14,8 @@
 
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
-  - /collision: entropic_bgk
+  - /collision: entropic/numeric/newton
   - /lattice: d2q9
-  - /collision/stabilizer@collision.stabilizer: entropic
   - /forecast: short
 
 equilibrium_closure:

@@ -55,7 +55,7 @@ runs:
   orszag_tang:
     case: compressible_mhd/orszag_tang_vortex
     overrides:
-      - collision=regularized
+      - collision=mrt/regularized
       - case.discretization.spatial.grid=[256,256]
       - case.discretization.temporal.grid=3400
       - io.save_every_n=7

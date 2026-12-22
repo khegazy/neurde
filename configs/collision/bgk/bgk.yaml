@@ -1,0 +1,4 @@
+# BGK collision operator — single relaxation time.
+#
+# Selected via: collision@case.collision=bgk/bgk
+type: BGK

@@ -17,7 +17,7 @@ TERMS = {
         "when": ["feature:shocks"],
     },
     "tvd": {"metric": "total_variation_diminishing", "when": ["physics:compressible"]},
-    "l2": {"any": ["stabilizer:deq", "stabilizer:native_deq"], "scale": 2.0},
+    "l2": {"any": ["method:deq", "method:native_deq"], "scale": 2.0},
 }
 
 
@@ -40,14 +40,12 @@ def test_when_needs_every_fact_and_unless_refuses_any() -> None:
 
 
 def test_any_needs_one_fact() -> None:
-    assert "l2" not in chosen("stabilizer:mlp")
-    assert chosen("stabilizer:native_deq")["l2"] == {"scale": 2.0}
+    assert "l2" not in chosen("method:mlp")
+    assert chosen("method:native_deq")["l2"] == {"scale": 2.0}
 
 
 def test_the_conditions_and_the_metric_are_not_part_of_the_term() -> None:
-    for body in chosen(
-        "feature:shocks", "physics:compressible", "stabilizer:deq"
-    ).values():
+    for body in chosen("feature:shocks", "physics:compressible", "method:deq").values():
         assert not {"when", "any", "unless", "metric"} & set(body)
 
 

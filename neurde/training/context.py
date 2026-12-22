@@ -118,9 +118,9 @@ def build_train_context(run_cfg: NeurdeRunConfig) -> TrainRunContext:
         population = task.population
         model_config = run_cfg.equilibrium_closures[population]
     elif isinstance(task, TrainComponentTaskConfig):
-        assert run_cfg.stabilizer is not None
+        assert run_cfg.collision is not None
         model_type = "stabilizer"
-        model_config = run_cfg.stabilizer
+        model_config = run_cfg.collision
     elif isinstance(task, TrainSolverTaskConfig):
         model_type = "solver"
         model_config = run_cfg.case.solver

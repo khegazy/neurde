@@ -22,13 +22,13 @@ from torch import Tensor
 from torch.nn.functional import interpolate
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.entropic.learned.unet import EntropicUNetCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import UNetStabilizerConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.base_stabilizer import (
     LearnedStabilizer,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.utils.ml.unet import UNetBlock, get_conv_classes
 
 if TYPE_CHECKING:
@@ -37,8 +37,8 @@ if TYPE_CHECKING:
     from neurde.logging import NeurdeProcessLog
 
 
-@register_stabilizer("unet")
-class UNet(LearnedStabilizer[UNetStabilizerConfig]):
+@register_collision("entropic", method="unet")
+class UNet(LearnedStabilizer[EntropicUNetCollision]):
     """
     The stabilizer that predicts the scale ``alpha`` with a U-Net.
 
@@ -77,7 +77,7 @@ class UNet(LearnedStabilizer[UNetStabilizerConfig]):
 
     def __init__(
         self,
-        model_config: UNetStabilizerConfig,
+        model_config: EntropicUNetCollision,
         lattice_config: LatticeConfig,
         lattice: Lattice | None = None,
         site: CheckpointSite = NO_CHECKPOINTS,

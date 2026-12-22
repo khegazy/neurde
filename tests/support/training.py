@@ -112,7 +112,7 @@ def trainer_for(
     case_overrides = [
         grid_override,
         f"case.discretization.temporal.grid={steps}",
-        *(o for o in overrides if o.startswith("case.")),
+        *(o for o in overrides if o.startswith(("case.", "collision@case."))),
     ]
     for written in (case, *mixed_with):
         rollout = written_rollout(

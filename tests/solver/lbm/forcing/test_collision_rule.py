@@ -118,19 +118,12 @@ def collided_with(
 ) -> tuple[torch.Tensor, BaseCollision, torch.Tensor]:
     """The collision of one fixed set of near-equilibrium populations, handed the
     equilibrium of their own moments and a ``Feq`` shifted off it by *shift*."""
-    plain = (
-        ()
-        if name in STABILIZED
-        else (
-            f"collision@case.collision={name}",
-            "++case.collision.stabilizer=null",
-        )
-    )
     run_cfg = compose_case(
         "testing/minimal_weakly",
         [
             "case.discretization.spatial.grid=[8,8]",
-            *(plain or COLLISIONS[name]),
+            # The case's own collision is entropic: plain BGK is swapped in by name.
+            *(COLLISIONS[name] or ("collision@case.collision=bgk/bgk",)),
         ],
     )
     solver, _ = build_solver(run_cfg)
