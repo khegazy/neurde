@@ -98,17 +98,17 @@ class GasRealizability(Realizability):
 
     @override
     def flux(self, state: State, axis: int) -> dict[str, Tensor]:
-        momentum, energy = state["momentum_density"], state["energy_density"]
-        along = momentum[:, axis : axis + 1] / self.physics.numeric.clamp_floor(
-            state["density"]
-        )
+        momentum = state["momentum_density"]
+        velocity = momentum / self.physics.numeric.clamp_floor(state["density"])
         pressure = self.pressure(state)
-        diagonal = torch.zeros_like(momentum)
-        diagonal[:, axis] = 1.0
         return {
             "density": momentum[:, axis : axis + 1],
-            "momentum_density": momentum * along + pressure * diagonal,
-            "energy_density": (energy + pressure) * along,
+            "momentum_density": self.physics.momentum_flux(
+                momentum, velocity, pressure, axis
+            ),
+            "energy_density": self.physics.energy_flux(
+                state["energy_density"], pressure, velocity, axis
+            ),
         }
 
     @override

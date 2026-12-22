@@ -251,9 +251,53 @@ class CompressibleFluids(
                 pressure = cls.ideal_gas_pressure(
                     variables["density"], variables["temperature"], r_specific
                 )
-                return (moment0 + 2.0 * pressure) * velocity
+                return 2.0 * torch.cat(
+                    [
+                        cls.energy_flux(0.5 * moment0, pressure, velocity, axis)
+                        for axis in range(velocity.shape[1])
+                    ],
+                    dim=1,
+                )
             case _:
                 raise ValueError(f"total_energy_moment has no order {order}")
+
+    @staticmethod
+    def momentum_flux(
+        momentum: Tensor, velocity: Tensor, pressure: Tensor, axis: int
+    ) -> Tensor:
+        """
+        Return ``rho u u_a + p e_a``, the momentum flux of the Euler equations.
+
+        Args:
+            momentum: ``rho u``.
+            velocity: ``u``.
+            pressure: The pressure.
+            axis: The spatial axis of the flux.
+
+        Returns:
+            The flux, shaped like the momentum.
+        """
+        diagonal = torch.zeros_like(momentum)
+        diagonal[:, axis] = 1.0
+        return momentum * velocity[:, axis : axis + 1] + pressure * diagonal
+
+    @staticmethod
+    def energy_flux(
+        energy: Tensor, pressure: Tensor, velocity: Tensor, axis: int
+    ) -> Tensor:
+        """
+        Return ``(E + p) u_a``, the energy flux of the Euler equations.
+
+        Args:
+            energy: The total energy per volume ``E``.
+            pressure: The pressure.
+            velocity: ``u``.
+            axis: The spatial axis of the flux.
+
+        Returns:
+            The flux, shaped like the energy.
+        """
+        return (energy + pressure) * velocity[:, axis : axis + 1]
 
     @staticmethod
     def ideal_gas_pressure(

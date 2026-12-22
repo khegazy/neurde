@@ -1110,6 +1110,7 @@
   "methods": {
    "bind_stencil": "(self, stencil: LatticeStencil) -> None",
    "density_moment": "(physics: object, variables: Mapping[str, Tensor], order: int) -> Tensor",
+   "energy_flux": "staticmethod(energy: Tensor, pressure: Tensor, velocity: Tensor, axis: int) -> Tensor",
    "energy_moment": "classmethod(cls, variables: Mapping[str, Tensor], order: int, *, heat_capacity: Tensor, r_specific: Tensor) -> Tensor",
    "gas_constant": "property(self) -> Tensor",
    "get_density": "(self, pressure: Tensor, temperature: Tensor) -> Tensor",
@@ -1122,6 +1123,7 @@
    "ideal_gas_pressure": "staticmethod(density: Tensor, temperature: Tensor, r_specific: Tensor) -> Tensor",
    "kinematic_viscosity_lattice": "property(self) -> Tensor | None",
    "moment_source": "(self, fields: Fields, moments: dict[str, Tensor]) -> MomentSource",
+   "momentum_flux": "staticmethod(momentum: Tensor, velocity: Tensor, pressure: Tensor, axis: int) -> Tensor",
    "prandtl": "property(self) -> Tensor",
    "setup_system_parameters": "(self, lattice: Lattice) -> None",
    "specific_heat_ratio": "property(self) -> Tensor",
