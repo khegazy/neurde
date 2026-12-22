@@ -19,10 +19,11 @@ import torch
 from neurde.checkpoints.site import CheckpointSite
 from neurde.config.run_models import NeurdeRunConfig
 from neurde.fields import Fields
+from neurde.solver.lbm.collide_step import CollideStep
 from neurde.solver.lbm.collisions.entropic.numeric.entropy_limiter import EntropyLimiter
 from neurde.solver.lbm.collisions.learned.corbetta import Corbetta
 from neurde.solver.lbm.solver import LBMSolver
-from tests.support.assertions import narrow
+from tests.support.assertions import narrow, present
 from tests.support.cases import compose_case
 from tests.support.fields import initial_fields
 from tests.support.lbm import lbm_solver
@@ -107,6 +108,24 @@ def test_only_the_populations_the_model_names_collide_by_a_network() -> None:
     assert not torch.equal(
         learned_g[2].dists["G_collided"], numeric[2].dists["G_collided"]
     )
+
+
+def test_the_collide_step_measures_the_state_equilibrium_for_the_case_collision(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The network does not read the state equilibrium, the case's entropic collision of
+    F does: the step computes it for the second collision of the run."""
+    run_cfg = compose_case(CASE, LEARNED_G, task="train_solver")
+    solver = lbm_solver(build_solver(run_cfg)[0])
+    state_equilibrium = torch.zeros(1)
+    monkeypatch.setattr(
+        solver, "populations_equilibrium", lambda fields: state_equilibrium
+    )
+
+    assert not narrow(solver.collision, Corbetta).reads_state_equilibrium
+    assert present(solver.case_collision).reads_state_equilibrium
+    step = CollideStep(solver, initial_fields(run_cfg, solver, equilibrium=True))
+    assert step.state_equilibrium is state_equilibrium
 
 
 def test_the_case_collision_beside_a_network_is_told_which_axes_wrap() -> None:
