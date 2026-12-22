@@ -116,7 +116,7 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
     compile_targets: ClassVar[tuple[str, ...]] = (
         "patch_embed",
         "transformer",
-        "stabilizer_head",
+        "scale_head",
     )
 
     in_channels: int
@@ -133,7 +133,7 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
     transformer: nn.TransformerEncoder
     norm: nn.LayerNorm
     dropout: nn.Dropout
-    stabilizer_head: ScalePredictionHead
+    scale_head: ScalePredictionHead
 
     def __init__(
         self,
@@ -202,7 +202,7 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
         )
         self.dropout = nn.Dropout(self.dropout_rate)
 
-        self.stabilizer_head = ScalePredictionHead(
+        self.scale_head = ScalePredictionHead(
             self.embed_dim,
             self.patch_size,
             dtype=self.numeric.dtype,
@@ -273,7 +273,7 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
         x = self.norm(x)
         x = self.dropout(x)
 
-        scale_patches = self.stabilizer_head(x)
+        scale_patches = self.scale_head(x)
 
         B = x.shape[0]
         scale_patches = scale_patches.view(B, H, W, self.patch_size, self.patch_size)
