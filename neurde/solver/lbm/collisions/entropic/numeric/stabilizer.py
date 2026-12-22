@@ -118,7 +118,7 @@ class EntropicNewtonRaphson(CellMapProducer, BaseStabilizer[EntropicNewtonCollis
         mask: torch.Tensor,
     ) -> None:
         """
-        Write the ELBM path length ``alpha`` of every cell to ``stability_scale``.
+        Write the ELBM path length ``alpha`` of every cell to ``entropic_scale``.
 
         The method finds the isoentropy root of each cell from its own populations. Where
         the departure from equilibrium is too small for the entropy balance to resolve, it
@@ -178,7 +178,7 @@ class EntropicNewtonRaphson(CellMapProducer, BaseStabilizer[EntropicNewtonCollis
             + iterations_done
             * entropic_nr_iteration_flops(n_spatial_points=n_points, lattice_q=q),
         )
-        fields.mesoscopic["stability_scale"] = alpha
+        fields.mesoscopic["entropic_scale"] = alpha
 
     def step_stats(self, root: EntropyAlpha, failed: torch.Tensor) -> torch.Tensor:
         """

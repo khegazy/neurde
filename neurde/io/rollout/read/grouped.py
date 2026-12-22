@@ -184,7 +184,7 @@ class GroupedRolloutReader:
             rho = reader.read_slab("density", -1)
             ux = reader.read_slab("velocity", -1, channel=0)
             alpha = reader.read_slab(
-                "stability_scale", 100, source="mesoscopic"
+                "entropic_scale", 100, source="mesoscopic"
             )
             F = reader.read_slab("F", 100, source="dists")
 
@@ -192,7 +192,7 @@ class GroupedRolloutReader:
 
     - ``"observables"`` (default): observables such as ``density``, ``velocity``,
       ``temperature`` and ``vorticity``.
-    - ``"mesoscopic"``: non-population LBM scalars, such as ``stability_scale``.
+    - ``"mesoscopic"``: non-population LBM scalars, such as ``entropic_scale``.
     - ``"dists"``: populations such as ``F`` and ``Feq``, under ``mesoscopic/dists/``.
 
     :meth:`read_slab` returns a float64 array of spatial shape only. Vector observables

@@ -1,7 +1,7 @@
 # Entropic multi-relaxation (KBC) collision in the frame of the lattice: the deviatoric
 # stress relaxes at the physics' rate, everything else at a rate the entropy sets per cell
 # and step ([@Karlin2014; @Bosch2015]). The
-# viscosity is BGK's; gamma (stability_scale, 2 is BGK) is set by a closed-form rule.
+# viscosity is BGK's; gamma (entropic_scale, 2 is BGK) is set by a closed-form rule.
 # Needs a positive equilibrium: use it with the entropic closure. A single isothermal
 # population; a Guo force is taken against the equilibrium of the populations' own moments
 # (see docs/kinetic-theory/forcing.qmd). See closed_form_central for the Galilean

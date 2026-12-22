@@ -180,7 +180,7 @@ class BaseStabilizer[ConfigT: CollisionConfigBase | LearnedStabilizerConfig](
                 every ``D``.
 
         Returns:
-            The specs of the variables, which hold ``stability_scale`` only.
+            The specs of the variables, which hold ``entropic_scale`` only.
         """
         del D  # the scale is one value per cell in every spatial dimension
         # One name, one quantity: the scale this step produced is also the warm
@@ -188,7 +188,7 @@ class BaseStabilizer[ConfigT: CollisionConfigBase | LearnedStabilizerConfig](
         # owner is the base's, not the subclass's, so that members of a composite
         # declare the same variable.
         return (
-            mesoscopic("stability_scale", owner=BaseStabilizer.__name__, record=True),
+            mesoscopic("entropic_scale", owner=BaseStabilizer.__name__, record=True),
         )
 
     def filter(self, fields: Fields) -> torch.Tensor:
@@ -236,7 +236,7 @@ class BaseStabilizer[ConfigT: CollisionConfigBase | LearnedStabilizerConfig](
         """
         Write the stabilizer outputs into ``fields`` in place.
 
-        A subclass must set the mesoscopic leaves, at least ``stability_scale``. It reads
+        A subclass must set the mesoscopic leaves, at least ``entropic_scale``. It reads
         the leaves of the last step as its warm start.
 
         Args:

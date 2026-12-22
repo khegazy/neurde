@@ -59,5 +59,5 @@ def test_an_allowlist_keeps_only_the_leaves_it_names(tmp_path: Path) -> None:
         assert "mesoscopic/dists/F" in f
         assert "initial_conditions/mesoscopic/dists/F" in f
         assert "mesoscopic/dists/G" not in f
-        assert "mesoscopic/stability_scale" not in f
+        assert "mesoscopic/entropic_scale" not in f
         assert "forcing" not in f

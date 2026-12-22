@@ -120,7 +120,7 @@ def default_training_viz_variables(
     Return the default snapshot fields from the train dataset for a model type.
 
     A stabilizer plots the keys of ``target_mesoscopic`` when the dataset has some, and
-    ``stability_scale`` otherwise. Any other type plots the entries of ``target_dists``.
+    ``entropic_scale`` otherwise. Any other type plots the entries of ``target_dists``.
 
     Args:
         dataset: The supervised training dataset.
@@ -134,7 +134,7 @@ def default_training_viz_variables(
         meso = getattr(dataset, "target_mesoscopic", None) or {}
         if isinstance(meso, dict) and meso:
             return list(meso.keys())
-        return ["stability_scale"]
+        return ["entropic_scale"]
     dists = getattr(dataset, "target_dists", None) or {}
     if isinstance(dists, dict):
         return list(dists.keys())
@@ -225,7 +225,7 @@ def log_training_snapshots(
     Forward a fixed validation sample and log prediction, target and error plots.
 
     The function works for learned closure (population targets) and for stabilizer
-    (``stability_scale`` mesoscopic targets). The prediction is the merge of the
+    (``entropic_scale`` mesoscopic targets). The prediction is the merge of the
     predictions that the model leaves in its fields
     (:func:`~neurde.data.sample.predictions_from_fields`). The target is
     :meth:`~neurde.data.sample.PhysicsBuckets.merge` of the sample target.

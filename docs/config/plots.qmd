@@ -94,7 +94,7 @@ Every figure and video colours a quantity by what it means, not by its name or i
 
 The plots are periodic pred/target/error snapshots during component training. The trainer
 forwards a fixed validation sample and renders each configured field. Learned closure uses population
-variables (`F`/`G`/…), and stability uses ``stability_scale`` (α). Optional
+variables (`F`/`G`/…), and stability uses ``entropic_scale`` (α). Optional
 cross-direction correlation maps are useful for multi-channel learned closure fields.
 
 ```yaml
@@ -103,7 +103,7 @@ plots:
     enabled: true
     step_every_n: null    # null = inherit runtime_logging.every_n
     sample_index: 0
-    variables: null       # null = dataset target_dists (learned closure) or target_mesoscopic / stability_scale
+    variables: null       # null = dataset target_dists (learned closure) or target_mesoscopic / entropic_scale
     channel_indices: [0, 1, 2, 3, 4, 5, 6, 7, 8]  # learned closure; omit for scalar α
     line_out: null        # [axis, index]: lines along the other axis; a pair only
     log_tracker: true     # send the figure to W&B/MLflow (from memory, no file needed)

@@ -113,7 +113,7 @@ gave exactly $\alpha=2$ in a uniform fluid and close to 2 in a developed flow.
 In a nearly quiet flow (`testing/minimal_weakly`, 48×48, 30 steps from a
 Gaussian density bump) it scattered over 1.07–2.82 in a fifth of the cells:
 
-| bump | `stability_scale` min | max      | cells within 1e-3 of 2 |
+| bump | `entropic_scale` min  | max      | cells within 1e-3 of 2 |
 | ---- | --------------------- | -------- | ---------------------- |
 | 0    | 2.000000              | 2.000000 | 100 %                  |
 | 1e-4 | 1.0006                | 3.659    | 80 %                   |
@@ -225,7 +225,7 @@ the same with the source on or off for the same populations.
 
 The KBC collision (`docs/lattice-boltzmann/collisions.qmd`) relaxes what is left of a departure, once
 the conserved moments and the shear stress are out, at a rate $\beta\gamma$, with $\beta = 1/(2\tau)$.
-$\gamma$ is the scale of a stabilizer, as $\alpha$ is. In `stability_scale`, 2 is BGK, and a
+$\gamma$ is the scale of a stabilizer, as $\alpha$ is. In `entropic_scale`, 2 is BGK, and a
 learned model (whose chart is centred on 2) takes the place of the numeric one. What differs is what the
 scale does. $\alpha$ scales the relaxation of the whole departure. $\gamma$ scales only the relaxation of the part outside the
 stress. A model trained on the teacher of one collision is therefore not a model of the other.
@@ -261,7 +261,7 @@ departure of the threshold. `median` scales it to the median departure of its ne
 smaller, and it leaves a uniform excursion alone. `smooth` uses
 $1/(1 + \text{steepness}\,\delta S^{\text{exponent}})$ everywhere. The limiters of that paper [@Brownlee2008]
 that follow the mean of the domain or a histogram of $\delta S$ need a reduction over the
-domain. Neurde does not implement them. The limiter writes the same `stability_scale`, so it works with any
+domain. Neurde does not implement them. The limiter writes the same `entropic_scale`, so it works with any
 collision that reads it. It refuses a decomposed domain. The `median` mode reads the
 neighbours of a cell, and the code refuses the other modes alike.
 

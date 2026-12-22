@@ -278,7 +278,7 @@ def test_collide_energy_relaxation_uses_stabilized_tau() -> None:
         fields.mesoscopic["thermal_time_scale"], 0.5 + (raw - 0.5) / prandtl
     )
     # what the run records is the physics' time, before the stabilizer: ``tau - 1/2`` of the
-    # unstabilized time and that over Pr, while the stabilizer's work is ``stability_scale``
+    # unstabilized time and that over Pr, while the stabilizer's work is ``entropic_scale``
     torch.testing.assert_close(
         fields.mesoscopic[viscous_time_key("F")], raw - 0.5, rtol=1e-14, atol=0.0
     )

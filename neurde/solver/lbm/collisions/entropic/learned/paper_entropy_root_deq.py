@@ -298,7 +298,7 @@ class PaperEntropyRootDEQ(LearnedStabilizer[EntropicPaperEntropyRootDEQCollision
             D: The number of spatial dimensions.
 
         Returns:
-            The specs of ``stability_scale``, ``h_pre`` and ``deq_info``.
+            The specs of ``entropic_scale``, ``h_pre`` and ``deq_info``.
         """
         return (
             *super().variables(D),
@@ -413,7 +413,7 @@ class PaperEntropyRootDEQ(LearnedStabilizer[EntropicPaperEntropyRootDEQCollision
         mask: Tensor,
     ) -> None:
         """
-        Write ``stability_scale`` as the fixed point of the paper map.
+        Write ``entropic_scale`` as the fixed point of the paper map.
 
         The solve starts from the scale of the last step. The method also writes ``h_pre``
         and ``deq_info``, the report of the solve with a Jacobian probe.
@@ -441,7 +441,7 @@ class PaperEntropyRootDEQ(LearnedStabilizer[EntropicPaperEntropyRootDEQCollision
             injection = self.encoder(features)
 
         # Last step's scale, detached, is this step's warm start.
-        previous = fields.mesoscopic.get("stability_scale")
+        previous = fields.mesoscopic.get("entropic_scale")
         if previous is not None and previous.shape[0] == B:
             alpha_init = previous.detach()
         else:
@@ -463,6 +463,6 @@ class PaperEntropyRootDEQ(LearnedStabilizer[EntropicPaperEntropyRootDEQCollision
             hints = self.hints(problem, alpha)
             return lambda a: self.update_block(a, injection, *hints)
 
-        fields.mesoscopic["stability_scale"] = alpha
+        fields.mesoscopic["entropic_scale"] = alpha
         fields.mesoscopic["h_pre"] = problem.H_pre
         fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, alpha)

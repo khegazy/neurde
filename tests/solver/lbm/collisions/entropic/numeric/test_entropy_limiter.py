@@ -29,7 +29,7 @@ def stabilizer_model(block: str):
 
 def applied_time_scale(fields: Fields) -> torch.Tensor:
     """The time the collision relaxes at: ``2 tau / scale``."""
-    return 2.0 * fields.mesoscopic["time_scale"] / fields.mesoscopic["stability_scale"]
+    return 2.0 * fields.mesoscopic["time_scale"] / fields.mesoscopic["entropic_scale"]
 
 
 def limiter(mode: str, **params: object):

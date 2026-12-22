@@ -183,7 +183,7 @@ class Swin(LearnedStabilizer[EntropicSwinCollision]):
         mask: Tensor,
     ) -> None:
         """
-        Write ``stability_scale`` from the Swin output of *features*.
+        Write ``entropic_scale`` from the Swin output of *features*.
 
         The model acts in every cell.
 
@@ -211,4 +211,4 @@ class Swin(LearnedStabilizer[EntropicSwinCollision]):
             x = x.permute(0, 3, 1, 2).contiguous()
             logits = self.head(x)
 
-        fields.mesoscopic["stability_scale"] = self.chart.alpha(logits)
+        fields.mesoscopic["entropic_scale"] = self.chart.alpha(logits)

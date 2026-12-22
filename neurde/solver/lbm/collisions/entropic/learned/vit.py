@@ -235,7 +235,7 @@ class ViT(LearnedStabilizer[EntropicViTCollision]):
         mask: Tensor,
     ) -> None:
         """
-        Write ``stability_scale`` from the ViT output of *features*.
+        Write ``entropic_scale`` from the ViT output of *features*.
 
         The first call fixes the grid shape. The model acts in every cell. It raises a
         :class:`ValueError` if the patch size does not divide the grid.
@@ -281,4 +281,4 @@ class ViT(LearnedStabilizer[EntropicViTCollision]):
         stabilizer_patches = stabilizer_patches.permute(0, 1, 3, 2, 4).contiguous()
         scale_input = stabilizer_patches.view(B, 1, self.nx, self.ny)
 
-        fields.mesoscopic["stability_scale"] = self.chart.alpha(scale_input)
+        fields.mesoscopic["entropic_scale"] = self.chart.alpha(scale_input)

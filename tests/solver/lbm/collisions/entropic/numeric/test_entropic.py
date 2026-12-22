@@ -5,7 +5,7 @@ The entropic stabilizer (`neurde.solver.lbm.collisions.entropic.numeric.stabiliz
 scale it writes is a function of this step's populations alone, and carries no graph
 back to the scale the last step left on the carrier.
 
-`stability_scale` is both the field the model writes and, to a step that read it, the field a
+`entropic_scale` is both the field the model writes and, to a step that read it, the field a
 rollout under `train_collision` would chain every step's graph through. The model reads none
 of it: each cell's root is found from its own `(F, Feq)`.
 """
@@ -35,7 +35,7 @@ def entropic_carrier(scale: torch.Tensor | None) -> Fields:
         "time_scale": torch.full((1, 1, 2, 2), 0.6, dtype=torch.float64),
     }
     if scale is not None:
-        mesoscopic["stability_scale"] = scale
+        mesoscopic["entropic_scale"] = scale
     return Fields.build(
         catalog=catalog,
         dists={"F": weights.clone(), "Feq": weights.clone()},
@@ -57,7 +57,7 @@ def test_a_scale_already_on_the_carrier_does_not_start_the_solve() -> None:
     model(fields)
 
     assert torch.equal(
-        fields.mesoscopic["stability_scale"],
+        fields.mesoscopic["entropic_scale"],
         torch.full((1, 1, 2, 2), 2.0, dtype=torch.float64),
     )
 
@@ -70,7 +70,7 @@ def test_this_steps_scale_is_not_attached_to_last_steps() -> None:
     fields = entropic_carrier(seeded)
 
     model(fields)
-    out = fields.mesoscopic["stability_scale"]
+    out = fields.mesoscopic["entropic_scale"]
     if out.grad_fn is not None:
         out.sum().backward()
 

@@ -48,7 +48,7 @@ def test_the_top_tier_relaxes_a_population_to_its_equilibrium() -> None:
 
     model.stabilize(fields, features=None, mask=torch.ones(1, dtype=torch.bool))
 
-    scale = fields.mesoscopic["stability_scale"]
+    scale = fields.mesoscopic["entropic_scale"]
     assert scale[0, 0, 0, 0].item() == pytest.approx(model.scales[0].item())
     assert scale[0, 0, 0, 1].item() == pytest.approx(2 * tau)
     rate = 1.0 / collision.collision_time_scale(fields)

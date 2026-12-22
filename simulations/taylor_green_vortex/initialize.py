@@ -463,7 +463,7 @@ def init_tgv(
     # ``fneq_tgv`` hook below, which the solver calls with
     # LATTICE-frame fields (the analytic seed replaces the consistent initialization).
     return paint_observables(
-        solver, ctx, observables, mesoscopic={"stability_scale": 2.0}
+        solver, ctx, observables, mesoscopic={"entropic_scale": 2.0}
     )
 
 

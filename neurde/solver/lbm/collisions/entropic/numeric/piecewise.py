@@ -109,7 +109,7 @@ class Piecewise(BaseStabilizer[EntropicPiecewiseCollision]):
             D: The number of spatial dimensions.
 
         Returns:
-            The specs of ``stability_scale`` and ``stability_eps``.
+            The specs of ``entropic_scale`` and ``stability_eps``.
         """
         eps = mesoscopic("stability_eps", owner=cls.__name__, record=True)
         return (*super().variables(D), eps)
@@ -149,7 +149,7 @@ class Piecewise(BaseStabilizer[EntropicPiecewiseCollision]):
         mask: torch.Tensor,
     ) -> None:
         """
-        Write ``stability_scale`` and ``stability_eps`` from the tolerance bands.
+        Write ``entropic_scale`` and ``stability_eps`` from the tolerance bands.
 
         Args:
             fields: The run's fields. ``fields.mesoscopic["time_scale"]`` gives ``tau``.
@@ -189,5 +189,5 @@ class Piecewise(BaseStabilizer[EntropicPiecewiseCollision]):
         tau = self.numeric.clamp_eps(fields.mesoscopic["time_scale"])
         scale = torch.where(stability_eps >= final_tol, 2 * tau, scale)
 
-        fields.mesoscopic["stability_scale"] = scale
+        fields.mesoscopic["entropic_scale"] = scale
         fields.mesoscopic["stability_eps"] = stability_eps

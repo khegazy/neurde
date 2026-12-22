@@ -26,7 +26,7 @@ def _metrics() -> Metrics:
     loss = parse_loss_map(
         {
             "second_law_equality": ALL_TERMS,
-            "penalize_stability_scale": ALL_TERMS,
+            "penalize_entropic_scale": ALL_TERMS,
             "thermo_second_law": ALL_TERMS,
         }
     )
@@ -46,7 +46,7 @@ def _stabilizer_sample() -> tuple[dict, dict, torch.Tensor]:
     Feq = F * (1.0 + 0.4 * (torch.rand(1, 9, 4, 4, generator=generator) - 0.5))
     scale = 1.5 + torch.rand(1, 1, 4, 4, generator=generator, dtype=torch.float64)
     temperature = torch.full((1, 1, 1, 1), TEMPERATURE, dtype=torch.float64)
-    pred = {"F": F, "stability_scale": scale, "temperature": temperature}
+    pred = {"F": F, "entropic_scale": scale, "temperature": temperature}
     batch = {"F": F, "Feq": Feq.to(torch.float64), "temperature": temperature}
     return pred, batch, weights
 
@@ -60,7 +60,7 @@ def test_the_mirror_entropy_of_a_stabilizer_prediction_reads_feq_from_the_batch(
 ):
     pred, batch, weights = _stabilizer_sample()
     model = solver_for("testing/minimal_stabilizer")
-    F, Feq, scale = batch["F"], batch["Feq"], pred["stability_scale"]
+    F, Feq, scale = batch["F"], batch["Feq"], pred["entropic_scale"]
 
     got = _metrics().second_law_equality(
         pred,
@@ -96,9 +96,9 @@ def test_the_scale_regularizer_of_a_stabilizer_prediction_reads_feq_from_the_bat
 ):
     pred, batch, weights = _stabilizer_sample()
     model = solver_for("testing/minimal_stabilizer")
-    F, Feq, scale = batch["F"], batch["Feq"], pred["stability_scale"]
+    F, Feq, scale = batch["F"], batch["Feq"], pred["entropic_scale"]
 
-    got = _metrics().penalize_stability_scale(
+    got = _metrics().penalize_entropic_scale(
         pred, {}, batch=batch, model=model, params=EmptyParams()
     )
 
@@ -110,7 +110,7 @@ def test_the_scale_regularizer_of_a_stabilizer_prediction_reads_feq_from_the_bat
 def _assert_names_the_keys(message: str, term: str) -> None:
     assert term in message
     assert "'Feq'" in message
-    assert "['F', 'stability_scale', 'temperature']" in message
+    assert "['F', 'entropic_scale', 'temperature']" in message
     assert "['F', 'temperature']" in message
 
 
@@ -134,7 +134,7 @@ def test_the_scale_regularizer_that_finds_no_feq_names_the_keys_it_looked_in() -
     del batch["Feq"]
 
     with pytest.raises(KeyError) as raised:
-        _metrics().penalize_stability_scale(
+        _metrics().penalize_entropic_scale(
             pred,
             {},
             batch=batch,
@@ -142,7 +142,7 @@ def test_the_scale_regularizer_that_finds_no_feq_names_the_keys_it_looked_in() -
             params=EmptyParams(),
         )
 
-    _assert_names_the_keys(raised.value.args[0], "penalize_stability_scale")
+    _assert_names_the_keys(raised.value.args[0], "penalize_entropic_scale")
 
 
 def test_the_h_theorem_refuses_a_stabilizer_prediction_and_names_its_keys() -> None:
@@ -156,4 +156,4 @@ def test_the_h_theorem_refuses_a_stabilizer_prediction_and_names_its_keys() -> N
 
     message = raised.value.args[0]
     assert "F_collided" in message
-    assert "['F', 'stability_scale', 'temperature']" in message
+    assert "['F', 'entropic_scale', 'temperature']" in message

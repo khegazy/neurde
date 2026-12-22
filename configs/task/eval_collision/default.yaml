@@ -11,4 +11,4 @@ dataset:
 # `task.eval.evaluate.times=[...]`).
 evaluate:
   times: [500, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 9999]
-  mesoscopic: [stability_scale]
+  mesoscopic: [entropic_scale]

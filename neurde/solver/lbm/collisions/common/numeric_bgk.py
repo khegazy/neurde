@@ -32,7 +32,7 @@ class NumericBGK(BaseStabilizer[BGKStabilizerConfig]):
     """
     The scale of plain BGK, ``alpha = 2`` in every cell.
 
-    The model declares ``stability_scale`` as every stabilizer does. So a collision
+    The model declares ``entropic_scale`` as every stabilizer does. So a collision
     that reads a scale (the entropic one) runs with no stabilization. The stabilizer
     type ``none`` writes no scale, and such a collision refuses it at build.
 
@@ -71,7 +71,7 @@ class NumericBGK(BaseStabilizer[BGKStabilizerConfig]):
         mask: torch.Tensor,
     ) -> None:
         """
-        Write ``stability_scale`` as 2 in every cell.
+        Write ``entropic_scale`` as 2 in every cell.
 
         The scale has shape ``(batch, 1, *grid)`` in the precision of the run.
 
@@ -83,6 +83,6 @@ class NumericBGK(BaseStabilizer[BGKStabilizerConfig]):
         del features, mask
         ref = fields.dists[self.dist_label]
         shape = tuple(s if i != 1 else 1 for i, s in enumerate(ref.shape))
-        fields.mesoscopic["stability_scale"] = 2 * torch.ones(
+        fields.mesoscopic["entropic_scale"] = 2 * torch.ones(
             shape, device=ref.device, dtype=self.numeric.dtype
         )

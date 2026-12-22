@@ -91,7 +91,7 @@ def test_the_chart_scale_is_the_typical_departure_of_the_recorded_scale(
     departures = []
     for batch in trainer.train_loader:
         departures.append(
-            (batch.target.mesoscopic["stability_scale"] - 2.0).abs().flatten()
+            (batch.target.mesoscopic["entropic_scale"] - 2.0).abs().flatten()
         )
     typical = torch.cat(departures).median()
 

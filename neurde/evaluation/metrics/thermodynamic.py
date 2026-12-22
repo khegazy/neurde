@@ -103,7 +103,7 @@ class ThermodynamicTerms(TermKernels):
         batch: MetricFieldDict | None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, MetricFieldDict]:
         """
-        Return ``(F, Feq, stability_scale, source)`` of the entropy balance of a term.
+        Return ``(F, Feq, entropic_scale, source)`` of the entropy balance of a term.
 
         A solver prediction holds ``F`` and ``Feq``. A stabilizer prediction echoes the
         populations its batch loaded, so it holds ``Feq`` only where the batch does.
@@ -112,7 +112,7 @@ class ThermodynamicTerms(TermKernels):
 
         Args:
             term: The name of the term, for the error message.
-            pred: The whole prediction. It must hold ``stability_scale``.
+            pred: The whole prediction. It must hold ``entropic_scale``.
             batch: The flat inputs of the sample, or ``None``.
 
         Returns:
@@ -120,19 +120,19 @@ class ThermodynamicTerms(TermKernels):
             populations.
 
         Raises:
-            KeyError: If no mapping holds ``stability_scale``, or no mapping holds both
+            KeyError: If no mapping holds ``entropic_scale``, or no mapping holds both
                 ``F`` and ``Feq``. The message names the keys of ``pred`` and ``batch``.
         """
         pred_keys = sorted(pred) if isinstance(pred, dict) else []
         batch_keys = sorted(batch) if batch is not None else None
-        if "stability_scale" not in pred_keys:
+        if "entropic_scale" not in pred_keys:
             raise KeyError(
                 f"{term} scores the stability scale, and the prediction has no "
-                f"'stability_scale' (its keys: {pred_keys})"
+                f"'entropic_scale' (its keys: {pred_keys})"
             )
         for source in (pred, batch):
             if source is not None and "F" in source and "Feq" in source:
-                return source["F"], source["Feq"], pred["stability_scale"], source
+                return source["F"], source["Feq"], pred["entropic_scale"], source
         raise KeyError(
             f"{term} needs the populations 'F' and their equilibrium 'Feq', and neither "
             f"the prediction (keys {pred_keys}) nor the batch (keys {batch_keys}) holds "
@@ -175,7 +175,7 @@ class ThermodynamicTerms(TermKernels):
         Enforce equal entropy of the mirror state and the populations.
 
         The populations are the ``F`` before the collision. The mirror state is
-        ``F_mirror = F - stability_scale * (F - Feq)``. The kernel scores the difference
+        ``F_mirror = F - entropic_scale * (F - Feq)``. The kernel scores the difference
         of the Boltzmann H of the mirror state and of ``F``. The loss type,
         ``log_space`` and the reduction of ``params`` scale the difference. The term is
         self-supervised and needs no target. The prediction of a stabilizer holds
@@ -186,7 +186,7 @@ class ThermodynamicTerms(TermKernels):
         message names the keys of both.
 
         Args:
-            pred: The whole prediction. It holds ``stability_scale``, and ``F`` and
+            pred: The whole prediction. It holds ``entropic_scale``, and ``F`` and
                 ``Feq`` unless ``batch`` holds them.
             target: Unused. The term is self-supervised.
             batch: The flat inputs of the sample. It holds ``F`` and ``Feq`` when
@@ -332,9 +332,9 @@ class ThermodynamicTerms(TermKernels):
         return torch.sum(loss) / scored.sum().clamp_min(1)
 
     @register_metric_term(
-        "penalize_stability_scale", whole_state=True, reads_equilibrium=True
+        "penalize_entropic_scale", whole_state=True, reads_equilibrium=True
     )
-    def penalize_stability_scale(
+    def penalize_entropic_scale(
         self,
         pred: MetricFieldDict,
         target: MetricTensorOrDict,
@@ -346,13 +346,13 @@ class ThermodynamicTerms(TermKernels):
         """
         Return the regularizer that holds the stability scale to the entropy gap.
 
-        The value is the mean of ``(2 - stability_scale)^2 / (|H(F) - H(Feq)| + eps)``.
+        The value is the mean of ``(2 - entropic_scale)^2 / (|H(F) - H(Feq)| + eps)``.
         Here ``H`` is the Boltzmann H of the populations and of their equilibrium. The
         helper that reads the populations raises ``KeyError`` if neither ``pred`` nor
         ``batch`` holds ``F`` and ``Feq``. The message names the keys of both.
 
         Args:
-            pred: The whole prediction. It holds ``stability_scale``, and ``F`` and
+            pred: The whole prediction. It holds ``entropic_scale``, and ``F`` and
                 ``Feq`` unless ``batch`` holds them.
             target: Unused. The term is self-supervised.
             batch: The flat inputs of the sample. It holds ``F`` and ``Feq`` when
@@ -364,8 +364,8 @@ class ThermodynamicTerms(TermKernels):
             The mean of the regularizer, a scalar tensor.
         """
         del params, target
-        F, Feq, stability_scale, source = self._entropy_balance_inputs(
-            "penalize_stability_scale", pred, batch
+        F, Feq, entropic_scale, source = self._entropy_balance_inputs(
+            "penalize_entropic_scale", pred, batch
         )
 
         temperature, lattice, _ = self._prepare_lattice_weights(source, model, F)
@@ -374,7 +374,7 @@ class ThermodynamicTerms(TermKernels):
         hf = boltzmann_h(F, lattice, temperature)
         hfeq = boltzmann_h(Feq, lattice, temperature)
 
-        stability_scale_diff_sq = (2 - stability_scale).square()
+        entropic_scale_diff_sq = (2 - entropic_scale).square()
         h_diff = torch.abs(hf - hfeq)
-        reg_stability_scale = stability_scale_diff_sq / (h_diff + dtype_eps(h_diff))
-        return reg_stability_scale.mean()
+        reg_entropic_scale = entropic_scale_diff_sq / (h_diff + dtype_eps(h_diff))
+        return reg_entropic_scale.mean()

@@ -278,7 +278,7 @@ class DEQ(LearnedStabilizer[EntropicDEQCollision]):
             D: The number of spatial dimensions.
 
         Returns:
-            The specs of ``stability_scale``, ``h_pre`` and ``deq_info``.
+            The specs of ``entropic_scale``, ``h_pre`` and ``deq_info``.
         """
         return (
             *super().variables(D),
@@ -398,7 +398,7 @@ class DEQ(LearnedStabilizer[EntropicDEQCollision]):
         mask: Tensor,
     ) -> None:
         """
-        Write ``stability_scale`` as the fixed point of the update network.
+        Write ``entropic_scale`` as the fixed point of the update network.
 
         The method uses the Anderson or Broyden solver of torchdeq. Implicit
         differentiation gives gradients in ``O(1)`` memory during training. The solve
@@ -433,7 +433,7 @@ class DEQ(LearnedStabilizer[EntropicDEQCollision]):
         # reads is the one this model wrote with its graph attached, and under
         # `train_component` of the collision an undetached warm start chains autograd across every
         # step of the rollout.
-        previous = fields.mesoscopic.get("stability_scale")
+        previous = fields.mesoscopic.get("entropic_scale")
         if previous is not None:
             alpha_init = previous.detach()
         else:
@@ -461,6 +461,6 @@ class DEQ(LearnedStabilizer[EntropicDEQCollision]):
             hints = self.deq_func.hints(alpha, F, Feq, lattice_weights, H_pre)
             return lambda a: self.deq_func.candidate(a, features, *hints)
 
-        fields.mesoscopic["stability_scale"] = alpha
+        fields.mesoscopic["entropic_scale"] = alpha
         fields.mesoscopic["h_pre"] = H_pre
         fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, alpha)

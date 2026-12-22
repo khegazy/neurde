@@ -130,7 +130,7 @@ class MLP(LearnedStabilizer[EntropicMLPCollision]):
         mask: Tensor,
     ) -> None:
         """
-        Write ``stability_scale`` from the MLP output of *features*, where *mask* holds.
+        Write ``entropic_scale`` from the MLP output of *features*, where *mask* holds.
 
         Args:
             fields: The run's fields. The method also adds the FLOPs of the network.
@@ -189,4 +189,4 @@ class MLP(LearnedStabilizer[EntropicMLPCollision]):
             "stabilizer/mlp",
             stabilizer_mlp_flops(widths, n_samples=max(1, n_samples)),
         )
-        fields.mesoscopic["stability_scale"] = output
+        fields.mesoscopic["entropic_scale"] = output

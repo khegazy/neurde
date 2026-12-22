@@ -192,7 +192,7 @@ class UNet(LearnedStabilizer[EntropicUNetCollision]):
         mask: Tensor,
     ) -> None:
         """
-        Write ``stability_scale`` from the U-Net output of *features*.
+        Write ``entropic_scale`` from the U-Net output of *features*.
 
         The model acts in every cell.
 
@@ -238,4 +238,4 @@ class UNet(LearnedStabilizer[EntropicUNetCollision]):
 
             logits = self.final_conv(features)
 
-        fields.mesoscopic["stability_scale"] = self.chart.alpha(logits)
+        fields.mesoscopic["entropic_scale"] = self.chart.alpha(logits)

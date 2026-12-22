@@ -171,12 +171,12 @@ def collide(
     tau: torch.Tensor,
     given: BaseStabilizer[Any] | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """``(F_collided, stability_scale)``: the collision, with *given* (the entropic
+    """``(F_collided, entropic_scale)``: the collision, with *given* (the entropic
     stabilizer when unset) for its ``gamma``."""
     fields = lattice_carrier({}, {"F": F.clone(), "Feq": feq}, {"time_scale": tau})
     collision.bind_stabilizer(given or stabilizer())
     collision(fields, dist_label="F")
-    return fields.dists["F_collided"], fields.mesoscopic["stability_scale"]
+    return fields.dists["F_collided"], fields.mesoscopic["entropic_scale"]
 
 
 @pytest.mark.parametrize("frame", FRAMES)
@@ -473,7 +473,7 @@ def test_a_bound_is_for_the_entropic_rule() -> None:
 
 def test_the_collision_takes_gamma_from_whatever_the_stabilizer_model_writes() -> None:
     """The stabilizer is the only coupling: any scale written as the
-    ``stability_scale`` is the ``gamma`` of the mirror state."""
+    ``entropic_scale`` is the ``gamma`` of the mirror state."""
     lattice_ = lattice("D2Q9")
     parts, feq, noise, tau = draw(lattice_, central=False, size=0.2)
     F = feq + noise
@@ -481,7 +481,7 @@ def test_the_collision_takes_gamma_from_whatever_the_stabilizer_model_writes() -
 
     def constant(fields: Fields, **kwargs: object) -> None:
         del kwargs
-        fields.mesoscopic["stability_scale"] = torch.full_like(tau, 1.3)
+        fields.mesoscopic["entropic_scale"] = torch.full_like(tau, 1.3)
 
     carrier = lattice_carrier({}, {"F": F.clone(), "Feq": feq}, {"time_scale": tau})
     collision = kbc(lattice_)

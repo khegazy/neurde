@@ -11,7 +11,7 @@ loop:
   epochs: 300
 loss:
   mse:
-    mesoscopic: [stability_scale]
+    mesoscopic: [entropic_scale]
     unless: &fixed_point
       - method:deq
       - method:entropy_root_deq
@@ -19,14 +19,14 @@ loss:
       - method:paper_entropy_root_deq
   weighted_mse:
     scale: 1.0e-5
-    mesoscopic: [stability_scale]
+    mesoscopic: [entropic_scale]
     params: { w_non_bgk: 1.0e5 }
     any: [method:deq, method:entropy_root_deq, method:native_deq]
   # The paper's pretraining loss (Appendix F.5), for the paper's model: the plain MSE of
   # alpha - 2 weighted by 1 + 1e5 |alpha - 2|, at weight 1.
   weighted_mse_paper:
     metric: weighted_mse
-    mesoscopic: [stability_scale]
+    mesoscopic: [entropic_scale]
     params: { w_non_bgk: 1.0e5, normalize_by_target_rms: false }
     any: [method:paper_entropy_root_deq]
   jac_reg:
@@ -42,17 +42,17 @@ loss:
   # optimized.
   scale_mean:
     metric: mean
-    mesoscopic: [stability_scale]
+    mesoscopic: [entropic_scale]
     monitor_only: true
   scale_std:
     metric: std
-    mesoscopic: [stability_scale]
+    mesoscopic: [entropic_scale]
     monitor_only: true
   scale_min:
     metric: min
-    mesoscopic: [stability_scale]
+    mesoscopic: [entropic_scale]
     monitor_only: true
   scale_max:
     metric: max
-    mesoscopic: [stability_scale]
+    mesoscopic: [entropic_scale]
     monitor_only: true

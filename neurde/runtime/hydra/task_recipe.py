@@ -135,12 +135,12 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
         keys |= {
             "target_dists": [],
             "target_observables": [],
-            "target_mesoscopic": ["stability_scale"],
+            "target_mesoscopic": ["entropic_scale"],
         }
         keys["input_dists"] = [*labels, *sorted(_populations_read(cfg) - set(labels))]
         return keys
     if label in ("train_solver", "eval_solver") and _teaches_the_scale(cfg):
-        keys["target_mesoscopic"] = ["stability_scale"]
+        keys["target_mesoscopic"] = ["entropic_scale"]
     learned = (
         [OmegaConf.select(cfg, "task.population")]
         if label == "train_closure"

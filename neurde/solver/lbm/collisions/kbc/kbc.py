@@ -62,7 +62,7 @@ The stabilizer sets ``gamma``
 (:class:`~neurde.solver.lbm.collisions.kbc.stabilizer.KBCStabilizer`, or a learned one).
 The collision splits the departure and hands the model the two entropic scalar products
 that it needs, ``<ds|dh>`` and ``<dh|dh>``. They are all of the partition that a
-``gamma`` depends on. The model writes ``gamma`` as the ``stability_scale``. The value 2
+``gamma`` depends on. The model writes ``gamma`` as the ``entropic_scale``. The value 2
 is BGK, as the scale of the entropic BGK collision is.
 """
 
@@ -151,7 +151,7 @@ class KBC(BaseCollision[KBCCollision]):
             dimensions.
 
     Attributes:
-        reads: The variables the collision reads: ``stability_scale``, which is the
+        reads: The variables the collision reads: ``entropic_scale``, which is the
             ``gamma`` that its stabilizer leaves. It reads no other.
         reads_state_equilibrium: True. The collision splits the departure into a shear
             part and the rest. It takes their entropic scalar products from the
@@ -176,7 +176,7 @@ class KBC(BaseCollision[KBCCollision]):
             reference temperature of the lattice.
     """
 
-    reads = frozenset({"stability_scale"})
+    reads = frozenset({"entropic_scale"})
 
     reads_state_equilibrium = True
 
@@ -291,7 +291,7 @@ class KBC(BaseCollision[KBCCollision]):
         if self.stabilizer is None:
             raise ValueError("The KBC collision needs a stabilizer for its gamma.")
         self.stabilizer(fields)
-        gamma = fields.mesoscopic["stability_scale"]
+        gamma = fields.mesoscopic["entropic_scale"]
         collided = F - beta * (2.0 * ds + gamma * dh)
         if state_equilibrium is not None:
             collided = collided + 2.0 * beta * (Feq - state_equilibrium)

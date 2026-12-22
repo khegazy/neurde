@@ -74,7 +74,7 @@ COMPOSE_ONLY = {
 """Recipes that are composed here and not trained, with the reason."""
 
 STABILIZER_THERMO_TERMS = frozenset(
-    {"l1", "second_law_equality", "penalize_stability_scale"} | SCALE_MONITORS
+    {"l1", "second_law_equality", "penalize_entropic_scale"} | SCALE_MONITORS
 )
 
 

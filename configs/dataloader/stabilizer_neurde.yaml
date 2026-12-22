@@ -1,11 +1,11 @@
-# Stabilizer training dataloader — non-temporal snapshots for stability_scale supervision.
+# Stabilizer training dataloader — non-temporal snapshots for entropic_scale supervision.
 #
-# HDF5 field keys come from the task: the target is ``stability_scale`` alone, and the inputs
+# HDF5 field keys come from the task: the target is ``entropic_scale`` alone, and the inputs
 # are the physics' populations plus those the model's calculators read (``Feq`` for
 # ``neq``). The case's ``dataloader`` block overlays them. ``task=eval task.target=collision`` keeps
 # the eval loader but reads the same keys (``task/eval_collision``).
 #
-# ``min_time_index`` skips early input frames. Recorded ``stability_scale`` at
+# ``min_time_index`` skips early input frames. Recorded ``entropic_scale`` at
 # index ``t`` comes from collide on ``(F, Feq)`` at ``t-1`` (post-stream record
 # order), so training uses ``target_shift=1``. Early targets are often near-BGK
 # or IC spin-up; skipping them avoids the trivial alpha=2 attractor dominating

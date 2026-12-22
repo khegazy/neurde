@@ -206,9 +206,9 @@ def test_a_solver_run_holds_a_learned_stabilizer_model_to_the_recorded_scale(
     section = (
         train_task(run_cfg).train if task == "train_solver" else eval_task(run_cfg).eval
     )
-    assert (present(section.dataset).target_mesoscopic == ["stability_scale"]) == scored
+    assert (present(section.dataset).target_mesoscopic == ["entropic_scale"]) == scored
     if task == "train_solver" and scored:
-        assert train_loss(run_cfg)["mse"].envelope.mesoscopic == ["stability_scale"]
+        assert train_loss(run_cfg)["mse"].envelope.mesoscopic == ["entropic_scale"]
 
 
 def test_a_closure_task_is_scored_on_the_equilibrium_of_the_distribution_it_trains() -> (
@@ -245,13 +245,13 @@ def test_a_closure_task_refuses_a_distribution_the_model_does_not_learn() -> Non
         compose_case(CYLINDER, ["task.population=F"], task="train_closure")
 
 
-def test_a_stabilizer_task_scores_the_stability_scale_and_reads_what_its_model_reads() -> (
+def test_a_stabilizer_task_scores_the_entropic_scale_and_reads_what_its_model_reads() -> (
     None
 ):
     """No target but the scale; the populations are the model's declared ones, with the
     `Feq` that a `neq` calculator reads."""
     plain = train_task(compose_case(TGV, task="train_collision")).train.dataset
-    assert plain.target_mesoscopic == ["stability_scale"]
+    assert plain.target_mesoscopic == ["entropic_scale"]
     assert plain.target_dists == plain.target_observables == []
     assert plain.input_dists == ["F"]
     fneq = train_task(
@@ -545,9 +545,9 @@ def test_a_shock_case_is_scored_on_the_populations_its_dataset_targets() -> None
 def test_the_stabilizer_eval_scores_the_scale_at_the_recipes_snapshots() -> None:
     run_cfg = compose_case(DOUBLY_PERIODIC, task="eval_collision")
     assert present(present(eval_task(run_cfg).eval.evaluate).times)[:2] == [500, 1000]
-    assert present(eval_task(run_cfg).eval.evaluate).mesoscopic == ["stability_scale"]
+    assert present(eval_task(run_cfg).eval.evaluate).mesoscopic == ["entropic_scale"]
     assert present(eval_task(run_cfg).eval.dataset).target_mesoscopic == [
-        "stability_scale"
+        "entropic_scale"
     ]
 
 
@@ -753,15 +753,15 @@ def test_a_stabilizer_run_watches_the_scale_it_predicts_without_optimizing_it(
     loss = train_loss(compose_case(TGV, [f"recipe={recipe}"], task="train_collision"))
     assert SCALE_MONITORS <= _monitors(loss)
     assert all(
-        present(loss)[name].envelope.mesoscopic == ["stability_scale"]
+        present(loss)[name].envelope.mesoscopic == ["entropic_scale"]
         for name in SCALE_MONITORS
     )
 
 
 def test_the_stabilizer_regularizer_is_reported_by_the_thermodynamic_recipe() -> None:
     loss = train_loss(compose_case(TGV, ["recipe=thermo"], task="train_collision"))
-    assert "penalize_stability_scale" in _monitors(loss)
-    assert "penalize_stability_scale" not in train_loss(
+    assert "penalize_entropic_scale" in _monitors(loss)
+    assert "penalize_entropic_scale" not in train_loss(
         compose_case(TGV, task="train_collision")
     )
 

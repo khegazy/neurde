@@ -88,12 +88,12 @@ def test_solving_again_from_the_converged_scale_reproduces_it() -> None:
     model = small_deq(deq_tol=1e-2)
     fields = nonequilibrium_carrier()
     model(fields)
-    first = fields.mesoscopic["stability_scale"].clone()
+    first = fields.mesoscopic["entropic_scale"].clone()
 
     model(fields)
 
     torch.testing.assert_close(
-        fields.mesoscopic["stability_scale"], first, atol=1e-2, rtol=0.0
+        fields.mesoscopic["entropic_scale"], first, atol=1e-2, rtol=0.0
     )
 
 
@@ -103,7 +103,7 @@ def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient() -> Non
     def forward() -> torch.Tensor:
         fields = nonequilibrium_carrier()
         model(fields)
-        return fields.mesoscopic["stability_scale"]
+        return fields.mesoscopic["entropic_scale"]
 
     gradients = backward_gradients(model, forward)
 

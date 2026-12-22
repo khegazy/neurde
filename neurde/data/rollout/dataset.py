@@ -569,7 +569,7 @@ class NeurdeDataset(Dataset[Any]):
         Raise the floor of the time window past early spin-up frames.
 
         Stabilizer labels are recorded after collide, stream and equilibrium. So input
-        index ``t`` supervises ``stability_scale`` at ``t + target_shift``. Early
+        index ``t`` supervises ``entropic_scale`` at ``t + target_shift``. Early
         targets are often near-BGK, or outliers of the initial condition, and
         ``min_time_index`` skips those input frames. It moves the start of the window.
         This holds when the split runs along time (one trajectory) and along the batch

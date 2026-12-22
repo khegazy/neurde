@@ -104,7 +104,7 @@ class CNN(LearnedStabilizer[EntropicCNNCollision]):
         mask: torch.Tensor,
     ) -> None:
         """
-        Write ``stability_scale`` from the CNN output of *features*.
+        Write ``entropic_scale`` from the CNN output of *features*.
 
         The model acts in every cell.
 
@@ -121,4 +121,4 @@ class CNN(LearnedStabilizer[EntropicCNNCollision]):
             conv_output = self.conv_model(features)
             mlp_output = self.mlp_model(conv_output)
 
-        fields.mesoscopic["stability_scale"] = self.chart.alpha(mlp_output)
+        fields.mesoscopic["entropic_scale"] = self.chart.alpha(mlp_output)

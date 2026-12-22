@@ -192,7 +192,7 @@ def test_each_collision_of_the_page_runs_with_the_stabilizer_of_its_pair(
         assert isinstance(collision, BaseCollision)
         assert isinstance(collision.stabilizer, BaseStabilizer)
         assert collision.relaxes == relaxes
-        assert ("stability_scale" in fields.mesoscopic) is writes_scale
+        assert ("entropic_scale" in fields.mesoscopic) is writes_scale
 
 
 def test_the_mass_stays_and_the_four_speeds_agree_to_ten_thousandths(
@@ -215,7 +215,7 @@ def test_an_entropic_collision_held_at_the_scale_of_plain_bgk_is_plain_bgk(
     runs = cast(dict[str, tuple[BaseCollision[Any], Fields]], page["runs"])
 
     assert float(cast(float, page["gap"])) == 0.0
-    assert "stability_scale" not in runs["BGK"][1].mesoscopic
+    assert "entropic_scale" not in runs["BGK"][1].mesoscopic
 
 
 def test_the_plugin_blocks_register_each_pair_in_both_registries(
@@ -247,7 +247,7 @@ def test_the_plugin_method_relaxes_with_the_scale_that_it_writes(
 
     assert type(collision).__name__ == "EntropicBGK"
     assert type(collision.stabilizer).__name__ == "FixedScale"
-    scale = fields.mesoscopic["stability_scale"]
+    scale = fields.mesoscopic["entropic_scale"]
     assert (scale.shape[:2], scale.shape[-2:]) == ((1, 1), (16, 16))
     assert bool((scale == SCALE).all())
     torch.testing.assert_close(applied, (time_scale * 2.0 / SCALE).expand_as(applied))

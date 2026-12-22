@@ -53,7 +53,7 @@ def test_one_forward_writes_a_finite_scale_inside_the_configured_interval() -> N
     assert scale.dtype == torch.float64
     assert torch.isfinite(scale).all()
     assert ALPHA_MIN <= scale.min() <= scale.max() <= ALPHA_MAX
-    assert "stability_scale" in fields.mesoscopic
+    assert "entropic_scale" in fields.mesoscopic
 
 
 def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient() -> None:
@@ -62,7 +62,7 @@ def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient() -> Non
     def forward() -> torch.Tensor:
         fields = nonequilibrium_carrier((8, 8))
         model(fields)
-        return fields.mesoscopic["stability_scale"]
+        return fields.mesoscopic["entropic_scale"]
 
     gradients = backward_gradients(model, forward)
 

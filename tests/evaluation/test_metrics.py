@@ -685,7 +685,7 @@ def test_thermo_second_law_of_a_forecast_with_no_consecutive_steps_is_zero():
     [
         "thermo_second_law",
         "second_law_equality",
-        "penalize_stability_scale",
+        "penalize_entropic_scale",
     ],
 )
 def test_a_whole_state_term_refuses_every_observable_one_at_a_time(term: str) -> None:

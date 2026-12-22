@@ -1,5 +1,5 @@
 # Tiny weakly-compressible isothermal case with a learned MLP stabilizer net
-# (the stability-training fixture: records ``stability_scale`` from the entropic
+# (the stability-training fixture: records ``entropic_scale`` from the entropic
 # closure and trains ``mlp_simple`` against it; 48x48, 40 steps, periodic).
 #
 # Fast, deterministic CPU regression fixture — not a physics demo. A smooth

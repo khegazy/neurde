@@ -45,7 +45,7 @@ class EntropicBGK(BaseCollision[EntropicBGKCollision]):
 
     reads_state_equilibrium = True
     """Its stabilizer measures the departure of ``F`` from ``Feq``."""
-    reads = frozenset({"stability_scale"})
+    reads = frozenset({"entropic_scale"})
     """
     The variables that the collision reads. It reads the scale that it relaxes with.
 
@@ -60,16 +60,16 @@ class EntropicBGK(BaseCollision[EntropicBGKCollision]):
 
         It equals ``tau`` where ``alpha = 2``. Here ``tau`` is the time before the
         stabilizer, ``fields.mesoscopic["time_scale"]``, with the closures and the floor.
-        The ``alpha`` is the ``stability_scale`` of the stabilizer.
+        The ``alpha`` is the ``entropic_scale`` of the stabilizer.
 
         Args:
-            fields: The run's fields, after the stabilizer wrote ``stability_scale``.
+            fields: The run's fields, after the stabilizer wrote ``entropic_scale``.
 
         Returns:
             The time scale of each cell, in lattice time.
         """
         return (2 * fields.mesoscopic["time_scale"]) / fields.mesoscopic[
-            "stability_scale"
+            "entropic_scale"
         ]
 
     def forward(
@@ -83,7 +83,7 @@ class EntropicBGK(BaseCollision[EntropicBGKCollision]):
         Collide the population ``dist_label`` with the entropic BGK operator.
 
         The stabilizer sets the scale when *dist_label* is the mass population of the
-        physics. Any other population reuses the ``stability_scale`` already on
+        physics. Any other population reuses the ``entropic_scale`` already on
         ``fields.mesoscopic``, so the physics relaxes the mass population first. The
         collision of ``G`` in the compressible physics reuses the scale that ``F``
         computed before it. When there is a *state_equilibrium*, the stabilizer
@@ -102,7 +102,7 @@ class EntropicBGK(BaseCollision[EntropicBGKCollision]):
         Feq = fields.dists[dist_label + "eq"]
 
         if self.stabilizer is not None and dist_label == self.mass_label:
-            # Sets ``stability_scale`` (alpha) from the departure of F from Feq: this is
+            # Sets ``entropic_scale`` (alpha) from the departure of F from Feq: this is
             # where the stabilizer acts, after the closures have settled tau.
             self.stabilizer(fields, state_equilibrium=state_equilibrium)
         # Relaxes by the stabilized time 2 tau / alpha, not by tau.

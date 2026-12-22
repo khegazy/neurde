@@ -43,12 +43,12 @@ def constant_force(dimension: int, force: float) -> str:
 
 
 def stabilizer_departures(solver: BaseSolver) -> list[float]:
-    """Record ``max |stability_scale - 2|`` each time the stabilizer is evaluated."""
+    """Record ``max |entropic_scale - 2|`` each time the stabilizer is evaluated."""
     seen: list[float] = []
     model = present(lbm_solver(solver).collision).stabilizer
     present(model).register_forward_hook(
         lambda _module, args, _kwargs, _output: seen.append(
-            float((args[0].mesoscopic["stability_scale"] - 2.0).abs().max())
+            float((args[0].mesoscopic["entropic_scale"] - 2.0).abs().max())
         ),
         with_kwargs=True,
     )

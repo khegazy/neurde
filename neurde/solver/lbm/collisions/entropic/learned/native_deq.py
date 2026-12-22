@@ -222,7 +222,7 @@ class NativeDEQ(LearnedStabilizer[EntropicNativeDEQCollision]):
             D: The number of spatial dimensions.
 
         Returns:
-            The specs of ``stability_scale``, ``h_pre`` and ``deq_info``.
+            The specs of ``entropic_scale``, ``h_pre`` and ``deq_info``.
         """
         return (
             *super().variables(D),
@@ -295,7 +295,7 @@ class NativeDEQ(LearnedStabilizer[EntropicNativeDEQCollision]):
         mask: Tensor,
     ) -> None:
         """
-        Write ``stability_scale`` as the projected root of the entropy balance.
+        Write ``entropic_scale`` as the projected root of the entropy balance.
 
         The method solves the latent fixed point with the native solver. It starts from the
         scale of the last step. It also writes ``h_pre`` and ``deq_info``, the report of
@@ -323,7 +323,7 @@ class NativeDEQ(LearnedStabilizer[EntropicNativeDEQCollision]):
             injected = self.update_block.inject(self.encoder(features))
 
         # Last step's scale, detached: the warm start of this step's solve.
-        prev_alpha = fields.mesoscopic.get("stability_scale")
+        prev_alpha = fields.mesoscopic.get("entropic_scale")
         if prev_alpha is not None and prev_alpha.shape[0] == B:
             state_init = self.chart.state(prev_alpha.detach())
         else:
@@ -349,6 +349,6 @@ class NativeDEQ(LearnedStabilizer[EntropicNativeDEQCollision]):
             hints = problem.hints(self.chart.alpha(state), self.chart, self.gains)
             return lambda y: self.update_block(y, injected, *hints)
 
-        fields.mesoscopic["stability_scale"] = problem.project(self.chart.alpha(state))
+        fields.mesoscopic["entropic_scale"] = problem.project(self.chart.alpha(state))
         fields.mesoscopic["h_pre"] = problem.H_pre
         fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, state)

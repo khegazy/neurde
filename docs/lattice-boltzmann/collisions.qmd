@@ -287,7 +287,7 @@ The formula needs no iteration and no read of the device. The viscosity is the p
 viscosity, and a population source built for BGK keeps the stress it was built for. The bulk viscosity
 $\xi = c_s^2(1/(\gamma\beta) - \tfrac12)$ [@Bosch2015, Eq. 36] moves with $\gamma$, because the trace is in $h$
 (KBC-N1 and KBC-C1 in the paper's naming). The stabilizer of the collision outputs
-$\gamma$, written as the `stability_scale` (2 is BGK, as it is for the entropic
+$\gamma$, written as the `entropic_scale` (2 is BGK, as it is for the entropic
 collision's $\alpha$). The collision splits the departure and hands the stabilizer the
 two entropic scalar products that the stabilizer depends on,
 $\langle \Delta s|\Delta h\rangle$ and $\langle \Delta h|\Delta h\rangle$. The method

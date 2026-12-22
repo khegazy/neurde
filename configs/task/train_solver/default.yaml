@@ -18,11 +18,11 @@ loop:
     N_epochs: [20, 30, 40, 50, 70, 90]
 loss:
   # What a physics is scored on. A run that holds its stabilizer to the teacher's scale
-  # (`mse_stability_scale`) has no second mse.
+  # (`mse_entropic_scale`) has no second mse.
   mse_all:
     metric: mse
     observables: all
-    unless: [feature:shocks, feature:turbulence, physics:acoustic, physics:mhd, targets:stability_scale]
+    unless: [feature:shocks, feature:turbulence, physics:acoustic, physics:mhd, targets:entropic_scale]
   mse_acoustic:
     metric: mse
     observables: [density, velocity, Feq]
@@ -66,33 +66,33 @@ loss:
     observables: [all]
     when: [feature:turbulence]
   # A model that learns the stabilizer is scored on its scale too.
-  mse_stability_scale:
+  mse_entropic_scale:
     metric: mse
-    mesoscopic: [stability_scale]
-    when: [targets:stability_scale]
+    mesoscopic: [entropic_scale]
+    when: [targets:entropic_scale]
   # What the stabilizer predicts, watched over the validation set: a scale that
   # collapses to one value (the BGK 2) has no spread. Monitors are reported, never
   # optimized.
   scale_mean:
     metric: mean
-    mesoscopic: [stability_scale]
+    mesoscopic: [entropic_scale]
     monitor_only: true
-    when: [targets:stability_scale]
+    when: [targets:entropic_scale]
   scale_std:
     metric: std
-    mesoscopic: [stability_scale]
+    mesoscopic: [entropic_scale]
     monitor_only: true
-    when: [targets:stability_scale]
+    when: [targets:entropic_scale]
   scale_min:
     metric: min
-    mesoscopic: [stability_scale]
+    mesoscopic: [entropic_scale]
     monitor_only: true
-    when: [targets:stability_scale]
+    when: [targets:entropic_scale]
   scale_max:
     metric: max
-    mesoscopic: [stability_scale]
+    mesoscopic: [entropic_scale]
     monitor_only: true
-    when: [targets:stability_scale]
+    when: [targets:entropic_scale]
   # The divergence of B, which a magnetic flow keeps at zero (the case records it with
   # `features: [magnetic_divergence]`): reported, and a penalty once
   # `task.train.loss.mean_squared.monitor_only=false` says so (`scale` sets its weight,

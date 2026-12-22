@@ -164,9 +164,9 @@ def test_g_reuses_the_scale_that_f_set() -> None:
         fields = start.clone()
         step = CollideStep(solver, fields)
         step.relax("F", times["F"])
-        scale = fields.mesoscopic["stability_scale"]
+        scale = fields.mesoscopic["entropic_scale"]
         step.relax("G", times["G"])
-        assert fields.mesoscopic["stability_scale"] is scale
+        assert fields.mesoscopic["entropic_scale"] is scale
 
 
 def test_the_time_a_relax_returns_is_the_time_the_collision_applied() -> None:
@@ -204,7 +204,7 @@ def test_the_recorded_time_is_the_one_before_the_stabilizer_and_the_applied_one_
         fields.mesoscopic[viscous_time_key("F")], viscous_time_of(before)
     )
     torch.testing.assert_close(
-        applied, 2 * before / fields.mesoscopic["stability_scale"]
+        applied, 2 * before / fields.mesoscopic["entropic_scale"]
     )
 
 

@@ -190,7 +190,7 @@ def run_vortex(collision, reynolds=REYNOLDS, cells=CELLS, steps=STEPS):
     shape = torch.stack([-torch.cos(k * x) * torch.sin(k * y), torch.sin(k * x) * torch.cos(k * y)])
     amplitude = ((velocity * shape[:, None]).sum((0, 2, 3)) / (shape**2).sum() / speed).numpy()
     energy = (velocity**2).sum(0).mean((1, 2)).numpy()
-    scale = state.mesoscopic.get("stability_scale")
+    scale = state.mesoscopic.get("entropic_scale")
     steps_axis = np.arange(steps + 1)
     return {
         "reynolds": reynolds,

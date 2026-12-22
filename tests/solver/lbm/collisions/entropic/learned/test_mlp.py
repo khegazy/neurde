@@ -228,7 +228,7 @@ def test_the_mlp_runs_only_where_its_filter_holds_and_the_other_cells_keep_alpha
     fields = nonequilibrium_carrier()
     model(fields)
     acts = model.filter(fields)
-    scale = fields.mesoscopic["stability_scale"]
+    scale = fields.mesoscopic["entropic_scale"]
     alpha_init = model.model_config.alpha_init
 
     assert model.do_filter

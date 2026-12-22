@@ -16,7 +16,7 @@ from pydantic import BaseModel
 def test_loss_term_config_accepts_the_cadence_fields_of_any_term() -> None:
     parsed = parse_loss_map(
         {
-            "relative_mse": {"scale": 1.0, "mesoscopic": ["stability_scale"]},
+            "relative_mse": {"scale": 1.0, "mesoscopic": ["entropic_scale"]},
             "jac_reg": {
                 "scale": 0.1,
                 "observables": "all",

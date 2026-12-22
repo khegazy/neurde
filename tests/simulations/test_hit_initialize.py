@@ -43,11 +43,11 @@ def test_hit_initialize(case: str, grid: list[int], velocity_dim: int) -> None:
     grid_shape = tuple(present(discretization.spatial.grid))
 
     # The seeded stability scale is the only mesoscopic leaf an observable-only IC paints.
-    assert set(fields.mesoscopic) == {"stability_scale"}
+    assert set(fields.mesoscopic) == {"entropic_scale"}
     assert len(fields.dists) == 0
     assert fields.observables["density"].shape == (1, 1, *grid_shape)
     assert fields.observables["velocity"].shape == (1, velocity_dim, *grid_shape)
-    assert fields.mesoscopic["stability_scale"].shape == (1, 1, *grid_shape)
+    assert fields.mesoscopic["entropic_scale"].shape == (1, 1, *grid_shape)
 
     velocity = fields.observables["velocity"][0]
     assert fields.observables["density"].min().item() > 0.0

@@ -54,7 +54,7 @@ class FixedScale(BaseStabilizer[FixedScaleConfig]):
     ) -> None:
         del features, mask
         reference = fields.dists["F"]
-        fields.mesoscopic["stability_scale"] = torch.full_like(
+        fields.mesoscopic["entropic_scale"] = torch.full_like(
             reference[:, :1], self.model_config.scale
         )
 
@@ -96,7 +96,7 @@ def test_a_method_that_a_project_registers_writes_its_scale() -> None:
     model.stabilize(fields, features=None, mask=model.filter(fields))
 
     torch.testing.assert_close(
-        fields.mesoscopic["stability_scale"],
+        fields.mesoscopic["entropic_scale"],
         torch.full((1, 1, 3, 3), 1.5, dtype=torch.float64),
     )
 

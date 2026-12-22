@@ -84,14 +84,14 @@ def test_a_warm_start_far_from_the_fixed_point_solves_to_the_same_scale() -> Non
     the untrained network still lands on ``alpha_init``."""
     model = small_model(alpha_init=1.5)
     fields = nonequilibrium_carrier()
-    fields.mesoscopic["stability_scale"] = torch.full(
+    fields.mesoscopic["entropic_scale"] = torch.full(
         (1, 1, 4, 4), 2.5, dtype=torch.float64
     )
 
     model(fields)
 
     torch.testing.assert_close(
-        fields.mesoscopic["stability_scale"],
+        fields.mesoscopic["entropic_scale"],
         torch.full((1, 1, 4, 4), 1.5, dtype=torch.float64),
         atol=1e-2,
         rtol=0.0,
@@ -124,7 +124,7 @@ def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient(
     def forward() -> torch.Tensor:
         fields = nonequilibrium_carrier()
         model(fields)
-        return fields.mesoscopic["stability_scale"]
+        return fields.mesoscopic["entropic_scale"]
 
     gradients = backward_gradients(model, forward)
 

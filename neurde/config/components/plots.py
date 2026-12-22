@@ -105,7 +105,7 @@ class PlotTrainingConfig(BaseModel):
     # it to the last sample.
     sample_index: int = 0
     # The field keys to plot. None or an empty list takes ``target_dists`` of the
-    # dataset, or for a stabilizer ``target_mesoscopic`` or ``stability_scale``.
+    # dataset, or for a stabilizer ``target_mesoscopic`` or ``entropic_scale``.
     variables: list[str] | None = None
     # The lattice directions to draw, by channel index. None draws every channel.
     channel_indices: list[int] | None = None

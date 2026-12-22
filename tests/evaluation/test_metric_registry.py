@@ -55,7 +55,7 @@ BUILT_IN_WITHOUT_PARAMS = [
     "spectral_error",
     "relative_spectral_error",
     "jac_reg",
-    "penalize_stability_scale",
+    "penalize_entropic_scale",
 ]
 FIRST_SHELL = {
     "shell_energy_low_k": 1,
@@ -151,7 +151,7 @@ def test_the_flags_of_the_built_in_terms_are_what_the_metrics_class_listed() -> 
 
     assert whole_state == {
         "thermo_second_law",
-        "penalize_stability_scale",
+        "penalize_entropic_scale",
         "second_law_equality",
     }
     assert scratch == {"jac_reg"}
@@ -165,7 +165,7 @@ def test_the_flags_of_the_built_in_terms_are_what_the_metrics_class_listed() -> 
         "spectral_error",
         "relative_spectral_error",
     }
-    assert equilibrium == {"second_law_equality", "penalize_stability_scale"}
+    assert equilibrium == {"second_law_equality", "penalize_entropic_scale"}
 
 
 def test_a_config_validates_a_built_in_term_before_anything_imported_its_kernel() -> (

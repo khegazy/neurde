@@ -145,7 +145,7 @@ def get_plot_style(label: str, model: PlotModel) -> PlotStyle:
         eq_label = f"{label}eq'"
         return PlotStyle(offset=offset, label=eq_label, symmetric=True)
 
-    if label == "stability_scale":
+    if label == "entropic_scale":
         return PlotStyle(offset=None, label="α", symmetric=is_signed(label))
 
     return PlotStyle(offset=None, label=label, symmetric=is_signed(label))

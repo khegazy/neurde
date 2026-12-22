@@ -138,7 +138,7 @@ class CollideStep:
         - The applied time scale, ``collision.collision_time_scale(fields)``: what the
           collision relaxed by. It is ``tau`` for BGK, MRT and KBC, and
           ``2 tau / alpha`` for the entropic BGK, whose stabilizer sets ``alpha``
-          (``stability_scale``) inside the collision of the mass population. The other
+          (``entropic_scale``) inside the collision of the mass population. The other
           populations reuse the ``alpha`` that it set, so the physics relaxes the mass
           population first. The method returns this time. The mass population publishes it as
           ``momentum_time_scale``: the time a source and the compressible physics' Prandtl

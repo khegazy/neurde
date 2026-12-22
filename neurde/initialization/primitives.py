@@ -175,7 +175,7 @@ def paint_observables(
     everywhere. For example, ``"velocity": 0.0`` is a fluid at rest. The ``velocity``
     can also have shape ``(*grid, k)``. A gas can state ``pressure`` instead of
     ``temperature``, with ``p = R rho T``. *mesoscopic* gives a uniform value to each
-    mesoscopic field that a model starts from, such as ``{"stability_scale": 2.0}``.
+    mesoscopic field that a model starts from, such as ``{"entropic_scale": 2.0}``.
 
     The result holds the observables only. The solver seeds the populations when the rollout
     starts, in its own units. This function does not stage the domain boundary. The

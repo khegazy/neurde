@@ -85,7 +85,7 @@ def fit_learned_models(
             if reconstructor is not None:
                 sample = reconstructor.complete(model, sample)
             fields = sample.live_input(model)
-            core.observe(fields, sample.target.mesoscopic.get("stability_scale"))
+            core.observe(fields, sample.target.mesoscopic.get("entropic_scale"))
             seen += 1
             if seen >= batches:
                 break

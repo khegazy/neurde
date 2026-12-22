@@ -259,8 +259,8 @@ def predicted_scale(
     """
     One forward of *model* over a fresh `nonequilibrium_carrier` on *grid*.
 
-    Returns the carrier the model wrote on and the ``stability_scale`` it left there.
+    Returns the carrier the model wrote on and the ``entropic_scale`` it left there.
     """
     fields = nonequilibrium_carrier(grid)
     model(fields)
-    return fields, fields.mesoscopic["stability_scale"]
+    return fields, fields.mesoscopic["entropic_scale"]

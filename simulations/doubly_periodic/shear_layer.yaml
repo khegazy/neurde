@@ -52,7 +52,7 @@ boundary_conditions:
       - y
 coarse_grain:
   ignore_datasets:
-    - stability_scale
+    - entropic_scale
   skip_existing: true
   scheduler: threads
 initial_conditions:

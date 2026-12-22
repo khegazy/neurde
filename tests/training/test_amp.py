@@ -121,8 +121,8 @@ def test_stabilizer_amp_forward_is_close_to_the_float32_reference(
         reference(fields_ref)
         amp_model(fields_amp)
 
-    a_ref = fields_ref.mesoscopic["stability_scale"]
-    a_amp = fields_amp.mesoscopic["stability_scale"]
+    a_ref = fields_ref.mesoscopic["entropic_scale"]
+    a_amp = fields_amp.mesoscopic["entropic_scale"]
     assert torch.isfinite(a_ref).all()
     assert torch.isfinite(a_amp).all()
     assert a_amp.min() >= 1.0 - 1e-4
@@ -216,7 +216,7 @@ def test_stabilizer_amp_backward_gives_finite_gradients() -> None:
     target = torch.full((1, 1, 8, 8), 2.0, device=DEVICE, dtype=torch.float32)
 
     model(fields)
-    loss = torch.mean((fields.mesoscopic["stability_scale"] - target) ** 2)
+    loss = torch.mean((fields.mesoscopic["entropic_scale"] - target) ** 2)
     loss.backward()
 
     grads = [p.grad for p in model.parameters() if p.requires_grad]

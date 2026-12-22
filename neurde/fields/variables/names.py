@@ -39,7 +39,7 @@ def viscous_time_variable(label: str, *, owner: str) -> VariableSpec:
     population *label*. It is the time of the physics, after the closures and floors of
     the flow. For the lattice those are the eddy term and the boundary floor. For the
     finite-volume step they are the vacuum cap and the floor. The time is taken before
-    any numerical stabilizer. For the lattice, ``stability_scale`` and
+    any numerical stabilizer. For the lattice, ``entropic_scale`` and
     ``momentum_time_scale`` record what the stabilizer did to the mass population.
     The finite-volume step has no such variable.
 

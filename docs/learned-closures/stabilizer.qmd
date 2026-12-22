@@ -15,7 +15,7 @@ author:
 
 # Stabilizer
 
-The stabilizer feeds entropic BGK and related collisions a spatial `stability_scale`. The `method` of the collision block names it. A numeric stabilizer is a method of the case's collision, `case.collision`, such as `{type: entropic, method: piecewise}`. A collision with no method (BGK, MRT) relaxes at the scale of plain BGK, 2. A learned stabilizer is a method of the task's model, `model.collision`. Its presets are in `configs/collision/entropic/learned/`, and `models/stabilizer_*.yaml` composes them. Set `method` to one of the following. See `neurde/config/collisions/`.
+The stabilizer feeds entropic BGK and related collisions a spatial `entropic_scale`. The `method` of the collision block names it. A numeric stabilizer is a method of the case's collision, `case.collision`, such as `{type: entropic, method: piecewise}`. A collision with no method (BGK, MRT) relaxes at the scale of plain BGK, 2. A learned stabilizer is a method of the task's model, `model.collision`. Its presets are in `configs/collision/entropic/learned/`, and `models/stabilizer_*.yaml` composes them. Set `method` to one of the following. See `neurde/config/collisions/`.
 
 | `method`                 | Role                                                                              | Parameters                                                                                                                                                                                                                                                                                                                       |
 | ------------------------ | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -45,7 +45,7 @@ The numeric methods are `piecewise`, `newton`, `entropy_limiter` and `closed_for
 
 Every learned method also takes `input_dists`, `input_observables`, `front_end`, `alpha_min` (default 1), `alpha_init` (default 2) and `alpha_max` (default 3).
 
-Both kinds write `stability_scale`, so a collision reads either one. A learned model trains on the scale of a numeric one. The entropic $\alpha$ and the KBC $\gamma$ are different scales, so a learned model fits one collision.
+Both kinds write `entropic_scale`, so a collision reads either one. A learned model trains on the scale of a numeric one. The entropic $\alpha$ and the KBC $\gamma$ are different scales, so a learned model fits one collision.
 
 ## Where each topic is
 

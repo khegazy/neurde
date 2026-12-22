@@ -282,5 +282,5 @@ def test_a_nearly_quiet_fluid_has_no_cell_off_bgk_by_more_than_the_physics() -> 
         steps=30,
     )
 
-    alpha = results["stability_scale"]
+    alpha = results["entropic_scale"]
     assert float((alpha - 2.0).abs().max()) < 1e-4

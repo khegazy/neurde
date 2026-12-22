@@ -130,7 +130,7 @@ def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient(
     def forward() -> torch.Tensor:
         fields = nonequilibrium_carrier()
         model(fields)
-        return fields.mesoscopic["stability_scale"]
+        return fields.mesoscopic["entropic_scale"]
 
     gradients = backward_gradients(model, forward)
 

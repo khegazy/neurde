@@ -20,7 +20,7 @@ Kullback entropy. The populations can be negative, and this form is always defin
 
 The collision then gives ``f' = f* + (1 - 1/tau) phi (f - f*)``. This is the entropic
 collision ``f + (f* - f) / tau_eff`` with ``1 / tau_eff = 1 - phi (1 - 1/tau)``. The model
-writes it as the ``stability_scale`` ``2 tau / tau_eff = 2 tau - 2 phi (tau - 1)``. The
+writes it as the ``entropic_scale`` ``2 tau / tau_eff = 2 tau - 2 phi (tau - 1)``. The
 value ``phi = 1`` is plain BGK. The value ``phi = 0`` equilibrates the cell, with
 ``tau_eff = 1``.
 
@@ -125,7 +125,7 @@ class EntropyLimiter(BaseStabilizer[EntropicEntropyLimiterCollision]):
             D: The number of spatial dimensions.
 
         Returns:
-            The specs of ``stability_scale`` and ``nonequilibrium_entropy``.
+            The specs of ``entropic_scale`` and ``nonequilibrium_entropy``.
         """
         entropy = mesoscopic("nonequilibrium_entropy", owner=cls.__name__, record=True)
         return (*super().variables(D), entropy)
@@ -194,7 +194,7 @@ class EntropyLimiter(BaseStabilizer[EntropicEntropyLimiterCollision]):
         mask: torch.Tensor,
     ) -> None:
         """
-        Write ``stability_scale`` as ``2 tau - 2 phi (tau - 1)`` and the entropy.
+        Write ``entropic_scale`` as ``2 tau - 2 phi (tau - 1)`` and the entropy.
 
         Args:
             fields: The run's fields. ``fields.mesoscopic["time_scale"]`` gives ``tau``.
@@ -205,6 +205,6 @@ class EntropyLimiter(BaseStabilizer[EntropicEntropyLimiterCollision]):
         entropy = self.nonequilibrium_entropy(fields)
         tau = self.numeric.clamp_eps(fields.mesoscopic["time_scale"])
         fields.mesoscopic["nonequilibrium_entropy"] = entropy
-        fields.mesoscopic["stability_scale"] = 2.0 * tau - 2.0 * self.limit(entropy) * (
+        fields.mesoscopic["entropic_scale"] = 2.0 * tau - 2.0 * self.limit(entropy) * (
             tau - 1.0
         )

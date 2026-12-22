@@ -91,7 +91,7 @@ class StabilizerTerms(TermKernels):
         params: WeightedMseParams,
     ) -> torch.Tensor:
         """
-        Return the weighted MSE of the ``stability_scale`` residual.
+        Return the weighted MSE of the ``entropic_scale`` residual.
 
         The residual is ``delta = alpha - 2``. The value is the mean of
         ``(1 + w_non_bgk |delta_target|) (delta_pred - delta_target)^2``. It is the loss
@@ -103,8 +103,8 @@ class StabilizerTerms(TermKernels):
         detached scale.
 
         Args:
-            pred: Predicted ``stability_scale``, one entry for each sample on axis 0.
-            target: Target ``stability_scale``, the same shape as ``pred``.
+            pred: Predicted ``entropic_scale``, one entry for each sample on axis 0.
+            target: Target ``entropic_scale``, the same shape as ``pred``.
             batch: The flat inputs of the sample. Unused by this kernel.
             model: The model. Unused by this kernel.
             params: ``w_non_bgk`` weights the target residual.

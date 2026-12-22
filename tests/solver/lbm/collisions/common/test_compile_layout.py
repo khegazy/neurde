@@ -56,7 +56,7 @@ def test_the_narrowly_compiled_stabilizer_mlp_runs_forward_and_backward() -> Non
     )
 
     model(fields)
-    fields.mesoscopic["stability_scale"].sum().backward()
+    fields.mesoscopic["entropic_scale"].sum().backward()
 
-    assert fields.mesoscopic["stability_scale"].shape == (batch, 1, nx, ny)
+    assert fields.mesoscopic["entropic_scale"].shape == (batch, 1, nx, ny)
     assert population.grad is not None

@@ -26,7 +26,7 @@ it relaxes.
 
 Some collisions read a scale that a **stabilizer** sets in each cell. The method of the block names it: `newton`,
 `piecewise` or `entropy_limiter` for `entropic`, `closed_form` for `KBC`, or a learned network such as `mlp`. Every
-stabilizer writes the field `stability_scale`, and the collision relaxes with it. A collision with no method relaxes with
+stabilizer writes the field `entropic_scale`, and the collision relaxes with it. A collision with no method relaxes with
 the scale of plain BGK, 2.
 
 The module `neurde.api.collisions` holds the config models of the collisions. It also holds the base classes, the
@@ -104,7 +104,7 @@ config refuses an `alpha_init` outside the interval.
 | Name                 | What it is for                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BaseCollision`      | The class that every collision implements, `BaseCollision[Config]`. A subclass writes `forward`, which collides one population. `time_scale` returns the scale that it applied. |
-| `BaseStabilizer`     | The class of what a method computes, `BaseStabilizer[Config]`. A subclass writes `stabilize`, which sets `stability_scale` in place.                                            |
+| `BaseStabilizer`     | The class of what a method computes, `BaseStabilizer[Config]`. A subclass writes `stabilize`, which sets `entropic_scale` in place.                                             |
 | `LearnedStabilizer`  | The base of a learned method with trained weights. It fits a front end and an output chart, and a subclass writes `predict_scale`.                                              |
 | `register_collision` | The decorator that registers a class under `(type, method)`: `register_collision(type, method=...)`. A class of the wrong kind raises `TypeError`, and a second class under the pair raises `ValueError`. |
 | `CollideStep`        | What a physics calls from `collide`. `relax(label, viscous_time, ...)` collides one population, `deliver_sources()` adds the sources, and `require_complete()` checks both happened.               |
@@ -281,7 +281,7 @@ runs = {name: step_collision(config) for name, config in configs.items()}
 for name, (collision, stepped) in runs.items():
     density = stepped.observables["density"][0, 0]
     speed = stepped.observables["velocity"][0, 0].abs().max().item()
-    scale = stepped.mesoscopic.get("stability_scale")
+    scale = stepped.mesoscopic.get("entropic_scale")
     scale_text = "none" if scale is None else f"{scale.mean().item():.4f}"
     print(
         f"{name}: {type(collision).__name__}, "
@@ -291,7 +291,7 @@ for name, (collision, stepped) in runs.items():
         f"relaxes {collision.relaxes!r}"
     )
     print(
-        f"  speed {speed:.5f}, mass {density.sum().item():.4f}, stability_scale {scale_text}"
+        f"  speed {speed:.5f}, mass {density.sum().item():.4f}, entropic_scale {scale_text}"
     )
 
 _, plain = step_collision(BGKCollision())
@@ -328,7 +328,7 @@ and that the pair belongs to no other class. A new method of an existing collisi
 config extends the collision's base config and states its `method`, and its class extends `BaseStabilizer`.
 
 The first block adds a collision `tempered_bgk`. It relaxes at the rate `alpha / (2 tau)` of the entropic collision, with
-`alpha` read from the field `stability_scale`. It states no method, so it gets the scale of plain BGK: `alpha` is 2 and the
+`alpha` read from the field `entropic_scale`. It states no method, so it gets the scale of plain BGK: `alpha` is 2 and the
 collision is plain BGK. Its config extends `NumericCollision`, so a case may state it.
 
 ```python
@@ -354,11 +354,11 @@ class TemperedBGKCollision(CollisionConfigBase, NumericCollision):
 
 @register_collision("tempered_bgk")
 class TemperedBGK(BaseCollision[TemperedBGKCollision]):
-    reads = frozenset({"stability_scale"})
+    reads = frozenset({"entropic_scale"})
 
     def collision_time_scale(self, fields: Fields) -> torch.Tensor:
         tau = fields.mesoscopic["time_scale"]
-        return 2 * tau / fields.mesoscopic["stability_scale"]
+        return 2 * tau / fields.mesoscopic["entropic_scale"]
 
     def forward(
         self,
@@ -376,16 +376,16 @@ class TemperedBGK(BaseCollision[TemperedBGKCollision]):
         fields.dists[f"{dist_label}_collided"] = F + (Feq - F) / tau
 ```
 
-The class sets `reads` because the collision reads the variable `stability_scale` that a stabilizer declares. The
+The class sets `reads` because the collision reads the variable `entropic_scale` that a stabilizer declares. The
 build refuses a run in which no model declares a variable that the collision reads. `forward` writes the collided
 population `{label}_collided` into `fields.dists`. The solver streams that population. For the mass population, the
-collision calls the stabilizer first, which writes `stability_scale`. A population that relaxes beside the mass population
+collision calls the stabilizer first, which writes `entropic_scale`. A population that relaxes beside the mass population
 reuses the scale already in `fields.mesoscopic`. The collide step reads the time that the collision applied from
 `collision_time_scale`.
 
 The second block adds the method `fixed_scale` to the `entropic` collision. It writes one scale in every cell. The
 config extends `EntropicBGKCollision` and `NumericCollision` and states its `method`. The class extends
-`BaseStabilizer[Config]` and implements `stabilize`, which sets `stability_scale` in place.
+`BaseStabilizer[Config]` and implements `stabilize`, which sets `entropic_scale` in place.
 
 ```python
 # plugin: fixed_scale
@@ -418,7 +418,7 @@ class FixedScale(BaseStabilizer[EntropicFixedScaleCollision]):
     ) -> None:
         del features, mask
         reference = fields.dists[self.model_config.dist_label]
-        fields.mesoscopic["stability_scale"] = torch.full_like(
+        fields.mesoscopic["entropic_scale"] = torch.full_like(
             reference[:, :1], self.model_config.scale
         )
 ```

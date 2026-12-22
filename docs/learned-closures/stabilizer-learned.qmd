@@ -235,7 +235,7 @@ the ones of `models/stabilizer_deq_fneq.yaml`. Its solver is Broyden forward and
 gradient: 18 iterations, tolerance $10^{-3}$, hidden width 64, five layers, ReLU.
 
 The ICML draft in which this model first appeared trained it on the 256² Re-50k run. It used `relative_mse`
-on `stability_scale` plus `jac_reg` (0.1), learning rate $2.5\cdot10^{-4}$ with
+on `entropic_scale` plus `jac_reg` (0.1), learning rate $2.5\cdot10^{-4}$ with
 `ReduceLROnPlateau`, gradient clip 0.25, 1000 epochs and batch 28. A rollout curriculum on 128²
 and 64² against the box-filtered fine run followed. `docs/notes/research/subgrid_apriori_stability_target.md`
 measures what one can and cannot ask that formulation to do on that run.
@@ -307,7 +307,7 @@ models (1.3–1.9e-4). It is one seed. It says "no loss of accuracy", not "bette
 
 The `train_collision` recipe applies `weighted_mse` and `jac_reg` to the DEQ models (`deq`, `entropy_root_deq`, `native_deq`, `paper_entropy_root_deq`). It combines:
 
-- `weighted_mse` on recorded `stability_scale` in residual space
+- `weighted_mse` on recorded `entropic_scale` in residual space
   $\delta=\alpha-2$ (large `w_non_bgk` emphasizes sparse non-BGK cells). For `deq`,
   `entropy_root_deq` and `native_deq` the loss normalizes the error by the detached per-sample target RMS
   and scales it by $10^{-5}$. For `paper_entropy_root_deq` it is the loss of the entropic learned closure
@@ -322,7 +322,7 @@ when the collision operator applies the true ELBM update.
 
 `recipe=thermo` scores the stabilizer by the entropy root instead. The mirror state
 $F-\alpha(F-F_{\mathrm{eq}})$ must have the entropy of $F$, and `second_law_equality` charges the
-gap. `penalize_stability_scale` reports the departure of $\alpha$ from 2. Both read $F_{\mathrm{eq}}$ beside
+gap. `penalize_entropic_scale` reports the departure of $\alpha$ from 2. Both read $F_{\mathrm{eq}}$ beside
 $F$ and the predicted scale. The task loads $F_{\mathrm{eq}}$ into the batch when the loss holds one of them, whichever model
 trains. A term that finds no $F_{\mathrm{eq}}$ raises a `KeyError` that names the keys of the prediction and the batch.
 
@@ -332,7 +332,7 @@ one-step stabilizer pretrain.
 ## Early-frame skip (`min_time_index`) {#early-frame-skip-min_time_index}
 
 Stabilizer supervision uses non-temporal snapshots with `target_shift=1`. Input
-fields at recorded index $t$ supervise `stability_scale` at $t+1$. That pairing
+fields at recorded index $t$ supervise `entropic_scale` at $t+1$. That pairing
 matches the collide→stream→equilibrium→record order. The code computes $\alpha$ from the
 pre-stream state, while $F$/$F_{\mathrm{eq}}$ on disk are post-stream.
 

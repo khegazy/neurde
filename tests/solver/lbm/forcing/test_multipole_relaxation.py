@@ -103,7 +103,7 @@ def test_the_sources_deliver_q_and_force_in_every_cell(collision: str) -> None:
         assert (rate - constant).abs().max() > 1e-3
 
 
-def test_the_stability_scale_does_not_see_the_source() -> None:
+def test_the_entropic_scale_does_not_see_the_source() -> None:
     """
     The entropic scale measures the populations' departure from their own equilibrium.
 
@@ -178,7 +178,7 @@ def test_the_stability_scale_does_not_see_the_source() -> None:
                 state_equilibrium=solver.populations_equilibrium(fields),
             )
             return (
-                fields.mesoscopic["stability_scale"],
+                fields.mesoscopic["entropic_scale"],
                 carried,
                 fields.dists["Feq"],
             )

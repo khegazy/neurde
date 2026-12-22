@@ -13,7 +13,7 @@ is explicit. It uses the two entropic scalar products that the collision hands o
     gamma = 1 / beta - (2 - 1 / beta) <ds|dh> / <dh|dh>
 
 The file stays apart from ``kbc.py`` so that a learned model can replace it. The
-stabilizer writes ``gamma`` as ``stability_scale``. The value 2 is BGK, as for the
+stabilizer writes ``gamma`` as ``entropic_scale``. The value 2 is BGK, as for the
 ``alpha`` of the entropic collision. So a learned model that writes a scale around 2
 takes the place of this one. Only ``collisions.plugins`` imports the file.
 """
@@ -85,7 +85,7 @@ class KBCStabilizer(BaseStabilizer[KBCClosedFormCollision]):
         mask: torch.Tensor,
     ) -> None:
         """
-        Write ``gamma`` of every cell into ``fields.mesoscopic["stability_scale"]``.
+        Write ``gamma`` of every cell into ``fields.mesoscopic["entropic_scale"]``.
 
         The method reads the scalar products ``kbc_shear_ghost`` (``<ds|dh>``) and
         ``kbc_ghost_ghost`` (``<dh|dh>``) and the ``time_scale``. A cell with
@@ -116,4 +116,4 @@ class KBCStabilizer(BaseStabilizer[KBCClosedFormCollision]):
             )
             if self.contraction_bound:
                 gamma = torch.minimum(gamma.clamp_min(0.0), 2.0 / beta)
-        fields.mesoscopic["stability_scale"] = gamma
+        fields.mesoscopic["entropic_scale"] = gamma

@@ -33,12 +33,12 @@ def test_3d_tgv_initialize(case: str) -> None:
     fields = run_initialize(kinetic_solver_of(solver), run_cfg, discretization).fields
     grid = tuple(present(discretization.spatial.grid))
     # The seeded stability scale is the only mesoscopic leaf an observable-only IC paints.
-    assert set(fields.mesoscopic) == {"stability_scale"}
+    assert set(fields.mesoscopic) == {"entropic_scale"}
     assert len(fields.dists) == 0
     assert fields.observables["density"].shape == (1, 1, *grid)
     assert fields.observables["velocity"].shape == (1, 3, *grid)
     assert torch.max(torch.abs(fields.observables["velocity"][0, 2])).item() == 0.0
-    assert fields.mesoscopic["stability_scale"].shape == (1, 1, *grid)
+    assert fields.mesoscopic["entropic_scale"].shape == (1, 1, *grid)
 
 
 @pytest.mark.parametrize("cells", [8, 16, 32])

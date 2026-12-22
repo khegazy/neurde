@@ -85,7 +85,7 @@ def test_default_variables_are_the_targets_of_the_train_dataset(
     ) == ["Feq"]
     assert default_training_viz_variables(
         stabilizer.train_loader.dataset, model_type="stabilizer"
-    ) == ["stability_scale"]
+    ) == ["entropic_scale"]
 
 
 @pytest.mark.parametrize(
@@ -349,14 +349,14 @@ def test_a_stabilizer_snapshot_plots_the_scale_field(
         ),
         plot_dir=tmp_path / "plots",
         global_step=7,
-        variables=["stability_scale"],
+        variables=["entropic_scale"],
         logger=trainer.logger,
     )
 
     assert (
-        tmp_path / "plots" / "training" / "train_stability_scale_step-000007.png"
+        tmp_path / "plots" / "training" / "train_entropic_scale_step-000007.png"
     ).is_file()
-    assert tracker.figures == [("stabilizer/stability_scale", 7)]
+    assert tracker.figures == [("stabilizer/entropic_scale", 7)]
 
 
 def test_a_trainer_is_built_with_snapshots_configured(tmp_path: Path) -> None:

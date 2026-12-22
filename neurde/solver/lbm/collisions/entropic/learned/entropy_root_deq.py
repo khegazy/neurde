@@ -187,7 +187,7 @@ class UpdateBlock(nn.Module):
 @register_collision("entropic", method="entropy_root_deq")
 class EntropyRootDEQ(LearnedStabilizer[EntropicEntropyRootDEQCollision]):
     """
-    The entropy-root DEQ surrogate for the ELBM ``stability_scale``.
+    The entropy-root DEQ surrogate for the ELBM ``entropic_scale``.
 
     The model encodes the features once. It solves a damped latent fixed point with
     detached physics hints. It then maps the latent through the chart of the model, in
@@ -223,7 +223,7 @@ class EntropyRootDEQ(LearnedStabilizer[EntropicEntropyRootDEQCollision]):
             D: The number of spatial dimensions.
 
         Returns:
-            The specs of ``stability_scale``, ``h_pre`` and ``deq_info``.
+            The specs of ``entropic_scale``, ``h_pre`` and ``deq_info``.
         """
         return (
             *super().variables(D),
@@ -346,7 +346,7 @@ class EntropyRootDEQ(LearnedStabilizer[EntropicEntropyRootDEQCollision]):
         mask: Tensor,
     ) -> None:
         """
-        Write ``stability_scale`` as the projected root of the entropy balance.
+        Write ``entropic_scale`` as the projected root of the entropy balance.
 
         The method solves the latent fixed point from the scale of the last step. It also
         writes ``h_pre`` and ``deq_info``, the report of the solve with a Jacobian probe.
@@ -382,7 +382,7 @@ class EntropyRootDEQ(LearnedStabilizer[EntropicEntropyRootDEQCollision]):
             injection = self.encoder(features)
 
         # Last step's scale, detached: see the note in `deq.py`.
-        prev_alpha = fields.mesoscopic.get("stability_scale")
+        prev_alpha = fields.mesoscopic.get("entropic_scale")
         if prev_alpha is not None and prev_alpha.shape[0] == B:
             state_init = self.chart.state(
                 prev_alpha.detach().to(dtype=self.numeric.dtype)
@@ -411,6 +411,6 @@ class EntropyRootDEQ(LearnedStabilizer[EntropicEntropyRootDEQCollision]):
         # Do not emit F_collided here: physical ELBM collision is
         # F + αβ(Feq−F) with β=1/(2τ), and τ is not on the stabilizer-train
         # batch. Returning F+α(Feq−F) is the entropy-root mirror, not collision.
-        fields.mesoscopic["stability_scale"] = alpha
+        fields.mesoscopic["entropic_scale"] = alpha
         fields.mesoscopic["h_pre"] = problem.H_pre
         fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, state)

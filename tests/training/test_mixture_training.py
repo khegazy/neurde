@@ -175,7 +175,7 @@ def test_a_model_built_on_one_grid_validates_rollouts_on_two(tmp_path: Path) -> 
             input_observables=["density", "velocity"],
             target_dists=None,
             target_observables=None,
-            target_mesoscopic=["stability_scale"],
+            target_mesoscopic=["entropic_scale"],
         )
         for case, n in ((RE_1K, 8), (RE_5K, 16))
     ]

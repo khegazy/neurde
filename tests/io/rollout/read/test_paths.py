@@ -36,7 +36,7 @@ def _flat_layout() -> dict[str, np.ndarray]:
         "observables/density": density,
         "observables/velocity": density + 1.0,
         "mesoscopic/dists/F": density + 2.0,
-        "mesoscopic/stability_scale": density[..., :1, :, :],
+        "mesoscopic/entropic_scale": density[..., :1, :, :],
         "time/time": np.arange(4, dtype=np.float64),
         "time/time_index": np.arange(4, dtype=np.int64),
     }
@@ -59,7 +59,7 @@ def test_the_keys_of_a_real_rollout_are_the_groups_children(tmp_path: Path) -> N
         assert list_observable_keys(handle) == sorted(handle["observables"])
         assert list_mesoscopic_scalar_keys(handle) == scalars
         assert list_group_dataset_keys(handle, MESOSCOPIC_DISK_GROUP) == scalars
-        assert "stability_scale" in scalars
+        assert "entropic_scale" in scalars
         assert infer_layout_profile(handle) == "single"
 
 
@@ -94,11 +94,11 @@ def test_discover_field_inventory_from_in_memory_file() -> None:
     inventory = discover_field_inventory(handle)
 
     assert inventory.observables == ("density", "velocity")
-    assert inventory.mesoscopic == ("stability_scale",)
+    assert inventory.mesoscopic == ("entropic_scale",)
     assert inventory.dists == ("F",)
     assert inventory.has("F", source="dists")
     assert list_observable_keys(handle) == ["density", "velocity"]
-    assert list_mesoscopic_scalar_keys(handle) == ["stability_scale"]
+    assert list_mesoscopic_scalar_keys(handle) == ["entropic_scale"]
 
 
 def test_discover_field_inventory_from_paths() -> None:
@@ -108,10 +108,10 @@ def test_discover_field_inventory_from_paths() -> None:
 
     assert list_observable_keys_from_paths(paths) == ["density", "velocity"]
     assert list_group_child_keys_from_paths(paths, MESOSCOPIC_DISK_GROUP) == [
-        "stability_scale"
+        "entropic_scale"
     ]
     assert inventory.observables == ("density", "velocity")
-    assert inventory.mesoscopic == ("stability_scale",)
+    assert inventory.mesoscopic == ("entropic_scale",)
     assert inventory.dists == ("F",)
 
 
@@ -124,13 +124,13 @@ def test_grouped_dataset_path_resolves_and_raises() -> None:
         grouped_dataset_path(handle, "observables", "density") == "observables/density"
     )
     assert (
-        grouped_dataset_path(handle, "mesoscopic", "stability_scale")
-        == "mesoscopic/stability_scale"
+        grouped_dataset_path(handle, "mesoscopic", "entropic_scale")
+        == "mesoscopic/entropic_scale"
     )
     assert grouped_dataset_path(handle, "dists", "F") == "mesoscopic/dists/F"
     assert grouped_dataset_path(handle, "observables", "time") == "time/time"
-    with pytest.raises(KeyError, match="observables/stability_scale"):
-        grouped_dataset_path(handle, "observables", "stability_scale")
+    with pytest.raises(KeyError, match="observables/entropic_scale"):
+        grouped_dataset_path(handle, "observables", "entropic_scale")
 
 
 def test_list_observable_keys_paired_from_paths() -> None:
