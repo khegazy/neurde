@@ -55,7 +55,7 @@ def test_a_logit_is_the_coefficients_of_its_node_times_the_basis_of_its_link() -
 
 @pytest.mark.parametrize(
     ("renormalization", "starts_at_zero"),
-    [("exponential", True), ("softmax_mass", True), ("identity", False)],
+    [("exponential", True), ("softmax", True), ("identity", False)],
 )
 def test_a_positive_renormalization_starts_from_the_uniform_map(
     renormalization: str, starts_at_zero: bool

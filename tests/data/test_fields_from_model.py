@@ -27,7 +27,7 @@ def test_learned_closure_catalog_accepts_system_parameter_feature():
         model_config=learned_closure_config(
             {
                 "type": "learned_equilibrium",
-                "renormalization": "exponential",
+                "renormalization": {"form": "exponential"},
                 "input_observables": [
                     "density",
                     "velocity",
@@ -77,7 +77,7 @@ def test_learned_closure_fields_from_model_allows_loader_extra_observables():
         model_config=learned_closure_config(
             {
                 "type": "learned_equilibrium",
-                "renormalization": "exponential",
+                "renormalization": {"form": "exponential"},
                 "input_observables": ["density", "velocity", "temperature"],
                 "method": {
                     "type": "mlp",
@@ -116,7 +116,7 @@ def test_learned_closure_catalog_rejects_unknown_observable_on_strict_assign():
         model_config=learned_closure_config(
             {
                 "type": "learned_equilibrium",
-                "renormalization": "exponential",
+                "renormalization": {"form": "exponential"},
                 "input_observables": ["density", "velocity", "temperature"],
                 "method": {
                     "type": "mlp",

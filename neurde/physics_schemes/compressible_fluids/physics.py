@@ -30,6 +30,7 @@ from neurde.physics_schemes.common.capabilities import (
     StatedByPressure,
     StencilReader,
 )
+from neurde.physics_schemes.common.moments import density_moment
 from neurde.physics_schemes.compressible_fluids.corrections import LatticeCorrections
 from neurde.physics_schemes.compressible_fluids.parameters import (
     CompressibleFluidsPhysicsParameters,
@@ -59,6 +60,8 @@ class CompressibleFluids(
         context: The run's context.
         logger: The process log of the run.
     """
+
+    density_moment = density_moment
 
     PhysicsParameters: Final = CompressibleFluidsPhysicsParameters
 
@@ -174,6 +177,46 @@ class CompressibleFluids(
         return (
             energy - torch.sum(velocity**2, dim=1, keepdim=True) / 2
         ) / self.physics_parameters.Cv
+
+    def total_energy_moment(
+        self, variables: Mapping[str, Tensor], order: int
+    ) -> Tensor:
+        """
+        Return the moment of the energy population: ``2 rho E`` or ``2 (rho E + p) u``.
+
+        ``E = C_v T + |u|^2 / 2``. ``C_v`` is ``R / (gamma - 1)`` for the
+        ``specific_heat_ratio`` of the variables when they carry one, and the ``Cv`` of
+        the parameters otherwise.
+
+        Args:
+            variables: The observables, with ``density``, ``velocity`` and
+                ``temperature``.
+            order: The order of the moment, 0 or 1.
+
+        Returns:
+            ``2 rho E``, shape ``(B, 1, *spatial)``, or the flux ``2 (rho E + p) u``,
+            with the components of the velocity.
+
+        Raises:
+            ValueError: If the order is not 0 or 1.
+        """
+        parameters = self.physics_parameters
+        gamma = variables.get("specific_heat_ratio")
+        heat_capacity = (
+            parameters.Cv if gamma is None else parameters.R_specific / (gamma - 1.0)
+        )
+        velocity = variables["velocity"]
+        energy = heat_capacity * variables["temperature"] + 0.5 * (
+            velocity.square().sum(dim=1, keepdim=True)
+        )
+        moment0 = 2.0 * variables["density"] * energy
+        match order:
+            case 0:
+                return moment0
+            case 1:
+                return (moment0 + 2.0 * self.get_pressure(variables)) * velocity
+            case _:
+                raise ValueError(f"total_energy_moment has no order {order}")
 
     # -------------------------------------------------------------------------------- #
     #                                    RELAXATION                                    #

@@ -4,6 +4,7 @@
   "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
   "kind": "class",
   "methods": {
+   "density_moment": "(physics: object, variables: Mapping[str, Tensor], order: int) -> Tensor",
    "derived_reference_offsets": "(self, units: UnitSystem, conversion: ConversionFactors) -> dict[str, tuple[float, str]]",
    "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",
    "get_pressure": "(self, observables: Mapping[str, Tensor]) -> Tensor",
@@ -1108,6 +1109,7 @@
   "kind": "class",
   "methods": {
    "bind_stencil": "(self, stencil: LatticeStencil) -> None",
+   "density_moment": "(physics: object, variables: Mapping[str, Tensor], order: int) -> Tensor",
    "gas_constant": "property(self) -> Tensor",
    "get_density": "(self, pressure: Tensor, temperature: Tensor) -> Tensor",
    "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",
@@ -1122,6 +1124,7 @@
    "setup_system_parameters": "(self, lattice: Lattice) -> None",
    "specific_heat_ratio": "property(self) -> Tensor",
    "thermal_time": "(self, viscous: Tensor) -> Tensor",
+   "total_energy_moment": "(self, variables: Mapping[str, Tensor], order: int) -> Tensor",
    "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]",
    "viscous_time": "(self, observables: Mapping[str, Tensor], *, dt: Tensor, node_variance: Tensor) -> Tensor"
   }
@@ -1718,6 +1721,7 @@
   "kind": "class",
   "methods": {
    "bind_stencil": "(self, stencil: LatticeStencil) -> None",
+   "density_moment": "(physics: object, variables: Mapping[str, Tensor], order: int) -> Tensor",
    "divergence_symbols": "(self, waves: Sequence[Tensor]) -> tuple[Tensor, ...]",
    "finish_parameters": "classmethod(cls, completed: BaseParameters, *, grid: SpatialGrid, logger: NeurdeProcessLog) -> BaseParameters",
    "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",
@@ -2501,6 +2505,7 @@
   "init": "(physics_config: PhysicsConfig, lattice: Lattice, context: NeurdeContext, *, logger: NeurdeProcessLog) -> None",
   "kind": "class",
   "methods": {
+   "density_moment": "(physics: object, variables: Mapping[str, Tensor], order: int) -> Tensor",
    "get_density": "(self, pressure: Tensor, temperature: Tensor) -> Tensor",
    "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",
    "get_temperature_from_pressure": "(self, pressure: Tensor, mass: Tensor) -> Tensor",
@@ -3141,6 +3146,7 @@
    "gas_constant": "property(self) -> Tensor",
    "get_hydrostatic_pressure": "(self, height: Tensor) -> Tensor",
    "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",
+   "height_moment": "(self, variables: Mapping[str, Tensor], order: int) -> Tensor",
    "moment_source": "(self, fields: Fields, moments: dict[str, Tensor]) -> MomentSource",
    "physical_source": "(self, observables: Mapping[str, Tensor], gradient: Gradient) -> MomentSource",
    "pressure_remainder_force": "(self, height: Tensor) -> Tensor",
@@ -3645,6 +3651,7 @@
   "kind": "class",
   "methods": {
    "bind_population_rest": "(self, rest: Tensor | None) -> None",
+   "density_moment": "(physics: object, variables: Mapping[str, Tensor], order: int) -> Tensor",
    "derived_reference_offsets": "(self, units: UnitSystem, conversion: ConversionFactors) -> dict[str, tuple[float, str]]",
    "get_density": "(self, pressure: Tensor, temperature: Tensor) -> Tensor",
    "get_observables": "(self, moments: Mapping[str, Tensor]) -> dict[str, Tensor]",

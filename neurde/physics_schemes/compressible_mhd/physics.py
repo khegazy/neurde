@@ -37,6 +37,7 @@ from neurde.physics_schemes.common.capabilities import (
     SpecificHeatRatio,
     StencilReader,
 )
+from neurde.physics_schemes.common.moments import density_moment
 from neurde.physics_schemes.compressible_mhd.parameters import (
     CompressibleMhdPhysicsParameters,
 )
@@ -122,6 +123,8 @@ class CompressibleMhd(
         context: The run's context.
         logger: The process log of the run.
     """
+
+    density_moment = density_moment
 
     PhysicsParameters: Final = CompressibleMhdPhysicsParameters
 

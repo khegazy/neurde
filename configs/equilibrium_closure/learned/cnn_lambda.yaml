@@ -5,7 +5,8 @@
 #
 # Selected via: /equilibrium_closure/learned@equilibrium_closure.G: cnn_lambda
 type: learned_equilibrium
-renormalization: exponential
+renormalization:
+  form: exponential
 method:
   type: cnn_lambda
   activation: relu

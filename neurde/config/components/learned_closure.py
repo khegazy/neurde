@@ -14,7 +14,14 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, SerializeAsAny
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    NonNegativeInt,
+    SerializeAsAny,
+    field_validator,
+)
 
 from neurde.config.variants import Variants
 
@@ -191,6 +198,26 @@ MethodConfig = Annotated[
 EquilibriumOutputLayoutName = Literal["scalar", "vector_2"]
 
 
+class RenormalizationConfig(BaseModel):
+    """The map from the raw output of a method to the equilibrium populations."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    # The registered form: `identity` returns the raw output, `exponential` its
+    # exponential, and `softmax` the zeroth moment times a softmax over the lattice.
+    form: str
+    # The orders of the moments that a correction gives the populations, such as `[1]`.
+    # The correction can make a population negative.
+    correct: tuple[NonNegativeInt, ...] = ()
+
+    @field_validator("correct")
+    @classmethod
+    def _each_order_once(cls, orders: tuple[int, ...]) -> tuple[int, ...]:
+        if len(set(orders)) != len(orders):
+            raise ValueError(f"correct lists an order twice: {list(orders)}")
+        return orders
+
+
 @CLOSURE_CONFIGS.register
 class LearnedClosure(ClosureConfigBase):
     """The learned equilibrium: a method plus a required renormalization."""
@@ -200,11 +227,9 @@ class LearnedClosure(ClosureConfigBase):
     # The network that computes the raw output. Its `type` names the method, and the
     # other keys are the settings of that method.
     method: MethodConfig
-    # The name of the map from the raw output of the method to the equilibrium
-    # populations. `identity` returns the raw output. The `vector_2` layout takes the
-    # names of the vector renormalizations. The closure refuses an unregistered name
-    # when it is built.
-    renormalization: str
+    # The map from the raw output of the method to the equilibrium populations. The
+    # closure refuses an unregistered form when it is built.
+    renormalization: RenormalizationConfig
     # The numeric closure that generates the targets of synthetic pretraining, as a
     # closure block. A model laid over a case fills `None` with the block of the numeric
     # closure it replaces, so the targets keep its settings: the shallow-water

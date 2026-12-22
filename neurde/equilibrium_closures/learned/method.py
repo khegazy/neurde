@@ -3,8 +3,8 @@
 """
 Define EquilibriumMethod, the base of the learned equilibrium networks.
 
-The file also holds the helpers that start a method's output at zero for the
-renormalizations that need it. The methods ``mlp``, ``cnn_lambda``, ``vit_lambda`` and
+The file also holds the helper that starts a method's output at zero, which every
+renormalization form but ``identity`` needs. The methods ``mlp``, ``cnn_lambda``, ``vit_lambda`` and
 ``mhd_g_methods`` subclass the base.
 
 The file is separate so that each method module imports the base without importing the
@@ -21,38 +21,6 @@ from torch import nn
 
 if TYPE_CHECKING:
     from neurde.config.components.learned_closure import MethodConfigBase
-
-_ZERO_INIT_COEFF_RENORMALIZATIONS = frozenset(
-    {
-        "exponential",
-        "density_exponential",
-        "density_weighted_exponential",
-        "energy_softmax",
-        "energy_softmax_flux_correction",
-        "linear_mass_correction",
-        "softmax_mass",
-        "weighted_exponential",
-        "softmax_momentum_correction",
-    }
-)
-
-
-def renormalization_zero_inits_coeff_output(renormalization: str) -> bool:
-    """
-    Tell whether a renormalization needs the method output to start at zero.
-
-    ``raw_output`` must start at zero before a positive renormalization. These are
-    ``exponential``, ``density_exponential``, ``density_weighted_exponential``,
-    ``energy_softmax``, ``energy_softmax_flux_correction``, ``linear_mass_correction``,
-    ``softmax_mass``, ``weighted_exponential`` and ``softmax_momentum_correction``.
-
-    Args:
-        renormalization: Registered name of the renormalization.
-
-    Returns:
-        True when the name is one of those listed above.
-    """
-    return renormalization in _ZERO_INIT_COEFF_RENORMALIZATIONS
 
 
 def zero_init_linear(linear: nn.Linear) -> None:
@@ -121,7 +89,7 @@ class EquilibriumMethod[ConfigT: MethodConfigBase](nn.Module, ABC):
         at zero.
 
         Args:
-            renormalization: Registered name of the renormalization.
+            renormalization: The name of the renormalization form.
         """
 
     def arm(self, dtype: torch.dtype) -> None:

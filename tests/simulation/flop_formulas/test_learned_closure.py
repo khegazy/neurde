@@ -7,6 +7,7 @@ from __future__ import annotations
 from neurde.config.components.learned_closure import (
     LearnedClosure,
     MLPMethodConfig,
+    RenormalizationConfig,
     ViTLambdaMethodConfig,
 )
 from neurde.simulation.flop_formulas import (
@@ -45,7 +46,7 @@ def test_learned_equilibrium_flops_are_the_method_plus_its_renormalization() -> 
     cfg = learned_closure_config(
         {
             "type": "learned_equilibrium",
-            "renormalization": "exponential",
+            "renormalization": {"form": "exponential"},
             "method": {
                 "type": "mlp",
                 "activation": "relu",
@@ -64,7 +65,7 @@ def test_learned_equilibrium_flops_are_the_method_plus_its_renormalization() -> 
         narrow(cfg.method, MLPMethodConfig), 1000, 9, count_exp=False
     ).total_forward
     renorm_flops = renormalization_forward_flops(
-        "exponential", n_spatial_points=1000, lattice_q=9
+        RenormalizationConfig(form="exponential"), n_spatial_points=1000, lattice_q=9
     )
     assert suffix == "learned_equilibrium_mlp"
     assert flops == method_flops + renorm_flops
@@ -129,7 +130,7 @@ def test_vit_channels_are_resolved_from_the_closures_inputs() -> None:
     cfg = learned_closure_config(
         {
             "type": "learned_equilibrium",
-            "renormalization": "identity",
+            "renormalization": {"form": "identity"},
             "input_observables": ["density", "velocity"],
             "method": {
                 "type": "vit_lambda",
@@ -170,7 +171,7 @@ def test_vit_channels_count_a_calculated_distribution_the_closure_takes_as_input
     cfg = learned_closure_config(
         {
             "type": "learned_equilibrium",
-            "renormalization": "identity",
+            "renormalization": {"form": "identity"},
             "input_dists": ["F", {"type": "neq"}],
             "input_observables": ["density"],
             "method": {
@@ -199,12 +200,14 @@ def test_vit_channels_count_a_calculated_distribution_the_closure_takes_as_input
     assert channels == 9 + 9 + 1
 
 
-def test_conservative_projection_costs_a_projection_per_constraint() -> None:
+def test_a_correction_costs_a_projection_per_constraint() -> None:
     n, q, d = 1000, 9, 2
-    m = 1 + d
 
     flops = renormalization_forward_flops(
-        "conservative_projection", n_spatial_points=n, lattice_q=q, spatial_dim=d
+        RenormalizationConfig(form="exponential", correct=(0, 1, 2)),
+        n_spatial_points=n,
+        lattice_q=q,
+        spatial_dim=d,
     )
 
-    assert flops == 2 * n * q + 4 * m * n * q
+    assert flops == n * q + 4 * (1 + 2 + 3) * n * q

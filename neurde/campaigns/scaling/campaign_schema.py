@@ -25,6 +25,7 @@ from neurde.campaigns.scaling.learned_closure_capacity import (
     ScalingMode,
     default_cylinder_g_widths,
 )
+from neurde.config.components.learned_closure import RenormalizationConfig
 from neurde.config.plugins import ensure_package_plugins
 from neurde.equilibrium_closures.learned.renormalization import (
     get_equilibrium_renormalization,
@@ -135,9 +136,9 @@ class TrainingConfig(BaseModel):
     spatial_dim: int = 2
     # The micro-batches that one optimizer step accumulates.
     gradient_accumulation_steps: int = 1
-    # The registered name of the equilibrium renormalization of the learned equilibrium
-    # that the FLOP estimate assumes.
-    renormalization: str = "exponential"
+    # The equilibrium renormalization of the learned equilibrium that the FLOP estimate
+    # assumes.
+    renormalization: RenormalizationConfig = RenormalizationConfig(form="exponential")
     # The ``BaseStabilizer`` feature channels of a ``stabilizer_deq`` campaign, before
     # the three DEQ hints.
     stabilizer_feature_channels: int | None = None
@@ -146,10 +147,12 @@ class TrainingConfig(BaseModel):
 
     @field_validator("renormalization")
     @classmethod
-    def _renormalization_is_registered(cls, name: str) -> str:
+    def _renormalization_is_registered(
+        cls, renormalization: RenormalizationConfig
+    ) -> RenormalizationConfig:
         ensure_package_plugins("neurde.equilibrium_closures")
-        get_equilibrium_renormalization(name)
-        return name
+        get_equilibrium_renormalization(renormalization.form)
+        return renormalization
 
 
 class LauncherConfig(BaseModel):

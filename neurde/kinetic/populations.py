@@ -77,6 +77,9 @@ class Population:
         label: The key of the population in ``fields.dists``.
         vector: Whether the population is vector-valued.
         signed: Whether the zeroth moment of the population has either sign.
+        moment: The name of the method of the physics that returns a moment of this
+            population at equilibrium, given the variables and the order. ``None`` when
+            the physics states none.
 
     Raises:
         ValueError: If a vector population is not signed.
@@ -85,6 +88,7 @@ class Population:
     label: str
     vector: bool = field(default=False, kw_only=True)
     signed: bool = field(default=False, kw_only=True)
+    moment: str | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         if self.vector and not self.signed:

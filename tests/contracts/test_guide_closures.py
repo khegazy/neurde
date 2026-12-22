@@ -29,7 +29,6 @@ from neurde.api.closures import (
     METHOD_CONFIGS,
     METHOD_REGISTRY,
     RENORMALIZATION_REGISTRY,
-    VECTOR_RENORMALIZATION_REGISTRY,
     BaseEquilibrium,
     ClosureConfigBase,
     EquilibriumMethod,
@@ -39,9 +38,7 @@ from neurde.api.closures import (
     LevermoreClosure,
     LevermoreIsothermalClosure,
     MLPMethodConfig,
-    VectorEquilibriumRenormalization,
     register_equilibrium,
-    register_vector_equilibrium_renormalization,
 )
 from neurde.api.core import Fields
 from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
@@ -61,7 +58,7 @@ Carrier = Callable[[torch.Tensor, torch.Tensor], Fields]
 StepLbm = Callable[..., tuple[BaseEquilibrium[Any], dict[str, torch.Tensor]]]
 LEARNED = {
     "type": "learned_equilibrium",
-    "renormalization": RENORMALIZATION_TAG,
+    "renormalization": {"form": RENORMALIZATION_TAG},
     "input_observables": ["density"],
     "method": {"type": METHOD_TAG, "gain": 0.5},
 }
@@ -246,24 +243,11 @@ def test_the_import_of_the_module_fills_the_class_registries_before_any_build() 
         cwd=REPO_ROOT,
     )
 
-    assert json.loads(done.stdout.splitlines()[-1]) == [True, True, 16, 6, 11]
+    assert json.loads(done.stdout.splitlines()[-1]) == [True, True, 16, 6, 3]
 
 
 def test_the_renormalizations_that_ship_are_the_ones_the_page_lists() -> None:
-    assert set(RENORMALIZATION_REGISTRY) == {
-        "identity",
-        "exponential",
-        "weighted_exponential",
-        "density_exponential",
-        "density_weighted_exponential",
-        "energy_softmax",
-        "energy_softmax_flux_correction",
-        "softmax_mass",
-        "linear_mass_correction",
-        "conservative_projection",
-        "softmax_momentum_correction",
-    }
-    assert set(VECTOR_RENORMALIZATION_REGISTRY) == {"identity"}
+    assert set(RENORMALIZATION_REGISTRY) == {"identity", "exponential", "softmax"}
 
 
 def test_the_defaults_of_the_levermore_models_are_the_ones_the_page_states(
@@ -308,7 +292,7 @@ def test_the_learned_block_of_the_page_reads_its_method_through_the_registry(
     learned = narrow(page["learned"], LearnedClosure)
 
     assert type(learned.method).__name__ == "MLPMethodConfig"
-    assert learned.renormalization == "softmax_mass"
+    assert learned.renormalization.form == "softmax"
     assert learned.output_layout == "scalar"
     assert learned.reference_equilibrium is None
 
@@ -530,31 +514,13 @@ def test_the_learned_closure_of_the_method_block_steps_a_run_and_keeps_the_mass(
 def test_a_renormalization_nobody_registered_is_refused_when_the_closure_is_built(
     page: dict[str, object], link_norm: None
 ) -> None:
-    unknown = {**LEARNED, "renormalization": "never_registered"}
+    unknown = {**LEARNED, "renormalization": {"form": "never_registered"}}
 
     with pytest.raises(
         ValueError, match="Unknown equilibrium renormalization"
     ) as caught:
         cast(Standalone, page["standalone"])(unknown)
     assert RENORMALIZATION_TAG in str(caught.value)
-
-
-def test_a_vector_renormalization_registers_as_the_page_says() -> None:
-    class Doubling(VectorEquilibriumRenormalization):
-        def forward(
-            self, raw_output: torch.Tensor, variables: Any
-        ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-            del variables
-            return 2.0 * raw_output, {}
-
-    try:
-        returned = register_vector_equilibrium_renormalization("doubling_for_guide")(
-            Doubling
-        )
-        assert returned is Doubling
-        assert VECTOR_RENORMALIZATION_REGISTRY["doubling_for_guide"] is Doubling
-    finally:
-        VECTOR_RENORMALIZATION_REGISTRY.pop("doubling_for_guide", None)
 
 
 def test_the_method_block_leaves_no_trace_once_it_is_taken_away() -> None:

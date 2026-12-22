@@ -94,7 +94,6 @@ component axis of size 2.
 | `BaseEquilibrium`                  | The base class of a closure object, numeric or learned. It sets up the lattice and the input spec and keeps the warm starts. A subclass writes `equilibrium`.  |
 | `EquilibriumMethod`                | The abstract network of a learned closure, from input features to lattice-space output. A subclass implements `forward`.                                       |
 | `EquilibriumRenormalization`       | The map from the raw output of a method, shape `(B, Q, *spatial)`, to the equilibrium populations. A subclass implements `forward`.                            |
-| `VectorEquilibriumRenormalization` | The same map for the `vector_2` layout, shape `(B, 2, Q, *spatial)`. Its constructor takes no `Numeric` and no mass observable.                                |
 | `LambdaWarmStart`                  | The multipliers that the last solve of one region converged to, with a per-cell mask of the cells that converged. A solved closure starts its next solve here. |
 
 ### Field types
@@ -115,16 +114,13 @@ type validates a mapping through the registry of its union and keeps the model t
 | `METHOD_CONFIGS`                              | The same registry for the `method` block of a learned closure.                                                                         |
 | `register_equilibrium`                        | The decorator that registers a `BaseEquilibrium` subclass under a closure `type`.                                                      |
 | `register_equilibrium_method`                 | The decorator that registers an `EquilibriumMethod` subclass under a method `type`.                                                    |
-| `register_equilibrium_renormalization`        | The decorator that registers an `EquilibriumRenormalization` subclass under the name that a `renormalization` field takes.             |
-| `register_vector_equilibrium_renormalization` | The same decorator for the `vector_2` layout.                                                                                          |
+| `register_equilibrium_renormalization`        | The decorator that registers an `EquilibriumRenormalization` subclass, a form, under the name that `renormalization.form` takes.             |
 | `EQUILIBRIUM_REGISTRY`                        | The dict of the closure classes by `type`. `register_equilibrium` fills it, and the built-in classes enter it when the module imports. |
 | `METHOD_REGISTRY`                             | The dict of the method classes by `type`. `register_equilibrium_method` fills it, and the built-in ones enter it at import.            |
-| `RENORMALIZATION_REGISTRY`                    | The dict of the scalar renormalization classes by name. `register_equilibrium_renormalization` fills it.                               |
-| `VECTOR_RENORMALIZATION_REGISTRY`             | The dict of the vector renormalization classes by name. `register_vector_equilibrium_renormalization` fills it.                        |
+| `RENORMALIZATION_REGISTRY`                    | The dict of the form classes by name. `register_equilibrium_renormalization` fills it.                               |
+| `RenormalizationConfig` | The config block: the `form`, and `correct`, the orders of the moments that a correction gives the populations. |
 
-The built-in scalar renormalizations are `identity`, `exponential`, `weighted_exponential`,
-`density_exponential`, `density_weighted_exponential`, `energy_softmax`, `energy_softmax_flux_correction`, `softmax_mass`, `linear_mass_correction`, `conservative_projection` and `softmax_momentum_correction`.
-The only vector renormalization that ships is `identity`.
+The built-in forms are `identity`, `exponential` and `softmax`.
 
 The reference holds the fields and the docstring of each name: see the
 [API reference](../reference/index.qmd).
@@ -152,7 +148,6 @@ from neurde.api.closures import (
     METHOD_CONFIGS,
     METHOD_REGISTRY,
     RENORMALIZATION_REGISTRY,
-    VECTOR_RENORMALIZATION_REGISTRY,
     ClosureConfig,
     EntropicClosure,
     GradClosure,
@@ -168,7 +163,6 @@ print("methods: ", sorted(METHOD_CONFIGS.models))
 print("closure classes:", sorted(EQUILIBRIUM_REGISTRY))
 print("method classes: ", sorted(METHOD_REGISTRY))
 print("renormalizations:", sorted(RENORMALIZATION_REGISTRY))
-print("vector renormalizations:", sorted(VECTOR_RENORMALIZATION_REGISTRY))
 
 isothermal = LevermoreIsothermalClosure()
 print(isothermal.type, isothermal.max_iterations, isothermal.atol, isothermal.initial_guess)
@@ -176,7 +170,7 @@ print("levermore starts from", LevermoreClosure().initial_guess)
 
 learned_block = {
     "type": "learned_equilibrium",
-    "renormalization": "softmax_mass",
+    "renormalization": {"form": "softmax"},
     "input_observables": ["density", "velocity"],
     "method": {
         "type": "mlp",
@@ -347,7 +341,7 @@ them in the region `bulk`. A region is a name that the caller picks. `reset_stat
 
 The last cell steps the run with two closures. The first is the isothermal Levermore closure. It keeps the
 multipliers of each solve to start the next one. The second is a learned closure of an untrained network.
-Its renormalization `softmax_mass` makes the populations sum to the density.
+Its form `softmax` makes the populations sum to the density.
 
 ```{python}
 #| label: step
@@ -395,7 +389,7 @@ print("warm start empty:", net.warm_start().is_empty())
 solver exposes them as `solver.equilibria`, by label. The first run keeps the multipliers of its
 last solve over the whole grid: 3 multipliers in each of the 16 by 16 cells. Both runs keep the mean
 density at 1. The learned closure holds an `MLPMethod` with 200 weights. It solves nothing, so its warm
-start stays empty. The built-in methods start the raw output at zero for `softmax_mass`. The untrained
+start stays empty. The built-in methods start the raw output at zero for every form but `identity`. The untrained
 closure then returns the density times the weights, which carries no momentum, and the flow stops.
 
 ## Extend it
@@ -470,12 +464,11 @@ D2Q9 lattice of [Use it](#use-it), the populations of a state sum to its density
 unmet `reads` fails when the solver builds, and the message names the missing observable.
 
 A plugin adds a learned method in three parts. The config model registers with `METHOD_CONFIGS.register`
-and the class with `register_equilibrium_method`. The renormalization registers with
-`register_equilibrium_renormalization`, or with `register_vector_equilibrium_renormalization` for the
-`vector_2` layout. The solver builds the method with the keywords `model_config`, `n_dims`, `numeric` and
-`input_feature_channels`. The method returns the raw output of shape `(B, Q, *spatial)`. The
-renormalization returns the populations and a dict of extra outputs. `LearnedEquilibrium` writes each
-extra output to `fields.dists`.
+and the class with `register_equilibrium_method`. A renormalization form registers with
+`register_equilibrium_renormalization`. The solver builds the method with the keywords `model_config`,
+`n_dims`, `numeric` and `input_feature_channels`. The method returns the raw output of shape
+`(B, Q, *spatial)`. The form returns the populations in the same shape. A form that calls `self.moment`
+states `needs_moment = True`. A form that also takes the `vector_2` layout states `vector_layout = True`.
 
 ```python
 # plugin: method
@@ -525,34 +518,37 @@ class LinkNormMethod(EquilibriumMethod[LinkNormMethodConfig]):
 
 @register_equilibrium_renormalization("soft_weighted")
 class SoftWeighted(EquilibriumRenormalization):
-    def forward(
+    needs_moment = True
+
+    def form(
         self, raw_output: torch.Tensor, variables: Mapping[str, torch.Tensor]
-    ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+    ) -> torch.Tensor:
         weights = self.lattice.static_weights.view(1, -1, *([1] * (raw_output.ndim - 2)))
         logits = raw_output + torch.log(weights)
-        return variables[self.mass_observable] * torch.softmax(logits, dim=1), {}
+        return self.moment(variables, 0) * torch.softmax(logits, dim=1)
 ```
 
 The method scales the mean feature of a cell by the length of each link. Its one weight, `gain`, is the
-trainable parameter. The renormalization is the density times a softmax over the links of the logits
-`raw + log w`, so the populations of a cell sum to its density. `EquilibriumRenormalization` sets
-`self.lattice` and `self.mass_observable`, the name of the mass observable. A case now names the pair:
+trainable parameter. The form is $m_0$ times a softmax over the links of the logits `raw + log w`, so the populations of a
+cell sum to $m_0$. `EquilibriumRenormalization` sets `self.lattice` and `self.moment`, which calls the moment
+method of the population. `get_equilibrium` takes it from the `physics` that it receives. A case now names the
+pair:
 
 ```yaml
 # the closure block of one population
 F:
   type: learned_equilibrium
-  renormalization: soft_weighted
+  renormalization: { form: soft_weighted }
   input_observables: [density]
   method: { type: link_norm, gain: 0.5 }
 ```
 
 After the plugin loads, `link_norm` is a key of `METHOD_CONFIGS.models` and of `METHOD_REGISTRY`, and
 `soft_weighted` is a key of `RENORMALIZATION_REGISTRY`. A test removes a plugin again with `pop` on the
-three class registries. `CLOSURE_CONFIGS` and `METHOD_CONFIGS` have no remove method, so the test pops the
+two class registries. `CLOSURE_CONFIGS` and `METHOD_CONFIGS` have no remove method, so the test pops the
 tag from their `.models` dict.
 
-A `method` block without `gain` fails validation. A `renormalization` name that nobody registered fails
+A `method` block without `gain` fails validation. A `renormalization.form` that nobody registered fails
 when the solver builds the closure, and the `ValueError` lists the registered names.
 
 A project loads the module that holds this code before it builds a run. How a project, an entry point or a

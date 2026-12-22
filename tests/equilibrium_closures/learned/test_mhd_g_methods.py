@@ -82,11 +82,9 @@ def test_gmag_identity_closure_is_the_method_output(
 
 
 def test_the_vector_layout_refuses_a_renormalization_that_is_not_a_vector_one() -> None:
-    with pytest.raises(
-        ValueError, match="vector equilibrium renormalization 'exponential'"
-    ):
+    with pytest.raises(ValueError, match="vector_2 output layout"):
         learned_equilibrium_for(
             MHD,
-            "model.equilibrium_closure.Gmag.renormalization=exponential",
+            "model.equilibrium_closure.Gmag.renormalization.form=exponential",
             population="Gmag",
         )

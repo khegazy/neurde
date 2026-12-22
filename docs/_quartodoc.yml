@@ -236,13 +236,11 @@ quartodoc:
         - api.closures.MhdGTraceless2x2MethodConfig
         - api.closures.PolynomialClosure
         - api.closures.RENORMALIZATION_REGISTRY
-        - api.closures.VECTOR_RENORMALIZATION_REGISTRY
-        - api.closures.VectorEquilibriumRenormalization
+        - api.closures.RenormalizationConfig
         - api.closures.ViTLambdaMethodConfig
         - api.closures.register_equilibrium
         - api.closures.register_equilibrium_method
         - api.closures.register_equilibrium_renormalization
-        - api.closures.register_vector_equilibrium_renormalization
     - title: Forcing
       desc: The forcing laws and the config models of their terms.
       contents:

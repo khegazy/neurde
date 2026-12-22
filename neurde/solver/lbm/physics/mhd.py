@@ -44,6 +44,7 @@ class LBMMHD(LBMPhysics[MhdPhysicsParameters], MHD):
             # the induction flux in the first of Gmag's: only these carry them.
             LBMPopulation(
                 "F",
+                moment="density_moment",
                 numeric_closures=frozenset({"mhd_f"}),
             ),
             LBMPopulation(

@@ -60,6 +60,7 @@ class LBMCompressibleMhd(
         (
             LBMPopulation(
                 "F",
+                moment="density_moment",
                 numeric_closures=frozenset({"flux_mass"}),
             ),
             LBMPopulation(

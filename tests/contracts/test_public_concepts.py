@@ -247,20 +247,14 @@ CONCEPTS = (
         "equilibrium renormalization",
         registries=(
             "neurde.equilibrium_closures.learned.renormalization:RENORMALIZATION_REGISTRY",
-            "neurde.equilibrium_closures.learned.vector_renormalization:"
-            "VECTOR_RENORMALIZATION_REGISTRY",
         ),
         decorators=(
             "neurde.equilibrium_closures.learned.renormalization:"
             "register_equilibrium_renormalization",
-            "neurde.equilibrium_closures.learned.vector_renormalization:"
-            "register_vector_equilibrium_renormalization",
         ),
         bases=(
             "neurde.equilibrium_closures.learned.renormalization:"
             "EquilibriumRenormalization",
-            "neurde.equilibrium_closures.learned.vector_renormalization:"
-            "VectorEquilibriumRenormalization",
         ),
     ),
     Concept(

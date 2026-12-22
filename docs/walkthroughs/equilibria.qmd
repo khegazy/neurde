@@ -408,7 +408,7 @@ The third moment shows the same curve for all three closures.
 The registry `CLOSURE_CONFIGS` holds the config model of each `type`, and `EQUILIBRIUM_REGISTRY` holds the class.
 A learned closure is one more `type`, `learned_equilibrium`, in the same slot. A network replaces the formula, and a renormalization maps its raw output to populations.
 Learned closure trains such a closure. [learned closure](../learned-closures/learned-closure.qmd) describes the methods and the renormalizations. This page trains nothing.
-The cell lists the four tags and builds an untrained closure with the `softmax_mass` renormalization. It calls the closure as the others.
+The cell lists the four tags and builds an untrained closure with the `softmax` renormalization. It calls the closure as the others.
 
 ```{python}
 #| label: learned
@@ -419,7 +419,7 @@ for tag in slot:
 learned = build(
     {
         "type": "learned_equilibrium",
-        "renormalization": "softmax_mass",
+        "renormalization": {"form": "softmax"},
         "input_observables": ["density", "velocity"],
         "method": {"type": "mlp", "activation": "tanh", "coeff_layers": [-1, 8, 8], "basis_layers": [2, 8, 8]},
     }

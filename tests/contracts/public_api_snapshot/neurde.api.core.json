@@ -67,7 +67,7 @@
  },
  "FiniteVolumePopulation": {
   "abstract": [],
-  "init": "(label: str, *, vector: bool = False, signed: bool = False, grad_contract: GradPopulationContract, equilibrium_closure: ClosureConfig) -> None",
+  "init": "(label: str, *, vector: bool = False, signed: bool = False, moment: str | None = None, grad_contract: GradPopulationContract, equilibrium_closure: ClosureConfig) -> None",
   "kind": "class",
   "methods": {
    "equilibrium": "property(self) -> str"
@@ -137,7 +137,7 @@
  },
  "LBMPopulation": {
   "abstract": [],
-  "init": "(label: str, *, vector: bool = False, signed: bool = False, numeric_closures: frozenset[str] | None = None) -> None",
+  "init": "(label: str, *, vector: bool = False, signed: bool = False, moment: str | None = None, numeric_closures: frozenset[str] | None = None) -> None",
   "kind": "class",
   "methods": {}
  },
@@ -273,7 +273,7 @@
  },
  "Population": {
   "abstract": [],
-  "init": "(label: str, *, vector: bool = False, signed: bool = False) -> None",
+  "init": "(label: str, *, vector: bool = False, signed: bool = False, moment: str | None = None) -> None",
   "kind": "class",
   "methods": {
    "components_in": "(self, components: int) -> int",

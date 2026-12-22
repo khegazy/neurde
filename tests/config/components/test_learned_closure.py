@@ -12,6 +12,7 @@ from neurde.config.components.learned_closure import (
     MhdGPercompCoeffMethodConfig,
     MhdGSharedCoeffVecHeadMethodConfig,
     MLPMethodConfig,
+    RenormalizationConfig,
 )
 
 LAYERS = {
@@ -38,7 +39,9 @@ def test_learned_equilibrium_built_by_keyword_keeps_the_method_it_is_given() -> 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         config = LearnedClosure(
-            type="learned_equilibrium", method=method, renormalization="identity"
+            type="learned_equilibrium",
+            method=method,
+            renormalization=RenormalizationConfig(form="identity"),
         )
 
     assert config.method is method
@@ -58,7 +61,7 @@ def test_the_type_of_a_method_selects_its_config_among_models_of_the_same_keys(
     config = LearnedClosure.model_validate(
         {
             "type": "learned_equilibrium",
-            "renormalization": "identity",
+            "renormalization": {"form": "identity"},
             "method": {"type": tag, **LAYERS},
         }
     )
@@ -71,7 +74,7 @@ def test_a_method_type_that_nothing_registers_is_refused_with_the_registered_one
 ):
     config = {
         "type": "learned_equilibrium",
-        "renormalization": "identity",
+        "renormalization": {"form": "identity"},
         "method": {"type": "no_such_method", **LAYERS},
     }
     with pytest.raises(ValueError, match="mhd_g_traceless2x2"):
@@ -81,7 +84,7 @@ def test_a_method_type_that_nothing_registers_is_refused_with_the_registered_one
 def test_a_method_block_without_its_type_is_refused() -> None:
     config = {
         "type": "learned_equilibrium",
-        "renormalization": "identity",
+        "renormalization": {"form": "identity"},
         "method": LAYERS,
     }
     with pytest.raises(ValueError, match="names its 'type'"):
@@ -97,7 +100,7 @@ def test_a_coefficient_method_refuses_the_keys_of_a_head_it_lacks(
 ) -> None:
     config = {
         "type": "learned_equilibrium",
-        "renormalization": "identity",
+        "renormalization": {"form": "identity"},
         "output_layout": "vector_2",
         "input_observables": ["velocity", "magnetic_field"],
         "method": {
@@ -108,3 +111,8 @@ def test_a_coefficient_method_refuses_the_keys_of_a_head_it_lacks(
     }
     with pytest.raises(ValueError, match=key):
         LearnedClosure.model_validate(config)
+
+
+def test_a_renormalization_that_corrects_an_order_twice_is_refused() -> None:
+    with pytest.raises(ValueError, match="an order twice"):
+        RenormalizationConfig(form="softmax", correct=(1, 1))

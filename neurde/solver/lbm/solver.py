@@ -1513,10 +1513,10 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         self, *, accepted_step: int, fields: Fields
     ) -> None:
         """
-        Record how hard the stabilizer worked on the step just taken.
+        Record what the stabilizer and the equilibria report on the step just taken.
 
-        The record is ``lbm.stabilizer`` in the run's statistics: the cadence log, the
-        trackers and the rollout summary.
+        The records are ``lbm.stabilizer`` and ``lbm.equilibrium.<label>`` in the run's
+        statistics: the cadence log, the trackers and the rollout summary.
 
         Args:
             accepted_step: The index of the accepted step. The method ignores it.
@@ -1526,6 +1526,10 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         statistics = self.simulation_statistics
         if statistics is None:
             return
+        for label, equilibrium in self.equilibria.items():
+            corrected = equilibrium.step_diagnostics(fields)
+            if corrected is not None:
+                statistics.record(f"lbm.equilibrium.{label}", corrected)
         collision = self.collision
         if collision is None or collision.stabilizer is None:
             return

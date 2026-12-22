@@ -58,6 +58,8 @@ GROUPS = [
             "finalize_step_observables",
             "get_pressure",
             "get_temperature_from_energy",
+            "height_moment",
+            "total_energy_moment",
             "get_frame_temperature",
             "realizability",
         ],

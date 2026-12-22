@@ -24,7 +24,6 @@ from neurde.utils.tensor import get_shape
 
 from .method import (
     EquilibriumMethod,
-    renormalization_zero_inits_coeff_output,
     zero_init_linear,
 )
 from .registry import register_equilibrium_method
@@ -115,9 +114,9 @@ class MLPMethod(EquilibriumMethod[MLPMethodConfig]):
         Zero the last coefficient layer when the renormalization needs it.
 
         Args:
-            renormalization: Registered name of the renormalization.
+            renormalization: The name of the renormalization form.
         """
-        if not renormalization_zero_inits_coeff_output(renormalization):
+        if renormalization == "identity":
             return
         last_coeff = next(
             layer
