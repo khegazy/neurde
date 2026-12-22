@@ -37,6 +37,9 @@ from neurde.physics_schemes.common.capabilities import (
     SpecificHeatRatio,
     StencilReader,
 )
+from neurde.physics_schemes.common.equation_of_state import (
+    pressure_from_internal_energy,
+)
 from neurde.physics_schemes.common.moments import density_moment
 from neurde.physics_schemes.compressible_mhd.parameters import (
     CompressibleMhdPhysicsParameters,
@@ -286,14 +289,16 @@ class CompressibleMhd(
                 - parameters.psi_energy_factor * moments["psi"] * moments["psi"]
             )
         internal = self.numeric.clamp_floor(from_total)
+        pressure = pressure_from_internal_energy(
+            internal, parameters.specific_heat_ratio
+        )
         observables = {
             "density": density,
             "velocity": momentum / mass,
             "magnetic_field": magnetic,
-            "pressure": (parameters.specific_heat_ratio - 1.0) * internal,
+            "pressure": pressure,
             "internal_energy": internal,
-            "temperature": ((parameters.specific_heat_ratio - 1.0) * internal)
-            / self.numeric.clamp_floor(density),
+            "temperature": pressure / self.numeric.clamp_floor(density),
         }
         if self.populations.carries("psi"):
             observables["psi"] = moments["psi"]

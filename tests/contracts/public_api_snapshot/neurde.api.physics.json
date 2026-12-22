@@ -1121,6 +1121,7 @@
    "get_temperature_from_pressure": "(self, pressure: Tensor, mass: Tensor) -> Tensor",
    "heat_capacity": "property(self) -> Tensor",
    "ideal_gas_pressure": "staticmethod(density: Tensor, temperature: Tensor, r_specific: Tensor) -> Tensor",
+   "internal_energy": "(self, moments: Mapping[str, Tensor]) -> Tensor",
    "kinematic_viscosity_lattice": "property(self) -> Tensor | None",
    "moment_source": "(self, fields: Fields, moments: dict[str, Tensor]) -> MomentSource",
    "momentum_flux": "staticmethod(momentum: Tensor, velocity: Tensor, pressure: Tensor, axis: int) -> Tensor",

@@ -57,6 +57,7 @@ GROUPS = [
             "moments",
             "finalize_step_observables",
             "get_pressure",
+            "internal_energy",
             "get_temperature_from_energy",
             "height_moment",
             "total_energy_moment",

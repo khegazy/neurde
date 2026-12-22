@@ -30,6 +30,9 @@ from neurde.physics_schemes.common.capabilities import (
     StatedByPressure,
     StencilReader,
 )
+from neurde.physics_schemes.common.equation_of_state import (
+    pressure_from_internal_energy,
+)
 from neurde.physics_schemes.common.moments import density_moment
 from neurde.physics_schemes.compressible_fluids.corrections import LatticeCorrections
 from neurde.physics_schemes.compressible_fluids.parameters import (
@@ -141,8 +144,9 @@ class CompressibleFluids(
         Return the observables of the moments.
 
         The velocity is ``u = j / rho``. The specific total energy is ``E = (rho E) / rho``, equal
-        to ``Cv T + |u|^2/2``, in L^2/t^2. The method then computes the temperature that is left and
-        the ideal-gas pressure.
+        to ``Cv T + |u|^2/2``, in L^2/t^2. The method then computes the temperature that is left. The
+        pressure is ``(gamma - 1)`` times :meth:`internal_energy`. It is ``R rho T`` where the
+        density is above the floor.
 
         Args:
             moments: The density, the momentum density and the energy density.
@@ -160,8 +164,29 @@ class CompressibleFluids(
             "specific_energy": energy,
             "temperature": self.get_temperature_from_energy(velocity, energy),
         }
-        observables["pressure"] = self.get_pressure(observables)
+        observables["pressure"] = pressure_from_internal_energy(
+            self.internal_energy(moments),
+            self.physics_parameters.specific_heat_ratio,
+        )
         return observables
+
+    def internal_energy(self, moments: Mapping[str, Tensor]) -> Tensor:
+        """
+        Return the internal energy per volume ``E - |m|^2 / 2 rho``, unfloored.
+
+        Args:
+            moments: The density, the momentum density and the energy density.
+
+        Returns:
+            The internal energy, shape ``(B, 1, *spatial)``. It is negative where the
+            kinetic energy is more than the total energy.
+        """
+        mass = self.numeric.clamp_floor(moments["density"])
+        momentum = moments["momentum_density"]
+        return (
+            moments["energy_density"]
+            - 0.5 * (momentum * momentum).sum(dim=1, keepdim=True) / mass
+        )
 
     def get_temperature_from_energy(self, velocity: Tensor, energy: Tensor) -> Tensor:
         """
