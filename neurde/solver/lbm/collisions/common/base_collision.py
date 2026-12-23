@@ -83,6 +83,14 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     equilibrium of the moments of the populations. A collision that relaxes ``Feq - F``
     at a rate that ignores the departure (BGK) needs no more than ``Feq``.
     """
+    accepts_filter: ClassVar[bool] = False
+    """
+    Whether the class accepts a filter in its config (``config.filter``).
+
+    A collision type sets it on its base, and a method that cannot skip a cell, because
+    it reads the neighbours of a cell, sets it back to ``False`` on its own class. A
+    class that covers both cases refuses by config in :meth:`check_filter`.
+    """
     config: ConfigT
     mass_label: str
     """The label of the mass population of the physics, ``F`` in most of them."""
@@ -113,6 +121,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         self.physics_parameters = PhysicsParametersView(context)
         # A config with no input fields (BGK, MRT) gives an empty spec.
         self.input_spec = resolve_input_spec(config)
+        type(self).check_filter(config)
         observable_labels = tuple(
             dict.fromkeys(
                 (*self.input_spec.input_observables, *self.physics_parameters.keys())
@@ -124,6 +133,40 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             observable_labels=observable_labels,
         )
         self.declare_units()
+
+    @classmethod
+    def check_filter(cls, config: CollisionConfigBase) -> None:
+        """
+        Refuse the filter of *config* on a class that cannot skip a cell.
+
+        The constructor calls this, and so does the compose check of a run, so that a run
+        is refused before any job starts. A class that accepts a filter for some configs
+        only extends the method.
+
+        Args:
+            config: The ``collision:`` block.
+
+        Raises:
+            ValueError: If *config* has a filter and the class does not accept one. The
+                message lists the collisions that do.
+        """
+        if config.filter is None or cls.accepts_filter:
+            return
+        # The registry imports this module, so it is read at call time.
+        from neurde.solver.lbm.collisions.common.collision_registry import (
+            COLLISION_REGISTRY,
+        )
+
+        accepting = sorted(
+            f"{kind}/{method}" if method else kind
+            for (kind, method), registered in COLLISION_REGISTRY.items()
+            if registered.accepts_filter
+        )
+        named = f"{config.type}/{config.method}" if config.method else config.type
+        raise ValueError(
+            f"the {named} collision ({cls.__name__}) computes every cell and takes no "
+            f"filter: remove `filter`, or take a collision that accepts one: {accepting}"
+        )
 
     @property
     def lattice(self) -> Lattice:

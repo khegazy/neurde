@@ -30,6 +30,7 @@ from neurde.config.task_models import (
 from neurde.initialization.loader import case_initial_conditions
 from neurde.physics_schemes.registry import get_populations, physics_solver_families
 from neurde.solver.finite_volume.run_validation import validate_finite_volume_run
+from neurde.solver.lbm.collisions import collision_class
 from neurde.solver.lbm.subgrid.eddy import eddy_closure_class
 
 
@@ -54,6 +55,7 @@ def check_run_against_registries(run_cfg: SolverRunConfig) -> None:
     _a_model_learns_only_what_its_physics_advects(run_cfg)
     _a_learned_collision_acts_on_the_populations_its_physics_advects(run_cfg)
     _a_lattice_run_states_a_closure_for_each_population(run_cfg)
+    _each_collision_accepts_its_filter(run_cfg)
     if run_cfg.case.solver.type == "lbm" and run_cfg.case.subgrid.eddy is not None:
         # the lookup refuses a name that no closure is registered under
         eddy_closure_class(run_cfg.case.subgrid.eddy.type)
@@ -192,6 +194,27 @@ def _a_learned_collision_acts_on_the_populations_its_physics_advects(
             "population in model.collision.populations, or take a case collision "
             "with no method (collision=bgk/bgk)"
         )
+
+
+def _each_collision_accepts_its_filter(run_cfg: SolverRunConfig) -> None:
+    """
+    Refuse a filter on a collision class that cannot skip a cell.
+
+    The case's collision and the model's are both checked: a model trained alone is not
+    the run's collision (``SolverRunConfig.collision``) until it is deployed. The rule is
+    the class's own (``BaseCollision.check_filter``), which its constructor calls too,
+    and raises a ``ValueError`` for a filter that the class refuses.
+
+    Args:
+        run_cfg: The validated run config.
+    """
+    blocks = (
+        run_cfg.case.collision,
+        run_cfg.model.collision if run_cfg.model else None,
+    )
+    for block in blocks:
+        if block is not None and block.filter is not None:
+            collision_class(block).check_filter(block)
 
 
 def _a_collision_dataset_holds_what_the_model_reads(run_cfg: NeurdeRunConfig) -> None:

@@ -11,7 +11,7 @@ collision as ``BGK``, and the solver and the forcing compatibility code import t
 from __future__ import annotations
 
 from math import prod
-from typing import TYPE_CHECKING
+from typing import ClassVar
 
 import torch
 
@@ -22,9 +22,6 @@ from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 
-if TYPE_CHECKING:
-    pass
-
 
 @register_collision("BGK")
 class BGK(BaseCollision[BGKCollision]):
@@ -34,6 +31,9 @@ class BGK(BaseCollision[BGKCollision]):
     The collision sets no scale. It reads ``fields.mesoscopic["time_scale"]``
     without change.
     """
+
+    accepts_filter: ClassVar[bool] = False
+    """BGK has nothing to skip, so it takes no filter."""
 
     def forward(
         self,

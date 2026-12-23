@@ -187,7 +187,8 @@ quartodoc:
         - api.collisions.EntropicSwinCollision
         - api.collisions.EntropicUNetCollision
         - api.collisions.EntropicViTCollision
-        - api.collisions.FilterConfig
+        - api.collisions.FILTER_CONFIGS
+        - api.collisions.FilterConfigBase
         - api.collisions.FullyLearnedCollision
         - api.collisions.KBC
         - api.collisions.KBCClosedFormCollision
@@ -204,6 +205,7 @@ quartodoc:
         - api.collisions.MRTCollision
         - api.collisions.NumericCollision
         - api.collisions.TauNetCollision
+        - api.collisions.ThresholdFilterConfig
         - api.collisions.list_collision_types
         - api.collisions.register_collision
     - title: Equilibrium closures

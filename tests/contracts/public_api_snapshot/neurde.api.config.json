@@ -359,6 +359,17 @@
     "CollisionConfigBase": {
      "additionalProperties": false,
      "properties": {
+      "filter": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/FilterConfigBase"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "method": {
        "anyOf": [
         {
@@ -503,6 +514,18 @@
      "type": "object"
     },
     "EffectiveViscosityConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "FilterConfigBase": {
      "additionalProperties": false,
      "properties": {
       "type": {
@@ -3045,6 +3068,17 @@
     "CollisionConfigBase": {
      "additionalProperties": false,
      "properties": {
+      "filter": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/FilterConfigBase"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "method": {
        "anyOf": [
         {
@@ -4458,6 +4492,18 @@
        "default": "png"
       }
      },
+     "type": "object"
+    },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
      "type": "object"
     },
     "FlopEstimateConfig": {
@@ -9531,6 +9577,17 @@
     "CollisionConfigBase": {
      "additionalProperties": false,
      "properties": {
+      "filter": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/FilterConfigBase"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "method": {
        "anyOf": [
         {
@@ -9731,6 +9788,18 @@
      "type": "object"
     },
     "EffectiveViscosityConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "FilterConfigBase": {
      "additionalProperties": false,
      "properties": {
       "type": {

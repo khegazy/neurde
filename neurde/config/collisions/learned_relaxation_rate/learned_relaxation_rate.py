@@ -26,14 +26,18 @@ class LearnedRelaxationRateCollision(CollisionConfigBase):
     front end of its features.
     """
 
-    INTERFACE_EXEMPT: ClassVar[frozenset[str]] = frozenset(
-        {"front_end.fit_batches", "front_end.cells_per_batch"}
+    INTERFACE_EXEMPT: ClassVar[frozenset[str]] = (
+        CollisionConfigBase.INTERFACE_EXEMPT
+        | {
+            "front_end.fit_batches",
+            "front_end.cells_per_batch",
+        }
     )
     """
     The settings that a checkpoint can load under a different value of.
 
     How the front end was fitted does not change the function of the parameters the model
-    holds (``neurde.checkpoints.interface``).
+    holds, nor does the filter (``neurde.checkpoints.interface``).
     """
 
     # The family that selects this config in ``COLLISION_CONFIGS``, with the method.

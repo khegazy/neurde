@@ -40,7 +40,6 @@ from neurde.config.collisions.entropic.learned.entropy_root_deq import (
 )
 from neurde.config.collisions.entropic.learned.mlp import (
     EntropicMLPCollision,
-    FilterConfig,
 )
 from neurde.config.collisions.entropic.learned.native_deq import (
     DEQSolverConfig,
@@ -66,6 +65,13 @@ from neurde.config.collisions.entropic.numeric.newton import (
 )
 from neurde.config.collisions.entropic.numeric.piecewise import (
     EntropicPiecewiseCollision,
+)
+from neurde.config.collisions.filters.base_filter import (
+    FILTER_CONFIGS,
+    FilterConfigBase,
+)
+from neurde.config.collisions.filters.threshold import (
+    ThresholdFilterConfig,
 )
 from neurde.config.collisions.kbc.kbc import (
     KBCCollision,
@@ -142,7 +148,8 @@ __all__ = [
     "EntropicSwinCollision",
     "EntropicUNetCollision",
     "EntropicViTCollision",
-    "FilterConfig",
+    "FILTER_CONFIGS",
+    "FilterConfigBase",
     "FullyLearnedCollision",
     "KBC",
     "KBCClosedFormCollision",
@@ -159,6 +166,7 @@ __all__ = [
     "MRTCollision",
     "NumericCollision",
     "TauNetCollision",
+    "ThresholdFilterConfig",
     "list_collision_types",
     "register_collision",
 ]

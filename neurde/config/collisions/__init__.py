@@ -28,6 +28,7 @@ from neurde.config.collisions.entropic.numeric import (  # noqa: F401
     newton,
     piecewise,
 )
+from neurde.config.collisions.filters import threshold  # noqa: F401
 from neurde.config.collisions.kbc.learned import mlp as kbc_mlp  # noqa: F401
 from neurde.config.collisions.kbc.numeric import closed_form  # noqa: F401
 from neurde.config.collisions.learned import corbetta  # noqa: F401

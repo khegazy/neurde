@@ -2,8 +2,33 @@
  "BGKCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "method": {
      "anyOf": [
       {
@@ -31,6 +56,7 @@
   "methods": {
    "bind_periodic_axes": "(self, periodic_axes: frozenset[int]) -> None",
    "build_features": "(self, fields: Fields) -> Tensor",
+   "check_filter": "classmethod(cls, config: CollisionConfigBase) -> None",
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
    "forward": "(self, fields: Fields, *, dist_label: str, state_equilibrium: Tensor | None = None) -> None",
    "input_feature_channels": "(self) -> int",
@@ -68,8 +94,33 @@
  "CollisionConfigBase": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "method": {
      "anyOf": [
       {
@@ -94,6 +145,20 @@
  "CorbettaCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
     "activation": {
@@ -113,6 +178,17 @@
     "correct": {
      "default": true,
      "type": "boolean"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "hidden": {
      "default": [
@@ -226,8 +302,33 @@
  "EntropicBGKCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "method": {
      "anyOf": [
       {
@@ -273,6 +374,18 @@
        "$ref": "#/$defs/CalculatorConfig"
       }
      ]
+    },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
     },
     "FrontEndConfig": {
      "additionalProperties": false,
@@ -335,6 +448,17 @@
        "type": "array"
       }
      ]
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -436,6 +560,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -529,6 +665,17 @@
      ],
      "default": null
     },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
     },
@@ -593,12 +740,37 @@
  "EntropicEntropyLimiterCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
     "exponent": {
      "default": 1.0,
      "exclusiveMinimum": 0.0,
      "type": "number"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "input_dists": {
      "items": {
@@ -668,6 +840,18 @@
        "$ref": "#/$defs/CalculatorConfig"
       }
      ]
+    },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
     },
     "FrontEndConfig": {
      "additionalProperties": false,
@@ -788,6 +972,17 @@
      "anyOf": [
       {
        "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
       },
       {
        "type": "null"
@@ -961,19 +1156,15 @@
       }
      ]
     },
-    "FilterConfig": {
+    "FilterConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cutoff": {
-       "type": "number"
-      },
-      "function": {
-       "$ref": "#/$defs/CalculatorConfig"
+      "type": {
+       "type": "string"
       }
      },
      "required": [
-      "function",
-      "cutoff"
+      "type"
      ],
      "type": "object"
     },
@@ -1020,10 +1211,10 @@
      "default": 1.0,
      "type": "number"
     },
-    "filter_config": {
+    "filter": {
      "anyOf": [
       {
-       "$ref": "#/$defs/FilterConfig"
+       "$ref": "#/$defs/FilterConfigBase"
       },
       {
        "type": "null"
@@ -1176,6 +1367,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -1232,6 +1435,17 @@
     "encoder_kernel": {
      "default": 3,
      "type": "integer"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -1315,8 +1529,33 @@
  "EntropicNewtonCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "input_dists": {
      "items": {
       "type": "string"
@@ -1380,6 +1619,18 @@
        "$ref": "#/$defs/CalculatorConfig"
       }
      ]
+    },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
     },
     "FrontEndConfig": {
      "additionalProperties": false,
@@ -1447,6 +1698,17 @@
     "f_solver": {
      "default": "broyden",
      "type": "string"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -1524,8 +1786,33 @@
  "EntropicPiecewiseCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "input_dists": {
      "items": {
       "type": "string"
@@ -1589,6 +1876,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -1636,6 +1935,17 @@
     },
     "embed_dim": {
      "type": "integer"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -1739,6 +2049,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -1783,6 +2105,17 @@
       "type": "integer"
      },
      "type": "array"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -1883,6 +2216,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -1931,6 +2276,17 @@
     },
     "embed_dim": {
      "type": "integer"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -2000,11 +2356,30 @@
    "type": "object"
   }
  },
- "FilterConfig": {
+ "FILTER_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "FilterConfigBase": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "FullyLearnedCollision": {
   "kind": "model",
   "schema": {
    "$defs": {
-    "CalculatorConfig": {
+    "FilterConfigBase": {
      "additionalProperties": false,
      "properties": {
       "type": {
@@ -2019,25 +2394,17 @@
    },
    "additionalProperties": false,
    "properties": {
-    "cutoff": {
-     "type": "number"
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
-    "function": {
-     "$ref": "#/$defs/CalculatorConfig"
-    }
-   },
-   "required": [
-    "function",
-    "cutoff"
-   ],
-   "type": "object"
-  }
- },
- "FullyLearnedCollision": {
-  "kind": "model",
-  "schema": {
-   "additionalProperties": false,
-   "properties": {
     "method": {
      "anyOf": [
       {
@@ -2082,6 +2449,20 @@
  "KBCClosedFormCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
     "basis": {
@@ -2096,6 +2477,17 @@
       {
        "const": "contraction",
        "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
       },
       {
        "type": "null"
@@ -2131,6 +2523,20 @@
  "KBCCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
     "basis": {
@@ -2139,6 +2545,17 @@
       "central_hermite"
      ],
      "type": "string"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "method": {
      "anyOf": [
@@ -2189,6 +2606,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -2226,6 +2655,17 @@
       "central_hermite"
      ],
      "type": "string"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -2348,6 +2788,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -2386,6 +2838,17 @@
     "alpha_min": {
      "default": 1.0,
      "type": "number"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -2473,6 +2936,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -2506,6 +2981,17 @@
       "central_hermite"
      ],
      "type": "string"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -2614,6 +3100,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -2641,6 +3139,17 @@
    },
    "additionalProperties": false,
    "properties": {
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
     },
@@ -2707,6 +3216,18 @@
   "kind": "model",
   "schema": {
    "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "MRTBasis": {
      "enum": [
       "hermite",
@@ -2720,6 +3241,17 @@
    "properties": {
     "basis": {
      "$ref": "#/$defs/MRTBasis"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "ghost_rate": {
      "anyOf": [
@@ -2830,6 +3362,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -2860,6 +3404,17 @@
     "activation": {
      "default": "gelu",
      "type": "string"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -2931,6 +3486,55 @@
      "type": "string"
     }
    },
+   "type": "object"
+  }
+ },
+ "ThresholdFilterConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "calculator": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "cutoff": {
+     "type": "number"
+    },
+    "type": {
+     "const": "threshold",
+     "default": "threshold",
+     "type": "string"
+    },
+    "variable": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "variable",
+    "cutoff"
+   ],
    "type": "object"
   }
  },

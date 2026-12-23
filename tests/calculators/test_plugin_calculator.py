@@ -22,7 +22,7 @@ from neurde.calculators.registry import (
     default_config,
     register_calculator,
 )
-from neurde.config.collisions.entropic.learned.mlp import FilterConfig
+from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
 from neurde.config.components.calculators import (
     CALCULATOR_CONFIGS,
     CalculatorConfig,
@@ -121,12 +121,19 @@ def scaled_density() -> Iterator[None]:
 
 @pytest.mark.usefixtures("scaled_density")
 def test_a_calculator_that_a_project_registers_is_what_a_case_names() -> None:
-    block = FilterConfig.model_validate(
-        {"function": {"type": TAG, "factor": 3.0}, "cutoff": 1.0}
+    block = EntropicMLPCollision.model_validate(
+        {
+            "type": "entropic",
+            "method": "mlp",
+            "layer_widths": [-1, 1],
+            "input_observables": [{"type": TAG, "factor": 3.0}],
+        }
     )
 
-    assert isinstance(block.function, ScaledDensityConfig)
-    assert block.function.factor == 3.0
+    assert isinstance(block.input_observables, list)
+    (function,) = block.input_observables
+    assert isinstance(function, ScaledDensityConfig)
+    assert function.factor == 3.0
     assert '"factor":3.0' in block.model_dump_json()
 
 

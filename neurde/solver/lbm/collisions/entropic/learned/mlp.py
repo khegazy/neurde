@@ -17,6 +17,7 @@ from torch import Tensor
 from neurde.calculators import BaseCalculator, build_calculator
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
+from neurde.config.collisions.filters.threshold import ThresholdFilterConfig
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import dense_net_flops
@@ -56,6 +57,8 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
 
     supports_autocast = True
 
+    accepts_filter: ClassVar[bool] = True
+
     mlp_model: DenseNet
 
     def __init__(
@@ -78,15 +81,22 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
         )
         cfg = self.config
 
-        filter_cfg = cfg.filter_config
+        filter_cfg = cfg.filter
         self.inner_filter: BaseCalculator[Any] | None = None
         self.filter_cutoff: float | None = None
         if filter_cfg is not None:
-            self.inner_filter = build_calculator(filter_cfg.function)
+            if not isinstance(filter_cfg, ThresholdFilterConfig):
+                raise ValueError("the entropic mlp takes a threshold filter")
+            calculator = filter_cfg.labelled_calculator
+            if calculator is None:
+                raise ValueError(
+                    "the entropic mlp takes a threshold filter with a calculator"
+                )
+            self.inner_filter = build_calculator(calculator)
             if len(self.inner_filter.outputs()) != 1:
                 raise ValueError(
                     "a filter must evaluate to a single field, but "
-                    f"{filter_cfg.function!r} emits {self.inner_filter.labels()}"
+                    f"{calculator!r} emits {self.inner_filter.labels()}"
                 )
             self.filter_cutoff = filter_cfg.cutoff
 

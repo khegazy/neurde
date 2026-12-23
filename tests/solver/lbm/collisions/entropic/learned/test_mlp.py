@@ -199,8 +199,10 @@ def filtered_mlp(cutoff: float) -> MLP:
             layer_widths=[-1, 8, 1],
             alpha_min=1.0,
             alpha_max=3.0,
-            filter_config={
-                "function": {"type": "neq", "variations": ["L2"]},
+            filter={
+                "type": "threshold",
+                "variable": "F",
+                "calculator": {"type": "neq", "variations": ["L2"]},
                 "cutoff": cutoff,
             },
         ),

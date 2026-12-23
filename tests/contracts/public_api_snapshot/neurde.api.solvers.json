@@ -2213,6 +2213,17 @@
     "CollisionConfigBase": {
      "additionalProperties": false,
      "properties": {
+      "filter": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/FilterConfigBase"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "method": {
        "anyOf": [
         {
@@ -2242,6 +2253,18 @@
        "$ref": "#/$defs/CalculatorConfig"
       }
      ]
+    },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
     }
    },
    "additionalProperties": false,
