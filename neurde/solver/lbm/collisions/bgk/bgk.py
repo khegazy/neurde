@@ -59,7 +59,7 @@ class BGK(BaseCollision[BGKCollision]):
         F = dists[dist_label]
         Feq = dists[dist_label + "eq"]
 
-        F = F + (Feq - F) / fields.mesoscopic["time_scale"]
+        F_collided = F + (Feq - F) / fields.mesoscopic["time_scale"]
         add_simulation_flops(
             self,
             f"collision/{dist_label}/bgk",
@@ -68,4 +68,4 @@ class BGK(BaseCollision[BGKCollision]):
                 lattice_q=F.shape[1],
             ),
         )
-        fields.dists[f"{dist_label}_collided"] = F
+        fields.dists[f"{dist_label}_collided"] = F_collided
