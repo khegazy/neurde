@@ -14,10 +14,12 @@ Known defects. A note is deleted when its defect is fixed.
 | [Finite-volume cases that need a frame moving with the gas](finite_volume_cases_that_need_a_moving_frame.md)                                       | finite-volume | open   | 2026-12-08 |
 | [The time error of the finite-volume transports: a dt² phase error, its source not settled](finite_volume_time_error_of_the_transports.md)         | finite_volume | open   | 2026-10-30 |
 | [The trapezoid collide leaves bursts of departure from the equilibrium in shock cells](trapezoid_bursts_in_shock_cells.md)                         | finite_volume | open   | 2026-12-03 |
+| [A collision evaluated alone reads its time scale from the rollout, not from the physics](collision_alone_time_scale_from_the_physics.md)          | lbm           | open   | 2026-12-22 |
 | [The piecewise stabilizer makes the flow a non-smooth function of the geometry](piecewise_stabilizer_makes_the_flow_non_smooth_in_the_geometry.md) | lbm           | open   | 2026-12-03 |
 | [The pressure outlet at low viscosity: what is not settled](pressure_outlet_low_viscosity.md)                                                      | lbm           | open   | 2026-10-19 |
 | [A mirror-symmetric Mach 1.5 case loses its symmetry within 100 steps](symmetric_case_loses_mirror_symmetry.md)                                    | lbm           | open   | 2026-12-03 |
 | [The eddy-viscosity closures refuse any case with a wall, so an airfoil has no LES closure](wall_bounded_les_closures_refuse_airfoil_cases.md)     | lbm           | open   | 2026-12-03 |
+| [A learned model trained on open fluid runs in a porous medium without complaint](learned_models_trained_on_open_fluid_run_in_porous_media.md)     | models        | open   | 2026-12-22 |
 | [Models do not declare which lattices, dimensions and physics they fit](models_do_not_declare_what_they_fit.md)                                    | models        | open   | 2026-10-15 |
 | [Train and eval never build a spatial domain decomposition](train_eval_domain_decomposition_is_never_built.md)                                     | runtime       | open   | 2026-10-01 |
 | [Definitions only tests read, held back from the sweep](test_only_definitions_held_back.md)                                                        | tooling       | open   | 2026-10-11 |
