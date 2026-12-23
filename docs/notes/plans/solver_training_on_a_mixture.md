@@ -7,8 +7,7 @@ opened: 2026-10-15
 
 # Solver training on a mixture of cases
 
-**Status:** open, phase 1 built. `train_component` trains on several cases with `data=[a,b]`. `train_solver` refuses it
-(`_data_is_a_mixture_this_task_can_train_on` in `neurde/config/run_models.py`). This note is the plan to lift that.
+**Status:** open, phases 1 and 2 built. `train_component` trains on several cases with `data=[a,b]`, and `train_solver` does too.
 Mixture mechanics: [docs/config/training.qmd](../../config/training.qmd), "Pretraining on several cases".
 
 ## Goal
@@ -16,9 +15,9 @@ Mixture mechanics: [docs/config/training.qmd](../../config/training.qmd), "Pretr
 One set of learned weights, trained through rollouts of several problems. The reference problems are the three of
 the neural equilibria pipeline: `sod/subsonic`, `sod/transonic` and `flow_around_objects/cylinder`.
 
-## Why the refusal is there
+## Why one solver is not enough
 
-A run builds one solver from one case. The solver holds the case's physics parameters (and so the relaxation time),
+A run without a mixture builds one solver from one case. The solver holds the case's physics parameters (and so the relaxation time),
 lattice, collision, boundaries, obstacles and grid. A mixture would roll every sample out with those of the first
 case. The three reference problems differ in all of these:
 
@@ -59,15 +58,11 @@ all a closure is built from. A closure run on a routed sample gives the same num
 case. Not covered: the cylinder, a GPU run, `torch.compile`, mixed precision. Training snapshots show the first case
 only.
 
-**Phase 2: solver training.**
-
-6. Carry each member's full case config, which a solver reads more of than a closure does. Build one solver for each member and share every entry of `learned_components()`.
-7. Select the solver for each batch wherever the trainer assumes one: the live carrier, the loss mask, validation,
-   the equilibrium reconstructor, compile and the curriculum's compile reset.
-8. Save the shared weights once, under the names of a single-case run, so that evaluation loads them on each case.
-9. Allow `data=` for `train_solver`.
-
-Done when the two shock tubes train on one GPU from the weights of phase 1, resume, and evaluate on each case.
+**Phase 2: solver training. Built.** `train_solver` takes `data=[a,b]`. `build.py` builds one solver for each member
+from its whole case block, on the grid of its dataset, and `CaseModels` ties their learned closures. A routed batch
+gives the loss and gradients of a single-case run of its case. The saved weights load on either case. A learned
+collision is refused. Not covered: rollout accuracy, several GPUs, the flop estimate of a mixture whose grids differ
+(it reads the first case).
 
 **Phase 3: the cylinder.** Add it to the mixture. It brings a second grid size, another boundary set and an obstacle.
 

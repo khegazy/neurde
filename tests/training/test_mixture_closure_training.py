@@ -20,6 +20,7 @@ from neurde.data.rollout.mixture import MixtureDataset
 from neurde.data.sample import collate_supervised_samples
 from neurde.data.sampling import MixtureTrainSampler
 from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
+from neurde.lattice import Lattice
 from neurde.training.train import TrainerClass
 from tests.support.cases import compose_case
 from tests.support.training import accumulate_gradients, trainer_for
@@ -55,6 +56,8 @@ def test_each_case_runs_its_own_lattice_and_physics_with_one_set_of_weights(
 
     (member,) = trainer.deps.case_models.others
     assert isinstance(model, LearnedEquilibrium)
+    assert isinstance(member.lattice, Lattice)
+    assert isinstance(model.lattice, Lattice)
     assert not torch.equal(member.lattice.velocities, model.lattice.velocities)
     assert [id(p) for p in member.parameters()] == [id(p) for p in model.parameters()]
 

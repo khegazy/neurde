@@ -1447,6 +1447,18 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
+      "case_config": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "lattice_config": {
        "anyOf": [
         {
@@ -2387,6 +2399,18 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
+      "case_config": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "lattice_config": {
        "anyOf": [
         {
@@ -5180,6 +5204,18 @@
   "schema": {
    "additionalProperties": false,
    "properties": {
+    "case_config": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "lattice_config": {
      "anyOf": [
       {
@@ -7454,6 +7490,18 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
+      "case_config": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "lattice_config": {
        "anyOf": [
         {
@@ -8956,6 +9004,18 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
+      "case_config": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "lattice_config": {
        "anyOf": [
         {
@@ -10439,6 +10499,18 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
+      "case_config": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "lattice_config": {
        "anyOf": [
         {
@@ -11922,6 +11994,18 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
+      "case_config": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "lattice_config": {
        "anyOf": [
         {

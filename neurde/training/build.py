@@ -26,16 +26,19 @@ from neurde.checkpoints.files import (
 )
 from neurde.checkpoints.site import CheckpointSite
 from neurde.checkpoints.store import CheckpointStore
+from neurde.config.case_models import CaseConfig
 from neurde.config.common.lattice import LatticeConfig
 from neurde.config.tagged_unions import validate_physics_config
 from neurde.context.reload import Reload
 from neurde.data.dataset_kwargs import enrich_dataset_kwargs
 from neurde.data.loading import get_data
 from neurde.data.rollout.equilibrium_reconstruction import EquilibriumReconstructor
+from neurde.data.rollout.mixture import MixtureDataset
 from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
 from neurde.logging import NeurdeProcessLog
 from neurde.logging.experiment import LoggerClass, resolve_process_log
 from neurde.runtime.distributed.ddp import wrap_ddp
+from neurde.solver.base import BaseSolver
 from neurde.solver.base.input_spec import require_recorded_derivatives
 from neurde.solver.compile import apply_model_compile
 from neurde.training.case_models import CaseModels
@@ -84,47 +87,65 @@ def _case_models(
     ctx: TrainRunContext,
     model: object,
     *,
+    train_dataset: object,
     discretization: DiscretizationConfig | None,
     reload: Reload,
     logger: NeurdeProcessLog,
+    site: CheckpointSite,
 ) -> CaseModels:
     """
-    Build the closure of each other case of a mixture, with the run's weights.
+    Build the model of each other case of a mixture, with the run's weights.
 
     Args:
         ctx: The facts of the run.
         model: The model of the run, unwrapped.
-        discretization: The grid that the model is built for.
+        train_dataset: The train dataset. A solver takes the grid of its case from it.
+        discretization: The grid that the closure of a pretraining run is built for.
         reload: What the datasets recorded, the same for every case.
         logger: The process log.
+        site: The checkpoint site of the run.
 
     Returns:
-        The closures, or none for a run that trains something else.
+        The models, or none for a run that trains on one case or trains another part.
     """
-    dataset = ctx.train_config.dataset
-    if ctx.model_type != "learned_closure" or not dataset.mixture:
+    mixture = ctx.train_config.dataset.mixture
+    if not mixture or ctx.model_type not in ("learned_closure", "solver"):
         return CaseModels()
-    assert isinstance(model, LearnedEquilibrium)
+    assert isinstance(model, LearnedEquilibrium | BaseSolver)
+    assert isinstance(train_dataset, MixtureDataset)
     others = []
-    for member in dataset.mixture:
-        case = ctx.run_cfg.case
-        update: dict[str, object] = {
-            "physics": validate_physics_config(member.physics_config)
-        }
-        if member.lattice_config is not None:
-            update["lattice"] = LatticeConfig.model_validate(member.lattice_config)
-        closure = get_model(
-            "learned_closure",
-            ctx.run_cfg.model_copy(update={"case": case.model_copy(update=update)}),
-            population=ctx.population,
-            discretization=discretization,
-            reload=reload,
-            process_config=ctx.process_config,
-            logger=logger,
-        )
-        assert isinstance(closure, LearnedEquilibrium)
-        CaseModels.share_weights(model, closure)
-        others.append(closure)
+    for member, data in zip(mixture, train_dataset.members[1:], strict=True):
+        if ctx.model_type == "solver":
+            built = build_solver(
+                ctx.run_cfg.model_copy(
+                    update={"case": CaseConfig.model_validate(member.case_config)}
+                ),
+                discretization=data.discretization,
+                reload=reload,
+                process_config=ctx.process_config,
+                logger=logger,
+                site=site,
+            )
+        else:
+            update: dict[str, object] = {
+                "physics": validate_physics_config(member.physics_config)
+            }
+            if member.lattice_config is not None:
+                update["lattice"] = LatticeConfig.model_validate(member.lattice_config)
+            built = get_model(
+                "learned_closure",
+                ctx.run_cfg.model_copy(
+                    update={"case": ctx.run_cfg.case.model_copy(update=update)}
+                ),
+                population=ctx.population,
+                discretization=discretization,
+                reload=reload,
+                process_config=ctx.process_config,
+                logger=logger,
+            )
+        assert isinstance(built, LearnedEquilibrium | BaseSolver)
+        CaseModels.share_weights(model, built)
+        others.append(built)
     return CaseModels(others)
 
 
@@ -226,7 +247,13 @@ def build_trainer(
         )
     model = wrap_ddp(built, ctx.process_config)
     case_models = _case_models(
-        ctx, built, discretization=discretization, reload=reload, logger=process_log
+        ctx,
+        built,
+        train_dataset=train_loader.dataset,
+        discretization=discretization,
+        reload=reload,
+        logger=process_log,
+        site=site,
     )
     if compile_requested and not defer_compile:
         for each in (model, *case_models.others):

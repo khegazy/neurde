@@ -436,7 +436,8 @@ class NeurdeRunConfig(SolverRunConfig):
         """
         Require ``data`` to be a mixture that this task can train on.
 
-        ``data`` lists the rollouts that a closure or collision is pretrained on.
+        ``data`` lists the rollouts that a closure or collision is pretrained on, or
+        that a solver is trained on.
 
         Returns:
             The config itself.
@@ -458,14 +459,13 @@ class NeurdeRunConfig(SolverRunConfig):
             )
         dataset = rollout_dataset(task)
         if (
-            not isinstance(task, TrainComponentTaskConfig)
+            not isinstance(task, TrainComponentTaskConfig | TrainSolverTaskConfig)
             or dataset is None
             or dataset.data_type == SYNTHETIC_DATA_TYPE
         ):
             raise ValueError(
                 f"{task_label(task)} does not train on several cases: only "
-                "train_component reads a mixture of rollouts (a solver run's relaxation "
-                "time is the solver's, one per case)"
+                "train_component and train_solver read a mixture of rollouts"
             )
         if self.paths.dataset_path is not None:
             raise ValueError(

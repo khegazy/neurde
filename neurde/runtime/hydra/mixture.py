@@ -18,7 +18,11 @@ from typing import Any
 from neurde.config.components.training import DatasetTrainConfig, MixtureMember
 from neurde.config.plain import to_plain_value
 from neurde.config.run_models import NeurdeRunConfig
-from neurde.config.task_models import TrainComponentTaskConfig, rollout_dataset
+from neurde.config.task_models import (
+    TrainComponentTaskConfig,
+    TrainSolverTaskConfig,
+    rollout_dataset,
+)
 from neurde.utils.dict_utils import flatten_nested_dict
 
 
@@ -33,16 +37,18 @@ def _without_recording(block: object) -> object:
     return block
 
 
-def _builds_a_closure_per_case(run_cfg: NeurdeRunConfig) -> bool:
-    """Whether the run builds a model for each case, as closure pretraining does."""
+def _builds_a_model_per_case(run_cfg: NeurdeRunConfig) -> bool:
+    """Whether the run builds a model for each case: closure or solver training."""
     task = run_cfg.task
+    if isinstance(task, TrainSolverTaskConfig):
+        return True
     return isinstance(task, TrainComponentTaskConfig) and task.target == "closure"
 
 
 def _structure(run_cfg: NeurdeRunConfig) -> dict[str, Any]:
     """What the cases of a mixture share: the form of the problem, not its values."""
     case = run_cfg.case
-    per_case = _builds_a_closure_per_case(run_cfg)
+    per_case = _builds_a_model_per_case(run_cfg)
     discretization = to_plain_value(case.discretization)
     # The cells a grid has and the steps a rollout ran are not what a model is built for.
     # The spacing and the step are.
@@ -51,7 +57,7 @@ def _structure(run_cfg: NeurdeRunConfig) -> dict[str, Any]:
     }
     return (
         {name: to_plain_value(getattr(case, name)) for name in ("units", "solver")}
-        # A closure per case brings its own shifts, and reads no collision.
+        # A model per case brings its own shifts and collision.
         | {
             "lattice": {
                 name: value
@@ -86,9 +92,9 @@ def with_members(
     the velocity set and the solver. They must not differ in the cell size, the step,
     the units, the precision and the closures that produced the data.
 
-    Closure pretraining builds a closure for each case, so its cases can also differ in
-    the lattice shifts and in the collision. Any other run builds one model for the first
-    case and applies it to every sample, so there they must not.
+    Closure pretraining and solver training build a model for each case, so their cases
+    can also differ in the lattice shifts and in the collision. A collision that trains
+    on its own is built once for the first case, so there they must not.
 
     Args:
         run_cfg: The run of the first case.
@@ -131,6 +137,7 @@ def with_members(
             simulation=str(member.case.simulation_subdir),
             physics_config=to_plain_value(member.case.physics),
             lattice_config=to_plain_value(member.case.lattice),
+            case_config=to_plain_value(member.case),
         )
         for member in members
     ]

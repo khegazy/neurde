@@ -67,9 +67,11 @@ class EquilibriumRenormalization(nn.Module, ABC):
         moment_pinv = moment_matrix.T @ torch.linalg.inv(
             moment_matrix @ moment_matrix.T
         )
-        self.register_buffer("_lattice_vectors", lattice_vectors)
-        self.register_buffer("_conserved_moment_matrix", moment_matrix)
-        self.register_buffer("_conserved_moment_pinv", moment_pinv)
+        self.register_buffer("_lattice_vectors", lattice_vectors, persistent=False)
+        self.register_buffer(
+            "_conserved_moment_matrix", moment_matrix, persistent=False
+        )
+        self.register_buffer("_conserved_moment_pinv", moment_pinv, persistent=False)
 
     def _to_reference(self, value: Tensor | float, reference_tensor: Tensor) -> Tensor:
         """Move *value* to the device and dtype of a reference tensor."""

@@ -33,6 +33,9 @@ logger = NeurdeProcessLog(__name__)
 INTERFACE_KEY = "interface"
 """Where a checkpoint stores its interface."""
 
+OTHER_LATTICES_KEY = "other_lattices"
+"""The interface key of the further lattices that one set of weights was trained on."""
+
 type Interface = dict[str, Any]
 
 
@@ -109,6 +112,11 @@ def verify_interface(
             source,
         )
         return
+    stored, expected = dict(stored), dict(expected)
+    expected.pop(OTHER_LATTICES_KEY, None)
+    # Weights trained on several cases run on the lattice of any of them.
+    if expected.get("lattice") in stored.pop(OTHER_LATTICES_KEY, []):
+        expected["lattice"] = stored.get("lattice")
     a, b = flatten_nested_dict(stored), flatten_nested_dict(expected)
     differences = [
         f"  {path}: checkpoint {a.get(path)!r}, this run {b.get(path)!r}"

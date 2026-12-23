@@ -229,7 +229,7 @@ def evaluate_groups(
                 loss, loss_batch_results = loss_fxn(
                     supervised,
                     model=active,
-                    mask=loss_mask_for_step(model, supervised),
+                    mask=loss_mask_for_step(active, supervised),
                     for_training=False,
                 )
                 eval_results["loss"] = eval_results["loss"] + loss * batch_size

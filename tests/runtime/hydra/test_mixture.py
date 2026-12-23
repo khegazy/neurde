@@ -126,8 +126,8 @@ def test_data_names_the_run_s_case_first_and_each_case_once(
         compose_case(RE_1K, [f"data=[{','.join(data)}]"], task=TASK)
 
 
-@pytest.mark.parametrize("task", ["train_solver", "simulate", "eval_collision"])
-def test_only_pretraining_reads_a_mixture(task: str) -> None:
+@pytest.mark.parametrize("task", ["simulate", "eval_collision"])
+def test_only_training_reads_a_mixture(task: str) -> None:
     with pytest.raises(ValueError, match="does not train on several cases"):
         compose_case(RE_1K, [f"data=[{RE_1K},{RE_5K}]"], task=task)
 

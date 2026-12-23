@@ -302,12 +302,13 @@ class TrainerClass:
         """Rebuild compiled step kernel after curriculum shape changes."""
         if not self.compile:
             return
-        target = solver_of(model)
-        if not isinstance(target, BaseSolver):
+        targets = [solver_of(m) for m in (model, *self.deps.case_models.others)]
+        if not all(isinstance(target, BaseSolver) for target in targets):
             return
         if hasattr(torch, "_dynamo"):
             torch._dynamo.reset()
-        compile_solver_step_kernel(target)
+        for target in targets:
+            compile_solver_step_kernel(target)
 
     def _synthetic_stream_sample_offset(self) -> int:
         return self.deps.synthetic_stream.sample_offset(
@@ -363,8 +364,9 @@ class TrainerClass:
         # actual training metrics. Component models (learned closure / collision) have
         # no solver runtime; only full solvers expose ``runtime``.
         core = model.module if isinstance(model, DistributedDataParallel) else model
-        if isinstance(core, BaseSolver):
-            core.runtime.suppress_rollout_logs = True
+        for each in (core, *self.deps.case_models.others):
+            if isinstance(each, BaseSolver):
+                each.runtime.suppress_rollout_logs = True
 
         # Get optimizer
         self.optimizer = build_optimizer(model, self.deps.train_config.optimizer)
@@ -551,13 +553,15 @@ class TrainerClass:
             target_observables = sample.target.observables
             if batch_step == resume_batch_base:
                 self.accumulation.plan(
-                    model,
+                    case_model,
                     input_observables,
                     target_observables,
                     pred_length=self.train_state.pred_length,
                 )
             elif self.flops.estimator is not None:
-                self.accumulation.split(model, input_observables, target_observables)
+                self.accumulation.split(
+                    case_model, input_observables, target_observables
+                )
             self.flops.sync_for_optimizer_step(
                 len(input_observables["time"]), self.accumulation.consecutive_map
             )
