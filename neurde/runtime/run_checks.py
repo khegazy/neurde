@@ -245,7 +245,8 @@ def _a_collision_dataset_holds_what_the_model_reads(run_cfg: NeurdeRunConfig) ->
     ):
         return
     populations = get_populations(run_cfg.case.physics.type, "lbm")
-    missing = collision_populations_read(collision, populations) - set(
+    masked = bool(run_cfg.case.obstacles)
+    missing = collision_populations_read(collision, populations, masked=masked) - set(
         dataset.input_dists or ()
     )
     if missing:

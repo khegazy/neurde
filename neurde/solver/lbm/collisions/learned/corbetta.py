@@ -236,6 +236,9 @@ class Corbetta(LearnedCollisionBase[CorbettaCollision]):
                 for label in config.populations
             }
         )
+        # The BGK collide of the cells outside a filter reads the time scale.
+        if self.filter is not None:
+            self.reads = self.reads | {"time_scale"}
         self.to(self.numeric.device)
 
     def forward(
@@ -248,6 +251,10 @@ class Corbetta(LearnedCollisionBase[CorbettaCollision]):
     ) -> None:
         """
         Collide the population *dist_label* in ``fields`` by its network.
+
+        The network acts cell by cell. With a filter or a run mask it runs on the acting
+        cells only (:meth:`acting_cells`), and the others take the BGK collide, which reads
+        ``<dist_label>eq`` and ``time_scale``.
 
         Args:
             fields: The run's fields. The method writes ``{dist_label}_collided`` to
@@ -262,8 +269,18 @@ class Corbetta(LearnedCollisionBase[CorbettaCollision]):
         """
         del state_equilibrium
         with self.normalized(fields, is_normalized=is_normalized):
-            fields.dists[f"{dist_label}_collided"] = self.networks[dist_label](
-                fields.dists[dist_label]
+            cells = self.acting_cells(fields)
+            F = fields.dists[dist_label]
+            collided = self.networks[dist_label](self.gather_acting(F, cells))
+            # The cells outside the acting cells take the BGK collide.
+            fields.dists[f"{dist_label}_collided"] = self.scatter_acting(
+                collided,
+                cells,
+                0.0
+                if cells is None
+                else F
+                + (fields.dists[dist_label + "eq"] - F)
+                / fields.mesoscopic["time_scale"],
             )
 
     @override

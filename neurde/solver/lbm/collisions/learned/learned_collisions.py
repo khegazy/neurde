@@ -12,7 +12,7 @@ the precision. It is not registered; each realization registers under
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from neurde.checkpoints.component import ComponentCheckpoints
 from neurde.checkpoints.interface import component_interface
@@ -62,6 +62,12 @@ class LearnedCollisionBase[ConfigT: FullyLearnedCollision](
     The solver checks each label of ``config.populations`` against it.
     """
 
+    accepts_filter: ClassVar[bool] = True
+    """
+    A fully learned collision accepts a filter when its network acts cell by cell: a cell
+    outside the acting cells takes the BGK collide.
+    """
+
     def __init__(
         self,
         config: ConfigT,
@@ -78,6 +84,8 @@ class LearnedCollisionBase[ConfigT: FullyLearnedCollision](
             site=site,
             model_config=config,
             lattice_config=lattice_config,
-            interface=component_interface(config, lattice_config, name="collision"),
+            interface=component_interface(
+                config, lattice_config, name="collision", exempt=config.INTERFACE_EXEMPT
+            ),
         )
         self.precision = PrecisionPolicy(physics=self.numeric.dtype)

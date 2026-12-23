@@ -257,6 +257,34 @@ def test_a_checkpoint_is_refused_by_a_collision_of_another_kind(
         )
 
 
+def test_a_checkpoint_saved_without_a_filter_loads_into_a_collision_with_one(
+    tmp_path: Path,
+) -> None:
+    """The filter is not part of the interface of a checkpoint (critique F9)."""
+    saved, _ = build_solver(
+        compose_case(CASE, LEARNED, task="train_solver"),
+        site=CheckpointSite(tmp_path),
+    )
+    lbm_solver(saved).checkpoints.save(1, True)
+    filtered, _ = build_solver(
+        compose_case(
+            CASE,
+            (
+                *LEARNED,
+                "+model.collision.filter={type: threshold, variable: density, "
+                "cutoff: 1.0}",
+            ),
+            task="train_solver",
+        ),
+        site=CheckpointSite(tmp_path),
+    )
+    collision = lbm_solver(filtered).learned_components()["collision"]
+
+    collision.checkpoints.load_optimal(expect_checkpoint=True)
+
+    assert narrow(collision, Corbetta).filter is not None
+
+
 def test_a_run_starts_a_learned_collision_from_the_weights_it_names(
     tmp_path: Path,
 ) -> None:

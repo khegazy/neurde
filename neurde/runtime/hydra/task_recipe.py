@@ -23,6 +23,8 @@ from neurde.config.collisions.common.base_collision import (
     CollisionConfigBase,
     NumericCollision,
 )
+from neurde.config.collisions.kbc.kbc import KBCCollision
+from neurde.config.collisions.learned.learned_collisions import FullyLearnedCollision
 from neurde.config.components.metric_terms import metric_term_registration
 from neurde.config.components.training import SYNTHETIC_DATA_TYPE
 from neurde.config.plain import to_plain_dict
@@ -149,11 +151,16 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
             "target_observables": [],
             "target_mesoscopic": _recorded_mesoscopic(cfg, collision),
         }
-        keys["input_dists"] = [
-            *labels,
-            *sorted(collision_populations_read(collision, populations) - set(labels)),
-        ]
-        if isinstance(collision, NumericCollision):
+        masked = bool(OmegaConf.select(cfg, "case.obstacles"))
+        read = collision_populations_read(collision, populations, masked=masked)
+        keys["input_dists"] = [*labels, *sorted(read - set(labels))]
+        if masked:
+            # The run mask of the collision (``BaseCollision.acting_cells``), which also
+            # masks the metrics of an evaluation to the fluid cells.
+            keys["input_obstacles"] = ["fluid_mask"]
+        if isinstance(collision, NumericCollision) or outside_reads_equilibrium(
+            collision, masked=masked
+        ):
             # The time scale of a collision evaluated alone is read from the recorded
             # viscous time. It is to be computed from the physics
             # (`viscous_time`/`viscous_times` on the physics scheme) once a collision
@@ -304,8 +311,33 @@ def _recorded_mesoscopic(
     ]
 
 
+def outside_reads_equilibrium(
+    collision: CollisionConfigBase | None, *, masked: bool
+) -> bool:
+    """
+    Whether the cells outside the collision's acting cells read ``Feq`` and ``tau``.
+
+    A KBC collision gives them the closed-form ``gamma``, which reads its split of the
+    departure, and a fully learned one collides them by BGK. Either does so only when
+    some cells do not act: with a filter, or with the run mask of a case with obstacles.
+
+    Args:
+        collision: The collision of the task, or ``None`` for none.
+        masked: Whether the case has obstacles, so that its batches hold the run mask.
+
+    Returns:
+        Whether the batches need the equilibrium and the viscous time.
+    """
+    return isinstance(collision, KBCCollision | FullyLearnedCollision) and (
+        collision.filter is not None or masked
+    )
+
+
 def collision_populations_read(
-    collision: CollisionConfigBase | None, populations: LBMPopulationModel
+    collision: CollisionConfigBase | None,
+    populations: LBMPopulationModel,
+    *,
+    masked: bool = False,
 ) -> set[str]:
     """
     The populations that a collision reads from each batch.
@@ -313,11 +345,13 @@ def collision_populations_read(
     A ``neq`` calculator of ``F`` reads ``Feq`` too. An entropy-root model reads the
     equilibrium of its first population. A filter reads the populations and equilibria
     of the physics that its ``input_dists`` name (decision 17 of the filter plan); a
-    name of another partition, such as ``density``, is no population.
+    name of another partition, such as ``density``, is no population. The cells outside
+    the acting cells may read the equilibrium (:func:`outside_reads_equilibrium`).
 
     Args:
         collision: The collision of the task, or ``None`` for none.
         populations: The populations of the physics.
+        masked: Whether the case has obstacles, so that its batches hold the run mask.
 
     Returns:
         The population labels.
@@ -332,6 +366,9 @@ def collision_populations_read(
     if collision is not None and collision.filter is not None:
         stored = {*populations.labels, *populations.equilibria}
         reads |= populations_read(collision.filter.input_dists) & stored
+    if outside_reads_equilibrium(collision, masked=masked):
+        mass = populations.named(populations.mass_label)
+        reads |= {mass.label, mass.equilibrium}
     return reads
 
 

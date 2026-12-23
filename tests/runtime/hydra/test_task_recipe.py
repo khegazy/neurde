@@ -19,6 +19,7 @@ from neurde.config.collisions.common.base_collision import NumericCollision
 from neurde.config.components.metric_terms import WeightedMseParams
 from neurde.config.project import Project
 from neurde.config.task_models import TrainComponentTaskConfig
+from neurde.fields.variables.names import viscous_time_key
 from neurde.runtime.hydra.task_recipe import derived_field_keys
 from neurde.solver.lbm.collisions import collision_class
 from tests.support.assertions import narrow, present
@@ -291,6 +292,43 @@ def test_a_collision_task_loads_the_populations_its_filter_reads(
         compose_case(TGV, list(overrides), task="train_collision")
     ).train.dataset
     assert dataset.input_dists == populations
+
+
+def test_a_kbc_collision_task_loads_what_its_cells_outside_the_filter_read() -> None:
+    """With a filter the cells outside take the closed-form ``gamma``, which reads the
+    split of the departure and the time scale: ``Feq`` and the viscous time load."""
+    kbc = ("collision@case.collision=kbc/numeric/closed_form", "model=kbc_mlp")
+    plain = train_task(
+        compose_case("testing/minimal_weakly", list(kbc), task="train_collision")
+    ).train.dataset
+    filtered = train_task(
+        compose_case(
+            "testing/minimal_weakly",
+            [
+                *kbc,
+                "+model.collision.filter={type: threshold, variable: density, "
+                "cutoff: 1.0}",
+            ],
+            task="train_collision",
+        )
+    ).train.dataset
+
+    assert plain.input_dists == ["F"]
+    assert plain.input_mesoscopic == []
+    assert filtered.input_dists == ["F", "Feq"]
+    assert filtered.input_mesoscopic == [viscous_time_key("F")]
+
+
+def test_a_collision_task_on_an_obstacle_case_loads_the_run_mask() -> None:
+    """The collision reads ``fluid_mask`` as its run mask, and an evaluation masks its
+    metrics to the fluid cells with it."""
+    trained = train_task(compose_case(CYLINDER, task="train_collision")).train.dataset
+    scored = present(
+        eval_task(compose_case(CYLINDER, task="eval_collision")).eval.dataset
+    )
+
+    assert trained.input_obstacles == ["fluid_mask"]
+    assert scored.input_obstacles == ["fluid_mask"]
 
 
 @pytest.mark.parametrize("model", ["entropic_deq", "entropic_deq_mlp"])

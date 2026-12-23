@@ -19,6 +19,7 @@ import torch
 from neurde.data.sample import SupervisedSample
 from neurde.simulation.access import solver_of
 from neurde.solver.base import BaseSolver
+from neurde.utils.tensor import as_bool_mask
 
 if TYPE_CHECKING:
     from neurde import DistributedNeurdeModel
@@ -37,10 +38,6 @@ def live_bulk_mask(model: DistributedNeurdeModel) -> torch.Tensor | None:
     """
     solver = solver_of(model)
     return solver.fluid_mask() if isinstance(solver, BaseSolver) else None
-
-
-def _as_bool(tensor: torch.Tensor) -> torch.Tensor:
-    return tensor if tensor.dtype == torch.bool else tensor > 0.5
 
 
 def loss_mask_for_step(
@@ -67,9 +64,9 @@ def loss_mask_for_step(
     live = live_bulk_mask(model)
     if recorded is None:
         return live
-    mask = _as_bool(recorded)
+    mask = as_bool_mask(recorded)
     if live is not None:
-        live_bool = _as_bool(live.to(device=mask.device))
+        live_bool = as_bool_mask(live.to(device=mask.device))
         while live_bool.ndim < mask.ndim:
             live_bool = live_bool.unsqueeze(2)
         if live_bool.shape != mask.shape:

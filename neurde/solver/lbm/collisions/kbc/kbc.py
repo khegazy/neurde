@@ -70,7 +70,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from math import prod
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 import torch
 
@@ -181,6 +181,12 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
 
     relaxes: Relaxes = "mass"
 
+    accepts_filter: ClassVar[bool] = True
+    """
+    The KBC collision accepts a filter: a cell outside the acting cells takes the
+    closed-form ``gamma`` with the contraction bound (:meth:`bounded_gamma`).
+    """
+
     central: bool
     shear_forward: torch.Tensor
     shear_inverse: torch.Tensor
@@ -253,6 +259,70 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
         """
         raise NotImplementedError
 
+    def closed_form_gamma(
+        self,
+        shear_ghost: torch.Tensor,
+        ghost_ghost: torch.Tensor,
+        time_scale: torch.Tensor,
+        *,
+        regularized: bool = False,
+        contraction_bound: bool = False,
+    ) -> torch.Tensor:
+        """
+        Return the closed-form ``gamma`` of the entropy condition [@Bosch2015, Eq. 39].
+
+        The rule is ``gamma = 1 / beta - (2 - 1 / beta) <ds|dh> / <dh|dh>``, with
+        ``beta = 1 / (2 tau)``. A cell with ``<dh|dh> = 0`` is at equilibrium or at its
+        shear part. There ``dh = 0`` and ``gamma`` is moot, so ``<dh|dh>`` is floored. The
+        collision multiplies the higher-order part by ``1 - beta gamma`` at each step. The
+        contraction bound keeps ``gamma`` where that factor is at most 1 in magnitude,
+        that is ``0 <= beta gamma <= 2``. The paper has no such bound. The regularized
+        rule is ``gamma = 1 / beta``. The method takes tensors, so that it runs on the
+        whole grid and on the acting cells alike.
+
+        Args:
+            shear_ghost: The scalar product ``<ds|dh>`` of each cell.
+            ghost_ghost: The scalar product ``<dh|dh>`` of each cell.
+            time_scale: The time scale ``tau``, which broadcasts to *shear_ghost*.
+            regularized: Whether to use the regularized rule.
+            contraction_bound: Whether to apply the contraction bound.
+
+        Returns:
+            The ``gamma`` of each cell, shape of *shear_ghost*.
+        """
+        # Bosch, Chikatamarla and Karlin 2015, Phys. Rev. E 92, 043309, Eq. (39).
+        beta = 0.5 * torch.broadcast_to(1.0 / time_scale, shear_ghost.shape)
+        if regularized:
+            return 1.0 / beta
+        gamma = 1.0 / beta - (2.0 - 1.0 / beta) * shear_ghost / (
+            self.numeric.clamp_floor(ghost_ghost)
+        )
+        if contraction_bound:
+            gamma = torch.minimum(gamma.clamp_min(0.0), 2.0 / beta)
+        return gamma
+
+    def bounded_gamma(self, fields: Fields) -> torch.Tensor:
+        """
+        Return the type's value outside the acting cells, on the whole grid.
+
+        It is the closed-form ``gamma`` with the contraction bound
+        (:meth:`closed_form_gamma`), a few products per cell. It reads the scalar
+        products of the split and ``time_scale``, so it runs inside :meth:`measuring`.
+
+        Args:
+            fields: The run's fields, after the split.
+
+        Returns:
+            The ``gamma`` of each cell, shape ``(B, 1, *grid)``.
+        """
+        meso = fields.mesoscopic
+        return self.closed_form_gamma(
+            meso["kbc_shear_ghost"],
+            meso["kbc_ghost_ghost"],
+            meso["time_scale"],
+            contraction_bound=True,
+        )
+
     @override
     def forward(
         self,
@@ -279,7 +349,10 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
         Called with no population, as a collision that trains alone is, the method
         measures ``gamma`` and relaxes nothing. It then splits nothing either: the split
         needs the equilibrium, which a training batch need not hold, and a learned
-        realization reads its features and not the scalar products.
+        realization reads its features and not the scalar products. With a filter or a
+        run mask (:meth:`has_acting_cells`) it splits, because the cells outside the
+        acting cells take the closed-form ``gamma`` (:meth:`bounded_gamma`); the batch then
+        holds ``Feq`` and the viscous time.
 
         Args:
             fields: The run's fields.
@@ -295,24 +368,22 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
             NotImplementedError: If ``dist_label`` is not ``F``.
         """
         with self.normalized(fields, is_normalized=is_normalized):
-            if dist_label is None:
-                with self.measuring(fields):
-                    self.entropic_scale(fields)
-                return
-            if dist_label != POPULATION:
+            if dist_label is not None and dist_label != POPULATION:
                 raise NotImplementedError(
                     f"The KBC collision takes the population {POPULATION!r} of a single "
                     f"isothermal physics; got {dist_label!r}."
                 )
-            F = fields.dists[dist_label]
-            Feq = fields.dists[dist_label + "eq"]
+            # The cells outside the acting cells take the closed-form gamma, which
+            # reads the split, so a measuring call splits whenever some cells do not
+            # act.
+            if dist_label is None and not self.has_acting_cells(fields):
+                with self.measuring(fields):
+                    self.entropic_scale(fields)
+                return
+            F = fields.dists[POPULATION]
+            Feq = fields.dists[POPULATION + "eq"]
             reference = Feq if state_equilibrium is None else state_equilibrium
             departure = F - reference
-            beta = 0.5 * torch.broadcast_to(
-                1.0 / fields.mesoscopic["time_scale"],
-                (F.shape[0], 1, *F.shape[2:]),
-            )
-
             ds = (
                 self.central_shear(F, departure)
                 if self.central
@@ -331,6 +402,12 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
             )
             with self.measuring(fields):
                 self.entropic_scale(fields)
+            if dist_label is None:
+                return
+            beta = 0.5 * torch.broadcast_to(
+                1.0 / fields.mesoscopic["time_scale"],
+                (F.shape[0], 1, *F.shape[2:]),
+            )
             gamma = fields.mesoscopic["entropic_scale"]
             collided = F - beta * (2.0 * ds + gamma * dh)
             if state_equilibrium is not None:
@@ -390,8 +467,8 @@ class LearnedKBC[ConfigT: LearnedKBCCollision](LearnedScale[ConfigT], KBC[Config
     The front end, the chart of ``gamma`` and their fit are those of every learned scale
     (:class:`~neurde.solver.lbm.collisions.common.learned_scale.LearnedScale`). The chart
     is fitted to the ``gamma`` of the numeric KBC that made the data. The network
-    belongs to the realization, which runs it in :meth:`entropic_scale`. A KBC
-    realization acts in every cell, so there is no filter.
+    belongs to the realization, which runs it in :meth:`entropic_scale`, on the acting
+    cells when it has a filter or a run mask (:meth:`acting_cells`).
 
     Args:
         config: The configuration of the learned collision.

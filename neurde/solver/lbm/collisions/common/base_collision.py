@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, override
 
 import torch
 
@@ -25,7 +25,7 @@ from neurde.fields.variables.catalog import VariableCatalog
 from neurde.fields.variables.names import viscous_time_key
 from neurde.fields.variables.reads import ReadsVariables
 from neurde.fields.variables.scoped import component_variables
-from neurde.fields.variables.spec import population
+from neurde.fields.variables.spec import FLUID_MASK, fluid_mask_field, population
 from neurde.kinetic.populations import Relaxes
 from neurde.normalization import Normalize
 from neurde.physics_schemes.base.physics_parameters import PhysicsParametersView
@@ -36,6 +36,7 @@ from neurde.solver.base.input_spec import (
 )
 from neurde.solver.lbm.collisions.filters import BaseFilter, build_filter, filter_class
 from neurde.units.relaxation import time_scale_of
+from neurde.utils.tensor import as_bool_mask
 
 if TYPE_CHECKING:
     from neurde.config.collisions.common.base_collision import CollisionConfigBase
@@ -148,6 +149,19 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             self.reads = self.reads | self.filter.reads
         self.declare_units()
 
+    @override
+    def declare_units(self) -> None:
+        """
+        Add the units of the collision, and those of the run mask, to the context.
+
+        A collision task loads ``fluid_mask`` into a batch of a case with obstacles, and
+        the collision then reads it (:meth:`acting_cells`) and normalizes it. In a run the
+        wall manager declares the same spec (:func:`fluid_mask_field`).
+        """
+        super().declare_units()
+        ctx = self.context
+        ctx.declare((fluid_mask_field(ctx.grid.D, owner=type(self).__name__),))
+
     @classmethod
     def check_filter(cls, config: CollisionConfigBase) -> None:
         """
@@ -209,8 +223,9 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         Return the names that a collision of this class can touch when it trains alone.
 
         The collision has no table of a run to declare against. The catalog holds what
-        the collision reads: the populations, the observables, the time scale and the
-        post-collision populations. It also holds what the collision writes
+        the collision reads: the populations, the observables, the time scale, the
+        post-collision populations and the run mask ``fluid_mask`` of a case with
+        obstacles. It also holds what the collision writes
         (:meth:`variables`). That is the scale, and a residual or an iteration count where
         the collision reports one.
 
@@ -234,7 +249,11 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             dist_labels=dist_labels,
             observable_labels=observable_labels,
             mesoscopic_labels=("time_scale", "momentum_time_scale", *mesoscopic_labels),
-        ).with_variables(*collided, *cls.variables(spatial_ndim))
+        ).with_variables(
+            *collided,
+            fluid_mask_field(spatial_ndim, owner=cls.__name__),
+            *cls.variables(spatial_ndim),
+        )
 
     @contextmanager
     def measuring(
@@ -317,13 +336,31 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         finally:
             self.denormalize(fields, applied)
 
+    def has_acting_cells(self, fields: Fields) -> bool:
+        """
+        Return whether the collision computes only some cells of *fields*.
+
+        It does when it holds a filter or the carrier holds the run mask ``fluid_mask``.
+        :meth:`acting_cells` and ``KBC.forward`` read the rule here.
+
+        Args:
+            fields: The carrier.
+
+        Returns:
+            Whether there is a filter or a run mask.
+        """
+        return self.filter is not None or fields.obstacles.get(FLUID_MASK) is not None
+
     def acting_cells(self, fields: Fields) -> torch.Tensor | None:
         """
         Return the cells the collision computes, or ``None`` for every cell.
 
-        They are the cells inside the filter. With no filter, the collision computes every
-        cell. Only a realization that accepts a filter calls this, right after it builds
-        its features or first thing when it has none.
+        They are the cells inside the filter, inside the run mask ``fluid_mask`` and that
+        the method can compute (:meth:`method_filter`). With neither a filter nor a run
+        mask (:meth:`has_acting_cells`), the collision computes every cell, and the method
+        handles the cells it cannot compute after the relax. Only a realization that
+        accepts a filter calls this, right after it builds its features or first thing
+        when it has none.
 
         Args:
             fields: The carrier, in the solver's units.
@@ -332,11 +369,12 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             A boolean tensor of shape ``(batch, 1, *grid)``, or ``None``.
 
         Raises:
-            ValueError: If the filter's mask does not broadcast to the grid of *fields*.
+            ValueError: If the filter's mask does not broadcast to the cells of *fields*,
+                or the run mask is not of shape ``*grid``, ``(batch, *grid)`` or
+                ``(batch, 1, *grid)``.
         """
-        if self.filter is None:
+        if not self.has_acting_cells(fields):
             return None
-        cells = self.filter.mask(fields, self)
         # An input population may be one a calculator derives (a feature of ``F``, not a
         # name on the carrier): the grid is that of the first one stored, or of the
         # populations there are, or of the observables read.
@@ -352,14 +390,38 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                 dists=fields.dists,
             )
         )
-        shape = (reference.shape[0], 1, *reference.shape[2:])
-        try:
-            return torch.broadcast_to(cells, shape)
-        except RuntimeError as error:
-            raise ValueError(
-                f"the filter's mask has shape {tuple(cells.shape)}, which does not "
-                f"broadcast to the cells {shape} of the carrier"
-            ) from error
+        grid = tuple(reference.shape[2:])
+        shape = (reference.shape[0], 1, *grid)
+        cells = torch.ones(shape, dtype=torch.bool, device=self.numeric.device)
+        if self.filter is not None:
+            mask = self.filter.mask(fields, self)
+            try:
+                cells = cells & torch.broadcast_to(mask, shape)
+            except RuntimeError as error:
+                raise ValueError(
+                    f"the filter's mask has shape {tuple(mask.shape)}, which does not "
+                    f"broadcast to the cells {shape} of the carrier"
+                ) from error
+        fluid = fields.obstacles.get(FLUID_MASK)
+        if fluid is not None:
+            # A run publishes ``*grid``; a batch holds ``(batch, 1, *grid)``.
+            fluid = as_bool_mask(fluid).to(device=self.numeric.device)
+            layouts = {
+                grid: (1, 1, *grid),
+                (shape[0], *grid): shape,
+                shape: shape,
+            }
+            if tuple(fluid.shape) not in layouts:
+                raise ValueError(
+                    f"the run mask fluid_mask has shape {tuple(fluid.shape)}, which is "
+                    f"none of *grid, (batch, *grid) and (batch, 1, *grid) for the cells "
+                    f"{shape} of the carrier"
+                )
+            cells = cells & fluid.reshape(layouts[tuple(fluid.shape)])
+        kept = self.method_filter(fields)
+        if kept is not None:
+            cells = cells & kept
+        return cells
 
     def method_filter(self, fields: Fields) -> torch.Tensor | None:
         """

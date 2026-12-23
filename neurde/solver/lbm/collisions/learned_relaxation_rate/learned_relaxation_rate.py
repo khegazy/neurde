@@ -13,7 +13,7 @@ registers under ``("learned_relaxation_rate", <method>)``.
 from __future__ import annotations
 
 from math import prod
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 import torch
 
@@ -67,6 +67,12 @@ class LearnedRelaxationRate[ConfigT: LearnedRelaxationRateCollision](
     The collision relaxes the mass population alone.
 
     A physics with another population is refused when the solver builds the collision.
+    """
+
+    accepts_filter: ClassVar[bool] = True
+    """
+    The type accepts a filter: a cell outside the acting cells would take the physical
+    rate ``1 / time_scale``. No realization acts cell by cell yet, so each refuses one.
     """
     front_end: FeatureFrontEnd
     """The frozen centre, scale and ``asinh`` of the features."""

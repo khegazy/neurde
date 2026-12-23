@@ -35,6 +35,7 @@ from neurde.config.plugins import ensure_package_plugins
 from neurde.solver.lbm.collisions import collision_class
 from neurde.solver.lbm.collisions.common.collision_registry import COLLISION_REGISTRY
 from pydantic import ValidationError
+from tests.support.assertions import present
 from tests.support.cases import compose_case
 from tests.support.configs import collision_config
 
@@ -47,7 +48,7 @@ FILTER = {
 }
 """A ``filter`` block that the entropic ``mlp`` method accepts."""
 
-UNFILTERED: dict[str, dict[str, object]] = {
+BLOCKS: dict[str, dict[str, object]] = {
     "piecewise": {
         "type": "entropic",
         "method": "piecewise",
@@ -61,8 +62,16 @@ UNFILTERED: dict[str, dict[str, object]] = {
         "mode": "trim",
         "input_dists": ["F", "Feq"],
     },
+    "entropy_limiter_median": {
+        "type": "entropic",
+        "method": "entropy_limiter",
+        "mode": "median",
+        "input_dists": ["F", "Feq"],
+    },
     "newton": NEWTON,
     "closed_form": {"type": "KBC", "method": "closed_form", "basis": "hermite"},
+    "mrt": {"type": "MRT", "basis": "hermite"},
+    "hrr": {"type": "MRT", "basis": "central_hermite", "sigma": 0.98},
     "bgk": {"type": "BGK"},
     "cnn": {
         "type": "entropic",
@@ -75,7 +84,21 @@ UNFILTERED: dict[str, dict[str, object]] = {
     "entropy_root_deq": {"type": "entropic", "method": "entropy_root_deq"},
     "paper_entropy_root_deq": {"type": "entropic", "method": "paper_entropy_root_deq"},
 }
-"""One valid block of each collision that cannot skip a cell, by name."""
+"""One valid block of each of several collisions, by name."""
+
+UNFILTERED = [
+    "entropy_limiter_median",
+    "hrr",
+    "bgk",
+    "cnn",
+    "deq",
+    "entropy_root_deq",
+    "paper_entropy_root_deq",
+]
+"""The blocks of :data:`BLOCKS` whose collision cannot skip a cell."""
+
+FILTERED = ["piecewise", "entropy_limiter", "newton", "closed_form", "mrt"]
+"""The blocks of :data:`BLOCKS` whose collision accepts a filter."""
 
 
 def mlp(**fields: object) -> dict[str, object]:
@@ -95,9 +118,9 @@ def test_every_collision_config_has_its_class_and_the_class_its_config() -> None
         ({"type": "BGK"}, BGKCollision),
         ({"type": "MRT", "basis": "orthogonal"}, MRTCollision),
         (NEWTON, EntropicNewtonCollision),
-        (UNFILTERED["piecewise"], EntropicPiecewiseCollision),
-        (UNFILTERED["entropy_limiter"], EntropicEntropyLimiterCollision),
-        (UNFILTERED["closed_form"], KBCClosedFormCollision),
+        (BLOCKS["piecewise"], EntropicPiecewiseCollision),
+        (BLOCKS["entropy_limiter"], EntropicEntropyLimiterCollision),
+        (BLOCKS["closed_form"], KBCClosedFormCollision),
         (mlp(), EntropicMLPCollision),
         (
             {"type": "learned", "method": "corbetta", "populations": ["F"]},
@@ -117,8 +140,8 @@ def test_a_type_and_a_method_select_the_model_of_their_collision(
         {"type": "BGK", "basis": "hermite"},
         {"type": "BGK", "ghost_rate": 1.0},
         {**NEWTON, "sigma": 0.9},
-        {**UNFILTERED["closed_form"], "rates": {"e": 1.5}},
-        {**UNFILTERED["closed_form"], "basis": "orthogonal"},
+        {**BLOCKS["closed_form"], "rates": {"e": 1.5}},
+        {**BLOCKS["closed_form"], "basis": "orthogonal"},
         {"type": "KBC", "method": "closed_form"},
         {"type": "MRT"},
     ],
@@ -193,22 +216,63 @@ def test_a_collision_that_acts_in_every_cell_refuses_a_filter(kind: str) -> None
     The class would compute every cell and ignore the filter, so its check refuses it, at
     compose time and when the collision is built (``BaseCollision.check_filter``).
     """
-    config = collision_config({**UNFILTERED[kind], "filter": FILTER})
+    config = collision_config({**BLOCKS[kind], "filter": FILTER})
 
     with pytest.raises(ValueError, match="takes no filter"):
         collision_class(config).check_filter(config)
 
 
-def test_compose_refuses_a_filter_on_a_collision_that_takes_none() -> None:
+@pytest.mark.parametrize("kind", FILTERED)
+def test_a_collision_that_can_skip_a_cell_accepts_a_filter(kind: str) -> None:
+    config = collision_config({**BLOCKS[kind], "filter": FILTER})
+    collision = collision_class(config)
+
+    collision.check_filter(config)
+
+    assert collision.accepts_filter
+
+
+@pytest.mark.parametrize(
+    "preset", ["bgk/bgk", "entropic/numeric/entropy_limiter", "mrt/hrr"]
+)
+def test_compose_refuses_a_filter_on_a_collision_that_takes_none(preset: str) -> None:
+    """BGK, the limiter in its preset's ``median`` mode and MRT with ``sigma``."""
     with pytest.raises(ValueError, match="takes no filter"):
         compose_case(
             "testing/minimal_weakly",
             [
-                "collision@case.collision=bgk/bgk",
+                f"collision@case.collision={preset}",
                 "+case.collision.filter={type: threshold, variable: density, "
                 "cutoff: 1.0}",
             ],
         )
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        ["collision@case.collision=entropic/numeric/newton"],
+        [
+            "collision@case.collision=entropic/numeric/entropy_limiter",
+            "case.collision.mode=trim",
+        ],
+        ["collision@case.collision=mrt/mrt"],
+        ["collision@case.collision=kbc/numeric/closed_form"],
+    ],
+    ids=["newton", "entropy_limiter_trim", "mrt", "closed_form"],
+)
+def test_compose_accepts_a_filter_on_a_collision_that_skips_cells(
+    overrides: list[str],
+) -> None:
+    run_cfg = compose_case(
+        "testing/minimal_weakly",
+        [
+            *overrides,
+            "+case.collision.filter={type: threshold, variable: density, cutoff: 1.0}",
+        ],
+    )
+
+    assert present(run_cfg.case.collision).filter is not None
 
 
 def test_a_collision_without_a_filter_keeps_its_dataset_key() -> None:
@@ -269,7 +333,7 @@ def test_a_numeric_method_states_the_populations_it_reads(kind: str) -> None:
     A block without ``input_dists`` is refused where it is validated, not by an
     ``assert`` when the model is built.
     """
-    block = dict(UNFILTERED[kind])
+    block = dict(BLOCKS[kind])
     collision_config(block)
     del block["input_dists"]
 
@@ -324,8 +388,8 @@ def test_the_filter_does_not_make_a_checkpoint_incompatible() -> None:
     ("block", "key"),
     [
         (mlp(), "normalize"),
-        (UNFILTERED["cnn"], "conv_normalize"),
-        (UNFILTERED["cnn"], "mlp_normalize"),
+        (BLOCKS["cnn"], "conv_normalize"),
+        (BLOCKS["cnn"], "mlp_normalize"),
     ],
 )
 def test_a_network_refuses_the_normalization_that_it_cannot_build(
@@ -340,7 +404,7 @@ def test_a_network_refuses_the_normalization_that_it_cannot_build(
 def test_the_deq_methods_refuse_an_activation_they_do_not_have(kind: str) -> None:
     """An unknown name fails at validation and does not become ``relu``."""
     with pytest.raises(ValidationError, match="activation"):
-        collision_config({**UNFILTERED[kind], "activation": "swish"})
+        collision_config({**BLOCKS[kind], "activation": "swish"})
 
 
 @pytest.mark.parametrize("activation", ["relu", "gelu", "silu", "tanh"])
@@ -348,10 +412,10 @@ def test_the_deq_methods_take_every_activation_of_the_entropy_root_models(
     activation: str,
 ) -> None:
     deq = collision_config(
-        {**UNFILTERED["deq"], "activation": activation}, kind=EntropicDEQCollision
+        {**BLOCKS["deq"], "activation": activation}, kind=EntropicDEQCollision
     )
     root = collision_config(
-        {**UNFILTERED["entropy_root_deq"], "activation": activation},
+        {**BLOCKS["entropy_root_deq"], "activation": activation},
         kind=EntropicEntropyRootDEQCollision,
     )
 

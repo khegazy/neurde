@@ -59,8 +59,10 @@
    "build_features": "(self, fields: Fields) -> Tensor",
    "check_filter": "classmethod(cls, config: CollisionConfigBase) -> None",
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
+   "declare_units": "(self) -> None",
    "forward": "(self, fields: Fields, *, dist_label: str, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
    "gather_acting": "(self, field: Tensor, cells: Tensor | None) -> Tensor",
+   "has_acting_cells": "(self, fields: Fields) -> bool",
    "input_feature_channels": "(self) -> int",
    "lattice": "property(self) -> Lattice",
    "measuring": "(self, fields: Fields, state_equilibrium: Tensor | None = None) -> Generator[None]",
@@ -2459,7 +2461,9 @@
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None) -> None",
   "kind": "class",
   "methods": {
+   "bounded_gamma": "(self, fields: Fields) -> Tensor",
    "central_shear": "(self, F: Tensor, departure: Tensor) -> Tensor",
+   "closed_form_gamma": "(self, shear_ghost: Tensor, ghost_ghost: Tensor, time_scale: Tensor, *, regularized: bool = False, contraction_bound: bool = False) -> Tensor",
    "entropic_scale": "(self, fields: Fields) -> None",
    "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
    "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"

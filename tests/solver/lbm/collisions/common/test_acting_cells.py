@@ -13,7 +13,10 @@ from typing import Any
 import pytest
 import torch
 from neurde.config.collisions.filters.threshold import ThresholdFilterConfig
+from neurde.constants import ELBM_BGK_ALPHA
 from neurde.context.precision import PrecisionPolicy
+from neurde.data.fields_from_model import fields_from_model
+from neurde.fields import Fields
 from neurde.logging import NeurdeProcessLog
 from neurde.simulation.access import kinetic_solver_of
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
@@ -30,12 +33,14 @@ from neurde.solver.lbm.collisions.entropic.learned.paper_entropy_root_deq import
 from neurde.solver.lbm.collisions.entropic.learned.swin import Swin
 from neurde.solver.lbm.collisions.entropic.learned.unet import UNet
 from neurde.solver.lbm.collisions.entropic.learned.vit import ViT
+from neurde.solver.lbm.collisions.entropic.numeric.newton import EntropicNewtonRaphson
 from neurde.solver.lbm.collisions.filters import FILTER_REGISTRY, filter_class
 from neurde.solver.lbm.collisions.filters.base_filter import BaseFilter
 from neurde.solver.lbm.collisions.filters.filter_registry import register_filter
 from neurde.solver.lbm.collisions.filters.threshold import Threshold
-from tests.support.assertions import narrow
-from tests.support.cases import compose_case
+from neurde.solver.lbm.collisions.kbc.kbc import KBC
+from tests.support.assertions import narrow, present
+from tests.support.cases import UNIT_VARIANTS, compose_case
 from tests.support.fields import nonequilibrium_carrier
 from tests.support.solvers import (
     fresh_solver_for,
@@ -232,3 +237,205 @@ def test_a_reduced_precision_network_is_handed_its_dtype_and_returns_the_physics
     assert handed == [torch.float32]
     assert scale.dtype == model.numeric.dtype
     assert scale.shape == (1, 1, 4, 4)
+
+
+SKIPPING = {
+    "newton": ("entropic/numeric/newton",),
+    "piecewise": ("entropic/numeric/piecewise",),
+    "entropy_limiter": ("entropic/numeric/entropy_limiter", "case.collision.mode=trim"),
+    "closed_form": ("kbc/numeric/closed_form",),
+    "mrt": ("mrt/mrt",),
+}
+"""The numeric collisions that accept a filter: a preset and the overrides it needs."""
+
+
+def solver_collision(preset: str, *overrides: str) -> BaseCollision[Any]:
+    """The collision *preset* of the minimal entropic case, as its solver builds it."""
+    solver = fresh_solver_for(CASE, f"collision@case.collision={preset}", *overrides)
+    return narrow(kinetic_solver_of(solver).collision, BaseCollision)
+
+
+def skipping_carrier() -> Fields:
+    """A nonequilibrium carrier in the solver's units, with temperature and ``tau``."""
+    fields = nonequilibrium_carrier((4, 4), perturbation=0.05)
+    density = fields.observables["density"]
+    fields.observables["temperature"] = torch.full_like(density, 1.0 / 3.0)
+    fields.mesoscopic["time_scale"] = torch.linspace(
+        0.55, 0.9, density.numel(), dtype=density.dtype
+    ).view_as(density)
+    return fields
+
+
+def median_departure_filter() -> str:
+    """The override of a filter at the median L2 norm of the carrier's departure."""
+    fields = skipping_carrier()
+    norm = (fields.dists["F"] - fields.dists["Feq"]).square().sum(1).sqrt()
+    return (
+        "+case.collision.filter={type: threshold, variable: F, calculator: "
+        f"{{type: neq, variations: [L2]}}, cutoff: {norm.median().item()!r}}}"
+    )
+
+
+@pytest.mark.parametrize("name", SKIPPING)
+def test_a_method_computes_its_acting_cells_and_gives_the_others_its_types_value(
+    name: str,
+) -> None:
+    """Inside the filter every output is that of the unfiltered collision; outside it
+    is the type's value: ``alpha = 2`` (piecewise's ``stability_eps`` 0), the bounded
+    closed-form ``gamma``, or the BGK collide."""
+    dense = solver_collision(*SKIPPING[name])
+    filtered = solver_collision(*SKIPPING[name], median_departure_filter())
+    expected, fields = skipping_carrier(), skipping_carrier()
+
+    dense(expected, dist_label="F", is_normalized=True)
+    filtered(fields, dist_label="F", is_normalized=True)
+
+    cells = present(filtered.acting_cells(skipping_carrier()))
+    assert cells.any()
+    assert not cells.all()
+    collided = fields.dists["F_collided"]
+    inside = cells.expand_as(collided)
+    torch.testing.assert_close(
+        collided[inside], expected.dists["F_collided"][inside], rtol=0, atol=1e-15
+    )
+    F, Feq = fields.dists["F"], fields.dists["Feq"]
+    tau = fields.mesoscopic["time_scale"]
+    if name == "mrt":
+        bgk = F + (Feq - F) / tau
+        assert torch.equal(collided[~inside], bgk[~inside])
+        return
+    scale = fields.mesoscopic["entropic_scale"]
+    torch.testing.assert_close(
+        scale[cells], expected.mesoscopic["entropic_scale"][cells], rtol=0, atol=0
+    )
+    if name == "closed_form":
+        assert isinstance(filtered, KBC)
+        assert torch.equal(scale[~cells], filtered.bounded_gamma(fields)[~cells])
+        return
+    assert (scale[~cells] == ELBM_BGK_ALPHA).all()
+    bgk = F + (Feq - F) / tau
+    torch.testing.assert_close(collided[~inside], bgk[~inside], rtol=0, atol=1e-16)
+    if name == "piecewise":
+        assert (fields.mesoscopic["stability_eps"][~cells] == 0.0).all()
+
+
+def test_newton_iterates_on_the_acting_cells_only() -> None:
+    """The iteration map holds 0 outside the acting cells, where no solve ran."""
+    filtered = solver_collision("entropic/numeric/newton", median_departure_filter())
+    assert isinstance(filtered, EntropicNewtonRaphson)
+    filtered.store_cell_maps = True
+    fields = skipping_carrier()
+
+    filtered(fields, dist_label="F", is_normalized=True)
+
+    cells = present(filtered.acting_cells(skipping_carrier()))
+    iterations = fields.mesoscopic[filtered.cell_map_key]
+    assert (iterations[~cells] == 0).all()
+    assert (iterations[cells] > 0).all()
+
+
+@pytest.mark.parametrize("name", ["newton", "closed_form", "mrt"])
+def test_with_a_run_mask_and_no_filter_the_solid_cells_take_the_types_value(
+    name: str,
+) -> None:
+    dense = solver_collision(*SKIPPING[name])
+    masked = solver_collision(*SKIPPING[name])
+    expected, fields = skipping_carrier(), skipping_carrier()
+    fluid = torch.ones((4, 4), dtype=torch.bool)
+    fluid[1:3, 1:3] = False
+    fields.obstacles["fluid_mask"] = fluid
+
+    dense(expected, dist_label="F", is_normalized=True)
+    masked(fields, dist_label="F", is_normalized=True)
+
+    collided = fields.dists["F_collided"]
+    F, Feq = fields.dists["F"], fields.dists["Feq"]
+    solid = ~fluid.expand_as(collided)
+    torch.testing.assert_close(
+        collided[~solid], expected.dists["F_collided"][~solid], rtol=0, atol=1e-15
+    )
+    if name == "closed_form":
+        assert isinstance(masked, KBC)
+        gamma = fields.mesoscopic["entropic_scale"][0, 0]
+        assert torch.equal(gamma[~fluid], masked.bounded_gamma(fields)[0, 0][~fluid])
+    else:
+        bgk = F + (Feq - F) / fields.mesoscopic["time_scale"]
+        torch.testing.assert_close(collided[solid], bgk[solid], rtol=0, atol=1e-16)
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [(4, 4), (1, 4, 4), (1, 1, 4, 4), "float"],
+    ids=["grid", "batch_grid", "batch_channel_grid", "float"],
+)
+def test_a_run_mask_of_each_recorded_layout_is_read(
+    shape: tuple[int, ...] | str,
+) -> None:
+    model = solver_collision("entropic/numeric/newton")
+    fields = skipping_carrier()
+    fluid = torch.ones((4, 4), dtype=torch.bool)
+    fluid[0, 0] = False
+    fields.obstacles["fluid_mask"] = (
+        fluid.reshape(shape) if isinstance(shape, tuple) else fluid.to(torch.float64)
+    )
+
+    with model.measuring(fields):
+        cells = present(model.acting_cells(fields))
+
+    assert torch.equal(cells, fluid.reshape(1, 1, 4, 4))
+
+
+def test_a_run_mask_of_another_shape_is_refused_with_both_shapes() -> None:
+    model = solver_collision("entropic/numeric/newton")
+    fields = skipping_carrier()
+    fields.obstacles["fluid_mask"] = torch.ones((2, 2), dtype=torch.bool)
+
+    with pytest.raises(ValueError, match=r"\(2, 2\).*\(1, 1, 4, 4\)"):
+        model.acting_cells(fields)
+
+
+def test_kbc_alone_splits_when_some_cells_do_not_act() -> None:
+    """Called with no population, a KBC collision with a filter splits the departure,
+    so the cells outside its filter take the bounded closed-form ``gamma``; one with no
+    filter splits nothing (critique M10)."""
+    filtered = solver_collision("kbc/numeric/closed_form", median_departure_filter())
+    assert isinstance(filtered, KBC)
+    fields = skipping_carrier()
+
+    filtered(fields, is_normalized=True)
+
+    cells = present(filtered.acting_cells(skipping_carrier()))
+    gamma = fields.mesoscopic["entropic_scale"]
+    assert torch.equal(gamma[~cells], filtered.bounded_gamma(fields)[~cells])
+    assert torch.isfinite(gamma).all()
+
+
+@pytest.mark.parametrize("units", ["lattice", "SI_scaled"])
+def test_a_batch_of_an_obstacle_case_holding_the_run_mask_runs_through_the_mlp(
+    units: str,
+) -> None:
+    """A collision built alone declares ``fluid_mask`` and its units (critique F3); the
+    solid cells take ``alpha = 2``."""
+    model = standalone_collision_for(
+        CASE,
+        *(UNIT_VARIANTS[units] if units != "lattice" else ()),
+        "+case.obstacles=[{kind: Box, enforcement: link_wall, low: [1, 1], high: "
+        "[2, 2], wall: {type: solid_wall, momentum: stationary_noslip}}]",
+        *learned_entropic_overrides("mlp", layer_widths=[-1, 8, 1]),
+    )
+    carrier = nonequilibrium_carrier()
+    fluid = torch.ones((1, 1, 4, 4), dtype=torch.float64)
+    fluid[..., 1:3, 1:3] = 0.0
+    fields = fields_from_model(
+        model,
+        dists={"F": carrier.dists["F"]},
+        observables=dict(carrier.observables),
+        obstacles={"fluid_mask": fluid},
+        units=present(model.context.units.system.name),
+    )
+
+    model(fields)
+
+    scale = fields.mesoscopic["entropic_scale"]
+    assert torch.isfinite(scale).all()
+    assert (scale[..., 1:3, 1:3] == ELBM_BGK_ALPHA).all()

@@ -12,12 +12,16 @@ and ``collisions/plugins.py`` imports it.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, ClassVar, override
+from typing import TYPE_CHECKING, override
 
 import torch
 
 from neurde.config.collisions.entropic.numeric.newton import EntropicNewtonCollision
-from neurde.constants import ELBM_ALPHA_PRECISION, ELBM_SERIES_S2_MAX
+from neurde.constants import (
+    ELBM_ALPHA_PRECISION,
+    ELBM_BGK_ALPHA,
+    ELBM_SERIES_S2_MAX,
+)
 from neurde.fields import Fields
 from neurde.simulation.cell_maps import CellMapProducer
 from neurde.simulation.flop_formulas import (
@@ -60,9 +64,6 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
     Raises:
         ValueError: If ``input_dists`` holds no equilibrium population.
     """
-
-    accepts_filter: ClassVar[bool] = False
-    """Its sparse path is not written yet, so it refuses a filter."""
 
     cell_map_key = "entropic_nr_iters"
 
@@ -115,17 +116,23 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         (:func:`~neurde.solver.lbm.collisions.entropic.numeric.entropy_root.entropy_alpha`).
         A cell with a negative population, where ``H`` is not defined
         (:meth:`method_filter`), is left to :meth:`repair`, which gives it
-        ``alpha = 2 tau`` after the relax. The method carries nothing from the last step.
-        So the result is a function of ``(F, Feq)`` of this step alone.
+        ``alpha = 2 tau`` after the relax. With a filter or a run mask the method solves
+        the acting cells only (:meth:`acting_cells`), and the others take ``alpha = 2``.
+        The method carries nothing from the last step. So the result is a function of
+        ``(F, Feq)`` of this step alone.
 
         Args:
             fields: The run's fields.
         """
-        F = fields.dists[self.dist_label]
-        Feq = fields.dists[self.eq_dist_label]
+        # Only the acting cells enter the solve; the failed cells are not among them
+        # (:meth:`method_filter`), and the others take alpha = 2 below.
+        cells = self.acting_cells(fields)
+        F = self.gather_acting(fields.dists[self.dist_label], cells)
+        Feq = self.gather_acting(fields.dists[self.eq_dist_label], cells)
         temperature = fields.observables["temperature"]
-        lattice_weights = self.lattice.weights(temperature).to(dtype=self.numeric.dtype)
-
+        lattice_weights = self.gather_acting(
+            self.lattice.weights(temperature).to(dtype=self.numeric.dtype), cells
+        )
         root = entropy_alpha(
             F,
             Feq,
@@ -137,14 +144,25 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
             tolerance=self.tol if self.tol is not None else self.numeric.eps**0.5,
             floor=self.numeric.floor,
         )
-        self.publish_cell_map(fields, root.iterations + root.converged.to(torch.int32))
+        # No iteration ran outside the acting cells.
+        self.publish_cell_map(
+            fields,
+            self.scatter_acting(
+                root.iterations + root.converged.to(torch.int32), cells, 0
+            ),
+        )
         sim_stats = self.simulation_statistics
         if sim_stats is not None:
+            # The sparse path solved no failed cell; the dense path solved them all.
+            failed = (
+                torch.zeros_like(root.converged)
+                if cells is not None
+                else ~self.method_filter(fields)
+            )
             sim_stats.record(
                 "lbm.entropic",
                 SolverStepStats.pending(
-                    self.step_stats(root, ~self.method_filter(fields)),
-                    sample_count=root.iterations.numel(),
+                    self.step_stats(root, failed), sample_count=root.iterations.numel()
                 ),
             )
         iterations_done = root.iterations_run
@@ -157,7 +175,9 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
             + iterations_done
             * entropic_nr_iteration_flops(n_spatial_points=n_points, lattice_q=q),
         )
-        fields.mesoscopic["entropic_scale"] = root.alpha
+        fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+            root.alpha, cells, ELBM_BGK_ALPHA
+        )
 
     @override
     def method_filter(self, fields: Fields) -> torch.Tensor:
