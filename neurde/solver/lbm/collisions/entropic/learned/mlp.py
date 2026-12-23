@@ -134,9 +134,11 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
         Args:
             fields: The run's fields. The method also adds the FLOPs of the network.
         """
-        features = self.front_end(self.build_features(fields))
+        features = self.build_features(fields)
+        mask = self.filter(fields)
+        features = self.front_end(features)
         # Channel-last layout: (B, nx, ny, C) and (B, nx, ny, 1)
-        mask = torch.movedim(self.filter(fields), 1, -1).to(device=self.numeric.device)
+        mask = torch.movedim(mask, 1, -1).to(device=self.numeric.device)
         features = torch.movedim(features, 1, -1)
         nn_dtype = self.precision.network
         features = features.to(device=self.numeric.device, dtype=nn_dtype)
