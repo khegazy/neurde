@@ -8,10 +8,14 @@ scatter that run a realization on the acting cells only.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 import torch
+from neurde.config.collisions.filters.base_filter import (
+    FILTER_CONFIGS,
+    FilterConfigBase,
+)
 from neurde.config.collisions.filters.threshold import ThresholdFilterConfig
 from neurde.constants import ELBM_BGK_ALPHA
 from neurde.context.precision import PrecisionPolicy
@@ -19,6 +23,7 @@ from neurde.data.fields_from_model import fields_from_model
 from neurde.fields import Fields
 from neurde.logging import NeurdeProcessLog
 from neurde.simulation.access import kinetic_solver_of
+from neurde.solver.lbm.collisions import collision_class
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.solver.lbm.collisions.entropic.learned.cnn import CNN
 from neurde.solver.lbm.collisions.entropic.learned.deq import DEQ
@@ -41,6 +46,7 @@ from neurde.solver.lbm.collisions.filters.threshold import Threshold
 from neurde.solver.lbm.collisions.kbc.kbc import KBC
 from tests.support.assertions import narrow, present
 from tests.support.cases import UNIT_VARIANTS, compose_case
+from tests.support.configs import collision_config
 from tests.support.fields import nonequilibrium_carrier
 from tests.support.solvers import (
     fresh_solver_for,
@@ -439,3 +445,49 @@ def test_a_batch_of_an_obstacle_case_holding_the_run_mask_runs_through_the_mlp(
     scale = fields.mesoscopic["entropic_scale"]
     assert torch.isfinite(scale).all()
     assert (scale[..., 1:3, 1:3] == ELBM_BGK_ALPHA).all()
+
+
+class KBCOnlyFilterConfig(FilterConfigBase):
+    """The config of a filter written for the KBC collisions alone (a test plugin)."""
+
+    type: Literal["kbc_only"] = "kbc_only"
+
+
+def test_a_filter_written_for_one_family_is_accepted_by_it_and_refused_by_another() -> (
+    None
+):
+    """A filter whose ``applies_to`` is ``KBC`` is found by its type, accepted by a KBC
+    collision and refused by Newton, which accepts filters, but not this one."""
+    FILTER_CONFIGS.register(KBCOnlyFilterConfig)
+    try:
+
+        @register_filter("kbc_only")
+        class KBCOnly(BaseFilter[KBCOnlyFilterConfig]):
+            applies_to = KBC
+
+        try:
+            kbc = collision_config(
+                {
+                    "type": "KBC",
+                    "method": "closed_form",
+                    "basis": "hermite",
+                    "filter": {"type": "kbc_only"},
+                }
+            )
+            newton = collision_config(
+                {
+                    "type": "entropic",
+                    "method": "newton",
+                    "input_dists": ["F", "Feq"],
+                    "filter": {"type": "kbc_only"},
+                }
+            )
+
+            assert filter_class(present(kbc.filter)) is KBCOnly
+            collision_class(kbc).check_filter(kbc)
+            with pytest.raises(ValueError, match="written for the KBC collisions"):
+                collision_class(newton).check_filter(newton)
+        finally:
+            del FILTER_REGISTRY["kbc_only"]
+    finally:
+        FILTER_CONFIGS.unregister("kbc_only")

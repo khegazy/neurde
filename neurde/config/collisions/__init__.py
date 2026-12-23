@@ -8,7 +8,9 @@ here. A config is chosen by the pair ``(type, method)`` of a ``collision:`` bloc
 ``COLLISION_CONFIGS`` (``common/base_collision.py``). The package imports every module so
 that each registers its config: whoever imports one collision config has the full
 registry. Each module imports its base from the module that defines it, never from the
-package.
+package. The filter configs are in ``filters/``, which registers them in
+``FILTER_CONFIGS``; the config of a filter written for one collision family sits at the
+path of its class (``<family>/filters/``) and is imported here too.
 """
 
 from neurde.config.collisions.bgk import bgk  # noqa: F401

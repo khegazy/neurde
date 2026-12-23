@@ -106,9 +106,35 @@ the learned relaxation rate and the fully learned collision train only inside th
 
 ### Filters
 
-Every collision config has an optional `filter`, the cells that the collision computes. A cell outside it takes the
-value of plain BGK: `alpha = 2` for an entropic collision. A class that cannot skip a cell, such as BGK or a network that
-mixes neighbouring cells, refuses a filter when the run composes and when it is built.
+Every collision config has an optional `filter`, the cells that the collision computes. The collision skips the
+other cells and gives them its type's value, which the table lists. On a case with obstacles the run mask `fluid_mask`
+selects too: the solid cells take the type's value, and the fluid cells are computed as before. A class that cannot
+skip a cell, such as BGK or a network that mixes neighbouring cells, refuses a filter when the run composes and when it
+is built, and it computes every cell, solid ones included.
+
+| Type | Accepts a filter | Refuses one | Value outside the acting cells |
+| ---- | ---------------- | ----------- | ------------------------------ |
+| `entropic` | `mlp`, `newton`, `piecewise`, `entropy_limiter` | `cnn`, `unet`, `swin`, `vit`, the four DEQ methods, `entropy_limiter` with `mode: median` | `alpha = 2`; piecewise's `stability_eps` and the limiter's `nonequilibrium_entropy` are 0 |
+| `KBC` | `mlp`, `closed_form` | none | the closed-form `gamma` with the contraction bound (`KBC.closed_form_gamma`) |
+| `MRT` | `mrt`, `regularized`, `recursive_regularized` | any config with `sigma`, such as `hrr` | the BGK collide `F + (Feq - F) / tau` |
+| `learned` | `corbetta` | none | the BGK collide |
+| `learned_relaxation_rate` | none | `tau_net` | none |
+| `BGK` | none | `bgk` | none |
+
+Newton's cells with a negative population, where the entropy is not defined, still take `alpha = 2 tau` and relax to
+`Feq`, inside or outside a filter. A filter is compared in the solver's units: the carrier is normalized before the
+collision measures, so the `cutoff` of a variable with a dimension is in lattice units. Skipping cells has a cost. The
+selection of the acting cells is a graph break of a compiled step unless `torch._dynamo.config` sets
+`capture_dynamic_output_shape_ops` and `capture_scalar_outputs`, and it adds a device sync. On a CPU, a filtered Newton
+step with a tenth of its cells acting was measured 9% slower than an unfiltered one, because its near-equilibrium cells
+already skip the iteration. Time a filtered run before relying on a speed-up.
+
+A plugin writes a filter as it writes a collision. Its config extends `FilterConfigBase` with a `type` that is a
+`Literal`, and joins `FILTER_CONFIGS` by `@FILTER_CONFIGS.register`. Its class extends `BaseFilter[Config]`, writes
+`mask(fields, collision)`, which returns a boolean that broadcasts to `(batch, 1, *grid)`, sets `reads` to the
+non-population variables it reads, and registers with `@register_filter(type)`. A filter written for one family sets
+`applies_to` to the family's base, such as `KBC`; another collision then refuses it. A filter may not read what the
+collision or the collide step writes, such as `entropic_scale` (`BaseFilter.refuse_collision_outputs`).
 
 | Name                    | What it is for                                                                                                                                                       |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
