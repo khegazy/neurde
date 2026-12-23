@@ -22,6 +22,7 @@ import torch
 from neurde.calculators import ChannelDims
 from neurde.fields import Fields
 from neurde.fields.variables.catalog import VariableCatalog
+from neurde.fields.variables.names import viscous_time_key
 from neurde.fields.variables.reads import ReadsVariables
 from neurde.fields.variables.scoped import component_variables
 from neurde.fields.variables.spec import population
@@ -29,6 +30,7 @@ from neurde.kinetic.populations import Relaxes
 from neurde.normalization import Normalize
 from neurde.physics_schemes.base.physics_parameters import PhysicsParametersView
 from neurde.solver.base.input_spec import InputSpec, resolve_input_spec
+from neurde.units.relaxation import time_scale_of
 
 if TYPE_CHECKING:
     from neurde.config.collisions.common.base_collision import CollisionConfigBase
@@ -185,6 +187,15 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         case and nothing inside a run. On exit it denormalizes and puts the ``Feq`` of the
         carrier back, for the collision to relax toward.
 
+        A collision evaluated alone finds no ``time_scale`` on the carrier: the collide
+        step of a run sets it. When the carrier holds the viscous time of the mass
+        population, the bracket sets ``time_scale`` from it, in the units of the solver.
+        The time scale of a collision evaluated alone is read from the recorded
+        viscous time. It is to be computed from the physics
+        (``viscous_time``/``viscous_times`` on the physics scheme) once a collision
+        evaluated alone holds a physics; see
+        docs/notes/issues/collision_alone_time_scale_from_the_physics.md.
+
         Args:
             fields: The run's fields.
             state_equilibrium: The equilibrium of the moments of the populations, or
@@ -201,6 +212,14 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         try:
             applied = self.normalize(fields)
             try:
+                viscous_time = viscous_time_key(self.mass_label)
+                if (
+                    "time_scale" not in fields.mesoscopic
+                    and viscous_time in fields.mesoscopic
+                ):
+                    fields.mesoscopic["time_scale"] = time_scale_of(
+                        fields.mesoscopic[viscous_time]
+                    )
                 yield
             finally:
                 self.denormalize(fields, applied)

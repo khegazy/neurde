@@ -19,10 +19,15 @@ from typing import Any
 from omegaconf import DictConfig, OmegaConf, open_dict
 from pydantic import BaseModel
 
+from neurde.config.collisions.common.base_collision import (
+    CollisionConfigBase,
+    NumericCollision,
+)
 from neurde.config.components.metric_terms import metric_term_registration
 from neurde.config.components.training import SYNTHETIC_DATA_TYPE
 from neurde.config.plain import to_plain_dict
 from neurde.config.task_models import EVAL_TASKS, TRAIN_TASKS
+from neurde.fields.variables.names import viscous_time_key
 from neurde.runtime.hydra.recipe_terms import select_diagnostics, select_loss_terms
 
 
@@ -72,8 +77,11 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
     * A solver run scores the populations themselves where the model learns their
       collision. The closure fixes the equilibrium, and the collision fixes what departs
       from it.
-    * A collision task scores the stability scale only. It reads the populations that
-      its model declares.
+    * A collision task scores the mesoscopic variables that its collision records
+      (``record=True`` in its ``variables``), such as the stability scale. It reads the
+      populations that its collision declares. A numeric collision, which has no
+      relaxation time of its own when it runs alone, also reads the recorded viscous
+      time of the mass population.
 
     A solver run whose learned collision is of the case's type scores its scale too. It
     scores it against the scale that the numeric method of the case recorded. A
@@ -132,12 +140,23 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
     ):
         keys["target_obstacles"] = ["fluid_mask"]
     if label in ("train_collision", "eval_collision"):
+        collision = _scored_collision(cfg)
         keys |= {
             "target_dists": [],
             "target_observables": [],
-            "target_mesoscopic": ["entropic_scale"],
+            "target_mesoscopic": _recorded_mesoscopic(cfg, collision),
         }
-        keys["input_dists"] = [*labels, *sorted(_populations_read(cfg) - set(labels))]
+        keys["input_dists"] = [
+            *labels,
+            *sorted(_populations_read(collision) - set(labels)),
+        ]
+        if isinstance(collision, NumericCollision):
+            # The time scale of a collision evaluated alone is read from the recorded
+            # viscous time. It is to be computed from the physics
+            # (`viscous_time`/`viscous_times` on the physics scheme) once a collision
+            # evaluated alone holds a physics; see
+            # docs/notes/issues/collision_alone_time_scale_from_the_physics.md.
+            keys["input_mesoscopic"] = [viscous_time_key(populations.mass_label)]
         return keys
     if label in ("train_solver", "eval_solver") and _teaches_the_scale(cfg):
         keys["target_mesoscopic"] = ["entropic_scale"]
@@ -220,33 +239,87 @@ def _teaches_the_scale(cfg: DictConfig) -> bool:
     )
 
 
-def _populations_read(cfg: DictConfig) -> set[str]:
+def _scored_collision(cfg: DictConfig) -> CollisionConfigBase | None:
     """
-    The populations that the collision of the run reads from each batch.
-
-    A ``neq`` calculator of ``F`` reads ``Feq`` too. An entropy-root model reads the
-    equilibrium of its first population. The model's own collision counts, else the
-    case's.
+    The collision that a collision task trains or scores: the model's, else the case's.
 
     Args:
         cfg: The composed root config.
 
     Returns:
-        The population labels.
+        The typed collision block, or ``None`` when neither states one.
     """
-    from neurde.calculators.composite import populations_read
     from neurde.config.components.model import ModelConfig
 
     collision = OmegaConf.select(cfg, "model.collision") or OmegaConf.select(
         cfg, "case.collision"
     )
     if collision is None:
-        return set()
-    typed = ModelConfig.model_validate({"collision": to_plain_dict(collision)})
-    entries = getattr(typed.collision, "input_dists", None) or []
+        return None
+    return ModelConfig.model_validate({"collision": to_plain_dict(collision)}).collision
+
+
+def _recorded_mesoscopic(
+    cfg: DictConfig, collision: CollisionConfigBase | None
+) -> list[str]:
+    """
+    The mesoscopic variables that a collision gives the carrier and a rollout records.
+
+    They are what a collision task compares by default: the class of the collision
+    declares them in its ``variables`` with ``record=True``. The command line chooses
+    others with ``task.<train|eval>.dataset.target_mesoscopic=[...]``.
+
+    Args:
+        cfg: The composed root config.
+        collision: The collision of the task, or ``None`` for none.
+
+    Returns:
+        The names of the variables, in the order the class declares them.
+
+    Raises:
+        ValueError: If the case has no spatial grid to count the dimensions of, or no
+            collision is registered under the pair of the block.
+    """
+    from neurde.config.common.discretization import DiscretizationConfig
+    from neurde.context.dimension import spatial_grid_dimension_from_config
+    from neurde.solver.lbm.collisions import collision_class
+
+    if collision is None:
+        return []
+    D = spatial_grid_dimension_from_config(
+        DiscretizationConfig.model_validate(to_plain_dict(cfg.case.discretization))
+    )
+    if D is None:
+        raise ValueError(
+            "a collision task needs the spatial grid of the case to find the variables "
+            "its collision records: set case.discretization.spatial.grid"
+        )
+    return [
+        spec.name
+        for spec in collision_class(collision).variables(D)
+        if spec.partition == "mesoscopic" and spec.record
+    ]
+
+
+def _populations_read(collision: CollisionConfigBase | None) -> set[str]:
+    """
+    The populations that a collision reads from each batch.
+
+    A ``neq`` calculator of ``F`` reads ``Feq`` too. An entropy-root model reads the
+    equilibrium of its first population.
+
+    Args:
+        collision: The collision of the task, or ``None`` for none.
+
+    Returns:
+        The population labels.
+    """
+    from neurde.calculators.composite import populations_read
+
+    entries = getattr(collision, "input_dists", None) or []
     reads = populations_read(entries)
     # Only the learned entropic configs state the flag.
-    if getattr(typed.collision, "reads_equilibrium", False):
+    if getattr(collision, "reads_equilibrium", False):
         reads.add(f"{entries[0]}eq")
     return reads
 
@@ -371,6 +444,14 @@ def apply_task_recipe(cfg: DictConfig) -> None:
             if cfg.case.get("forecast") and label != "eval_collision":
                 fixed["forecast"] = to_plain_dict(cfg.case.forecast)
             body = to_plain_dict(OmegaConf.merge(fixed, cfg.task.eval))
+            evaluate = body.get("evaluate")
+            # A collision's snapshots are compared on what its dataset targets.
+            if (
+                label == "eval_collision"
+                and evaluate is not None
+                and evaluate.get("mesoscopic") is None
+            ):
+                evaluate["mesoscopic"] = body["dataset"].get("target_mesoscopic")
             terms = body.pop("diagnostics", None)
             forecast = body.get("forecast")
             # A list on the command line is the run's, whatever the recipe says.

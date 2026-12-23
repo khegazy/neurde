@@ -15,10 +15,12 @@ from typing import Any
 
 import pytest
 import yaml
+from neurde.config.collisions.common.base_collision import NumericCollision
 from neurde.config.components.metric_terms import WeightedMseParams
 from neurde.config.project import Project
 from neurde.config.task_models import TrainComponentTaskConfig
 from neurde.runtime.hydra.task_recipe import derived_field_keys
+from neurde.solver.lbm.collisions import collision_class
 from tests.support.assertions import narrow, present
 from tests.support.cases import (
     compose_case,
@@ -542,12 +544,61 @@ def test_a_shock_case_is_scored_on_the_populations_its_dataset_targets() -> None
 # ----------------------------------- the collision evaluation ---------------------------------- #
 
 
-def test_the_collision_eval_scores_the_scale_at_the_recipes_snapshots() -> None:
-    run_cfg = compose_case(DOUBLY_PERIODIC, task="eval_collision")
-    assert present(present(eval_task(run_cfg).eval.evaluate).times)[:2] == [500, 1000]
-    assert present(eval_task(run_cfg).eval.evaluate).mesoscopic == ["entropic_scale"]
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param([], id="entropic"),
+        pytest.param(["collision@case.collision=kbc/numeric/closed_form"], id="kbc"),
+        pytest.param(
+            ["collision@case.collision=entropic/numeric/piecewise"], id="piecewise"
+        ),
+        pytest.param(["model=entropic_deq"], id="learned"),
+    ],
+)
+def test_the_collision_eval_scores_what_its_collision_records_at_the_recipes_snapshots(
+    overrides: list[str],
+) -> None:
+    """The variables compared are those that the class of the evaluated collision
+    declares recorded. A numeric one also reads the recorded viscous time, its
+    relaxation time when it runs alone."""
+    run_cfg = compose_case(DOUBLY_PERIODIC, overrides, task="eval_collision")
+    collision = present(run_cfg.collision)
+    recorded = [
+        spec.name
+        for spec in collision_class(collision).variables(2)
+        if spec.partition == "mesoscopic" and spec.record
+    ]
+    dataset = present(eval_task(run_cfg).eval.dataset)
+    evaluate = present(eval_task(run_cfg).eval.evaluate)
+
+    assert "entropic_scale" in recorded
+    assert present(evaluate.times)[:2] == [500, 1000]
+    assert dataset.target_mesoscopic == evaluate.mesoscopic == recorded
+    numeric = isinstance(collision, NumericCollision)
+    assert dataset.input_mesoscopic == (["viscous_time_F"] if numeric else [])
+
+
+def test_the_variables_a_collision_eval_compares_on_the_command_line_win() -> None:
+    run_cfg = compose_case(
+        DOUBLY_PERIODIC,
+        [
+            "collision@case.collision=entropic/numeric/piecewise",
+            "task.eval.dataset.target_mesoscopic=[stability_eps]",
+        ],
+        task="eval_collision",
+    )
     assert present(eval_task(run_cfg).eval.dataset).target_mesoscopic == [
-        "entropic_scale"
+        "stability_eps"
+    ]
+    assert present(eval_task(run_cfg).eval.evaluate).mesoscopic == ["stability_eps"]
+
+    run_cfg = compose_case(
+        DOUBLY_PERIODIC,
+        ["task.eval.evaluate.mesoscopic=[momentum_time_scale]"],
+        task="eval_collision",
+    )
+    assert present(eval_task(run_cfg).eval.evaluate).mesoscopic == [
+        "momentum_time_scale"
     ]
 
 

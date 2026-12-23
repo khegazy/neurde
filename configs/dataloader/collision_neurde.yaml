@@ -1,8 +1,9 @@
 # Learned collision training dataloader — non-temporal snapshots for entropic_scale supervision.
 #
-# HDF5 field keys come from the task: the target is ``entropic_scale`` alone, and the inputs
-# are the physics' populations plus those the model's calculators read (``Feq`` for
-# ``neq``). The case's ``dataloader`` block overlays them. ``task=eval task.target=collision`` keeps
+# HDF5 field keys come from the task: the targets are the mesoscopic variables that the
+# collision records (``entropic_scale`` for the learned entropic and KBC collisions), and
+# the inputs are the physics' populations plus those the model's calculators read (``Feq``
+# for ``neq``). The case's ``dataloader`` block overlays them. ``task=eval task.target=collision`` keeps
 # the eval loader but reads the same keys (``task/eval_collision``).
 #
 # ``min_time_index`` skips early input frames. Recorded ``entropic_scale`` at
