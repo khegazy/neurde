@@ -96,7 +96,8 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
         Write ``alpha`` of every cell into ``fields.mesoscopic["entropic_scale"]``.
 
         The method runs inside :meth:`measuring`. It may read the leaves of the last step
-        as its warm start.
+        as its warm start. Every realization, numeric or learned, overrides it: a learned
+        one runs its front end and network here.
 
         Args:
             fields: The run's fields.
@@ -169,7 +170,7 @@ class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
 
     The front end, the chart and their fit are those of every learned scale
     (:class:`~neurde.solver.lbm.collisions.common.learned_scale.LearnedScale`). The
-    network belongs to the realization, which writes it in :meth:`predict_scale`, on the
+    network belongs to the realization, which runs it in :meth:`entropic_scale`, on the
     cells that :meth:`filter` selects.
 
     Args:
@@ -180,11 +181,6 @@ class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
         lattice_config: The configuration of the lattice, which the checkpoints record.
         site: Where the collision keeps its checkpoints. The default keeps none.
     """
-
-    @override
-    def entropic_scale(self, fields: Fields) -> None:
-        features = self.front_end(self.build_features(fields))
-        self.predict_scale(fields, features=features, mask=self.filter(fields))
 
     def filter(self, fields: Fields) -> torch.Tensor:
         """
@@ -218,23 +214,3 @@ class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
             shape = list(ref.shape)
         shape[1] = 1
         return torch.ones(shape, device=self.numeric.device, dtype=torch.bool)
-
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: torch.Tensor,
-        mask: torch.Tensor,
-    ) -> None:
-        """
-        Write the entropic scale on *fields* from *features*, where *mask* holds.
-
-        Args:
-            fields: The run's fields.
-            features: The learned input, after the front end.
-            mask: The cells where the network acts, from :meth:`filter`.
-
-        Raises:
-            NotImplementedError: Always. A realization overrides the method.
-        """
-        raise NotImplementedError

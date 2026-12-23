@@ -123,25 +123,20 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
         (evaluated,) = self.inner_filter.compute(fields, self).values()
         return evaluated >= self.filter_cutoff
 
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: Tensor,
-        mask: Tensor,
-    ) -> None:
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
         """
-        Write ``entropic_scale`` from the MLP output of *features*, where *mask* holds.
+        Write ``entropic_scale`` from the MLP output of the learned features.
+
+        The network runs only on the cells that :meth:`filter` selects. Without a filter
+        that is every cell.
 
         Args:
             fields: The run's fields. The method also adds the FLOPs of the network.
-            features: The learned input, after the front end, shape
-                ``(batch, channels, *grid)``.
-            mask: The cells where the network runs, shape ``(batch, 1, *grid)``. It is true
-                everywhere without a filter.
         """
+        features = self.front_end(self.build_features(fields))
         # Channel-last layout: (B, nx, ny, C) and (B, nx, ny, 1)
-        mask = torch.movedim(mask, 1, -1).to(device=self.numeric.device)
+        mask = torch.movedim(self.filter(fields), 1, -1).to(device=self.numeric.device)
         features = torch.movedim(features, 1, -1)
         nn_dtype = self.precision.network
         features = features.to(device=self.numeric.device, dtype=nn_dtype)

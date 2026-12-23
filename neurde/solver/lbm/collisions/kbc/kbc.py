@@ -385,7 +385,7 @@ class LearnedKBC[ConfigT: LearnedKBCCollision](LearnedScale[ConfigT], KBC[Config
     The front end, the chart of ``gamma`` and their fit are those of every learned scale
     (:class:`~neurde.solver.lbm.collisions.common.learned_scale.LearnedScale`). The chart
     is fitted to the ``gamma`` of the numeric KBC that made the data. The network
-    belongs to the realization, which writes it in :meth:`predict_scale`. A KBC
+    belongs to the realization, which runs it in :meth:`entropic_scale`. A KBC
     realization acts in every cell, so there is no filter.
 
     Args:
@@ -396,20 +396,3 @@ class LearnedKBC[ConfigT: LearnedKBCCollision](LearnedScale[ConfigT], KBC[Config
         lattice_config: The configuration of the lattice, which the checkpoints record.
         site: Where the collision keeps its checkpoints. The default keeps none.
     """
-
-    @override
-    def entropic_scale(self, fields: Fields) -> None:
-        self.predict_scale(fields, features=self.front_end(self.build_features(fields)))
-
-    def predict_scale(self, fields: Fields, *, features: torch.Tensor) -> None:
-        """
-        Write ``gamma`` on *fields* as ``entropic_scale``, from *features*.
-
-        Args:
-            fields: The run's fields.
-            features: The learned input, after the front end.
-
-        Raises:
-            NotImplementedError: Always. A realization overrides the method.
-        """
-        raise NotImplementedError

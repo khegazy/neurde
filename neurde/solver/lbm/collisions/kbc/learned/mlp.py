@@ -83,15 +83,14 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
         )
 
     @override
-    def predict_scale(self, fields: Fields, *, features: torch.Tensor) -> None:
+    def entropic_scale(self, fields: Fields) -> None:
         """
-        Write ``entropic_scale`` from the MLP output of *features*.
+        Write ``gamma`` as ``entropic_scale``, from the MLP output of the features.
 
         Args:
             fields: The run's fields. The method also adds the FLOPs of the network.
-            features: The learned input, after the front end, shape
-                ``(batch, channels, *grid)``.
         """
+        features = self.front_end(self.build_features(fields))
         # Channel-last layout: (B, nx, ny, C) and (B, nx, ny, 1).
         features = torch.movedim(features, 1, -1).to(
             device=self.numeric.device, dtype=self.precision.network

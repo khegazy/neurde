@@ -328,14 +328,8 @@ class EntropyRootDEQ(LearnedEntropicBGK[EntropicEntropyRootDEQCollision]):
             f"residual_hint_gain={self.gains.residual:g})"
         )
 
-    @torch.compiler.disable
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: Tensor,
-        mask: Tensor,
-    ) -> None:
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
         """
         Write ``entropic_scale`` as the projected root of the entropy balance.
 
@@ -348,63 +342,69 @@ class EntropyRootDEQ(LearnedEntropicBGK[EntropicEntropyRootDEQCollision]):
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end.
-            mask: Ignored.
         """
-        del mask
-        # The features have been through the front end in LearnedEntropicBGK, in
-        # the run's precision; the cast to the network's dtype is the last step.
-        features = features.to(dtype=self.precision.network)
-        # Entropy / root geometry stay in the run's precision; do not let bf16
-        # autocast touch H / H' / Broyden — that freezes training.
-        with torch.autocast(device_type="cuda", enabled=False):
-            problem = EntropyProblem.from_fields(
-                fields,
-                dist_label=self.input_spec.input_dists[0],
-                lattice=self.lattice,
-                numeric=self.numeric,
-            )
-        B, _, *spatial_grid = problem.F.shape
+        features = self.front_end(self.build_features(fields))
 
-        # Only the encoder convolutions use AMP. Leave injection in the
-        # encoder's output dtype (bf16 under AMP) — casting to float32 here
-        # zeros learning via the DEQ/IFT path.
-        with self.network_autocast():
-            injection = self.encoder(features)
+        # The solve stays out of compile; the front end above does not.
+        @torch.compiler.disable
+        def solve_scale(features: Tensor) -> None:
+            # The features are in the run's precision; the cast to the network's
+            # dtype is the last step.
+            features = features.to(dtype=self.precision.network)
+            # Entropy / root geometry stay in the run's precision; do not let bf16
+            # autocast touch H / H' / Broyden — that freezes training.
+            with torch.autocast(device_type="cuda", enabled=False):
+                problem = EntropyProblem.from_fields(
+                    fields,
+                    dist_label=self.input_spec.input_dists[0],
+                    lattice=self.lattice,
+                    numeric=self.numeric,
+                )
+            B, _, *spatial_grid = problem.F.shape
 
-        # Last step's scale, detached: see the note in `deq.py`.
-        prev_alpha = fields.mesoscopic.get("entropic_scale")
-        if prev_alpha is not None and prev_alpha.shape[0] == B:
-            state_init = self.chart.state(prev_alpha.detach())
-        else:
-            state_init = self.numeric.zeros((B, 1, *spatial_grid))
+            # Only the encoder convolutions use AMP. Leave injection in the
+            # encoder's output dtype (bf16 under AMP) — casting to float32 here
+            # zeros learning via the DEQ/IFT path.
+            with self.network_autocast():
+                injection = self.encoder(features)
 
-        def func(latent: Tensor) -> Tensor:
-            alpha = self.chart(latent)
-            return self.update_block(
-                latent,
-                injection,
-                *problem.hints(alpha, self.config.alpha_min, self.gains),
-            )
+            # Last step's scale, detached: see the note in `deq.py`.
+            prev_alpha = fields.mesoscopic.get("entropic_scale")
+            if prev_alpha is not None and prev_alpha.shape[0] == B:
+                state_init = self.chart.state(prev_alpha.detach())
+            else:
+                state_init = self.numeric.zeros((B, 1, *spatial_grid))
 
-        # Keep the DEQ fixed-point solver out of any autocast region the trainer
-        # wraps the forward in.
-        with torch.autocast(device_type="cuda", enabled=False):
-            state_out, info = self.deq_solver(func, state_init)
-            state = state_out[0] if isinstance(state_out, list) else state_out
+            def func(latent: Tensor) -> Tensor:
+                alpha = self.chart(latent)
+                return self.update_block(
+                    latent,
+                    injection,
+                    *problem.hints(alpha, self.config.alpha_min, self.gains),
+                )
 
-        alpha = problem.project(self.chart(state))
+            # Keep the DEQ fixed-point solver out of any autocast region the trainer
+            # wraps the forward in.
+            with torch.autocast(device_type="cuda", enabled=False):
+                state_out, info = self.deq_solver(func, state_init)
+                state = state_out[0] if isinstance(state_out, list) else state_out
 
-        def held_map() -> Callable[[Tensor], Tensor]:
-            hints = problem.hints(self.chart(state), self.config.alpha_min, self.gains)
-            return lambda y: self.update_block.candidate(y, injection, *hints)
+            alpha = problem.project(self.chart(state))
 
-        # Do not emit F_collided here: physical ELBM collision is
-        # F + αβ(Feq−F) with β=1/(2τ), and τ is not on the standalone training
-        # batch. Returning F+α(Feq−F) is the entropy-root mirror, not collision.
-        fields.mesoscopic["entropic_scale"] = alpha
-        fields.mesoscopic["h_pre"] = problem.H_pre
-        fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, state)
+            def held_map() -> Callable[[Tensor], Tensor]:
+                hints = problem.hints(
+                    self.chart(state), self.config.alpha_min, self.gains
+                )
+                return lambda y: self.update_block.candidate(y, injection, *hints)
+
+            # Do not emit F_collided here: physical ELBM collision is
+            # F + αβ(Feq−F) with β=1/(2τ), and τ is not on the standalone training
+            # batch. Returning F+α(Feq−F) is the entropy-root mirror, not collision.
+            fields.mesoscopic["entropic_scale"] = alpha
+            fields.mesoscopic["h_pre"] = problem.H_pre
+            fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, state)
+
+        solve_scale(features)
 
     @override
     def network_flops(self, n_cells: int) -> int:

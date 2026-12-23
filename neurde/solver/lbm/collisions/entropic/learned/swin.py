@@ -15,10 +15,9 @@ References:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, override
 
 import torch.nn as nn
-from torch import Tensor
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.entropic.learned.swin import EntropicSwinCollision
@@ -176,25 +175,18 @@ class Swin(LearnedEntropicBGK[EntropicSwinCollision]):
             f"alpha=[{cfg.alpha_min:g},{cfg.alpha_max:g}])"
         )
 
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: Tensor,
-        mask: Tensor,
-    ) -> None:
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
         """
-        Write ``entropic_scale`` from the Swin output of *features*.
+        Write ``entropic_scale`` from the Swin output of the learned features.
 
-        The model acts in every cell.
+        The model acts in every cell. The features have shape ``(batch, channels, nx,
+        ny)``.
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end, shape
-                ``(batch, channels, nx, ny)``.
-            mask: Ignored.
         """
-        del mask
+        features = self.front_end(self.build_features(fields))
         if self.nx is None or self.ny is None:
             self.nx = features.shape[-2]
             self.ny = features.shape[-1]

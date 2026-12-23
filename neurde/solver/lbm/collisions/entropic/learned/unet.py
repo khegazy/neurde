@@ -14,7 +14,7 @@ calculator.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, override
 
 import torch
 import torch.nn as nn
@@ -185,25 +185,17 @@ class UNet(LearnedEntropicBGK[EntropicUNetCollision]):
             dtype=self.numeric.dtype,
         )
 
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: Tensor,
-        mask: Tensor,
-    ) -> None:
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
         """
-        Write ``entropic_scale`` from the U-Net output of *features*.
+        Write ``entropic_scale`` from the U-Net output of the learned features.
 
         The model acts in every cell.
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end, shape
-                ``(batch, channels, *grid)``.
-            mask: Ignored.
         """
-        del mask
+        features = self.front_end(self.build_features(fields))
         nn_dtype = self.precision.network
         features = features.to(dtype=nn_dtype)
 

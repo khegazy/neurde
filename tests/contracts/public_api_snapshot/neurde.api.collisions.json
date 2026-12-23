@@ -2319,9 +2319,7 @@
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
   "methods": {
-   "entropic_scale": "(self, fields: Fields) -> None",
-   "filter": "(self, fields: Fields) -> Tensor",
-   "predict_scale": "(self, fields: Fields, *, features: Tensor, mask: Tensor) -> None"
+   "filter": "(self, fields: Fields) -> Tensor"
   }
  },
  "LearnedEntropicBGKCollision": {
@@ -2447,10 +2445,7 @@
   "abstract": [],
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
-  "methods": {
-   "entropic_scale": "(self, fields: Fields) -> None",
-   "predict_scale": "(self, fields: Fields, *, features: Tensor) -> None"
-  }
+  "methods": {}
  },
  "LearnedKBCCollision": {
   "kind": "model",

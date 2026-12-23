@@ -111,9 +111,9 @@ the learned relaxation rate and the fully learned collision train only inside th
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BaseCollision`      | The class that every collision implements, `BaseCollision[Config]`. A subclass writes `forward`, which collides one population. `time_scale` returns the scale that it applied. |
 | `EntropicBGK`        | The entropic collision, `EntropicBGK[Config]`. A realization extends it and writes `entropic_scale`, which sets the field `entropic_scale` in place.                           |
-| `LearnedEntropicBGK` | The base of a learned entropic realization with trained weights. It fits a front end and an output chart, and a subclass writes `predict_scale`.                               |
+| `LearnedEntropicBGK` | The base of a learned entropic realization with trained weights. It fits a front end and an output chart, and a subclass writes `entropic_scale`.                              |
 | `KBC`                | The KBC collision, `KBC[Config]`. A realization extends it and writes `entropic_scale`, which sets `gamma`.                                                                      |
-| `LearnedKBC`         | The base of a learned KBC realization, with its front end and its chart of `gamma`. A subclass writes `predict_scale`.                                                           |
+| `LearnedKBC`         | The base of a learned KBC realization, with its front end and its chart of `gamma`. A subclass writes `entropic_scale`.                                                          |
 | `LearnedRelaxationRate` | The BGK collision at a learned rate. A subclass writes `predict_rate`, which sets the field `learned_rate`.                                                                   |
 | `LearnedCollisionBase` | The base of a collision that a network computes whole, `type: learned`, with its checkpoints. A subclass writes `forward` for the populations that its config's `populations` name; the case's collision relaxes the others. `Corbetta` is the one realization. |
 | `register_collision` | The decorator that registers a class under `(type, method)`: `register_collision(type, method=...)`. A class of the wrong kind raises `TypeError`, and a second class under the pair raises `ValueError`. |
@@ -421,8 +421,9 @@ class FixedScale(EntropicBGK[EntropicFixedScaleCollision]):
 ```
 
 The scale has shape `(batch, 1, *grid)`, one value for each cell. A learned realization extends `LearnedEntropicBGK`
-instead and writes `predict_scale`, which takes the features after the front end and the mask of the cells where the
-network acts. It also writes `network_flops(n_cells)`, the FLOPs of its network on that many cells, which the training
+instead and writes the same `entropic_scale`. In it, the realization runs its front end,
+`self.front_end(self.build_features(fields))`, and its network on the features. A realization that has a filter
+also calls `self.filter(fields)` there, for the mask of the cells where the network acts. It also writes `network_flops(n_cells)`, the FLOPs of its network on that many cells, which the training
 FLOP estimate reports under `collision/<type>_<method>`. The default of `BaseCollision` counts none.
 
 A case now names both as it names a built-in. `collision` takes `{type: tempered_bgk}`, or

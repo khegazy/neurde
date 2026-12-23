@@ -14,9 +14,7 @@ calculator.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
-
-import torch
+from typing import TYPE_CHECKING, ClassVar, override
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.entropic.learned.cnn import EntropicCNNCollision
@@ -97,24 +95,17 @@ class CNN(LearnedEntropicBGK[EntropicCNNCollision]):
             device=self.numeric.device,
         )
 
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: torch.Tensor,
-        mask: torch.Tensor,
-    ) -> None:
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
         """
-        Write ``entropic_scale`` from the CNN output of *features*.
+        Write ``entropic_scale`` from the CNN output of the learned features.
 
         The model acts in every cell.
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end.
-            mask: Ignored.
         """
-        del mask
+        features = self.front_end(self.build_features(fields))
         nn_dtype = self.precision.network
         features = features.to(dtype=nn_dtype)
 

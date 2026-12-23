@@ -380,13 +380,8 @@ class DEQ(LearnedEntropicBGK[EntropicDEQCollision]):
             f"DEQ: Using torchdeq with f_solver={f_solver}, b_solver={b_solver}"
         )
 
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: Tensor,
-        mask: Tensor,
-    ) -> None:
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
         """
         Write ``entropic_scale`` as the fixed point of the update network.
 
@@ -397,11 +392,8 @@ class DEQ(LearnedEntropicBGK[EntropicDEQCollision]):
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end.
-            mask: Ignored.
         """
-        del mask
-
+        features = self.front_end(self.build_features(fields))
         # 2. Pre-compute physics quantities
         dist_label = self.input_spec.input_dists[0]
         F = fields.dists[dist_label]
