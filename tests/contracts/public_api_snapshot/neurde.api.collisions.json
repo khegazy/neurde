@@ -58,11 +58,12 @@
    "build_features": "(self, fields: Fields) -> Tensor",
    "check_filter": "classmethod(cls, config: CollisionConfigBase) -> None",
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
-   "forward": "(self, fields: Fields, *, dist_label: str, state_equilibrium: Tensor | None = None) -> None",
+   "forward": "(self, fields: Fields, *, dist_label: str, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
    "input_feature_channels": "(self) -> int",
    "lattice": "property(self) -> Lattice",
    "measuring": "(self, fields: Fields, state_equilibrium: Tensor | None = None) -> Generator[None]",
    "network_flops": "(self, n_cells: int) -> int",
+   "normalized": "(self, fields: Fields, *, is_normalized: bool) -> Generator[None]",
    "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool) -> None",
    "scoped_variables": "classmethod(cls, *, spatial_ndim: int, dist_labels: tuple[str, ...] | list[str], observable_labels: tuple[str, ...] | list[str] = (), mesoscopic_labels: tuple[str, ...] | list[str] = ()) -> VariableCatalog",
    "step_diagnostics": "(self, fields: Fields) -> PendingSample | None"
@@ -295,7 +296,7 @@
   "methods": {
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
    "entropic_scale": "(self, fields: Fields) -> None",
-   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None) -> None",
+   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
    "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
   }
  },
@@ -2442,7 +2443,7 @@
   "methods": {
    "central_shear": "(self, F: Tensor, departure: Tensor) -> Tensor",
    "entropic_scale": "(self, fields: Fields) -> None",
-   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None) -> None",
+   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
    "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
   }
  },
@@ -3069,7 +3070,7 @@
   "methods": {
    "arm_network": "(self, policy: PrecisionPolicy) -> None",
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
-   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None) -> None",
+   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
    "predict_rate": "(self, fields: Fields, *, features: Tensor) -> None",
    "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
   }

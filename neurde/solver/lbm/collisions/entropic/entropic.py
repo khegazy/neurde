@@ -114,6 +114,7 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
         *,
         dist_label: str | None = None,
         state_equilibrium: torch.Tensor | None = None,
+        is_normalized: bool = False,
     ) -> None:
         """
         Collide the population ``dist_label`` with the entropic BGK operator.
@@ -138,28 +139,32 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
                 the scale only.
             state_equilibrium: The equilibrium of the moments of the populations, or
                 ``None``. See :meth:`BaseCollision.forward`.
+            is_normalized: Whether *fields* is already in the solver's units, as in a
+                run, whose step normalized the carrier. ``False`` normalizes it on entry
+                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
         """
-        if dist_label in (None, self.mass_label):
-            # Sets ``entropic_scale`` (alpha) from the departure of F from Feq, after
-            # the closures have settled tau.
-            with self.measuring(fields, state_equilibrium):
-                self.entropic_scale(fields)
-        if dist_label is None:
-            return
-        F = fields.dists[dist_label]
-        Feq = fields.dists[dist_label + "eq"]
-        # Relaxes by the entropic time 2 tau / alpha, not by tau.
-        F = F + (Feq - F) / self.collision_time_scale(fields)
+        with self.normalized(fields, is_normalized=is_normalized):
+            if dist_label in (None, self.mass_label):
+                # Sets ``entropic_scale`` (alpha) from the departure of F from Feq, after
+                # the closures have settled tau.
+                with self.measuring(fields, state_equilibrium):
+                    self.entropic_scale(fields)
+            if dist_label is None:
+                return
+            F = fields.dists[dist_label]
+            Feq = fields.dists[dist_label + "eq"]
+            # Relaxes by the entropic time 2 tau / alpha, not by tau.
+            F = F + (Feq - F) / self.collision_time_scale(fields)
 
-        add_simulation_flops(
-            self,
-            f"collision/{dist_label}/entropic_bgk",
-            bgk_collision_flops(
-                n_spatial_points=F.shape[0] * prod(F.shape[2:]),
-                lattice_q=F.shape[1],
-            ),
-        )
-        fields.dists[f"{dist_label}_collided"] = F
+            add_simulation_flops(
+                self,
+                f"collision/{dist_label}/entropic_bgk",
+                bgk_collision_flops(
+                    n_spatial_points=F.shape[0] * prod(F.shape[2:]),
+                    lattice_q=F.shape[1],
+                ),
+            )
+            fields.dists[f"{dist_label}_collided"] = F
 
 
 class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](

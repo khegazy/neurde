@@ -225,10 +225,10 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         moment defect of half the source. An entropy balance would read the defect as
         nonequilibrium. An ELBM path length and a learned scale are two such balances.
         The caller that has the equilibrium of the moments of the populations hands it in
-        as *state_equilibrium*, and the body sees it in place of ``Feq``. The bracket
-        also normalizes the fields, which converts a training batch from the units of the
-        case and nothing inside a run. On exit it denormalizes and puts the ``Feq`` of the
-        carrier back, for the collision to relax toward.
+        as *state_equilibrium*, and the body sees it in place of ``Feq``. On exit the
+        bracket puts the ``Feq`` of the carrier back, for the collision to relax toward.
+        The bracket runs inside :meth:`normalized`, which ``forward`` opens first, so
+        *fields* and *state_equilibrium* are in the solver's units.
 
         A collision evaluated alone finds no ``time_scale`` on the carrier: the collide
         step of a run sets it. When the carrier holds the viscous time of the mass
@@ -253,22 +253,46 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         if state_equilibrium is not None:
             fields.dists["Feq"] = state_equilibrium
         try:
-            applied = self.normalize(fields)
-            try:
-                viscous_time = viscous_time_key(self.mass_label)
-                if (
-                    "time_scale" not in fields.mesoscopic
-                    and viscous_time in fields.mesoscopic
-                ):
-                    fields.mesoscopic["time_scale"] = time_scale_of(
-                        fields.mesoscopic[viscous_time]
-                    )
-                yield
-            finally:
-                self.denormalize(fields, applied)
+            viscous_time = viscous_time_key(self.mass_label)
+            if (
+                "time_scale" not in fields.mesoscopic
+                and viscous_time in fields.mesoscopic
+            ):
+                fields.mesoscopic["time_scale"] = time_scale_of(
+                    fields.mesoscopic[viscous_time]
+                )
+            yield
         finally:
             if collision_equilibrium is not None:
                 fields.dists["Feq"] = collision_equilibrium
+
+    @contextmanager
+    def normalized(self, fields: Fields, *, is_normalized: bool) -> Generator[None]:
+        """
+        Hold *fields* in the solver's units for the body of a collision's ``forward``.
+
+        On entry the bracket normalizes *fields*, which converts a carrier in the units of
+        the case, such as a training batch, and nothing in a run. On exit it denormalizes
+        them, also when the body raises. Between the two the carrier is in the solver's
+        units, whoever called. Every collision type opens it as the first statement of its
+        ``forward``. The ``mesoscopic`` partition is not converted.
+
+        Args:
+            fields: The carrier.
+            is_normalized: Whether *fields* is already in the solver's units. Then the
+                bracket does nothing: the collide step of a run normalized the carrier.
+
+        Yields:
+            Nothing. The body acts on *fields*.
+        """
+        if is_normalized:
+            yield
+            return
+        applied = self.normalize(fields)
+        try:
+            yield
+        finally:
+            self.denormalize(fields, applied)
 
     def input_feature_channels(self) -> int:
         """
@@ -356,12 +380,14 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
+        is_normalized: bool = False,
     ) -> None:
         """
         Collide one population label in ``fields``.
 
         The method changes ``fields.dists`` and ``fields.mesoscopic`` in place. A
-        subclass implements it.
+        subclass implements it. Its body runs inside :meth:`normalized`, so a carrier in
+        the units of the case is relaxed in the solver's units and converted back.
 
         Args:
             fields: The run's fields.
@@ -371,7 +397,11 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                 ``None`` on any other step. A collision that sets
                 :attr:`reads_state_equilibrium` measures the departure against it. It
                 relaxes the shift ``Feq - state_equilibrium`` at the viscous rate. A Guo
-                source, delivered at ``1 - 1/(2 tau)``, assumes that rate.
+                source, delivered at ``1 - 1/(2 tau)``, assumes that rate. It is in the
+                solver's units: :meth:`normalized` does not convert it.
+            is_normalized: Whether *fields* is already in the solver's units, as in a
+                run, whose step normalized the carrier. ``False`` normalizes it on entry
+                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
 
         Raises:
             NotImplementedError: Always. A subclass overrides the method.

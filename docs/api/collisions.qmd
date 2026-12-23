@@ -370,15 +370,20 @@ class TemperedBGK(BaseCollision[TemperedBGKCollision]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
+        is_normalized: bool = False,
     ) -> None:
         del state_equilibrium
-        F = fields.dists[dist_label]
-        Feq = fields.dists[dist_label + "eq"]
-        tau = self.collision_time_scale(fields)
-        fields.dists[f"{dist_label}_collided"] = F + (Feq - F) / tau
+        with self.normalized(fields, is_normalized=is_normalized):
+            F = fields.dists[dist_label]
+            Feq = fields.dists[dist_label + "eq"]
+            tau = self.collision_time_scale(fields)
+            fields.dists[f"{dist_label}_collided"] = F + (Feq - F) / tau
 ```
 
 `forward` writes the collided population `{label}_collided` into `fields.dists`. The solver streams that population.
+Its body runs inside `self.normalized`, which converts a carrier in the units of the case, such as a training batch, to
+the solver's units and back. The collide step of a run passes `is_normalized=True`, because the step has normalized the
+carrier already.
 The collide step reads the time that the collision applied from `collision_time_scale`. A collision that reads a variable
 sets `reads`, and the build refuses a run in which no component declares a variable that the collision reads.
 

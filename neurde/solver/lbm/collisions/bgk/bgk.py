@@ -41,6 +41,7 @@ class BGK(BaseCollision[BGKCollision]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
+        is_normalized: bool = False,
     ) -> None:
         """
         Relax the population ``dist_label`` toward its equilibrium.
@@ -53,19 +54,23 @@ class BGK(BaseCollision[BGKCollision]):
                 ``(batch, Q, *grid)``.
             dist_label: The label of the population to collide.
             state_equilibrium: Ignored. BGK needs no more than ``Feq``.
+            is_normalized: Whether *fields* is already in the solver's units, as in a
+                run, whose step normalized the carrier. ``False`` normalizes it on entry
+                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
         """
         del state_equilibrium
-        dists = fields.dists
-        F = dists[dist_label]
-        Feq = dists[dist_label + "eq"]
+        with self.normalized(fields, is_normalized=is_normalized):
+            dists = fields.dists
+            F = dists[dist_label]
+            Feq = dists[dist_label + "eq"]
 
-        F_collided = F + (Feq - F) / fields.mesoscopic["time_scale"]
-        add_simulation_flops(
-            self,
-            f"collision/{dist_label}/bgk",
-            bgk_collision_flops(
-                n_spatial_points=F.shape[0] * prod(F.shape[2:]),
-                lattice_q=F.shape[1],
-            ),
-        )
-        fields.dists[f"{dist_label}_collided"] = F_collided
+            F_collided = F + (Feq - F) / fields.mesoscopic["time_scale"]
+            add_simulation_flops(
+                self,
+                f"collision/{dist_label}/bgk",
+                bgk_collision_flops(
+                    n_spatial_points=F.shape[0] * prod(F.shape[2:]),
+                    lattice_q=F.shape[1],
+                ),
+            )
+            fields.dists[f"{dist_label}_collided"] = F_collided

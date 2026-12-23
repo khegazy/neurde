@@ -260,6 +260,7 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
         *,
         dist_label: str | None = None,
         state_equilibrium: torch.Tensor | None = None,
+        is_normalized: bool = False,
     ) -> None:
         """
         Collide one population with the KBC split of its departure.
@@ -286,65 +287,69 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
                 measure ``gamma`` only.
             state_equilibrium: The equilibrium of the moments of the populations.
                 ``None`` means ``feq``.
+            is_normalized: Whether *fields* is already in the solver's units, as in a
+                run, whose step normalized the carrier. ``False`` normalizes it on entry
+                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
 
         Raises:
             NotImplementedError: If ``dist_label`` is not ``F``.
         """
-        if dist_label is None:
+        with self.normalized(fields, is_normalized=is_normalized):
+            if dist_label is None:
+                with self.measuring(fields):
+                    self.entropic_scale(fields)
+                return
+            if dist_label != POPULATION:
+                raise NotImplementedError(
+                    f"The KBC collision takes the population {POPULATION!r} of a single "
+                    f"isothermal physics; got {dist_label!r}."
+                )
+            F = fields.dists[dist_label]
+            Feq = fields.dists[dist_label + "eq"]
+            reference = Feq if state_equilibrium is None else state_equilibrium
+            departure = F - reference
+            beta = 0.5 * torch.broadcast_to(
+                1.0 / fields.mesoscopic["time_scale"],
+                (F.shape[0], 1, *F.shape[2:]),
+            )
+
+            ds = (
+                self.central_shear(F, departure)
+                if self.central
+                else torch.einsum(
+                    "qs,bs...->bq...",
+                    self.shear_inverse,
+                    torch.einsum("sq,bq...->bs...", self.shear_forward, departure),
+                )
+            )
+            dh = departure - ds
+            fields.mesoscopic["kbc_shear_ghost"] = (ds * dh / reference).sum(
+                dim=1, keepdim=True
+            )
+            fields.mesoscopic["kbc_ghost_ghost"] = (dh * dh / reference).sum(
+                dim=1, keepdim=True
+            )
             with self.measuring(fields):
                 self.entropic_scale(fields)
-            return
-        if dist_label != POPULATION:
-            raise NotImplementedError(
-                f"The KBC collision takes the population {POPULATION!r} of a single "
-                f"isothermal physics; got {dist_label!r}."
-            )
-        F = fields.dists[dist_label]
-        Feq = fields.dists[dist_label + "eq"]
-        reference = Feq if state_equilibrium is None else state_equilibrium
-        departure = F - reference
-        beta = 0.5 * torch.broadcast_to(
-            1.0 / fields.mesoscopic["time_scale"],
-            (F.shape[0], 1, *F.shape[2:]),
-        )
+            gamma = fields.mesoscopic["entropic_scale"]
+            collided = F - beta * (2.0 * ds + gamma * dh)
+            if state_equilibrium is not None:
+                collided = collided + 2.0 * beta * (Feq - state_equilibrium)
 
-        ds = (
-            self.central_shear(F, departure)
-            if self.central
-            else torch.einsum(
-                "qs,bs...->bq...",
-                self.shear_inverse,
-                torch.einsum("sq,bq...->bs...", self.shear_forward, departure),
+            n_cells = F.shape[0] * prod(F.shape[2:])
+            Q, S = F.shape[1], self.shear_rows.numel()
+            if self.central:
+                D, n = self.dimension, self.nodes_per_axis
+                extra = 4 * S * Q + 4 * Q * Q + 2 * D * (n + 2) * Q + 12 * Q
+            else:
+                extra = 4 * S * Q + 12 * Q
+            add_simulation_flops(
+                self,
+                "collision/F/kbc",
+                bgk_collision_flops(n_spatial_points=n_cells, lattice_q=Q)
+                + n_cells * extra,
             )
-        )
-        dh = departure - ds
-        fields.mesoscopic["kbc_shear_ghost"] = (ds * dh / reference).sum(
-            dim=1, keepdim=True
-        )
-        fields.mesoscopic["kbc_ghost_ghost"] = (dh * dh / reference).sum(
-            dim=1, keepdim=True
-        )
-        with self.measuring(fields):
-            self.entropic_scale(fields)
-        gamma = fields.mesoscopic["entropic_scale"]
-        collided = F - beta * (2.0 * ds + gamma * dh)
-        if state_equilibrium is not None:
-            collided = collided + 2.0 * beta * (Feq - state_equilibrium)
-
-        n_cells = F.shape[0] * prod(F.shape[2:])
-        Q, S = F.shape[1], self.shear_rows.numel()
-        if self.central:
-            D, n = self.dimension, self.nodes_per_axis
-            extra = 4 * S * Q + 4 * Q * Q + 2 * D * (n + 2) * Q + 12 * Q
-        else:
-            extra = 4 * S * Q + 12 * Q
-        add_simulation_flops(
-            self,
-            "collision/F/kbc",
-            bgk_collision_flops(n_spatial_points=n_cells, lattice_q=Q)
-            + n_cells * extra,
-        )
-        fields.dists[f"{dist_label}_collided"] = collided
+            fields.dists[f"{dist_label}_collided"] = collided
 
     def central_shear(self, F: torch.Tensor, departure: torch.Tensor) -> torch.Tensor:
         """

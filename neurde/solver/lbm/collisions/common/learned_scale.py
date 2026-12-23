@@ -277,7 +277,7 @@ class LearnedScale[ConfigT: LearnedScaleCollision](
             target: The target of the batch.
         """
         if not self.front_end.is_fitted:
-            with self.measuring(fields):
+            with self.normalized(fields, is_normalized=False), self.measuring(fields):
                 self.front_end.observe(self.build_features(fields))
         teacher_scale = target.mesoscopic.get("entropic_scale")
         if teacher_scale is not None and not self.chart.fitted:

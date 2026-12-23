@@ -48,11 +48,13 @@ class ScaledBGK(BaseCollision[ScaledBGKConfig]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
+        is_normalized: bool = False,
     ) -> None:
         del state_equilibrium
-        F, Feq = fields.dists[dist_label], fields.dists[dist_label + "eq"]
-        rate = self.config.factor * (1.0 / fields.mesoscopic["time_scale"])
-        fields.dists[f"{dist_label}_collided"] = F + rate * (Feq - F)
+        with self.normalized(fields, is_normalized=is_normalized):
+            F, Feq = fields.dists[dist_label], fields.dists[dist_label + "eq"]
+            rate = self.config.factor * (1.0 / fields.mesoscopic["time_scale"])
+            fields.dists[f"{dist_label}_collided"] = F + rate * (Feq - F)
 
 
 @pytest.fixture

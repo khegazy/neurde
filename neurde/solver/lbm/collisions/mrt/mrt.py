@@ -140,6 +140,7 @@ class MRT(BaseCollision[MRTCollision]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
+        is_normalized: bool = False,
     ) -> None:
         """
         Collide one population with its modal relaxation.
@@ -156,40 +157,46 @@ class MRT(BaseCollision[MRTCollision]):
             dist_label: The population to collide.
             state_equilibrium: The equilibrium of the moments of the populations.
                 ``None`` means ``feq``.
+            is_normalized: Whether *fields* is already in the solver's units, as in a
+                run, whose step normalized the carrier. ``False`` normalizes it on entry
+                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
 
         Raises:
             ValueError: If the collision has no lattice for ``dist_label``.
         """
-        dists = fields.dists
-        F = dists[dist_label]
-        omega = torch.broadcast_to(
-            1.0 / fields.mesoscopic["time_scale"],
-            (F.shape[0], 1, *F.shape[2:]),
-        )
-
-        if dist_label not in self.relaxations:
-            raise ValueError(
-                f"The MRT collision was given no lattice for the population "
-                f"{dist_label!r}; it has {sorted(self.relaxations)}."
+        with self.normalized(fields, is_normalized=is_normalized):
+            dists = fields.dists
+            F = dists[dist_label]
+            omega = torch.broadcast_to(
+                1.0 / fields.mesoscopic["time_scale"],
+                (F.shape[0], 1, *F.shape[2:]),
             )
-        relaxation = self.relaxations[dist_label]
-        Feq = dists[dist_label + "eq"]
-        reference = Feq if state_equilibrium is None else state_equilibrium
-        collided = F - relaxation.relax(F, F - reference, omega, lambda rate: rate)
-        if self.sigma is not None:
-            collided = collided + (1.0 - omega) * relaxation.hybrid_stress_correction(
-                F, F - reference, 1.0 / omega, self.sigma
-            )
-        if state_equilibrium is not None:
-            collided = collided + omega * (Feq - state_equilibrium)
 
-        n_cells = F.shape[0] * prod(F.shape[2:])
-        Q = F.shape[1]
-        add_simulation_flops(
-            self,
-            f"collision/{dist_label}/mrt",
-            bgk_collision_flops(n_spatial_points=n_cells, lattice_q=Q)
-            + relaxation.flops(n_cells, Q)
-            + (0 if self.sigma is None else relaxation.hybrid_flops(n_cells, Q)),
-        )
-        dists[f"{dist_label}_collided"] = collided
+            if dist_label not in self.relaxations:
+                raise ValueError(
+                    f"The MRT collision was given no lattice for the population "
+                    f"{dist_label!r}; it has {sorted(self.relaxations)}."
+                )
+            relaxation = self.relaxations[dist_label]
+            Feq = dists[dist_label + "eq"]
+            reference = Feq if state_equilibrium is None else state_equilibrium
+            collided = F - relaxation.relax(F, F - reference, omega, lambda rate: rate)
+            if self.sigma is not None:
+                collided = collided + (
+                    1.0 - omega
+                ) * relaxation.hybrid_stress_correction(
+                    F, F - reference, 1.0 / omega, self.sigma
+                )
+            if state_equilibrium is not None:
+                collided = collided + omega * (Feq - state_equilibrium)
+
+            n_cells = F.shape[0] * prod(F.shape[2:])
+            Q = F.shape[1]
+            add_simulation_flops(
+                self,
+                f"collision/{dist_label}/mrt",
+                bgk_collision_flops(n_spatial_points=n_cells, lattice_q=Q)
+                + relaxation.flops(n_cells, Q)
+                + (0 if self.sigma is None else relaxation.hybrid_flops(n_cells, Q)),
+            )
+            dists[f"{dist_label}_collided"] = collided

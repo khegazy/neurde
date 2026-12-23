@@ -149,6 +149,7 @@ class LearnedRelaxationRate[ConfigT: LearnedRelaxationRateCollision](
         *,
         dist_label: str | None = None,
         state_equilibrium: torch.Tensor | None = None,
+        is_normalized: bool = False,
     ) -> None:
         """
         Predict the rate and relax the population ``dist_label`` with it.
@@ -160,26 +161,30 @@ class LearnedRelaxationRate[ConfigT: LearnedRelaxationRateCollision](
                 the rate only.
             state_equilibrium: Ignored. The collision relaxes ``Feq - F`` at its rate,
                 as BGK does, and needs no more than ``Feq``.
+            is_normalized: Whether *fields* is already in the solver's units, as in a
+                run, whose step normalized the carrier. ``False`` normalizes it on entry
+                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
         """
         del state_equilibrium
-        with self.measuring(fields):
-            self.predict_rate(
-                fields, features=self.front_end(self.build_features(fields))
+        with self.normalized(fields, is_normalized=is_normalized):
+            with self.measuring(fields):
+                self.predict_rate(
+                    fields, features=self.front_end(self.build_features(fields))
+                )
+            if dist_label is None:
+                return
+            F = fields.dists[dist_label]
+            Feq = fields.dists[dist_label + "eq"]
+            F = F + fields.mesoscopic["learned_rate"] * (Feq - F)
+            add_simulation_flops(
+                self,
+                f"collision/{dist_label}/learned_relaxation_rate",
+                bgk_collision_flops(
+                    n_spatial_points=F.shape[0] * prod(F.shape[2:]),
+                    lattice_q=F.shape[1],
+                ),
             )
-        if dist_label is None:
-            return
-        F = fields.dists[dist_label]
-        Feq = fields.dists[dist_label + "eq"]
-        F = F + fields.mesoscopic["learned_rate"] * (Feq - F)
-        add_simulation_flops(
-            self,
-            f"collision/{dist_label}/learned_relaxation_rate",
-            bgk_collision_flops(
-                n_spatial_points=F.shape[0] * prod(F.shape[2:]),
-                lattice_q=F.shape[1],
-            ),
-        )
-        fields.dists[f"{dist_label}_collided"] = F
+            fields.dists[f"{dist_label}_collided"] = F
 
     @override
     def arm_network(self, policy: PrecisionPolicy) -> None:

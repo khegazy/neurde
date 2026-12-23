@@ -244,6 +244,7 @@ class Corbetta(LearnedCollisionBase[CorbettaCollision]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
+        is_normalized: bool = False,
     ) -> None:
         """
         Collide the population *dist_label* in ``fields`` by its network.
@@ -255,11 +256,15 @@ class Corbetta(LearnedCollisionBase[CorbettaCollision]):
                 ``config.populations``. Another label is a ``KeyError``.
             state_equilibrium: Ignored: the network does not measure the departure from
                 equilibrium.
+            is_normalized: Whether *fields* is already in the solver's units, as in a
+                run, whose step normalized the carrier. ``False`` normalizes it on entry
+                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
         """
         del state_equilibrium
-        fields.dists[f"{dist_label}_collided"] = self.networks[dist_label](
-            fields.dists[dist_label]
-        )
+        with self.normalized(fields, is_normalized=is_normalized):
+            fields.dists[f"{dist_label}_collided"] = self.networks[dist_label](
+                fields.dists[dist_label]
+            )
 
     @override
     def network_flops(self, n_cells: int) -> int:

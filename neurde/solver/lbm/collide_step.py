@@ -189,6 +189,7 @@ class CollideStep:
                 fields,
                 dist_label=label,
                 state_equilibrium=self.state_equilibrium if is_mass else None,
+                is_normalized=True,
             )
         else:
             # A vector population relaxes one component at a time, each a scalar
@@ -197,7 +198,7 @@ class CollideStep:
             for index, part in enumerate(component_labels(label, n_components)):
                 fields.dists[part] = fields.dists[label][:, index]
                 fields.dists[f"{part}eq"] = fields.dists[f"{label}eq"][:, index]
-                collision(fields, dist_label=part)
+                collision(fields, dist_label=part, is_normalized=True)
                 collided.append(fields.dists.pop(f"{part}_collided"))
                 fields.dists.pop(part)
                 fields.dists.pop(f"{part}eq")
