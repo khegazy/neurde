@@ -145,22 +145,14 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
 
         if self.do_filter:
             # Sparse mask: run MLP only where filter is True; unmasked cells stay BGK.
-            # Boolean indexing is not torch.compile-friendly, so this branch is eager.
-            @torch.compiler.disable
-            def filtered_forward() -> Tensor:
-                flat_features = features.reshape(-1, features_shape[-1])
-                flat_mask = mask.reshape(-1)
+            flat_features = features.reshape(-1, features_shape[-1])
+            flat_mask = mask.reshape(-1)
 
-                with self.network_autocast():
-                    mlp_output = self.mlp_model(flat_features[flat_mask])
+            with self.network_autocast():
+                mlp_output = self.mlp_model(flat_features[flat_mask])
 
-                output = self.numeric.full(output_data_shape, self.config.alpha_init)
-                output.reshape(-1).masked_scatter_(
-                    flat_mask, self.chart(mlp_output[:, 0])
-                )
-                return output
-
-            output = filtered_forward()
+            output = self.numeric.full(output_data_shape, self.config.alpha_init)
+            output.reshape(-1).masked_scatter_(flat_mask, self.chart(mlp_output[:, 0]))
         else:
             # No filter: mask is all True — flatten all grid points for the MLP.
             flat_features = features.reshape(-1, features_shape[-1])
