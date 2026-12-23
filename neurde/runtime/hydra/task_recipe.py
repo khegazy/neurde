@@ -24,7 +24,6 @@ from neurde.config.collisions.common.base_collision import (
     NumericCollision,
 )
 from neurde.config.collisions.kbc.kbc import KBCCollision
-from neurde.config.collisions.learned.learned_collisions import FullyLearnedCollision
 from neurde.config.components.metric_terms import metric_term_registration
 from neurde.config.components.training import SYNTHETIC_DATA_TYPE
 from neurde.config.plain import to_plain_dict
@@ -158,8 +157,12 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
             # The run mask of the collision (``BaseCollision.acting_cells``), which also
             # masks the metrics of an evaluation to the fluid cells.
             keys["input_obstacles"] = ["fluid_mask"]
-        if isinstance(collision, NumericCollision) or outside_reads_equilibrium(
-            collision, masked=masked
+        # A filter may compare ``time_scale``, which ``measuring`` builds from the
+        # viscous time.
+        if (
+            isinstance(collision, NumericCollision)
+            or (collision is not None and collision.filter is not None)
+            or outside_reads_equilibrium(collision, masked=masked)
         ):
             # The time scale of a collision evaluated alone is read from the recorded
             # viscous time. It is to be computed from the physics
@@ -318,8 +321,9 @@ def outside_reads_equilibrium(
     Whether the cells outside the collision's acting cells read ``Feq`` and ``tau``.
 
     A KBC collision gives them the closed-form ``gamma``, which reads its split of the
-    departure, and a fully learned one collides them by BGK. Either does so only when
-    some cells do not act: with a filter, or with the run mask of a case with obstacles.
+    departure, only when some cells do not act: with a filter, or with the run mask of a
+    case with obstacles. A fully learned collision, which collides them by BGK, never
+    trains alone, so no collision task holds one.
 
     Args:
         collision: The collision of the task, or ``None`` for none.
@@ -328,7 +332,7 @@ def outside_reads_equilibrium(
     Returns:
         Whether the batches need the equilibrium and the viscous time.
     """
-    return isinstance(collision, KBCCollision | FullyLearnedCollision) and (
+    return isinstance(collision, KBCCollision) and (
         collision.filter is not None or masked
     )
 

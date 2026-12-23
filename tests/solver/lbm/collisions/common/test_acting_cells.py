@@ -23,6 +23,7 @@ from neurde.data.fields_from_model import fields_from_model
 from neurde.fields import Fields
 from neurde.logging import NeurdeProcessLog
 from neurde.simulation.access import kinetic_solver_of
+from neurde.simulation.statistics import SimulationStatistics
 from neurde.solver.lbm.collisions import collision_class
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.solver.lbm.collisions.entropic.learned.cnn import CNN
@@ -491,3 +492,18 @@ def test_a_filter_written_for_one_family_is_accepted_by_it_and_refused_by_anothe
             del FILTER_REGISTRY["kbc_only"]
     finally:
         FILTER_CONFIGS.unregister("kbc_only")
+
+
+def test_newton_with_statistics_on_steps_when_its_filter_selects_no_cell() -> None:
+    """An empty acting set solves nothing, so Newton records no solve statistics
+    rather than reducing an empty tensor."""
+    collision = solver_collision(
+        *SKIPPING["newton"],
+        "+case.collision.filter={type: threshold, variable: density, cutoff: 1.0e9}",
+    )
+    collision.simulation_statistics = SimulationStatistics()
+    carrier = skipping_carrier()
+
+    collision(carrier, dist_label="F", is_normalized=True)
+
+    assert torch.isfinite(carrier.dists["F_collided"]).all()

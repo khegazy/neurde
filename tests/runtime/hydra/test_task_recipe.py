@@ -292,6 +292,8 @@ def test_a_collision_task_loads_the_populations_its_filter_reads(
         compose_case(TGV, list(overrides), task="train_collision")
     ).train.dataset
     assert dataset.input_dists == populations
+    # A filter may compare ``time_scale``, which the viscous time gives.
+    assert dataset.input_mesoscopic == [viscous_time_key("F")]
 
 
 def test_a_kbc_collision_task_loads_what_its_cells_outside_the_filter_read() -> None:

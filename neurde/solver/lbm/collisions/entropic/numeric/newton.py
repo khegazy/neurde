@@ -152,7 +152,8 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
             ),
         )
         sim_stats = self.simulation_statistics
-        if sim_stats is not None:
+        # An empty acting set solved nothing, and its statistics are not defined.
+        if sim_stats is not None and root.iterations.numel() > 0:
             # The sparse path solved no failed cell; the dense path solved them all.
             failed = (
                 torch.zeros_like(root.converged)
