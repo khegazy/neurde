@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Define FilterConfigBase, FILTER_CONFIGS and FilterConfig, the configs of a collision filter.
+Define FilterConfigBase, FILTER_CONFIGS and FilterConfig, a filter's configs.
 
 A filter block is ``{type, <the filter's fields>}``. Each filter config registers with
 ``FILTER_CONFIGS`` under its ``type``, so a type that no class has is refused, and a key
@@ -30,7 +30,7 @@ class FilterConfigBase(BaseModel):
     @property
     def input_dists(self) -> list[DistRef]:
         """
-        The population entries that the filter reads, for the dataset of a collision task.
+        The population entries that the filter reads, for a collision dataset.
 
         The recipe of a collision task keeps those that are population labels of the
         physics (``neurde.runtime.hydra.task_recipe``). The default reads none.

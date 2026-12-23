@@ -113,6 +113,12 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
         site: Where the collision keeps its checkpoints. The default keeps none.
     """
 
+    accepts_filter: ClassVar[bool] = False
+    """
+    The network couples the cells of the grid (a convolution, attention or a
+    normalization over the grid), so it cannot skip a cell and refuses a filter.
+    """
+
     compile_targets: ClassVar[tuple[str, ...]] = (
         "patch_embed",
         "transformer",

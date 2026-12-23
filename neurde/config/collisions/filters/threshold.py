@@ -28,7 +28,7 @@ from neurde.config.components.calculators import (
 @FILTER_CONFIGS.register
 class ThresholdFilterConfig(FilterConfigBase):
     """
-    Select the cells where a variable, or a calculator applied to it, is at least ``cutoff``.
+    Select the cells where a variable, or a calculator of it, reaches ``cutoff``.
 
     The filter is built inside the collision's unit normalization, so the cutoff is in the
     solver's units.
@@ -49,7 +49,7 @@ class ThresholdFilterConfig(FilterConfigBase):
     @model_validator(mode="after")
     def _calculator_takes_the_variable(self) -> Self:
         """
-        Refuse a calculator that takes a spatial derivative or does not take ``variable``.
+        Refuse a calculator that differentiates or does not take ``variable``.
 
         The filter runs inside the collision, which has no grid: a curl, a divergence or a
         gradient raises at the first step. The calculator reads the one population that
@@ -87,13 +87,13 @@ class ThresholdFilterConfig(FilterConfigBase):
 
     @property
     def labelled_calculator(self) -> CalculatorConfig | None:
-        """The calculator applied to ``variable``, labelled as a composite labels one."""
+        """The calculator applied to ``variable``, labelled as a composite does."""
         if self.calculator is None:
             return None
         return self.calculator.model_copy(update={"dist_label": self.variable})
 
     @property
     def input_dists(self) -> list[DistRef]:
-        """The labelled calculator, else ``variable``: the recipe keeps population labels."""
+        """The labelled calculator, else ``variable``; the recipe keeps populations."""
         labelled = self.labelled_calculator
         return [self.variable] if labelled is None else [labelled]

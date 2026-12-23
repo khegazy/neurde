@@ -18,7 +18,6 @@ the initial state of the case.
 
 from __future__ import annotations
 
-from neurde.calculators.composite import populations_read
 from neurde.config.collisions.learned.learned_collisions import FullyLearnedCollision
 from neurde.config.run_models import NeurdeRunConfig, SolverRunConfig
 from neurde.config.task_models import (
@@ -221,8 +220,8 @@ def _a_collision_dataset_holds_what_the_model_reads(run_cfg: NeurdeRunConfig) ->
     """
     Require the dataset of a collision task to hold what the model reads.
 
-    A model reads its declared ``input_dists`` from the batch, and what its
-    calculators require, such as ``Feq`` for ``neq``. A dataset loads only the
+    A model reads its declared ``input_dists`` from the batch, what its calculators
+    require, such as ``Feq`` for ``neq``, and the populations its filter reads. A dataset loads only the
     populations that it names. A missing one is a ``KeyError`` at the first batch,
     after the data and the model are built.
 
@@ -234,12 +233,21 @@ def _a_collision_dataset_holds_what_the_model_reads(run_cfg: NeurdeRunConfig) ->
     """
     if not trains_or_scores_the_collision(run_cfg.task):
         return
+    from neurde.runtime.hydra.task_recipe import collision_populations_read
+
     dataset = rollout_dataset(run_cfg.task)
-    # Only a learned collision declares inputs.
-    declared = getattr(run_cfg.collision, "input_dists", None)
-    if dataset is None or not declared:
+    collision = run_cfg.collision
+    # Only a learned collision declares inputs; any collision may hold a filter.
+    if (
+        dataset is None
+        or collision is None
+        or (not getattr(collision, "input_dists", None) and collision.filter is None)
+    ):
         return
-    missing = populations_read(declared) - set(dataset.input_dists or ())
+    populations = get_populations(run_cfg.case.physics.type, "lbm")
+    missing = collision_populations_read(collision, populations) - set(
+        dataset.input_dists or ()
+    )
     if missing:
         raise ValueError(
             f"the collision reads {sorted(missing)} from each batch, which "

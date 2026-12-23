@@ -154,6 +154,7 @@ PUBLIC_API: Final[Mapping[str, tuple[str, ...]]] = {
     "neurde.api.collisions": (
         "BGKCollision",
         "BaseCollision",
+        "BaseFilter",
         "COLLISION_CONFIGS",
         "COLLISION_REGISTRY",
         "CollideStep",
@@ -176,6 +177,7 @@ PUBLIC_API: Final[Mapping[str, tuple[str, ...]]] = {
         "EntropicUNetCollision",
         "EntropicViTCollision",
         "FILTER_CONFIGS",
+        "FILTER_REGISTRY",
         "FilterConfigBase",
         "FullyLearnedCollision",
         "KBC",
@@ -195,7 +197,9 @@ PUBLIC_API: Final[Mapping[str, tuple[str, ...]]] = {
         "TauNetCollision",
         "ThresholdFilterConfig",
         "list_collision_types",
+        "list_filter_types",
         "register_collision",
+        "register_filter",
     ),
     "neurde.api.config": (
         "AssetSpec",

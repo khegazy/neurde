@@ -14,7 +14,7 @@ objects.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from omegaconf import DictConfig, OmegaConf, open_dict
 from pydantic import BaseModel
@@ -29,6 +29,9 @@ from neurde.config.plain import to_plain_dict
 from neurde.config.task_models import EVAL_TASKS, TRAIN_TASKS
 from neurde.fields.variables.names import viscous_time_key
 from neurde.runtime.hydra.recipe_terms import select_diagnostics, select_loss_terms
+
+if TYPE_CHECKING:
+    from neurde.kinetic.populations import LBMPopulationModel
 
 
 def _resolve_closure_population(cfg: DictConfig) -> str:
@@ -148,7 +151,7 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
         }
         keys["input_dists"] = [
             *labels,
-            *sorted(_populations_read(collision) - set(labels)),
+            *sorted(collision_populations_read(collision, populations) - set(labels)),
         ]
         if isinstance(collision, NumericCollision):
             # The time scale of a collision evaluated alone is read from the recorded
@@ -301,15 +304,20 @@ def _recorded_mesoscopic(
     ]
 
 
-def _populations_read(collision: CollisionConfigBase | None) -> set[str]:
+def collision_populations_read(
+    collision: CollisionConfigBase | None, populations: LBMPopulationModel
+) -> set[str]:
     """
     The populations that a collision reads from each batch.
 
     A ``neq`` calculator of ``F`` reads ``Feq`` too. An entropy-root model reads the
-    equilibrium of its first population.
+    equilibrium of its first population. A filter reads the populations and equilibria
+    of the physics that its ``input_dists`` name (decision 17 of the filter plan); a
+    name of another partition, such as ``density``, is no population.
 
     Args:
         collision: The collision of the task, or ``None`` for none.
+        populations: The populations of the physics.
 
     Returns:
         The population labels.
@@ -321,6 +329,9 @@ def _populations_read(collision: CollisionConfigBase | None) -> set[str]:
     # Only the learned entropic configs state the flag.
     if getattr(collision, "reads_equilibrium", False):
         reads.add(f"{entries[0]}eq")
+    if collision is not None and collision.filter is not None:
+        stored = {*populations.labels, *populations.equilibria}
+        reads |= populations_read(collision.filter.input_dists) & stored
     return reads
 
 

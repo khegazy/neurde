@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import torch
 
@@ -29,7 +29,12 @@ from neurde.fields.variables.spec import population
 from neurde.kinetic.populations import Relaxes
 from neurde.normalization import Normalize
 from neurde.physics_schemes.base.physics_parameters import PhysicsParametersView
-from neurde.solver.base.input_spec import InputSpec, resolve_input_spec
+from neurde.solver.base.input_spec import (
+    InputSpec,
+    resolve_input_spec,
+    shape_reference_tensor,
+)
+from neurde.solver.lbm.collisions.filters import BaseFilter, build_filter, filter_class
 from neurde.units.relaxation import time_scale_of
 
 if TYPE_CHECKING:
@@ -92,6 +97,8 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     class that covers both cases refuses by config in :meth:`check_filter`.
     """
     config: ConfigT
+    filter: BaseFilter[Any] | None
+    """The filter of the config, which selects the cells the collision computes."""
     mass_label: str
     """The label of the mass population of the physics, ``F`` in most of them."""
     physics_parameters: PhysicsParametersView
@@ -132,6 +139,13 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             dist_labels=self.input_spec.input_dists,
             observable_labels=observable_labels,
         )
+        self.filter = (
+            None
+            if config.filter is None
+            else build_filter(config.filter, collision=self)
+        )
+        if self.filter is not None:
+            self.reads = self.reads | self.filter.reads
         self.declare_units()
 
     @classmethod
@@ -147,10 +161,19 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             config: The ``collision:`` block.
 
         Raises:
-            ValueError: If *config* has a filter and the class does not accept one. The
-                message lists the collisions that do.
+            ValueError: If *config* has a filter and the class does not accept one, or
+                the filter is written for another collision family. The message lists the
+                collisions that accept a filter.
         """
-        if config.filter is None or cls.accepts_filter:
+        if config.filter is None:
+            return
+        if cls.accepts_filter:
+            target = filter_class(config.filter).applies_to
+            if target is not None and not issubclass(cls, target):
+                raise ValueError(
+                    f"the {config.filter.type!r} filter is written for the "
+                    f"{target.__name__} collisions, and {cls.__name__} is not one"
+                )
             return
         # The registry imports this module, so it is read at call time.
         from neurde.solver.lbm.collisions.common.collision_registry import (
@@ -293,6 +316,129 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             yield
         finally:
             self.denormalize(fields, applied)
+
+    def acting_cells(self, fields: Fields) -> torch.Tensor | None:
+        """
+        Return the cells the collision computes, or ``None`` for every cell.
+
+        They are the cells inside the filter. With no filter, the collision computes every
+        cell. Only a realization that accepts a filter calls this, right after it builds
+        its features or first thing when it has none.
+
+        Args:
+            fields: The carrier, in the solver's units.
+
+        Returns:
+            A boolean tensor of shape ``(batch, 1, *grid)``, or ``None``.
+
+        Raises:
+            ValueError: If the filter's mask does not broadcast to the grid of *fields*.
+        """
+        if self.filter is None:
+            return None
+        cells = self.filter.mask(fields, self)
+        # An input population may be one a calculator derives (a feature of ``F``, not a
+        # name on the carrier): the grid is that of the first one stored, or of the
+        # populations there are, or of the observables read.
+        stored = [d for d in self.input_spec.input_dists if d in fields.dists]
+        stored = stored or list(fields.dists)
+        reference = (
+            fields.dists[stored[0]]
+            if stored
+            else shape_reference_tensor(
+                fields.observables,
+                input_observables=self.input_spec.input_observables,
+                input_dists=self.input_spec.input_dists,
+                dists=fields.dists,
+            )
+        )
+        shape = (reference.shape[0], 1, *reference.shape[2:])
+        try:
+            return torch.broadcast_to(cells, shape)
+        except RuntimeError as error:
+            raise ValueError(
+                f"the filter's mask has shape {tuple(cells.shape)}, which does not "
+                f"broadcast to the cells {shape} of the carrier"
+            ) from error
+
+    def method_filter(self, fields: Fields) -> torch.Tensor | None:
+        """
+        Return the cells the method can compute, or ``None`` for every cell.
+
+        A method that cannot compute some cells overrides it, and handles them after the
+        relax (a type's ``repair``). The default is every cell.
+
+        Args:
+            fields: The carrier, in the solver's units.
+
+        Returns:
+            A boolean tensor of shape ``(batch, 1, *grid)``, or ``None``.
+        """
+        del fields
+        return None
+
+    def gather_acting(
+        self, field: torch.Tensor, cells: torch.Tensor | None
+    ) -> torch.Tensor:
+        """
+        Take the acting cells of *field*, with the batch folded into the cells.
+
+        A tensor that broadcasts to ``(batch, C, *grid)`` once padded on the right with
+        unit axes is expanded to that shape and gathered to ``(1, C, n, 1, ...)``: the
+        ``n`` cells where *cells* is true, along the first spatial axis. Code written per
+        cell for ``(batch, C, *grid)`` runs on the result as it is. A per-sample scalar
+        ``(batch, 1)`` is expanded too. A 0-d tensor is returned as it is.
+
+        Args:
+            field: The tensor to gather.
+            cells: The acting cells, shape ``(batch, 1, *grid)``, or ``None``.
+
+        Returns:
+            The gathered tensor. *field* itself when the class accepts no filter or
+            *cells* is ``None``.
+        """
+        if not self.accepts_filter or cells is None or field.dim() == 0:
+            return field
+        batch, spatial = cells.shape[0], cells.shape[2:]
+        padded = field.reshape(*field.shape, *[1] * (2 + len(spatial) - field.dim()))
+        channels = padded.shape[1]
+        rows = padded.expand(batch, channels, *spatial).movedim(1, -1)[cells[:, 0]]
+        return rows.T.reshape(1, channels, rows.shape[0], *[1] * (len(spatial) - 1))
+
+    def scatter_acting(
+        self,
+        values: torch.Tensor,
+        cells: torch.Tensor | None,
+        outside: torch.Tensor | float,
+    ) -> torch.Tensor:
+        """
+        Put gathered *values* back on the grid, with *outside* in the other cells.
+
+        The inverse of :meth:`gather_acting`. The result is a new tensor, so that a
+        gradient flows through it when a filtered network trains.
+
+        Args:
+            values: The values of the acting cells, shape ``(1, C, n, 1, ...)``.
+            cells: The acting cells, shape ``(batch, 1, *grid)``, or ``None``.
+            outside: The value of the other cells: a number, or a tensor that broadcasts
+                to ``(batch, C, *grid)``.
+
+        Returns:
+            The values on the grid, shape ``(batch, C, *grid)``, in the dtype and on the
+            device of *values*. *values* itself when the class accepts no filter or
+            *cells* is ``None``.
+        """
+        if not self.accepts_filter or cells is None:
+            return values
+        batch, spatial = cells.shape[0], cells.shape[2:]
+        channels = values.shape[1]
+        rows = values.reshape(channels, -1).T
+        inside = values.new_zeros((batch, *spatial, channels)).index_put(
+            (cells[:, 0],), rows
+        )
+        if isinstance(outside, torch.Tensor):
+            outside = outside.to(dtype=values.dtype, device=values.device)
+        return torch.where(cells, inside.movedim(-1, 1), outside)
 
     def input_feature_channels(self) -> int:
         """

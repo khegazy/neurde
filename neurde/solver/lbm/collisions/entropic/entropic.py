@@ -15,7 +15,7 @@ numeric realizations live in ``numeric/`` and the learned ones, which subclass
 from __future__ import annotations
 
 from math import prod
-from typing import override
+from typing import ClassVar, override
 
 import torch
 
@@ -27,7 +27,6 @@ from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.simulation.flop_formulas import bgk_collision_flops
 from neurde.simulation.flops import add_simulation_flops
-from neurde.solver.base.input_spec import shape_reference_tensor
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.solver.lbm.collisions.common.learned_scale import LearnedScale
 
@@ -49,6 +48,13 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
 
     reads_state_equilibrium = True
     """The collision measures the departure of ``F`` from ``Feq``."""
+
+    accepts_filter: ClassVar[bool] = True
+    """
+    The entropic collision accepts a filter: a cell outside the acting cells takes
+    ``alpha = 2`` (BGK) without being measured. A realization that reads the neighbours of
+    a cell refuses one.
+    """
 
     @classmethod
     @override
@@ -97,7 +103,9 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
 
         The method runs inside :meth:`measuring`. It may read the leaves of the last step
         as its warm start. Every realization, numeric or learned, overrides it: a learned
-        one runs its front end and network here.
+        one runs its front end and network here. A realization that accepts a filter
+        computes the acting cells only (:meth:`acting_cells`, :meth:`gather_acting`) and
+        gives the others ``alpha = 2`` (:meth:`scatter_acting`).
 
         Args:
             fields: The run's fields.
@@ -106,6 +114,26 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
             NotImplementedError: Always. A realization overrides the method.
         """
         raise NotImplementedError
+
+    def repair(
+        self, fields: Fields, *, dist_label: str | None, kept: torch.Tensor | None
+    ) -> None:
+        """
+        Repair the output of the measuring call, after the relax, in the solver's units.
+
+        :meth:`forward` calls it last, on the call that measures the scale, before it
+        denormalizes. A method that cannot compute some cells (:meth:`method_filter`)
+        overrides it to give those cells what it gives them today. The type's repair does
+        nothing.
+
+        Args:
+            fields: The carrier, after the relax.
+            dist_label: The population that was collided, or ``None`` when the call only
+                measured the scale.
+            kept: The cells the method could compute, from :meth:`method_filter` under
+                the measuring equilibrium, or ``None`` for every cell.
+        """
+        del fields, dist_label, kept
 
     @override
     def forward(
@@ -130,7 +158,7 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
 
         Called with no population, as a collision that trains alone is, the method
         measures the scale and relaxes nothing: a training batch holds no relaxation
-        time.
+        time. On the call that measures, :meth:`repair` runs last, after the relax.
 
         Args:
             fields: The run's fields. The method writes ``{dist_label}_collided`` to
@@ -144,27 +172,32 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
                 and denormalizes it on exit (:meth:`BaseCollision.normalized`).
         """
         with self.normalized(fields, is_normalized=is_normalized):
-            if dist_label in (None, self.mass_label):
+            measures = dist_label in (None, self.mass_label)
+            kept = None
+            if measures:
                 # Sets ``entropic_scale`` (alpha) from the departure of F from Feq, after
-                # the closures have settled tau.
+                # the closures have settled tau. The cells the method can compute are
+                # read under the same equilibrium.
                 with self.measuring(fields, state_equilibrium):
                     self.entropic_scale(fields)
-            if dist_label is None:
-                return
-            F = fields.dists[dist_label]
-            Feq = fields.dists[dist_label + "eq"]
-            # Relaxes by the entropic time 2 tau / alpha, not by tau.
-            F = F + (Feq - F) / self.collision_time_scale(fields)
+                    kept = self.method_filter(fields)
+            if dist_label is not None:
+                F = fields.dists[dist_label]
+                Feq = fields.dists[dist_label + "eq"]
+                # Relaxes by the entropic time 2 tau / alpha, not by tau.
+                F = F + (Feq - F) / self.collision_time_scale(fields)
 
-            add_simulation_flops(
-                self,
-                f"collision/{dist_label}/entropic_bgk",
-                bgk_collision_flops(
-                    n_spatial_points=F.shape[0] * prod(F.shape[2:]),
-                    lattice_q=F.shape[1],
-                ),
-            )
-            fields.dists[f"{dist_label}_collided"] = F
+                add_simulation_flops(
+                    self,
+                    f"collision/{dist_label}/entropic_bgk",
+                    bgk_collision_flops(
+                        n_spatial_points=F.shape[0] * prod(F.shape[2:]),
+                        lattice_q=F.shape[1],
+                    ),
+                )
+                fields.dists[f"{dist_label}_collided"] = F
+            if measures:
+                self.repair(fields, dist_label=dist_label, kept=kept)
 
 
 class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
@@ -176,7 +209,7 @@ class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
     The front end, the chart and their fit are those of every learned scale
     (:class:`~neurde.solver.lbm.collisions.common.learned_scale.LearnedScale`). The
     network belongs to the realization, which runs it in :meth:`entropic_scale`, on the
-    cells that :meth:`filter` selects.
+    acting cells when it accepts a filter (:meth:`acting_cells`).
 
     Args:
         config: The configuration of the learned collision.
@@ -186,36 +219,3 @@ class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
         lattice_config: The configuration of the lattice, which the checkpoints record.
         site: Where the collision keeps its checkpoints. The default keeps none.
     """
-
-    def filter(self, fields: Fields) -> torch.Tensor:
-        """
-        Return the mask of the cells where the network acts.
-
-        The mask is true in every cell. A realization with a filter in its config
-        overrides the method.
-
-        Args:
-            fields: The run's fields.
-
-        Returns:
-            A boolean tensor of shape ``(batch, 1, *grid)``. It is true where the network
-            predicts the scale.
-        """
-        # An input population may be one a calculator derives (a feature of ``F``,
-        # not a name on the carrier): the grid is that of the first one stored.
-        stored = [d for d in self.input_spec.input_dists if d in fields.dists]
-        # A collision that reads no population acts on the grid of the populations
-        # there are.
-        stored = stored or list(fields.dists)
-        if stored:
-            shape = list(fields.dists[stored[0]].shape)
-        else:
-            ref = shape_reference_tensor(
-                fields.observables,
-                input_observables=self.input_spec.input_observables,
-                input_dists=self.input_spec.input_dists,
-                dists=fields.dists,
-            )
-            shape = list(ref.shape)
-        shape[1] = 1
-        return torch.ones(shape, device=self.numeric.device, dtype=torch.bool)

@@ -12,7 +12,7 @@ and ``collisions/plugins.py`` imports it.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar, override
 
 import torch
 
@@ -60,6 +60,9 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
     Raises:
         ValueError: If ``input_dists`` holds no equilibrium population.
     """
+
+    accepts_filter: ClassVar[bool] = False
+    """Its sparse path is not written yet, so it refuses a filter."""
 
     cell_map_key = "entropic_nr_iters"
 
@@ -110,9 +113,10 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         uses the series ``2 - S3 / (3 S2)``. Elsewhere it runs a Newton iteration on the
         cancellation-free form of the balance
         (:func:`~neurde.solver.lbm.collisions.entropic.numeric.entropy_root.entropy_alpha`).
-        A cell with a negative population, where ``H`` is not defined, relaxes straight to
-        ``Feq`` with ``alpha = 2 tau``. The method carries nothing from the last step. So
-        the result is a function of ``(F, Feq)`` of this step alone.
+        A cell with a negative population, where ``H`` is not defined
+        (:meth:`method_filter`), is left to :meth:`repair`, which gives it
+        ``alpha = 2 tau`` after the relax. The method carries nothing from the last step.
+        So the result is a function of ``(F, Feq)`` of this step alone.
 
         Args:
             fields: The run's fields.
@@ -122,11 +126,6 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         temperature = fields.observables["temperature"]
         lattice_weights = self.lattice.weights(temperature).to(dtype=self.numeric.dtype)
 
-        # ``failed`` cells have a population H is not defined on: they relax straight to
-        # Feq below, not along an isoentropy segment.
-        failed = (F < -self.numeric.eps).any(dim=1, keepdim=True) | (
-            Feq < -self.numeric.eps
-        ).any(dim=1, keepdim=True)
         root = entropy_alpha(
             F,
             Feq,
@@ -138,16 +137,14 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
             tolerance=self.tol if self.tol is not None else self.numeric.eps**0.5,
             floor=self.numeric.floor,
         )
-        tau = fields.mesoscopic["time_scale"].to(dtype=self.numeric.dtype)
-        alpha = torch.where(failed, 2.0 * tau, root.alpha)
-
         self.publish_cell_map(fields, root.iterations + root.converged.to(torch.int32))
         sim_stats = self.simulation_statistics
         if sim_stats is not None:
             sim_stats.record(
                 "lbm.entropic",
                 SolverStepStats.pending(
-                    self.step_stats(root, failed), sample_count=root.iterations.numel()
+                    self.step_stats(root, ~self.method_filter(fields)),
+                    sample_count=root.iterations.numel(),
                 ),
             )
         iterations_done = root.iterations_run
@@ -160,7 +157,57 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
             + iterations_done
             * entropic_nr_iteration_flops(n_spatial_points=n_points, lattice_q=q),
         )
-        fields.mesoscopic["entropic_scale"] = alpha
+        fields.mesoscopic["entropic_scale"] = root.alpha
+
+    @override
+    def method_filter(self, fields: Fields) -> torch.Tensor:
+        """
+        Return the cells where ``H`` is defined.
+
+        Those are the cells with no value of ``F`` or ``Feq`` below ``-eps``. The others
+        (the failed ones) have no isoentropy segment; :meth:`repair` relaxes them straight
+        to ``Feq``.
+
+        Args:
+            fields: The run's fields, inside :meth:`measuring`.
+
+        Returns:
+            A boolean tensor of shape ``(B, 1, *grid)``, true where the solve holds.
+        """
+        eps = self.numeric.eps
+        F = fields.dists[self.dist_label]
+        Feq = fields.dists[self.eq_dist_label]
+        return ~(
+            (F < -eps).any(dim=1, keepdim=True) | (Feq < -eps).any(dim=1, keepdim=True)
+        )
+
+    @override
+    def repair(
+        self, fields: Fields, *, dist_label: str | None, kept: torch.Tensor | None
+    ) -> None:
+        """
+        Give the failed cells what ``alpha = 2 tau`` gives, after the relax.
+
+        That value makes the entropic time ``2 tau / alpha`` equal to 1, so the relax
+        returns ``Feq``. The repair writes ``entropic_scale = 2 tau``, which a later
+        population reads, and sets the collided population of this call to its
+        equilibrium. A later population is not repaired, as before.
+
+        Args:
+            fields: The carrier, after the relax.
+            dist_label: The population that was collided, or ``None``.
+            kept: The cells where the solve holds (:meth:`method_filter`), or ``None``.
+        """
+        if kept is None:
+            return
+        tau = fields.mesoscopic["time_scale"].to(dtype=self.numeric.dtype)
+        scale = fields.mesoscopic["entropic_scale"]
+        fields.mesoscopic["entropic_scale"] = torch.where(kept, scale, 2.0 * tau)
+        if dist_label is not None:
+            collided = f"{dist_label}_collided"
+            fields.dists[collided] = torch.where(
+                kept, fields.dists[collided], fields.dists[dist_label + "eq"]
+            )
 
     def step_stats(self, root: EntropyAlpha, failed: torch.Tensor) -> torch.Tensor:
         """

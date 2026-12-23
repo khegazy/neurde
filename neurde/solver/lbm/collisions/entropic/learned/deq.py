@@ -18,7 +18,7 @@ parts.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, ClassVar, override
 
 import torch
 from torch import Tensor, nn
@@ -262,6 +262,12 @@ class DEQ(LearnedEntropicBGK[EntropicDEQCollision]):
         lattice_config: The configuration of the lattice, which the checkpoints
             record.
         site: Where the collision keeps its checkpoints. The default keeps none.
+    """
+
+    accepts_filter: ClassVar[bool] = False
+    """
+    The network couples the cells of the grid (a convolution, attention or a
+    normalization over the grid), so it cannot skip a cell and refuses a filter.
     """
 
     @override

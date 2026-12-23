@@ -24,10 +24,11 @@ from tests.support.solvers import standalone_collision_for
 
 
 def entropic_carrier(scale: torch.Tensor | None) -> Fields:
-    """A carrier holding one cell's worth of what the model reads."""
+    """A carrier holding one cell's worth of what the model reads; ``G`` is declared
+    for a test that collides a second population."""
     catalog = EntropicBGK.scoped_variables(
         spatial_ndim=2,
-        dist_labels=("F", "Feq"),
+        dist_labels=("F", "Feq", "G", "Geq"),
         observable_labels=("density", "velocity", "temperature"),
     )
     weights = torch.full((1, 9, 2, 2), 1.0 / 9.0, dtype=torch.float64)
@@ -102,3 +103,42 @@ def test_a_solves_statistics_are_read_off_the_roots_on_the_device() -> None:
     expected = [mean, float(limit), float(limit), 0.75, 0.2, 0.25 / limit, 0.25 / limit]
     assert ran_out.tolist() == pytest.approx([*expected, 0.25])
     assert gave_up.tolist() == pytest.approx([*expected, 0.0])
+
+
+def failed_carrier() -> Fields:
+    """:func:`entropic_carrier` with a negative population in cell ``(0, 0)``, where
+    ``H`` is not defined, and a second population ``G`` off its equilibrium."""
+    fields = entropic_carrier(None)
+    F = fields.dists["F"]
+    F[0, :, 1, :] *= 1.0 + 0.05 * torch.linspace(-1.0, 1.0, 9, dtype=F.dtype)[:, None]
+    F[0, 3, 0, 0] = -0.01
+    fields.dists["G"] = F.abs() * 1.1
+    fields.dists["Geq"] = fields.dists["Feq"].clone()
+    return fields
+
+
+def test_a_failed_cell_relaxes_to_its_equilibrium_with_a_scale_of_two_tau() -> None:
+    """The repair after the relax gives the failed cell ``Feq`` exactly and stores
+    ``alpha = 2 tau`` there (M20 of the filter plan); a later population relaxes with
+    that scale, and is not repaired (M23)."""
+    model = standalone_collision_for("testing/minimal_weakly", task="simulate")
+    assert isinstance(model, EntropicNewtonRaphson)
+    fields = failed_carrier()
+    tau = fields.mesoscopic["time_scale"]
+
+    model(fields, dist_label="F")
+    scale = fields.mesoscopic["entropic_scale"]
+    model(fields, dist_label="G")
+
+    failed = torch.zeros_like(scale, dtype=torch.bool)
+    failed[0, 0, 0, 0] = True
+    assert torch.equal(model.method_filter(failed_carrier()), ~failed)
+    assert torch.equal(
+        fields.dists["F_collided"][:, :, 0, 0], fields.dists["Feq"][:, :, 0, 0]
+    )
+    assert torch.equal(scale[failed], 2.0 * tau[failed])
+    assert (scale[0, 0, 1, :] != 2.0 * tau[0, 0, 1, :]).all()
+    G, Geq = fields.dists["G"], fields.dists["Geq"]
+    torch.testing.assert_close(
+        fields.dists["G_collided"], G + (Geq - G) / (2.0 * tau / scale)
+    )

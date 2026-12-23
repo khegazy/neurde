@@ -145,3 +145,24 @@ def test_the_normalization_leaves_the_mesoscopic_partition_unconverted() -> None
 
     assert fields.mesoscopic["time_scale"] is time_scale
     torch.testing.assert_close(fields.observables["density"], density)
+
+
+def test_newtons_repair_gives_the_same_scale_in_the_case_units_and_the_solver_units() -> (
+    None
+):
+    """The repair runs between ``normalize`` and ``denormalize`` (M15 of the filter
+    plan), so a failed cell gets ``2 tau`` whatever the units of the carrier."""
+    collision = scaled_si_collision("entropic/numeric/newton")
+    solver_fields = solver_carrier()
+    solver_fields.dists["F"][0, 3, 0, 0] = -0.01
+    case_fields = in_case_units(collision, solver_fields)
+
+    collision(solver_fields, dist_label="F", is_normalized=True)
+    collision(case_fields, dist_label="F")
+
+    tau = solver_fields.mesoscopic["time_scale"]
+    scale = solver_fields.mesoscopic["entropic_scale"]
+    assert scale[0, 0, 0, 0] == 2.0 * tau[0, 0, 0, 0]
+    torch.testing.assert_close(
+        case_fields.mesoscopic["entropic_scale"], scale, rtol=0, atol=1e-15
+    )

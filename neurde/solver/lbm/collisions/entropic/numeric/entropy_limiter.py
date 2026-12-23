@@ -34,7 +34,7 @@ The median mode reads the neighbours. So none of the modes run on a decomposed d
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 import torch
 
@@ -76,6 +76,9 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
         ValueError: If ``input_dists`` lacks the equilibrium of a population, or holds no
             population.
     """
+
+    accepts_filter: ClassVar[bool] = False
+    """Its sparse path is not written yet, so it refuses a filter."""
 
     def __init__(
         self,

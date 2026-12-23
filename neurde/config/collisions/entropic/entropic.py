@@ -53,9 +53,9 @@ class LearnedEntropicBGKCollision(EntropicBGKCollision, LearnedScaleCollision):
     # The lower end of the interval of the scale ``alpha``, which is dimensionless. It
     # lies below ``alpha_init``.
     alpha_min: float = 1.0
-    # The scale where the model output is zero. The DEQ types start their solve there,
-    # and the ``mlp`` type with a filter keeps it in the cells outside the filter. A
-    # value of 2 is plain BGK. It lies strictly inside the interval.
+    # The scale where the model output is zero. The DEQ types start their solve there.
+    # A value of 2 is plain BGK, which the cells outside a filter take whatever this
+    # value is. It lies strictly inside the interval.
     alpha_init: float = 2.0
     # The upper end of the interval of the scale. It lies above ``alpha_init``.
     alpha_max: float = 3.0

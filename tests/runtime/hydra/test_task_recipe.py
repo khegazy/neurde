@@ -31,6 +31,7 @@ from tests.support.cases import (
     train_loss,
     train_task,
 )
+from tests.support.solvers import learned_entropic_overrides
 
 CYLINDER = "flow_around_objects/cylinder"
 TGV = "taylor_green_vortex/Re-50k_Ma-1en1"
@@ -262,6 +263,34 @@ def test_a_collision_task_scores_the_entropic_scale_and_reads_what_its_model_rea
         )
     ).train.dataset
     assert fneq.input_dists == ["F", "Feq"]
+
+
+@pytest.mark.parametrize(
+    ("threshold", "populations"),
+    [
+        (
+            {"variable": "F", "calculator": {"type": "neq", "variations": ["L2"]}},
+            ["F", "Feq"],
+        ),
+        ({"variable": "density"}, ["F"]),
+    ],
+    ids=["neq_of_F", "observable"],
+)
+def test_a_collision_task_loads_the_populations_its_filter_reads(
+    threshold: dict[str, object], populations: list[str]
+) -> None:
+    """A filter that reads ``Feq`` through ``neq`` loads it, though the model's inputs
+    are ``F`` alone; a filter on an observable loads no population (decision 17 of the
+    filter plan)."""
+    overrides = learned_entropic_overrides(
+        "mlp",
+        layer_widths=[-1, 8, 1],
+        filter={"type": "threshold", "cutoff": 1e-3, **threshold},
+    )
+    dataset = train_task(
+        compose_case(TGV, list(overrides), task="train_collision")
+    ).train.dataset
+    assert dataset.input_dists == populations
 
 
 @pytest.mark.parametrize("model", ["entropic_deq", "entropic_deq_mlp"])

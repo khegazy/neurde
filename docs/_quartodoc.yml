@@ -166,6 +166,7 @@ quartodoc:
       contents:
         - api.collisions.BGKCollision
         - api.collisions.BaseCollision
+        - api.collisions.BaseFilter
         - api.collisions.COLLISION_CONFIGS
         - api.collisions.COLLISION_REGISTRY
         - api.collisions.CollideStep
@@ -188,6 +189,7 @@ quartodoc:
         - api.collisions.EntropicUNetCollision
         - api.collisions.EntropicViTCollision
         - api.collisions.FILTER_CONFIGS
+        - api.collisions.FILTER_REGISTRY
         - api.collisions.FilterConfigBase
         - api.collisions.FullyLearnedCollision
         - api.collisions.KBC
@@ -207,7 +209,9 @@ quartodoc:
         - api.collisions.TauNetCollision
         - api.collisions.ThresholdFilterConfig
         - api.collisions.list_collision_types
+        - api.collisions.list_filter_types
         - api.collisions.register_collision
+        - api.collisions.register_filter
     - title: Equilibrium closures
       desc: The numeric and learned closures and the learned methods.
       contents:

@@ -10,7 +10,7 @@ registers as ``piecewise``. It is one model per file, like its numeric siblings,
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 import torch
 
@@ -51,6 +51,9 @@ class Piecewise(EntropicBGK[EntropicPiecewiseCollision]):
         logger: The process log of the run.
         lattices: The velocity sets of the populations, by label.
     """
+
+    accepts_filter: ClassVar[bool] = False
+    """Its sparse path is not written yet, so it refuses a filter."""
 
     def __init__(
         self,

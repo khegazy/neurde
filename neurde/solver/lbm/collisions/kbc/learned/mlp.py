@@ -11,14 +11,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, override
 
-import torch
-
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.kbc.learned.mlp import KBCMLPCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import dense_net_flops
-from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
 from neurde.utils.ml.layers import DenseNet, resolve_layer_widths
@@ -90,22 +87,9 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
         Args:
             fields: The run's fields. The method also adds the FLOPs of the network.
         """
-        features = self.front_end(self.build_features(fields))
-        # Channel-last layout: (B, nx, ny, C) and (B, nx, ny, 1).
-        features = torch.movedim(features, 1, -1).to(
-            device=self.numeric.device, dtype=self.precision.network
+        fields.mesoscopic["entropic_scale"] = self.per_cell_scale(
+            self.mlp_model, self.build_features(fields), flops="collision/kbc_mlp"
         )
-        flat_features = features.reshape(-1, features.shape[-1])
-        with self.network_autocast():
-            mlp_output = self.mlp_model(flat_features)
-        gamma = self.chart(mlp_output[:, 0]).reshape(*features.shape[:-1], 1)
-
-        add_simulation_flops(
-            self,
-            "collision/kbc_mlp",
-            self.network_flops(max(1, flat_features.shape[0])),
-        )
-        fields.mesoscopic["entropic_scale"] = torch.movedim(gamma, -1, 1)
 
     @override
     def network_flops(self, n_cells: int) -> int:

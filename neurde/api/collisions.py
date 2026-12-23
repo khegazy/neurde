@@ -113,6 +113,14 @@ from neurde.solver.lbm.collisions.entropic.entropic import (
     EntropicBGK,
     LearnedEntropicBGK,
 )
+from neurde.solver.lbm.collisions.filters.base_filter import (
+    BaseFilter,
+)
+from neurde.solver.lbm.collisions.filters.filter_registry import (
+    FILTER_REGISTRY,
+    list_filter_types,
+    register_filter,
+)
 from neurde.solver.lbm.collisions.kbc.kbc import (
     KBC,
     LearnedKBC,
@@ -127,6 +135,7 @@ from neurde.solver.lbm.collisions.learned_relaxation_rate.learned_relaxation_rat
 __all__ = [
     "BGKCollision",
     "BaseCollision",
+    "BaseFilter",
     "COLLISION_CONFIGS",
     "COLLISION_REGISTRY",
     "CollideStep",
@@ -149,6 +158,7 @@ __all__ = [
     "EntropicUNetCollision",
     "EntropicViTCollision",
     "FILTER_CONFIGS",
+    "FILTER_REGISTRY",
     "FilterConfigBase",
     "FullyLearnedCollision",
     "KBC",
@@ -168,5 +178,7 @@ __all__ = [
     "TauNetCollision",
     "ThresholdFilterConfig",
     "list_collision_types",
+    "list_filter_types",
     "register_collision",
+    "register_filter",
 ]
