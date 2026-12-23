@@ -295,8 +295,11 @@ python -m neurde.apps.eval case=<group>/<case_b> model=entropic_mlp \
 
 The cases can differ in their physics (a Reynolds number, an initial condition) and in **how many cells they are
 on**. One case can be on 256² and another on 512², and each batch is cut from one case (below). The cases must not differ in what the model
-is built for and in what produced the data. These are the lattice, collision, units, the cell size and the time step
-(`discretization.*.resolution`), solver, the closures that made the data, physics type and dtype. Compose refuses a case that
+is built for and in what produced the data. These are the velocity set, units, the cell size and the time step
+(`discretization.*.resolution`), solver, the closures that made the data, physics type and dtype. A collision is built once, for the
+first case, so its cases must also share the lattice shifts and the collision block. A closure is built once for
+each case, with one set of weights (`CaseModels`, `neurde/training/case_models.py`), so those two can differ there,
+as they do between `sod/subsonic` and `sod/transonic`. A run that augments its samples needs one lattice. Compose refuses a case that
 differs, and it lists each leaf (`physics.type: … 'weakly_compressible_isothermal_fluids', … 'compressible_fluids'`). How many
 cells a grid has, how many steps a rollout ran and what a run recorded (`output_dists`) are not differences. Neurde checks the datasets
 again when it opens them (units, characteristic scales, cell size, step).

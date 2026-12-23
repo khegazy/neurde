@@ -5090,6 +5090,18 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
+      "lattice_config": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "physics_config": {
        "additionalProperties": true,
        "type": "object"

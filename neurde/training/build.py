@@ -26,15 +26,19 @@ from neurde.checkpoints.files import (
 )
 from neurde.checkpoints.site import CheckpointSite
 from neurde.checkpoints.store import CheckpointStore
+from neurde.config.common.lattice import LatticeConfig
+from neurde.config.tagged_unions import validate_physics_config
 from neurde.context.reload import Reload
 from neurde.data.dataset_kwargs import enrich_dataset_kwargs
 from neurde.data.loading import get_data
 from neurde.data.rollout.equilibrium_reconstruction import EquilibriumReconstructor
+from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
 from neurde.logging import NeurdeProcessLog
 from neurde.logging.experiment import LoggerClass, resolve_process_log
 from neurde.runtime.distributed.ddp import wrap_ddp
 from neurde.solver.base.input_spec import require_recorded_derivatives
 from neurde.solver.compile import apply_model_compile
+from neurde.training.case_models import CaseModels
 from neurde.training.context import TrainRunContext
 from neurde.training.deps import TrainerDeps
 from neurde.training.model_summary import run_model_summary, torchinfo_probe
@@ -43,6 +47,7 @@ from neurde.utils.fs import as_path
 
 if TYPE_CHECKING:
     from neurde import DistributedNeurdeModel
+    from neurde.config.common.discretization import DiscretizationConfig
 
 
 def _require_recorded_derivatives(
@@ -73,6 +78,54 @@ def _require_recorded_derivatives(
         weights_name=ctx.weights_name,
         case_id=ctx.run_cfg.case.id,
     )
+
+
+def _case_models(
+    ctx: TrainRunContext,
+    model: object,
+    *,
+    discretization: DiscretizationConfig | None,
+    reload: Reload,
+    logger: NeurdeProcessLog,
+) -> CaseModels:
+    """
+    Build the closure of each other case of a mixture, with the run's weights.
+
+    Args:
+        ctx: The facts of the run.
+        model: The model of the run, unwrapped.
+        discretization: The grid that the model is built for.
+        reload: What the datasets recorded, the same for every case.
+        logger: The process log.
+
+    Returns:
+        The closures, or none for a run that trains something else.
+    """
+    dataset = ctx.train_config.dataset
+    if ctx.model_type != "learned_closure" or not dataset.mixture:
+        return CaseModels()
+    assert isinstance(model, LearnedEquilibrium)
+    others = []
+    for member in dataset.mixture:
+        case = ctx.run_cfg.case
+        update: dict[str, object] = {
+            "physics": validate_physics_config(member.physics_config)
+        }
+        if member.lattice_config is not None:
+            update["lattice"] = LatticeConfig.model_validate(member.lattice_config)
+        closure = get_model(
+            "learned_closure",
+            ctx.run_cfg.model_copy(update={"case": case.model_copy(update=update)}),
+            population=ctx.population,
+            discretization=discretization,
+            reload=reload,
+            process_config=ctx.process_config,
+            logger=logger,
+        )
+        assert isinstance(closure, LearnedEquilibrium)
+        CaseModels.share_weights(model, closure)
+        others.append(closure)
+    return CaseModels(others)
 
 
 def build_trainer(
@@ -172,18 +225,22 @@ def build_trainer(
             site=site,
         )
     model = wrap_ddp(built, ctx.process_config)
+    case_models = _case_models(
+        ctx, built, discretization=discretization, reload=reload, logger=process_log
+    )
     if compile_requested and not defer_compile:
-        apply_model_compile(model)
+        for each in (model, *case_models.others):
+            apply_model_compile(each)
 
     if ctx.process_config.is_master:
         device = ctx.process_config.device
-        core = model.module if isinstance(model, DistributedDataParallel) else model
         batch0 = next(iter(train_loader))
+        model0 = case_models.of(model, batch0)
         reconstructor = EquilibriumReconstructor.for_dataset(
             train_loader.dataset, process_log
         )
         if reconstructor is not None:
-            batch0 = reconstructor.complete(core, batch0.to(device))
+            batch0 = reconstructor.complete(model0, batch0.to(device))
         input_dists = {k: v[:1].to(device) for k, v in batch0.input.dists.items()}
         input_mesoscopic = {
             k: v[:1].to(device) for k, v in batch0.input.mesoscopic.items()
@@ -192,11 +249,12 @@ def build_trainer(
             k: v[:1].to(device) for k, v in batch0.input.observables.items()
         }
         fields = batch0.live_input(
-            model,
+            model0,
             dists=input_dists,
             mesoscopic=input_mesoscopic,
             observables=input_observables,
         )
+        core = model0.module if isinstance(model0, DistributedDataParallel) else model0
         probe = torchinfo_probe(
             core,
             model_type=ctx.model_type,
@@ -232,19 +290,22 @@ def build_trainer(
             checkpoint_store=train_checkpoint_store,
             logger=train_logger,
             compile=compile_requested,
+            case_models=case_models,
         )
     )
     # Cast AMP targets before compile so the first capture sees float32 NNs.
-    trainer.amp.apply_to_model(model)
+    for each in (model, *case_models.others):
+        trainer.amp.apply_to_model(each)
     if defer_compile:
-        apply_model_compile(
-            model,
-            logger=(
-                resolve_process_log(logger)
-                if logger is not None
-                else NeurdeProcessLog("neurde.train")
-            ),
-        )
+        for each in (model, *case_models.others):
+            apply_model_compile(
+                each,
+                logger=(
+                    resolve_process_log(logger)
+                    if logger is not None
+                    else NeurdeProcessLog("neurde.train")
+                ),
+            )
     return trainer, model
 
 

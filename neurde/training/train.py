@@ -31,6 +31,7 @@ from neurde.data.protocols import SupervisedTrainingDataset
 from neurde.data.rollout.equilibrium_reconstruction import (
     EquilibriumReconstructor,
 )
+from neurde.data.rollout.mixture import first_case
 from neurde.data.sampling import (
     EpochSampler,
     PaddedSampler,
@@ -283,6 +284,7 @@ class TrainerClass:
             batch_size=launch.eval_batch_size,
             loss_fxn=self.loss_fxn,
             reconstructor=self.equilibrium_reconstructor,
+            case_models=deps.case_models,
             process_config=deps.process_config,
             results_dir=deps.results_dir,
             logger=self.process_log,
@@ -539,8 +541,10 @@ class TrainerClass:
                 dist.barrier()
 
             sample = batch.to(self.device)
+            # The case of the batch: its own lattice and physics, the shared weights.
+            case_model = self.deps.case_models.of(model, sample)
             if self.equilibrium_reconstructor is not None:
-                sample = self.equilibrium_reconstructor.complete(model, sample)
+                sample = self.equilibrium_reconstructor.complete(case_model, sample)
             self.optimizer.zero_grad()
 
             input_observables = sample.input.observables
@@ -564,7 +568,7 @@ class TrainerClass:
                 if isinstance(padded, PaddedSampler)
                 else None
             )
-            loss = self.grad_engine.accumulate(model, sample, real=real)
+            loss = self.grad_engine.accumulate(case_model, sample, real=real)
 
             model_eval_time += time.time() - t0
             t0 = time.time()
@@ -600,7 +604,7 @@ class TrainerClass:
                 self.snapshots.log(
                     self.checkpoints.core(model),
                     train_dataset=self.train_loader.dataset,
-                    valid_dataset=self.eval_dataset("valid"),
+                    valid_dataset=first_case(self.eval_dataset("valid")),
                     global_step=self.train_state.global_step,
                     reconstructor=self.equilibrium_reconstructor,
                 )

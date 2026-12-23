@@ -20,8 +20,9 @@ The carriers are:
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 import torch
@@ -285,12 +286,15 @@ class SupervisedSample:
             through every slice, collate and prediction, because none of those change
             what the numbers mean.
         preds: Prediction buckets. ``None`` before a forward.
+        member: The case of a mixture that the sample came from, 0 for the first.
+            A batch holds one case.
     """
 
     input: PhysicsBuckets
     target: PhysicsBuckets
     units: str
     preds: PhysicsBuckets | None = None
+    member: int = 0
 
     def live_input(
         self,
@@ -344,12 +348,7 @@ class SupervisedSample:
             A sample with the same input, target and units, and ``preds`` taken from
             ``fields``.
         """
-        return SupervisedSample(
-            input=self.input,
-            target=self.target,
-            units=self.units,
-            preds=predictions_from_fields(fields),
-        )
+        return replace(self, preds=predictions_from_fields(fields))
 
     def flat_preds(self) -> dict[str, Tensor]:
         """
@@ -402,10 +401,10 @@ class SupervisedSample:
             A sample with contiguous buckets and the same units.
         """
         preds = self.preds.contiguous() if self.preds is not None else None
-        return SupervisedSample(
+        return replace(
+            self,
             input=self.input.contiguous(),
             target=self.target.contiguous(),
-            units=self.units,
             preds=preds,
         )
 
@@ -422,10 +421,10 @@ class SupervisedSample:
             the predictions if set.
         """
         preds = self.preds.slice(lo, hi) if self.preds is not None else None
-        return SupervisedSample(
+        return replace(
+            self,
             input=self.input.slice(lo, hi),
             target=self.target.slice(lo, hi),
-            units=self.units,
             preds=preds,
         )
 
@@ -516,14 +515,14 @@ class SupervisedSample:
             A sample on ``device``.
         """
         preds = self.preds.to(device) if self.preds is not None else None
-        return SupervisedSample(
+        return replace(
+            self,
             input=self.input.to(
                 device, observables_as_tensordict=observables_as_tensordict
             ),
             target=self.target.to(
                 device, observables_as_tensordict=observables_as_tensordict
             ),
-            units=self.units,
             preds=preds,
         )
 
@@ -698,7 +697,7 @@ def collate_supervised_samples(batch: list[SupervisedSample]) -> SupervisedSampl
         is ``None``.
 
     Raises:
-        ValueError: If the samples state different units.
+        ValueError: If the samples state different units or come from different cases.
     """
     from torch.utils.data import default_collate
 
@@ -715,11 +714,14 @@ def collate_supervised_samples(batch: list[SupervisedSample]) -> SupervisedSampl
             "a batch is in one unit system, but its samples state different units; "
             "batches of a mixture are cut from one dataset"
         )
+    if any(sample.member != batch[0].member for sample in batch):
+        raise ValueError("a batch holds one case of a mixture, not several")
     return SupervisedSample(
         input=_collate_buckets([sample.input for sample in batch]),
         target=_collate_buckets([sample.target for sample in batch]),
         units=batch[0].units,
         preds=None,
+        member=batch[0].member,
     )
 
 
@@ -732,24 +734,47 @@ class ResidentSplit:
     on a small grid. The split holds what the dataset yielded when it was read, so it
     answers for that horizon and length only (:meth:`holds`).
 
+    A mixture is held as one block for each case, because its cases can be on grids of
+    different sizes.
+
     Args:
         dataset: Dataset whose samples the split collates and holds.
         device: Device that holds the samples.
+        parts: The datasets that ``dataset`` concatenates, in its order, when a batch
+            is cut from one of them. ``None`` holds ``dataset`` as one block.
 
     Attributes:
         pred_length: Horizon of the dataset when the split read it.
         length: Number of samples that the split holds.
         device: Device that holds the samples.
-        samples: The collated samples, on ``device``.
+        blocks: The collated samples of each part, on ``device``.
+        starts: Index of the first sample of each block in the dataset.
+        stops: Index past the last sample of each block in the dataset.
     """
 
-    def __init__(self, dataset: SizedTrainingDataset, device: torch.device) -> None:
+    def __init__(
+        self,
+        dataset: SizedTrainingDataset,
+        device: torch.device,
+        parts: Sequence[SizedTrainingDataset] | None = None,
+    ) -> None:
         self.pred_length = dataset.pred_length
         self.length = len(dataset)
         self.device = device
-        self.samples = collate_supervised_samples(
-            [dataset[index] for index in range(self.length)]
-        ).to(device, observables_as_tensordict=False)
+        self.blocks: list[SupervisedSample] = []
+        self.starts: list[int] = []
+        self.stops: list[int] = []
+        start = 0
+        for part in (dataset,) if parts is None else parts:
+            stop = start + len(part)
+            # Read through the whole dataset: it states which case a sample is from.
+            block = collate_supervised_samples(
+                [dataset[index] for index in range(start, stop)]
+            )
+            self.blocks.append(block.to(device, observables_as_tensordict=False))
+            self.starts.append(start)
+            self.stops.append(stop)
+            start = stop
 
     def holds(self, dataset: SizedTrainingDataset) -> bool:
         """
@@ -775,10 +800,18 @@ class ResidentSplit:
 
         Returns:
             The batch, in the units of the held samples.
+
+        Raises:
+            ValueError: If the indices are of more than one block.
         """
-        rows = torch.tensor(indices, device=self.device)
-        return SupervisedSample(
-            input=self.samples.input.map_tensors(lambda leaf: leaf[rows]),
-            target=self.samples.target.map_tensors(lambda leaf: leaf[rows]),
-            units=self.samples.units,
+        k = bisect_right(self.starts, indices[0]) - 1
+        block = self.blocks[k]
+        start, stop = self.starts[k], self.stops[k]
+        if not all(start <= index < stop for index in indices):
+            raise ValueError("a batch holds one case of a mixture, not several")
+        rows = torch.tensor([index - start for index in indices], device=self.device)
+        return replace(
+            block,
+            input=block.input.map_tensors(lambda leaf: leaf[rows]),
+            target=block.target.map_tensors(lambda leaf: leaf[rows]),
         )

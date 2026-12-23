@@ -291,7 +291,7 @@ SYNTHETIC_DATA_TYPE = "synthetic_equilibrium"
 
 
 class MixtureMember(BaseModel):
-    """A case whose rollout is mixed into a run's dataset, and its physics."""
+    """A case whose rollout is mixed into a run's dataset, its physics and lattice."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -301,6 +301,9 @@ class MixtureMember(BaseModel):
     # The member's own physics block: its parameters (a Reynolds number) are what a sample
     # of it is conditioned on, and what an equilibrium it omits is rebuilt from.
     physics_config: dict[str, Any]
+    # The member's own lattice block. Its closure, and what its samples omit, are built
+    # on it. ``None`` takes the run's.
+    lattice_config: dict[str, Any] | None = None
     # The member's own horizon, in recorded frames after the input frame. ``None`` takes
     # the run's ``pred_length``. A surrogate that learns the jump length trains on the
     # same rollout once for each jump: a member for each length, with one target each.

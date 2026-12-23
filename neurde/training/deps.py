@@ -14,7 +14,7 @@ imported here under ``TYPE_CHECKING`` only.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -33,6 +33,7 @@ from neurde.data.sample import SupervisedDataLoader
 from neurde.logging import NeurdeProcessLog
 from neurde.logging.experiment import LoggerClass
 from neurde.runtime.distributed.process import ProcessConfig
+from neurde.training.case_models import CaseModels
 from neurde.training.synthetic_stream import SyntheticStreamSchedule
 from neurde.viz.figures.backends.base import Backend, get_backend
 
@@ -111,6 +112,7 @@ class TrainerDeps:
         synthetic_stream: The schedule of a synthetic-equilibrium run.
         pretrained: The checkpoint that the trained component starts from (``weights``).
             None when the run names none.
+        case_models: The model that each case of a mixture runs.
     """
 
     train_loader: SupervisedDataLoader
@@ -139,6 +141,7 @@ class TrainerDeps:
     synthetic_stream: SyntheticStreamSchedule
     # The checkpoint the trained component starts from (``weights``), if the run names one.
     pretrained: Path | None
+    case_models: CaseModels = field(default_factory=CaseModels)
 
     @classmethod
     def from_train_context(
@@ -150,6 +153,7 @@ class TrainerDeps:
         checkpoint_store: CheckpointStore,
         logger: NeurdeProcessLog | LoggerClass,
         compile: bool,
+        case_models: CaseModels,
     ) -> TrainerDeps:
         """
         Build the dependencies from a run context and the objects built from it.
@@ -161,6 +165,7 @@ class TrainerDeps:
             checkpoint_store: The store of the trainer's checkpoint files.
             logger: The logger of the run.
             compile: True if the run compiles the model.
+            case_models: The model that each case of a mixture runs.
 
         Returns:
             The dependencies.
@@ -198,6 +203,7 @@ class TrainerDeps:
             ),
             results_dir=ctx.results_dir,
             compile=compile,
+            case_models=case_models,
             default_pred_length=default_pred_length,
             synthetic_stream=synthetic_stream,
             pretrained=ctx.run_cfg.weights.get(ctx.weights_name),

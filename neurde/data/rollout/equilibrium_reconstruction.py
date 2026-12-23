@@ -117,6 +117,7 @@ class EquilibriumReconstructor:
         self.cache_bytes = cache_bytes
         self.rebuilt: OrderedDict[tuple[str, str, int], RebuiltSlice] = OrderedDict()
         self._rebuilt_bytes = 0
+        self.of_member: dict[int, EquilibriumReconstructor] = {}
 
     @classmethod
     def for_dataset(
@@ -125,7 +126,8 @@ class EquilibriumReconstructor:
         """
         Build the reconstructor for the equilibria that a dataset omits.
 
-        A mixture uses its first member.
+        A mixture has one reconstructor for each case, because a closure and its cache
+        belong to one lattice and physics. The one returned holds them.
 
         Args:
             dataset: Rollout dataset or mixture. Any other object gives ``None``.
@@ -135,7 +137,11 @@ class EquilibriumReconstructor:
             The reconstructor, or ``None`` when the dataset omits no equilibrium.
         """
         if isinstance(dataset, MixtureDataset):
-            dataset = dataset.members[0]
+            each = [cls.for_dataset(member, logger) for member in dataset.members]
+            first = each[0]
+            if first is not None:
+                first.of_member = {k: r for k, r in enumerate(each) if k and r}
+            return first
         if not isinstance(dataset, NeurdeDataset) or not (
             dataset.reconstructed_input_dists or dataset.reconstructed_target_dists
         ):
@@ -396,6 +402,8 @@ class EquilibriumReconstructor:
         Returns:
             A copy of the batch with the missing input and target equilibria added.
         """
+        if sample.member in self.of_member:
+            return self.of_member[sample.member].complete(model, sample)
         input = sample.input
         target = sample.target
         missing = [k for k in self.input_labels if k not in input.dists]

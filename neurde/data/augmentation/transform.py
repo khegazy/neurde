@@ -229,6 +229,7 @@ class GeometricAugmentation:
             input=self._moved(sample.input, isometry, D),
             target=self._moved(sample.target, isometry, D),
             units=sample.units,
+            member=sample.member,
         )
 
     @staticmethod

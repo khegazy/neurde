@@ -2447,7 +2447,7 @@
  },
  "SupervisedSample": {
   "abstract": [],
-  "init": "(input: PhysicsBuckets, target: PhysicsBuckets, units: str, preds: PhysicsBuckets | None = None) -> None",
+  "init": "(input: PhysicsBuckets, target: PhysicsBuckets, units: str, preds: PhysicsBuckets | None = None, member: int = 0) -> None",
   "kind": "class",
   "methods": {
    "contiguous": "(self) -> SupervisedSample",
