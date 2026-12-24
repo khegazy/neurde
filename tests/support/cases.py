@@ -241,7 +241,9 @@ def compose_case(
     chosen = next(
         (o.partition("=")[2] for o in overrides if o.startswith("task=")), task
     )
-    if chosen.startswith("train") and not any("synthetic" in o for o in overrides):
+    if chosen.startswith(("train", "eval", "coarse_grain")) and not any(
+        "synthetic" in o for o in overrides
+    ):
         return compose_run_config(
             [
                 *training_data(case, overrides, data=data),
@@ -320,7 +322,9 @@ def compose_case_cfg(
     the case, the marker keys) with the typed run built from it.
     """
     problem = (
-        training_data(case, overrides) if task.startswith("train") else [f"sim={case}"]
+        training_data(case, overrides)
+        if task.startswith(("train", "eval", "coarse_grain"))
+        else [f"sim={case}"]
     )
     return compose_cfg(
         [

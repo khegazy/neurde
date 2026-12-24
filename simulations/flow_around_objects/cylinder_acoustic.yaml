@@ -3,7 +3,6 @@ defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
 equilibrium_closure:
   F: extended
 id: cylinder_acoustic

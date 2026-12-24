@@ -291,7 +291,7 @@ python -m neurde.apps.train \
     'data=[<group>/<case_a>,<group>/<case_b>]' \
     model=entropic_mlp task=train_component task.target=collision
 # one model, two Reynolds numbers (a case file each); evaluate it on each separately
-python -m neurde.apps.eval sim=<group>/<case_b> model=entropic_mlp \
+python -m neurde.apps.eval 'data=[<group>/<case_b>]' model=entropic_mlp \
     task=eval task.target=collision weights.collision=outputs/<group>/<case_a>/train_component/<job>
 ```
 
@@ -379,7 +379,7 @@ python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_
 python -m neurde.apps.train 'data=[...]' model=<model> task=train_solver \
     weights.G=outputs/.../train_component/seed-683 weights.collision=outputs/.../train_component/seed-683
 # evaluate a trained solver
-python -m neurde.apps.eval sim=... model=<model> task=eval \
+python -m neurde.apps.eval 'data=[...]' model=<model> task=eval \
     weights.solver=outputs/.../train_solver/seed-683
 ```
 
@@ -411,7 +411,7 @@ interface and loads with a warning.
 `task=eval` with no `model` and no `weights` builds the **numeric** solver stack (`equilibrium_closure` / `collision`) and runs the same forecast and metrics path as a trained solver, **without** loading a `.pt` checkpoint.
 
 ```bash
-python -m neurde.apps.eval sim=flow_around_objects/cylinder task=eval
+python -m neurde.apps.eval 'data=[flow_around_objects/cylinder]' task=eval
 ```
 
 |                                             | `eval` with a `model`                | `eval` with no `model` and no `weights`                            |
@@ -419,6 +419,6 @@ python -m neurde.apps.eval sim=flow_around_objects/cylinder task=eval
 | Physics stack                               | deploy (`model` over the case)       | simulate (`equilibrium_closure` / `collision`)            |
 | Checkpoint discovery / load                 | yes                                  | skipped                                                            |
 | `checkpoints/` under run dir                | created                              | not created (no `site` files)                                     |
-| Eval recipe (forecast, metrics, dataloader) | same case `eval` / `forecast` groups | same                                                               |
+| Eval recipe (forecast, metrics, dataloader) | same `eval` recipe and `forecast` group | same                                                               |
 
 Use this for BGK or numeric-equilibrium baselines against the same held-out rollouts as the learned solvers. The task loads no weights and refuses `weights.*`.

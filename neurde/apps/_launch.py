@@ -89,7 +89,7 @@ def _app_name(program: str) -> str:
 
 def _problem_key(program: str) -> str:
     """The override that names the problem: ``data`` to train, ``case`` otherwise."""
-    return "data" if _app_name(program) == "train" else "sim"
+    return "data" if _app_name(program) in ("train", "eval", "coarse_grain") else "sim"
 
 
 def _help_without(program: str, missing: list[str], description: str) -> str:
@@ -169,7 +169,7 @@ def normalize_case_cli_overrides(
         ):
             args.insert(_after_overrides(args), f"{name}={default}")
     named = {arg.lstrip("+").partition("=")[0] for arg in args[1:] if "=" in arg}
-    # Either key names the problem: a synthetic pretraining run trains on a case.
+    # Either key names the problem: a synthetic pretraining run names a simulation.
     missing = [] if named & {"sim", "data"} else [_problem_key(args[0])]
     missing += [] if "task" in named else ["task"]
     if missing and any(arg in ("-h", "--help") for arg in args[1:]):

@@ -1,9 +1,8 @@
 # Short forecast — quick evaluation at a few horizons.
 #
 # Used for smoke tests and quick checks.
-# HDF5 field keys live on the case ``forecast`` block.
 #
-# Selected via: defaults: [/forecast: short]
+# Selected via: forecast=short
 times:
   - start:
       - 0

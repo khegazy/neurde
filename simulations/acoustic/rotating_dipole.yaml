@@ -3,7 +3,6 @@ defaults:
   - /physics: acoustic
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: default
 equilibrium_closure:
   F: entropic
 id: rotating_dipole

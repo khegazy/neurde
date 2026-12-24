@@ -18,6 +18,8 @@ defaults:
   - _self_
   # A simulation file composes at the root and after the defaults above, so its
   # io, runtime_logging and runtime_control go on top of theirs.
+  # How far an eval rolls out: forecast=<preset>.
+  - forecast: default
   - sim: ??? # case config (e.g. acoustic/mvp, doubly_periodic/Re-50k_..., flow_around_objects/cylinder)
 
 data_tier: null # null = full resolution; set to int for coarse-graining

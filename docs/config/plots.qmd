@@ -83,7 +83,7 @@ Select a preset on the CLI of the visualize app: `rollout_plots=snapshot`, or `r
 ```bash
 python -m neurde.apps.visualize rollout.h5 rollout_plots=snapshot \
   rollout_plots.output.format=pdf
-python -m neurde.apps.eval sim=... plots=forecast plots.output.dpi=300
+python -m neurde.apps.eval 'data=[...]' plots=forecast plots.output.dpi=300
 ```
 
 ### Colour scales

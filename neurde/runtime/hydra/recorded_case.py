@@ -1,10 +1,10 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The case of a training run that names its datasets (``data=[...]``).
+The simulation of a run that names its datasets (``data=[...]``).
 
-A dataset records the case that simulated it (``config.yaml``). A training run reads
-that record and does not compose the case again from ``simulations/``. So the two
+A dataset records the simulation that made it (``config.yaml``). A run that reads data
+takes that record and does not compose it again from ``simulations/``. So the two
 cannot drift apart. ``compose.py`` calls :func:`apply_recorded_case` before its other
 steps. It is a separate file because it reads the data directories, which no other
 compose step does.
@@ -23,7 +23,7 @@ from typing import Any
 from omegaconf import DictConfig, OmegaConf, open_dict
 
 from neurde.config.simulation_models import SIMULATION_KEYS
-from neurde.config.task_models import TRAIN_TASKS
+from neurde.config.task_models import DATA_TASKS, TRAIN_TASKS
 from neurde.io.dataset.index import CONFIG_FILENAME
 from neurde.io.dataset.manifest import simulation_complete
 from neurde.utils.fs import as_path
@@ -126,17 +126,17 @@ def _forget_derived_lengths(recorded: DictConfig, typed: dict[Any, Any]) -> None
 
 def apply_recorded_case(cfg: DictConfig) -> None:
     """
-    Make the case of a training run the one its first dataset records.
+    Take the simulation of a run from the record of its first dataset.
 
-    What the run typed under ``case`` goes on top of the record. The step changes
-    nothing for a task that does not train. A synthetic stream has no dataset, so its
+    What the run typed goes on top of the record. The step changes nothing for a
+    task that reads no dataset. A synthetic stream has no dataset, so its
     run keeps its case file.
 
     Args:
         cfg: The composed root config, which the function updates in place.
 
     Raises:
-        ValueError: If a training run names no dataset or chose a case file, or an entry
+        ValueError: If the run names no dataset or chose a simulation file, or an entry
             of ``data`` names no dataset or several.
     """
     no_case_file = NO_CASE_FILE in cfg
@@ -149,10 +149,11 @@ def apply_recorded_case(cfg: DictConfig) -> None:
     typed = {str(k): v for k, v in composed.items() if k in SIMULATION_KEYS}
     if typed.get("data_tier") is None:
         typed.pop("data_tier", None)
-    if cfg.task.name not in TRAIN_TASKS or typed.get("simulation_subdir"):
+    if cfg.task.name not in DATA_TASKS or typed.get("simulation_subdir"):
         # A config that already holds its record passes through, as on a resume.
         return
-    dataset = OmegaConf.select(cfg, "task.train.dataset")
+    stage = "train" if cfg.task.name in TRAIN_TASKS else "eval"
+    dataset = OmegaConf.select(cfg, f"task.{stage}.dataset")
     if dataset is not None and dataset.get("data_type") == "synthetic_equilibrium":
         if no_case_file:
             raise ValueError("a synthetic stream has no dataset: it takes sim=")

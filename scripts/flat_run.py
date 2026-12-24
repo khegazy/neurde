@@ -246,7 +246,8 @@ def drop_case_block(cfg: DictConfig) -> None:
     if changes or cfg.get(NO_CASE_FILE):
         raise ValueError(f"a flat run cannot change its recorded case: {changes}")
     with open_dict(cfg):
-        for key in ("group", "id", NO_CASE_FILE):
+        # A training run rolls no forecast out.
+        for key in ("group", "id", "forecast", NO_CASE_FILE):
             cfg.pop(key, None)
 
 

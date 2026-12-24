@@ -256,7 +256,7 @@ python -m neurde.apps.train 'data=[...]' model=<model> task=train_solver \
 Build a lower-resolution tier under `paths.data_root/…/tiers/<N>/` from the full rollout:
 
 ```bash
-python -m neurde.apps.coarse_grain sim=taylor_green_vortex/Re-50k_Ma-1en1 \
+python -m neurde.apps.coarse_grain 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' \
     task=coarse_grain task.targets_spatial=[64,64]
 ```
 
@@ -276,14 +276,14 @@ The engine is CPU Dask (box mean or spectral cutoff). The task recomputes the vo
 # Local / single-rank
 bash slurm_scripts/submit_frontier.sh coarse_grain \
     --single-rank 1 --nodes 1 --time 02:00:00 --partition batch -- \
-    sim=doubly_periodic/shear_layer \
+    'data=[doubly_periodic/shear_layer]' \
     task=coarse_grain task.targets_spatial=[128,128] \
     task.scheduler=threads
 
 # Multi-rank spatial sharding (HDF5)
 bash slurm_scripts/submit_frontier.sh coarse_grain \
     --nodes 1 --gpus-per-node 4 --time 02:00:00 --partition batch -- \
-    sim=doubly_periodic/shear_layer \
+    'data=[doubly_periodic/shear_layer]' \
     task=coarse_grain task.targets_spatial=[128,128] \
     task.scheduler=mpi
 ```

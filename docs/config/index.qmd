@@ -33,11 +33,11 @@ python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' model=entropic_
     task=train_solver
 
 # Evaluate a trained solver (an eval names the weights it scores)
-python -m neurde.apps.eval sim=doubly_periodic/shear_layer \
+python -m neurde.apps.eval 'data=[doubly_periodic/shear_layer]' \
     weights.solver=outputs/doubly_periodic/shear_layer/train_solver/<job>
 
 # Build a lower-resolution tier from an existing rollout
-python -m neurde.apps.coarse_grain sim=taylor_green_vortex/Re-50k_Ma-1en1 \
+python -m neurde.apps.coarse_grain 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' \
     task=coarse_grain task.targets_spatial=[64,64]
 
 # Pre-flight sanity check before submitting to SLURM
@@ -128,7 +128,7 @@ simulations/
 
 `sim=acoustic/mvp` resolves to `simulations/acoustic/mvp.yaml`. The `simulations/` prefix is implicit. The main finite-volume case of a benchmark is `sim=<benchmark>/default`, which resolves to `simulations/<benchmark>/default.yaml`. Other finite-volume cases have names of their own, such as `sod/finite_volume_3d`.
 
-A case YAML names what it runs on. Its `defaults:` list selects the physics, lattice, collision, boundary conditions, I/O and forecast presets, and the case states its own identity, grid and initial conditions. The recipe of the task (`configs/task/<task>/`) sets what the task trains with (loop, loss, dataloader). The model (`models/`) is the learned part. A case with no `defaults:` and every value written out is equally valid (see [Authoring configs](../tutorials/authoring-configs.qmd)).
+A case YAML names what it runs on. Its `defaults:` list selects the physics, lattice, collision, boundary conditions and I/O presets, and the case states its own identity, grid and initial conditions. The recipe of the task (`configs/task/<task>/`) sets what the task trains with (loop, loss, dataloader). The model (`models/`) is the learned part. A case with no `defaults:` and every value written out is equally valid (see [Authoring configs](../tutorials/authoring-configs.qmd)).
 
 ## Root config anatomy
 
@@ -204,7 +204,6 @@ defaults:
   - /physics: acoustic
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: default
 equilibrium_closure:
   F: polynomial
 id: mvp
@@ -237,7 +236,7 @@ The `defaults:` entries use the package-override syntax of Hydra to place groups
 - `equilibrium_closure: {F: polynomial}` is the numeric closure of population `F`. It is its `type` alone. A closure with an option is a mapping (`F: {type: levermore, atol: 1.0e-8}`), and the command line spells it `equilibrium_closure.F=polynomial`.
 - **The learned part is not in the case.** A case holds the numerics that generate its data (`equilibrium_closure` and the numeric `collision`). The learned closures and the learned collision are a **model** (`models/<name>.yaml`), chosen with `model=<name>` (see "Models" below).
 - **Dataloaders are not in the case.** The loader of a task (batch size, split, temporal behaviour) is part of its recipe. Each `task/<option>` file selects a preset from `configs/dataloader/` (`learned_closure_neurde`, `solver_neurde`, `collision_neurde`, `eval_neurde`, `learned_closure_synthetic`) as its `dataset:`. `recipe=synthetic` swaps the learned closure loader for the synthetic stream. The **field keys** (`input_dists`, `target_dists`, `input_observables`, ...) come from the physics, the model and the task (`derived_field_keys` in `task_recipe.py`). The inputs are the populations of the physics and every observable. The targets are the equilibrium of each closure the model learns (`Geq` for `learned_closure_mlp_g`, only the `task.population` for a closure task). For a collision task the targets are the mesoscopic variables that its collision gives the carrier and the rollout records (those its class declares with `record=True` in `variables`, such as the stability scale `entropic_scale`); `task.<train|eval>.dataset.target_mesoscopic=[...]` chooses others. The task reads the populations that its collision declares (`Feq` for a `neq` input). A numeric collision evaluated alone also reads the recorded viscous time of the mass population (`viscous_time_F`), from which it takes its relaxation time. A solver run whose model learns a collision also scores the scale. It scores it against the scale that the numeric collision of the case recorded, so there is no second `mse` on the fields. A case writes none of the field keys. The keys that the recipe writes win per key over the derived ones. The command line (`task.train.dataset.*`) wins over both. Mid-train validation uses the **same** train `batch_size`, unless you set `launch.eval_batch_size` (null keeps the train batch). The `dataset.batch_size` of the eval recipe applies only to `eval_*` tasks, not to mid-train validation.
-- `/forecast: …` presets (for example `default` and `doubly_periodic`) supply the rollout eval horizons (`times` with `start` / `pred_lengths`). The horizons are step counts that depend on the rollout, so they are the choice of the case (`forecast=short` on the command line). Compose moves them into `task.eval.forecast` for the solver evals. A horizon can extend past the length of the eval HDF5. The solver then rolls open-loop and writes `pred_*` only for those steps, with no targets and no supervised error panels.
+- `forecast=…` presets (for example `default` and `doubly_periodic`) supply the rollout eval horizons (`times` with `start` / `pred_lengths`). How far to roll out is a choice of the run and not of the simulation: an eval takes `default`, and `forecast=short` picks another. Compose moves them into `task.eval.forecast` for the solver evals. A horizon can extend past the length of the eval HDF5. The solver then rolls open-loop and writes `pred_*` only for those steps, with no targets and no supervised error panels.
 - `/sampling: …` presets (for example `compressible_macroscopic`) say how `recipe=synthetic` draws its random fields (`generation_mode` and the draws). `sampling=mhd_meso` on the command line chooses another. Compose lays the preset under `task.train.dataset`, with the grid as the spatial shape.
 - The pointwise snapshots of `eval` with `target=collision` (`evaluate.times`) belong to its recipe (`configs/task/eval_collision/default.yaml`). `task.eval.evaluate.times=[...]` picks others. The variables they compare (`evaluate.mesoscopic`) default to the dataset's `target_mesoscopic`, the variables that the evaluated collision records.
 
@@ -317,7 +316,7 @@ For `eval` with `target=collision`, compose uses the deploy stack (the model lai
 
 ```bash
 python -m neurde.apps.eval \
-    sim=doubly_periodic/shear_layer task=eval task.target=collision \
+    'data=[doubly_periodic/shear_layer]' task=eval task.target=collision \
     weights.collision=outputs/doubly_periodic/shear_layer/train_component/<job> \
     task.eval.evaluate.times=[500,1000]
 ```
@@ -533,7 +532,7 @@ It checks directory and file existence and basic grid consistency, and it prompt
 python -m neurde.apps.simulate sim=taylor_green_vortex/Re-50k_Ma-1en1
 
 # 2. (Optional) Build a coarse tier for faster training
-python -m neurde.apps.coarse_grain sim=taylor_green_vortex/Re-50k_Ma-1en1 \
+python -m neurde.apps.coarse_grain 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' \
     task=coarse_grain task.targets_spatial=[64,64]
 # SLURM: --single-rank 1; see config-run.qmd#coarse-graining
 
@@ -542,7 +541,7 @@ python -m neurde.apps.train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=en
     task=train_solver data_tier=64
 
 # 4. Evaluate (names the weights that it scores)
-python -m neurde.apps.eval sim=taylor_green_vortex/Re-50k_Ma-1en1 \
+python -m neurde.apps.eval 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' \
     weights.solver=outputs/taylor_green_vortex/Re-50k_Ma-1en1/train_solver/<job>
 ```
 

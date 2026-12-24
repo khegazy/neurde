@@ -51,21 +51,25 @@ def render_override(key: str, value: object) -> str:
     return f"{key}={_flow_scalar(value)}"
 
 
-def name_datasets_of_training(overrides: Sequence[str]) -> list[str]:
+def name_datasets(overrides: Sequence[str]) -> list[str]:
     """
-    Spell the case of a training trial as the dataset it reads (``data=[...]``).
+    Spell the simulation of a trial as the dataset it reads (``data=[...]``).
 
-    A campaign names each problem by its case. A training run takes no ``sim=``, except
-    a synthetic stream, which has no dataset.
+    A campaign names each problem by its simulation. A task that reads data takes no
+    ``sim=``, except a synthetic stream, which has no dataset.
 
     Args:
         overrides: The overrides of one trial.
 
     Returns:
-        The overrides, with ``sim=X`` as ``data=[X]`` for a training task.
+        The overrides, with ``sim=X`` as ``data=[X]`` for a task that reads data.
     """
-    trains = any(item.lstrip("+").startswith("task=train") for item in overrides)
-    if not trains or any("synthetic" in item for item in overrides):
+    tasks = [
+        item.partition("=")[2] for item in overrides if item.lstrip("+")[:5] == "task="
+    ]
+    # Hydra takes the last ``task=``.
+    reads = bool(tasks) and tasks[-1].startswith(("train", "eval", "coarse_grain"))
+    if not reads or any("synthetic" in item for item in overrides):
         return list(overrides)
     # A point that names its datasets exactly keeps them.
     named = any(item.lstrip("+").startswith("data=") for item in overrides)

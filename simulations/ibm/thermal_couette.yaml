@@ -22,7 +22,6 @@ defaults:
   # Positivity clamp on F injects mass under high-Ma IBM (Λ∝ρ then runs away).
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
   # volume_forced plates: no blanked mass reservoir (closed domain OK).
   - /conservation_monitor: closed
 

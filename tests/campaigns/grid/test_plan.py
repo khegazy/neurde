@@ -272,6 +272,8 @@ def test_a_coarse_grain_point_names_the_tier_it_builds_in_the_dataset_it_reads(
         }
     )
 
+    training_data("testing/minimal", grid.fixed_overrides)
+
     manifest = plan_grid(grid, TrialRunner(grid))
 
     assert [p.tier for p in manifest.points] == ["16", "8"]
@@ -297,6 +299,8 @@ def test_a_coarse_graining_that_writes_elsewhere_is_judged_by_its_result_alone(
             "run_root": str(tmp_path / "runs"),
         }
     )
+
+    training_data("testing/minimal", grid.fixed_overrides)
 
     [point] = plan_grid(grid, TrialRunner(grid)).points
 

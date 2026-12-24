@@ -24,7 +24,6 @@ defaults:
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
   - /sampling: compressible_macroscopic
-  - /forecast: short
   # Contract/staging only — synthetic learned closure pretrain does not stream a domain;
   # periodic matches other no-preferred-boundary boxes (TGV/HIT), not the
   # cylinder Inlet+Neuman rollout case.

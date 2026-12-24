@@ -206,7 +206,7 @@ LBM training pipeline (cylinder flow):
 python -m neurde.apps.simulate sim=flow_around_objects/cylinder
 python -m neurde.apps.train    'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_component task.population=G
 python -m neurde.apps.train    'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
-python -m neurde.apps.eval     sim=flow_around_objects/cylinder task=eval
+python -m neurde.apps.eval     'data=[flow_around_objects/cylinder]' task=eval
 ```
 
 The finite-volume solver shock tube (simulate only):

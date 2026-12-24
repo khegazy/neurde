@@ -158,14 +158,14 @@ Hydra train loop knobs are step-based:
 ### Eval
 
 ```bash
-python -m neurde.apps.eval sim=<group>/<case> [eval_profile=tier_64_eval]
-python -m neurde.apps.eval sim=flow_around_objects/cylinder task=eval
+python -m neurde.apps.eval 'data=[<group>/<case>]' [eval_profile=tier_64_eval]
+python -m neurde.apps.eval 'data=[flow_around_objects/cylinder]' task=eval
 ```
 
 ### Coarse graining
 
 ```bash
-python -m neurde.apps.coarse_grain sim=<group>/<case> ...
+python -m neurde.apps.coarse_grain 'data=[<group>/<case>]' ...
 ```
 
 See [`docs/utils/coarse-graining.qmd`](docs/utils/coarse-graining.qmd). On Frontier,
@@ -237,7 +237,7 @@ bash slurm_scripts/submit_frontier.sh train --nodes 1 --time 02:00:00 --qos debu
 bash slurm_scripts/submit_perlmutter.sh simulate --nodes 1 --time 06:00:00 --qos regular -- \
   sim=<group>/<case>
 bash slurm_scripts/submit_perlmutter.sh eval --nodes 1 --time 04:00:00 --qos regular -- \
-  sim=<group>/<case> eval_profile=tier_64_eval
+  'data=[<group>/<case>]' eval_profile=tier_64_eval
 ```
 
 ### Distributed training (multi-GPU)
@@ -404,7 +404,7 @@ directories from `cfg.paths.run_dir` (default under `outputs/`). Process init:
 [neurde/io/dataset/paths.py](neurde/io/dataset/paths.py),
 [neurde/io/dataset/layout.py](neurde/io/dataset/layout.py).
 
-Eval outputs land under `<run_dir>/results/{training,evaluate,forecast}/` (see `_run_dirs` in [neurde/evaluation/eval_context.py](neurde/evaluation/eval_context.py)), with eval-type-specific filenames (`forecast_t0-*.{h5,bp}` from `cfg.io.backend`, `metric_evals_*.h5`, `evaluations.h5`). Each mode writes `hydra_eval.yaml` beside its results. Entry point: `python -m neurde.apps.eval sim=<group>/<case>`.
+Eval outputs land under `<run_dir>/results/{training,evaluate,forecast}/` (see `_run_dirs` in [neurde/evaluation/eval_context.py](neurde/evaluation/eval_context.py)), with eval-type-specific filenames (`forecast_t0-*.{h5,bp}` from `cfg.io.backend`, `metric_evals_*.h5`, `evaluations.h5`). Each mode writes `hydra_eval.yaml` beside its results. Entry point: `python -m neurde.apps.eval 'data=[<group>/<case>]'`.
 
 ### Simulation layout (Hydra)
 

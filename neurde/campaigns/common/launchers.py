@@ -26,7 +26,7 @@ from typing import Any, Protocol
 from omegaconf import OmegaConf
 
 from neurde.campaigns.common.overrides import (
-    name_datasets_of_training,
+    name_datasets,
     params_to_overrides,
 )
 from neurde.campaigns.common.results import (
@@ -228,7 +228,7 @@ class TrialRunner:
             one override for each entry of *params*.
         """
         run_dir = self.run_dir_for(trial_id)
-        return name_datasets_of_training(
+        return name_datasets(
             params_to_overrides(
                 params,
                 base_overrides=[

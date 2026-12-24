@@ -10,7 +10,6 @@ defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
   - /boundary_conditions: open_ends
 equilibrium_closure:
   G: levermore

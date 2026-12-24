@@ -240,5 +240,5 @@ class SimulationConfig(BaseModel):
         )
 
 
-SIMULATION_KEYS = frozenset(SimulationConfig.model_fields) | {"sampling", "forecast"}
+SIMULATION_KEYS = frozenset(SimulationConfig.model_fields) | {"sampling"}
 """The root keys of a composed config that describe the simulation."""

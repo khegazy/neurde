@@ -16,7 +16,7 @@ author:
 
 # Neurde Quickstart
 
-This page is a quickstart for newcomers. It shows how to install Neurde, run a case locally, submit SLURM jobs, chain or resume runs, and follow the standard train and eval pipeline. Every entry point takes **`sim=<group>/<case_id>`**. For example, use `sim=acoustic/mvp` or `sim=flow_around_objects/cylinder`, and use `sim=sod/default` for the finite-volume solver. For how Hydra configs compose, see **[Neurde Configuration](../config/index.qmd)**. For where your own config goes, see **[Authoring configs](authoring-configs.qmd)**. For multi-run sweeps and scaling campaigns, see **[Hyperparameter Sweeps](../campaigns/sweeps.qmd)** and **[Scaling Campaigns](../campaigns/scaling.qmd)**.
+This page is a quickstart for newcomers. It shows how to install Neurde, run a case locally, submit SLURM jobs, chain or resume runs, and follow the standard train and eval pipeline. A run that makes data takes **`sim=<group>/<case_id>`**, and a run that reads data (train, eval, coarse graining) takes **`data=[<group>/<case_id>]`**. For example, use `sim=acoustic/mvp` or `sim=flow_around_objects/cylinder`, and use `sim=sod/default` for the finite-volume solver. For how Hydra configs compose, see **[Neurde Configuration](../config/index.qmd)**. For where your own config goes, see **[Authoring configs](authoring-configs.qmd)**. For multi-run sweeps and scaling campaigns, see **[Hyperparameter Sweeps](../campaigns/sweeps.qmd)** and **[Scaling Campaigns](../campaigns/scaling.qmd)**.
 
 ## Install
 
@@ -156,7 +156,7 @@ Example: a Taylor–Green vortex with a numeric `F` closure and a learned collis
 python -m neurde.apps.simulate sim=taylor_green_vortex/Re-50k_Ma-1en1
 
 # 2. Optional coarse tier
-python -m neurde.apps.coarse_grain sim=taylor_green_vortex/Re-50k_Ma-1en1 \
+python -m neurde.apps.coarse_grain 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' \
     task=coarse_grain task.targets_spatial=[64,64]
 # On SLURM: always --single-rank 1 (not multi-rank srun). See config-run.qmd#coarse-graining.
 
@@ -170,7 +170,7 @@ python -m neurde.apps.train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=en
     weights.collision=outputs/taylor_green_vortex/Re-50k_Ma-1en1/train_component/<job>
 
 # 6. Evaluation of the trained solver
-python -m neurde.apps.eval sim=taylor_green_vortex/Re-50k_Ma-1en1 \
+python -m neurde.apps.eval 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' \
     task=eval data_tier=64 \
     weights.solver=outputs/taylor_green_vortex/Re-50k_Ma-1en1/train_solver/<job>
 ```
@@ -237,12 +237,12 @@ A task is the file `configs/task/<task>.yaml`, which holds its name and options.
 
 ```bash
 # Solver eval (default task)
-python -m neurde.apps.eval sim=flow_around_objects/cylinder task=eval \
+python -m neurde.apps.eval 'data=[flow_around_objects/cylinder]' task=eval \
     weights.solver=outputs/flow_around_objects/cylinder/train_solver/<job>
 
 # Collision pointwise eval (snapshots from task/eval_collision; task.eval.evaluate.times=[...] overrides)
 python -m neurde.apps.eval \
-    sim=doubly_periodic/shear_layer task=eval task.target=collision \
+    'data=[doubly_periodic/shear_layer]' task=eval task.target=collision \
     weights.collision=outputs/doubly_periodic/shear_layer/train_component/<job>
 
 # Surrogate (FNO) training (separate benchmark path; often swept — see sweeps.qmd)
@@ -254,7 +254,7 @@ python -m neurde.apps.train 'data=[acoustic/mvp]' task=train_surrogate solver=su
 For a **numeric baseline**, which has no learned weights and uses `equilibrium_closure` / `collision`:
 
 ```bash
-python -m neurde.apps.eval sim=flow_around_objects/cylinder task=eval
+python -m neurde.apps.eval 'data=[flow_around_objects/cylinder]' task=eval
 ```
 
 See [Training and evaluation — Numerical eval](../config/training.qmd#numerical-eval).
@@ -290,7 +290,7 @@ bash slurm_scripts/submit_frontier.sh train \
 # Frontier — coarse-grain (CPU Dask; --single-rank 1 unless scheduler=mpi)
 bash slurm_scripts/submit_frontier.sh coarse_grain \
     --single-rank 1 --nodes 1 --time 02:00:00 --partition batch -- \
-    sim=taylor_green_vortex/Re-50k_Ma-1en1 \
+    'data=[taylor_green_vortex/Re-50k_Ma-1en1]' \
     task=coarse_grain task.targets_spatial=[64,64] \
     task.scheduler=threads
 ```
@@ -416,15 +416,15 @@ python -m neurde.runtime.slurm.chain pipeline \
     --machine perlmutter --nodes 1 --time 12:00:00 --qos regular \
     --dry-run \
     -- \
-    app=simulate sim=taylor_green_vortex/Re-50k_Ma-1en1 \
+    app=simulate 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' \
     --- \
-    app=coarse_grain sim=taylor_green_vortex/Re-50k_Ma-1en1 \
+    app=coarse_grain 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' \
         task=coarse_grain task.targets_spatial=[64,64] \
     --- \
     app=train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=entropic_deq \
         task=train_solver data_tier=64 \
     --- \
-    app=eval sim=taylor_green_vortex/Re-50k_Ma-1en1 \
+    app=eval 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' \
         task=eval data_tier=64
 ```
 
@@ -475,10 +475,10 @@ python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_
     weights.G=outputs/flow_around_objects/cylinder/train_component/<job>
 
 # Evaluate solver or collision after training
-python -m neurde.apps.eval sim=flow_around_objects/cylinder task=eval \
+python -m neurde.apps.eval 'data=[flow_around_objects/cylinder]' task=eval \
     weights.solver=outputs/flow_around_objects/cylinder/train_solver/<job>
 python -m neurde.apps.eval \
-    sim=doubly_periodic/shear_layer task=eval task.target=collision \
+    'data=[doubly_periodic/shear_layer]' task=eval task.target=collision \
     weights.collision=outputs/doubly_periodic/shear_layer/train_component/<job>
 ```
 
@@ -535,7 +535,7 @@ bash slurm_scripts/submit_perlmutter.sh simulate --nodes 1 --time 04:00:00 --qos
 **Eval with explicit checkpoint:**
 
 ```bash
-python -m neurde.apps.eval sim=flow_around_objects/cylinder \
+python -m neurde.apps.eval 'data=[flow_around_objects/cylinder]' \
     weights.solver=outputs/flow_around_objects/cylinder/train_solver/job_…
 ```
 

@@ -794,8 +794,10 @@ def test_a_diagnostics_list_on_the_command_line_beats_the_recipe() -> None:
     assert present(eval_task(run_cfg).eval.forecast).diagnostics == ["speed_max"]
 
 
-def test_a_case_with_no_forecast_gets_no_diagnostics() -> None:
-    run_cfg = compose_case("testing/finite_volume_raw_sod", task="eval_solver")
+def test_an_eval_with_no_forecast_gets_no_diagnostics() -> None:
+    run_cfg = compose_case(
+        "testing/finite_volume_raw_sod", ["~forecast"], task="eval_solver"
+    )
     assert eval_task(run_cfg).eval.forecast is None
 
 

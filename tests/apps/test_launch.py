@@ -439,7 +439,11 @@ def test_an_app_without_a_result_of_its_own_reports_completed_or_failed(
     tmp_path: Path,
 ) -> None:
     run_cfg = compose_run_config(
-        [CASE, "task=coarse_grain", f"paths.run_dir={tmp_path}"]
+        [
+            *training_data("testing/minimal"),
+            "task=coarse_grain",
+            f"paths.run_dir={tmp_path}",
+        ]
     )
 
     write_app_result(run_cfg, started=time.perf_counter() - 2.0)
@@ -460,7 +464,11 @@ def test_an_app_that_a_shutdown_stopped_reports_interrupted_and_a_failure_wins(
     tmp_path: Path,
 ) -> None:
     run_cfg = compose_run_config(
-        [CASE, "task=coarse_grain", f"paths.run_dir={tmp_path}"]
+        [
+            *training_data("testing/minimal"),
+            "task=coarse_grain",
+            f"paths.run_dir={tmp_path}",
+        ]
     )
 
     write_app_result(run_cfg, started=time.perf_counter(), interrupted=True)
@@ -511,12 +519,21 @@ def test_only_the_master_rank_reports_and_a_run_with_no_directory_reports_nothin
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     placed = tmp_path / "placed"
-    run_cfg = compose_run_config([CASE, "task=coarse_grain", f"paths.run_dir={placed}"])
+    run_cfg = compose_run_config(
+        [
+            *training_data("testing/minimal"),
+            "task=coarse_grain",
+            f"paths.run_dir={placed}",
+        ]
+    )
     worker = make_process_config(is_master=False, is_distributed=True)
 
     write_app_result(run_cfg, started=0.0, process_config=worker)
     assert not placed.exists()
 
     monkeypatch.chdir(tmp_path)
-    write_app_result(compose_run_config([CASE, "task=coarse_grain"]), started=0.0)
+    write_app_result(
+        compose_run_config([*training_data("testing/minimal"), "task=coarse_grain"]),
+        started=0.0,
+    )
     assert not list(tmp_path.rglob("run_result.json"))

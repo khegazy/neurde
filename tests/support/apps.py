@@ -60,7 +60,12 @@ def launch_app(
             f"neurde.apps.{app}",
             (
                 f"data=[{case}]"
-                if any(o.lstrip("+").startswith("task=train") for o in overrides)
+                if any(
+                    o.lstrip("+").startswith(
+                        ("task=train", "task=eval", "task=coarse_grain")
+                    )
+                    for o in overrides
+                )
                 and not any("synthetic" in o for o in overrides)
                 else f"sim={case}"
             ),

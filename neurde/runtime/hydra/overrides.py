@@ -62,7 +62,6 @@ CASE_OWNED_GROUPS = frozenset(
         "conservation_monitor",
         "boundary_conditions",
         "sampling",
-        "forecast",
     }
 )
 """

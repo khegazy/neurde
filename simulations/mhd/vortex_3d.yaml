@@ -9,7 +9,6 @@ defaults:
   - /physics: mhd
   - /collision: bgk/bgk
   - /lattice: d3q27
-  - /forecast: short
 equilibrium_closure:
   F: mhd_f
   Gmag: mhd_g

@@ -16,7 +16,6 @@ defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: entropic/numeric/newton
   - /lattice: d2q9
-  - /forecast: doubly_periodic
 id: shear_layer
 group: doubly_periodic
 features: [turbulence]
