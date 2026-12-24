@@ -101,10 +101,9 @@ def test_an_entry_can_name_the_dataset_directory(root: Path) -> None:
 def test_what_is_typed_under_case_goes_on_top_of_every_record(root: Path) -> None:
     run_cfg = _mixed(root, [RE_1K, RE_5K], "case.discretization.temporal.grid=2")
 
-    (member,) = _train_dataset(run_cfg).mixture
+    (other,) = run_cfg.other_simulations
     assert run_cfg.case.discretization.temporal.grid == 2
-    assert member.case_config is not None
-    assert member.case_config["discretization"]["temporal"]["grid"] == 2
+    assert other.discretization.temporal.grid == 2
 
 
 def test_the_run_records_what_the_models_networks_read_that_a_rollout_lacks(

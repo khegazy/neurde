@@ -101,6 +101,9 @@ class SolverRunConfig(BaseModel):
     runtime_control: RuntimeControlConfig | None = None
     # The learned closures and the collision of a deployed run: ``model=<name>``.
     model: ModelConfig | None = None
+    # The simulations of the further entries of ``data``, in their order, which compose
+    # fills. ``case`` is that of the first entry.
+    other_simulations: list[CaseConfig] = Field(default_factory=list)
     # Where the learned components of the run start from, by component: ``solver`` (the
     # whole solver, or the surrogate), the population label of a closure, or
     # ``collision``. Each is a checkpoint file or a training run, which compose names by

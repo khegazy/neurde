@@ -304,8 +304,6 @@ class MixtureMember(BaseModel):
     # The member's own lattice block. Its closure, and what its samples omit, are built
     # on it. ``None`` takes the run's.
     lattice_config: dict[str, Any] | None = None
-    # The member's whole case block, which its solver is built from in solver training.
-    case_config: dict[str, Any] | None = None
     # The member's own horizon, in recorded frames after the input frame. ``None`` takes
     # the run's ``pred_length``. A surrogate that learns the jump length trains on the
     # same rollout once for each jump: a member for each length, with one target each.

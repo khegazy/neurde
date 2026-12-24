@@ -101,7 +101,8 @@ def with_members(
         members: The runs of the other cases.
 
     Returns:
-        A deep copy of ``run_cfg`` whose training dataset lists the members as its mixture.
+        A deep copy of ``run_cfg`` that holds the members' simulations and whose training
+        dataset lists them as its mixture.
 
     Raises:
         ValueError: If a member differs from ``run_cfg`` in what the cases must share.
@@ -137,8 +138,8 @@ def with_members(
             simulation=str(member.case.simulation_subdir),
             physics_config=to_plain_value(member.case.physics),
             lattice_config=to_plain_value(member.case.lattice),
-            case_config=to_plain_value(member.case),
         )
         for member in members
     ]
+    mixed.other_simulations = [member.case.model_copy(deep=True) for member in members]
     return mixed

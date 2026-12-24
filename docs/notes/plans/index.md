@@ -12,6 +12,7 @@ Designs not built, or not all built. A note becomes a regular doc when it is bui
 | [The warm-start regions belong to the maximum-entropy closures](maxent_warm_starts_on_the_maxent_closures.md)                                             | closures      | deferred | 2026-11-11 |
 | [The analytic seed as a physical stress](analytic_seed_as_a_physical_stress.md)                                                                           | config        | open     | 2026-12-01 |
 | [Generalize the HIT and TGV initial conditions to the compressible physics](compressible_hit_tgv_initial_conditions.md)                                   | config        | open     | 2026-11-04 |
+| [Replace the `case` slot with simulations](simulation_config_in_place_of_case.md)                                                                         | config        | open     | 2026-12-23 |
 | [Coarse-graining: rectangular / 3D grids and temporal `auto`](coarse_grain_anisotropic_tiers.md)                                                          | data          | deferred | 2026-08-14 |
 | [DUGKS compressible forcing follow-ups](dugks_compressible_forcing_followups.md)                                                                          | dugks         | open     | 2026-09-16 |
 | [DUGKS addresses its populations by name](dugks_fg_population_contract.md)                                                                                | dugks         | partial  | 2026-09-22 |

@@ -5090,18 +5090,6 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
-      "case_config": {
-       "anyOf": [
-        {
-         "additionalProperties": true,
-         "type": "object"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
       "lattice_config": {
        "anyOf": [
         {
@@ -7188,6 +7176,12 @@
       "batch"
      ],
      "type": "string"
+    },
+    "other_simulations": {
+     "items": {
+      "$ref": "#/$defs/CaseConfig"
+     },
+     "type": "array"
     },
     "paths": {
      "$ref": "#/$defs/PathsConfig"
@@ -10844,6 +10838,12 @@
       "batch"
      ],
      "type": "string"
+    },
+    "other_simulations": {
+     "items": {
+      "$ref": "#/$defs/CaseConfig"
+     },
+     "type": "array"
     },
     "precision": {
      "$ref": "#/$defs/PrecisionConfig"

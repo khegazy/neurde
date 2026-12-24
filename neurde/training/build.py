@@ -26,9 +26,6 @@ from neurde.checkpoints.files import (
 )
 from neurde.checkpoints.site import CheckpointSite
 from neurde.checkpoints.store import CheckpointStore
-from neurde.config.case_models import CaseConfig
-from neurde.config.common.lattice import LatticeConfig
-from neurde.config.tagged_unions import validate_physics_config
 from neurde.context.reload import Reload
 from neurde.data.dataset_kwargs import enrich_dataset_kwargs
 from neurde.data.loading import get_data
@@ -107,19 +104,27 @@ def _case_models(
 
     Returns:
         The models, or none for a run that trains on one case or trains another part.
+
+    Raises:
+        ValueError: If the dataset block lists a mixture that ``data`` did not fill.
     """
     mixture = ctx.train_config.dataset.mixture
     if not mixture or ctx.model_type not in ("learned_closure", "solver"):
         return CaseModels()
+    simulations = ctx.run_cfg.other_simulations
+    if len(simulations) != len(mixture):
+        raise ValueError(
+            "a model is built for each simulation of a mixture: name the datasets "
+            "with data=[...], not in task.train.dataset.mixture"
+        )
     assert isinstance(model, LearnedEquilibrium | BaseSolver)
     assert isinstance(train_dataset, MixtureDataset)
     others = []
-    for member, data in zip(mixture, train_dataset.members[1:], strict=True):
+    for simulation, data in zip(simulations, train_dataset.members[1:], strict=True):
+        run_cfg = ctx.run_cfg.model_copy(update={"case": simulation})
         if ctx.model_type == "solver":
             built = build_solver(
-                ctx.run_cfg.model_copy(
-                    update={"case": CaseConfig.model_validate(member.case_config)}
-                ),
+                run_cfg,
                 discretization=data.discretization,
                 reload=reload,
                 process_config=ctx.process_config,
@@ -127,16 +132,9 @@ def _case_models(
                 site=site,
             )
         else:
-            update: dict[str, object] = {
-                "physics": validate_physics_config(member.physics_config)
-            }
-            if member.lattice_config is not None:
-                update["lattice"] = LatticeConfig.model_validate(member.lattice_config)
             built = get_model(
                 "learned_closure",
-                ctx.run_cfg.model_copy(
-                    update={"case": ctx.run_cfg.case.model_copy(update=update)}
-                ),
+                run_cfg,
                 population=ctx.population,
                 discretization=discretization,
                 reload=reload,
