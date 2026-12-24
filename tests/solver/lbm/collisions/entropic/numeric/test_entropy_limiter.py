@@ -9,17 +9,18 @@ from __future__ import annotations
 import pytest
 import torch
 from neurde.fields import Fields
+from neurde.solver.lbm.collisions.entropic.numeric.entropy_limiter import EntropyLimiter
 from tests.support.lbm import lbm_solver
 from tests.support.sensor_fields import TAU, N, carrier, field
-from tests.support.solvers import fresh_solver_for, stabilizer_for
+from tests.support.solvers import fresh_solver_for, standalone_collision_for
 
 
-def stabilizer_model(block: str):
+def limiter_collision(block: str):
     """The model *block* configures on a box with open faces."""
-    model = stabilizer_for(
+    model = standalone_collision_for(
         "testing/minimal_compressible",
-        "++case.collision.stabilizer=null",
-        f"++case.collision.stabilizer={block}",
+        "++case.collision=null",
+        f"++case.collision={block}",
         task="simulate",
         grid=(N, N),
     )
@@ -29,13 +30,13 @@ def stabilizer_model(block: str):
 
 def applied_time_scale(fields: Fields) -> torch.Tensor:
     """The time the collision relaxes at: ``2 tau / scale``."""
-    return 2.0 * fields.mesoscopic["time_scale"] / fields.mesoscopic["stability_scale"]
+    return 2.0 * fields.mesoscopic["time_scale"] / fields.mesoscopic["entropic_scale"]
 
 
 def limiter(mode: str, **params: object):
     body = ", ".join(f"{key}: {value}" for key, value in params.items())
-    return stabilizer_model(
-        f"{{type: entropy_limiter, mode: {mode}, input_dists: [F, Feq], {body}}}"
+    return limiter_collision(
+        f"{{type: entropic, method: entropy_limiter, mode: {mode}, input_dists: [F, Feq], {body}}}"
     )
 
 
@@ -119,22 +120,24 @@ def test_smooth_damps_more_the_further_a_cell_is_from_equilibrium() -> None:
     ],
     ids=["periodic", "open_x"],
 )
-def test_the_stabilizer_is_told_which_axes_of_the_domain_wrap(
+def test_the_limiter_is_told_which_axes_of_the_domain_wrap(
     overrides: tuple[str, ...], periodic: tuple[bool, ...]
 ) -> None:
     """A model that reads a cell's neighbours (the limiter's median) wraps or stops at
-    the domain's faces as the case's boundary conditions say; the collision hands it
+    the domain's faces as the case's boundary conditions say; the solver hands it
     that."""
-    block = "{type: entropy_limiter, mode: trim, input_dists: [F, Feq]}"
+    block = (
+        "{type: entropic, method: entropy_limiter, mode: trim, input_dists: [F, Feq]}"
+    )
     solver = lbm_solver(
         fresh_solver_for(
             "testing/minimal_compressible",
-            "++case.collision.stabilizer=null",
-            f"++case.collision.stabilizer={block}",
+            "++case.collision=null",
+            f"++case.collision={block}",
             *overrides,
         )
     )
 
-    assert solver.collision is not None
-    assert solver.collision.stabilizer is not None
-    assert solver.collision.stabilizer.periodic == periodic
+    collision = solver.collision
+    assert isinstance(collision, EntropyLimiter)
+    assert collision.periodic == periodic

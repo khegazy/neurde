@@ -1,0 +1,13 @@
+# Learned relaxation rate: a convolutional net predicts the log of the viscosity ratio in
+# every cell, tau = 1/2 + (tau_0 - 1/2) exp(net), and the collision relaxes as BGK does at
+# the rate 1 / tau. net = 0 is the physical tau_0.
+#
+# Forward inputs: declare on the model's ``collision`` block (``models/<name>.yaml``).
+#
+# Selected via: defaults: [/collision@collision: learned_relaxation_rate/tau_net]
+type: learned_relaxation_rate
+method: tau_net
+layer_widths: [-1, 32, 32, 1]
+kernel_size: 3
+activation: gelu
+log_clamp: 15.0

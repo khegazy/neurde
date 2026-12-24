@@ -81,13 +81,13 @@ def get_reference_plot_state(
     """
     from neurde.equilibrium_closures.base_equilibrium import BaseEquilibrium
     from neurde.solver.base import KineticSolver
-    from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
+    from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 
     core = solver_of(model)
     if isinstance(core, KineticSolver):
         reference = core.physics.physics_parameters.reference.as_mapping()
         parameters = core.physics.physics_parameters.as_mapping()
-    elif isinstance(core, (BaseEquilibrium, BaseStabilizer)):
+    elif isinstance(core, (BaseEquilibrium, BaseCollision)):
         reference = {}
         parameters = core.physics_parameters
     else:
@@ -145,7 +145,7 @@ def get_plot_style(label: str, model: PlotModel) -> PlotStyle:
         eq_label = f"{label}eq'"
         return PlotStyle(offset=offset, label=eq_label, symmetric=True)
 
-    if label == "stability_scale":
+    if label == "entropic_scale":
         return PlotStyle(offset=None, label="α", symmetric=is_signed(label))
 
     return PlotStyle(offset=None, label=label, symmetric=is_signed(label))

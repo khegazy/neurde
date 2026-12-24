@@ -4,8 +4,8 @@
 The registry of effective-viscosity closures and the decorator that fills it.
 
 The file holds ``EFFECTIVE_VISCOSITY_REGISTRY`` and ``register_effective_viscosity``,
-which a closure uses to register by name. The package factory, ``bruggeman`` and
-``tau_net`` import it. It is separate from the closures because they import it.
+which a closure uses to register by name. The package factory and ``bruggeman`` import
+it. It is separate from the closures because they import it.
 ``plugins.py`` imports the closures when the package is imported.
 """
 

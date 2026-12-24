@@ -1,0 +1,15 @@
+# U-Net collision — encoder-decoder with skip connections.
+#
+# Forward inputs: declare on the model's ``collision`` block (``models/<name>.yaml``).
+#
+# Selected via: defaults: [/collision@collision: entropic/learned/unet]
+type: entropic
+method: unet
+in_channels: -1
+features:
+  - 32
+  - 64
+  - 128
+  - 256
+alpha_min: 1.0
+alpha_max: 3.0

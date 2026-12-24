@@ -36,6 +36,9 @@ from neurde.solver.lbm.boundaries.domain.wall import Wall
 from neurde.solver.lbm.collisions.bgk.bgk import BGK
 from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.kbc.kbc import KBC
+from neurde.solver.lbm.collisions.learned_relaxation_rate.learned_relaxation_rate import (
+    LearnedRelaxationRate,
+)
 from neurde.solver.lbm.collisions.mrt.mrt import MRT
 
 if TYPE_CHECKING:
@@ -174,17 +177,18 @@ def _build_multipole_forcing(
     Build the multipole law under the gates of its derivation.
 
     The Chapman-Enskog derivation of [@Xiao2025] is for BGK relaxation. The collision
-    reports that relaxation per cell (``time_scale``), so the collision must be a BGK or an
-    entropic BGK. The sources are placed on the global grid and differenced on the local
+    reports that relaxation per cell (``time_scale``), so the collision must be a BGK, an
+    entropic BGK or a learned relaxation rate. The sources are placed on the global grid and differenced on the local
     tile, so the run must have one rank.
 
     Returns:
         The bound multipole law.
     """
-    if not isinstance(solver.collision, (BGK, EntropicBGK)):
+    if not isinstance(solver.collision, (BGK, EntropicBGK, LearnedRelaxationRate)):
         raise NotImplementedError(
-            "multipole_sources forcing supports BGK and entropic BGK collisions: the "
-            "source prefactor (1 - 1/2 tau) needs the time scale of a BGK step."
+            "multipole_sources forcing supports BGK, entropic BGK and learned relaxation "
+            "rate collisions: the source prefactor (1 - 1/2 tau) needs the time scale of "
+            "a BGK step."
         )
     if solver.context.layout.enabled:
         raise NotImplementedError(
@@ -266,11 +270,16 @@ def build_forcing_term(
     forcing_term = _bound_forcing_law(solver, physics_config)
     _validate_forcing_distributed(solver, path=path)
 
-    permitted_collision = (BGK, EntropicBGK, MRT, KBC) if path == "weak_fluid" else BGK
+    permitted_collision = (
+        (BGK, EntropicBGK, MRT, KBC, LearnedRelaxationRate)
+        if path == "weak_fluid"
+        else (BGK, LearnedRelaxationRate)
+    )
     if not isinstance(solver.collision, permitted_collision):
         raise NotImplementedError(
-            "forcing_term supports BGK, entropic BGK, MRT and KBC on the weak-fluid "
-            "path, and BGK on shallow water and 2D MHD."
+            "forcing_term supports BGK, entropic BGK, MRT, KBC and the learned "
+            "relaxation rate on the weak-fluid path, and BGK and the learned relaxation "
+            "rate on shallow water and 2D MHD."
         )
     if solver.normalization_type == "batch":
         raise NotImplementedError(

@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Training-time field visualization: the closure and stabilizer pretrain snapshots.
+Training-time field visualization: the closure and collision pretrain snapshots.
 
 A snapshot plots the prediction of the model in training next to its target for one
 validation sample. This module slices the two into plottable arrays and draws them. It
@@ -119,22 +119,22 @@ def default_training_viz_variables(
     """
     Return the default snapshot fields from the train dataset for a model type.
 
-    A stabilizer plots the keys of ``target_mesoscopic`` when the dataset has some, and
-    ``stability_scale`` otherwise. Any other type plots the entries of ``target_dists``.
+    A collision plots the keys of ``target_mesoscopic`` when the dataset has some, and
+    ``entropic_scale`` otherwise. Any other type plots the entries of ``target_dists``.
 
     Args:
         dataset: The supervised training dataset.
-        model_type: The type of the model in training. ``"stabilizer"`` selects the
+        model_type: The type of the model in training. ``"collision"`` selects the
             mesoscopic targets.
 
     Returns:
         The field keys.
     """
-    if model_type == "stabilizer":
+    if model_type == "collision":
         meso = getattr(dataset, "target_mesoscopic", None) or {}
         if isinstance(meso, dict) and meso:
             return list(meso.keys())
-        return ["stability_scale"]
+        return ["entropic_scale"]
     dists = getattr(dataset, "target_dists", None) or {}
     if isinstance(dists, dict):
         return list(dists.keys())
@@ -224,8 +224,8 @@ def log_training_snapshots(
     """
     Forward a fixed validation sample and log prediction, target and error plots.
 
-    The function works for learned closure (population targets) and for stabilizer
-    (``stability_scale`` mesoscopic targets). The prediction is the merge of the
+    The function works for learned closure (population targets) and for collision
+    (``entropic_scale`` mesoscopic targets). The prediction is the merge of the
     predictions that the model leaves in its fields
     (:func:`~neurde.data.sample.predictions_from_fields`). The target is
     :meth:`~neurde.data.sample.PhysicsBuckets.merge` of the sample target.

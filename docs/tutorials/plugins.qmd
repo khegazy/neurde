@@ -116,7 +116,7 @@ lookup in any registry, after its own modules. A plugin that fails to import rai
 
 A lookup that finds no class refuses the tag with one message. It lists the registered tags and names these two places, the entry point and `plugins:`.
 
-Neurde imports its own classes with their package. So these registries are full at once: surrogate models, sensors, equilibria, collisions, stabilizers, eddy closures and effective viscosities.
+Neurde imports its own classes with their package. So these registries are full at once: surrogate models, sensors, equilibria, collisions, eddy closures and effective viscosities.
 
 Five registries fill at the first lookup. They are the solvers, the physics classes, the forcing laws, the finite-volume faces and the metric terms. Their package cannot import its classes without an import cycle. A lookup such as `get_solver_class`, `get_physics_class` or `forcing_law_class` fills them. A script that reads one of the four directly first calls `ensure_package_plugins("neurde.solver")` from `neurde.config.plugins`. The argument for the others is `neurde.physics_schemes`, `neurde.forcing`, `neurde.solver.finite_volume.boundaries` or `neurde.evaluation.metrics`.
 
@@ -130,8 +130,7 @@ its module has a recipe that a test runs, under "Extend it".
 | Physics                                        | `register_physics`, `register_grid_optimizer`                                                                        | `PHYSICS_CONFIGS`              | [Physics](../api/physics.qmd#extend-it)               |
 | Numeric equilibrium closure                    | `register_equilibrium`                                                                                               | `CLOSURE_CONFIGS`              | [Closures](../api/closures.qmd#extend-it)             |
 | Learned equilibrium method and renormalization | `register_equilibrium_method`, `register_equilibrium_renormalization`, `register_vector_equilibrium_renormalization` | `METHOD_CONFIGS`               | [Closures](../api/closures.qmd#extend-it)             |
-| Collision                                      | `register_collision`                                                                                                 | `COLLISION_CONFIGS`            | [Collisions](../api/collisions.qmd#extend-it)         |
-| Stabilizer                                | `register_stabilizer`                                                                                                 | `STABILIZER_CONFIGS`            | [Collisions](../api/collisions.qmd#extend-it)         |
+| Collision, or a method of one (realization)   | `register_collision`                                                                                                 | `COLLISION_CONFIGS`            | [Collisions](../api/collisions.qmd#extend-it)         |
 | Forcing law                                    | `register_forcing`                                                                                                   | `FORCING_CONFIGS`              | [Forcing](../api/forcing.qmd#extend-it)               |
 | Calculator                                     | `register_calculator`                                                                                                | `CALCULATOR_CONFIGS`           | [Calculators](../api/calculators.qmd#writing-one)     |
 | Gradient operator, eddy closure                | `register_gradient_operator`, `register_eddy_closure`                                                                | none                           | [Subgrid](../api/subgrid.qmd#extend-it)               |

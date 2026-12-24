@@ -400,7 +400,7 @@ def init_hit(solver: KineticSolver, ctx: InitializeContext, ic: HitIC) -> Fields
             "velocity": velocity[0].movedim(0, -1),
             "temperature": constant_temperature(solver.physics, density).item(),
         },
-        mesoscopic={"stability_scale": 2.0},
+        mesoscopic={"entropic_scale": 2.0},
     )
 
 

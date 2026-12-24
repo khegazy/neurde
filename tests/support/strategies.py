@@ -629,7 +629,9 @@ def flop_amounts() -> st.SearchStrategy[list[tuple[str, int]]]:
     """``(component, flops)`` additions as a rollout's components report them."""
     return st.lists(
         st.tuples(
-            st.sampled_from(["collision", "stabilizer", "equilibrium/F"]),
+            st.sampled_from(
+                ["collision", "collision/entropic_newton", "equilibrium/F"]
+            ),
             st.integers(min_value=0, max_value=10**12),
         ),
         max_size=12,

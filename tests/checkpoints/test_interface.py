@@ -126,16 +126,16 @@ def test_a_load_by_directory_is_checked_too(tmp_path: Path) -> None:
 def test_a_setting_that_leaves_the_function_alone_is_not_compared(
     tmp_path: Path,
 ) -> None:
-    """Where a stabilizer acts and how its front end was fitted are not part of what its
+    """Where a collision acts and how its front end was fitted are not part of what its
     weights compute."""
     _, saved = trainer_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         task="train_collision",
         tmp_path=tmp_path / "saved",
     )
     _, other = trainer_for(
-        "testing/minimal_stabilizer",
-        "model.stabilizer.front_end.fit_batches=2",
+        "testing/minimal_entropic",
+        "model.collision.front_end.fit_batches=2",
         task="train_collision",
         tmp_path=tmp_path / "other",
     )
@@ -147,17 +147,17 @@ def test_a_setting_that_leaves_the_function_alone_is_not_compared(
         torch.testing.assert_close(other.state_dict()[name], value)
 
 
-def test_a_stabilizer_checkpoint_is_refused_under_another_front_end(
+def test_a_collision_checkpoint_is_refused_under_another_front_end(
     tmp_path: Path,
 ) -> None:
     _, saved = trainer_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         task="train_collision",
         tmp_path=tmp_path / "saved",
     )
     _, other = trainer_for(
-        "testing/minimal_stabilizer",
-        "model.stabilizer.front_end.transform=none",
+        "testing/minimal_entropic",
+        "model.collision.front_end.transform=none",
         task="train_collision",
         tmp_path=tmp_path / "other",
     )

@@ -39,8 +39,7 @@ def growth(closure: str, temperature: float = TEMPERATURE) -> float:
         "++case.boundary_conditions={Periodic: {axes: [x, y]}}",
         "case.lattice.shifts=[0.0,0.0]",
         f"case.physics.parameters.dynamic_viscosity={VISCOSITY}",
-        "case.collision.type=BGK",
-        "++case.collision.stabilizer=null",
+        "collision@case.collision=bgk/bgk",
         # A closure with a setting is a block; one without is its type.
         "++case.equilibrium_closure.G="
         + ("{type: levermore, atol: 1e-13}" if closure == "levermore" else closure),

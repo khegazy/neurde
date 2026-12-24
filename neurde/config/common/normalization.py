@@ -8,7 +8,7 @@ the median, MAD and asinh transform that the trainer fits on the train split. A 
 always computes in lattice units (``neurde.normalization.SOLVER_UNITS``), whether or not
 its networks batch-normalize their inputs. The two are independent.
 
-The file is separate because ``neurde.normalization``, ``components.stabilizer`` and
+The file is separate because ``neurde.normalization``, the collision configs and
 ``run_models`` import it. Each reads one or both classes.
 """
 

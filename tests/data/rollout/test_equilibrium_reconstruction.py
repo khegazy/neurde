@@ -235,11 +235,11 @@ def test_an_equilibrium_the_file_has_is_read_not_rebuilt(tmp_path: Path) -> None
 def test_an_equilibrium_that_is_an_input_is_rebuilt_from_the_input_observables(
     tmp_path: Path,
 ) -> None:
-    """Stabilizers read ``Feq`` beside ``F``: the sample's input gets it."""
-    pair = Pair("testing/minimal_stabilizer", "F", (), tmp_path)
+    """Collisions read ``Feq`` beside ``F``: the sample's input gets it."""
+    pair = Pair("testing/minimal_entropic", "F", (), tmp_path)
     options: dict[str, Any] = {
         "is_temporal": False,
-        "model_type": "stabilizer",
+        "model_type": "collision",
         "input_dists": ["F", "Feq"],
         "input_observables": [],
         "target_dists": None,

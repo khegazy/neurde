@@ -459,7 +459,7 @@ At $T_0=0.1$ the run stops within 40 steps, so the reference temperature has a w
 
 **What is not the immersed boundary.** A link-wall cylinder on the same grid gives the
 same standoff and the same stripes. The stripes have a period of about 6 cells, in the subsonic layer in
-front of the obstacle. The standoff moves with the stabilizer's dissipation (0.97,
+front of the obstacle. The standoff moves with the collision's dissipation (0.97,
 0.88, 0.72 for tighter to looser scales). With Re, it follows the expected trend
 (1.06, 0.88, 0.71 at Re 100, 300, 1000 on \(D/\Delta x=20\)). At $T_0=0.2$ the paper-resolution run
 dies in the bulk. At step ~150, a grid-scale density oscillation grows in the shock

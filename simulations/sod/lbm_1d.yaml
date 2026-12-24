@@ -9,9 +9,8 @@
 
 defaults:
   - /physics: compressible_fluids
-  - /collision: entropic_bgk
+  - /collision: entropic/numeric/piecewise
   - /lattice: d1q3
-  - /collision/stabilizer@collision.stabilizer: piecewise
   - /forecast: default
   - /boundary_conditions: open_ends
 equilibrium_closure:
@@ -40,11 +39,10 @@ physics:
     dynamic_viscosity: 0.025
     specific_heat_ratio: 3
 collision:
-  stabilizer:
-    scales:
-      - 2.0
-      - 1.905
-      - 1.851
+  scales:
+    - 2.0
+    - 1.905
+    - 1.851
 initial_conditions:
   interface: 0.5
   left: { density: 0.5, temperature: 0.2 }

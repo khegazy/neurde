@@ -9,9 +9,9 @@ import torch
 from neurde.simulation.metrics import MetricsAccumulator, PendingSample
 from neurde.simulation.statistics import (
     PENDING_LIMIT,
+    CollisionStepStats,
     SimulationStatistics,
     SolverStepStats,
-    StabilizerStepStats,
     iter_stats_on_device,
 )
 from neurde.solver.finite_volume.diagnostics.step_metrics import (
@@ -38,15 +38,15 @@ def test_the_finite_volume_step_is_for_the_trackers_not_the_console() -> None:
     assert "sim_stats/finite_volume.step/dt" in stats.to_tracker_metrics()
 
 
-def test_logged_components_unions_nr_scalar_stabilizer_and_finite_volume() -> None:
+def test_logged_components_unions_nr_scalar_collision_and_finite_volume() -> None:
     stats = SimulationStatistics(log_every_n=5)
     stats.record("lbm.entropic", SolverStepStats(iter_mean=2.0))
     stats.record("finite_volume.step", FiniteVolumeStepMetrics(dt=1e-3, cfl=0.2))
-    stats.record("lbm.stabilizer", StabilizerStepStats(eps_mean=0.1))
+    stats.record("lbm.collision", CollisionStepStats(eps_mean=0.1))
     assert set(stats.logged_components()) == {
         "lbm.entropic",
         "finite_volume.step",
-        "lbm.stabilizer",
+        "lbm.collision",
     }
 
 
@@ -54,13 +54,13 @@ def test_to_tracker_metrics_flattens_the_window() -> None:
     stats = SimulationStatistics(log_every_n=5)
     stats.record("lbm.entropic", SolverStepStats(iter_mean=2.5, sample_count=4))
     stats.record("finite_volume.step", FiniteVolumeStepMetrics(dt=1e-3, cfl=0.2))
-    stats.record("lbm.stabilizer", StabilizerStepStats(eps_max=8.0))
+    stats.record("lbm.collision", CollisionStepStats(eps_max=8.0))
     metrics = stats.to_tracker_metrics()
     assert metrics["sim_stats/lbm.entropic/iter_mean"] == 2.5
     assert metrics["sim_stats/lbm.entropic/sample_count"] == 4.0
     assert metrics["sim_stats/finite_volume.step/dt"] == 1e-3
     assert metrics["sim_stats/finite_volume.step/cfl"] == 0.2
-    assert metrics["sim_stats/lbm.stabilizer/eps_max"] == 8.0
+    assert metrics["sim_stats/lbm.collision/eps_max"] == 8.0
 
 
 def test_nr_component_accumulator_update_and_summary():
@@ -311,16 +311,16 @@ def test_the_p95_of_the_step_counts_is_the_kth_smallest_of_them(cells: int) -> N
     assert peak == float(steps.max())
 
 
-def test_a_stabilizers_samples_and_a_solves_share_one_read_of_the_device() -> None:
+def test_a_collisions_samples_and_a_solves_share_one_read_of_the_device() -> None:
     """Pending samples of different lengths (a Newton solve's eight numbers, a
-    stabilizer's four) are read together and each reaches its own component."""
+    collision's four) are read together and each reaches its own component."""
     stats = SimulationStatistics()
     stats.record(
         "lbm.levermore", pending([2.0, 4.0, 5.0, 0.75, 1e-3, 0.05, 0.0, 0.25], 10)
     )
     stats.record(
-        "lbm.stabilizer",
-        StabilizerStepStats.pending(
+        "lbm.collision",
+        CollisionStepStats.pending(
             torch.tensor([0.01, 0.2, 0.5, 0.1], dtype=torch.float64)
         ),
     )
@@ -328,8 +328,8 @@ def test_a_stabilizers_samples_and_a_solves_share_one_read_of_the_device() -> No
         "lbm.levermore", pending([4.0, 6.0, 7.0, 0.5, 2e-3, 0.0, 0.0, 0.0], 10)
     )
     stats.record(
-        "lbm.stabilizer",
-        StabilizerStepStats.pending(
+        "lbm.collision",
+        CollisionStepStats.pending(
             torch.tensor([0.03, 0.4, 0.7, 0.3], dtype=torch.float64)
         ),
     )
@@ -337,24 +337,24 @@ def test_a_stabilizers_samples_and_a_solves_share_one_read_of_the_device() -> No
     summary = stats.to_summary_dict()
 
     assert summary["lbm.levermore"]["iter_mean_avg"] == pytest.approx(3.0)
-    assert summary["lbm.stabilizer"]["eps_mean_avg"] == pytest.approx(0.02)
-    assert summary["lbm.stabilizer"]["eps_max_max"] == pytest.approx(0.4)
-    assert summary["lbm.stabilizer"]["active_frac_avg"] == pytest.approx(0.6)
-    assert summary["lbm.stabilizer"]["saturated_frac_max"] == pytest.approx(0.3)
+    assert summary["lbm.collision"]["eps_mean_avg"] == pytest.approx(0.02)
+    assert summary["lbm.collision"]["eps_max_max"] == pytest.approx(0.4)
+    assert summary["lbm.collision"]["active_frac_avg"] == pytest.approx(0.6)
+    assert summary["lbm.collision"]["saturated_frac_max"] == pytest.approx(0.3)
 
 
-def test_the_stabilizer_window_reaches_the_trackers_and_the_console() -> None:
+def test_the_collision_window_reaches_the_trackers_and_the_console() -> None:
     stats = SimulationStatistics()
     stats.record(
-        "lbm.stabilizer",
-        StabilizerStepStats(eps_mean=0.01, eps_max=0.2, active_frac=0.5),
+        "lbm.collision",
+        CollisionStepStats(eps_mean=0.01, eps_max=0.2, active_frac=0.5),
     )
 
     metrics = stats.to_tracker_metrics()
-    lines = " ".join(stats.to_log_lines("lbm.stabilizer"))
+    lines = " ".join(stats.to_log_lines("lbm.collision"))
 
-    assert metrics["sim_stats/lbm.stabilizer/active_frac"] == 0.5
-    assert metrics["sim_stats/lbm.stabilizer/eps_max"] == 0.2
+    assert metrics["sim_stats/lbm.collision/active_frac"] == 0.5
+    assert metrics["sim_stats/lbm.collision/eps_max"] == 0.2
     assert "active_frac=50.00%" in lines and "eps_max=0.2000" in lines
 
 

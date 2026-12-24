@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold ViT, the learned stabilizer that predicts the scale with a vision transformer.
+Hold ViT, the learned entropic collision whose scale is a vision transformer's.
 
 The model attends over patches of the grid, so it sees the global spatial context. It
 registers as ``vit``. Each network architecture has its own file under ``learned/``, and
@@ -11,29 +11,29 @@ only this model uses.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, override
 
 import torch
 import torch.nn as nn
 from torch import Tensor
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.entropic.learned.vit import EntropicViTCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import ViTStabilizerConfig
 from neurde.fields import Fields
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    LearnedStabilizer,
-)
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.utils.ml.vit import PatchEmbed
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
 
 
-class StabilizerPredictionHead(nn.Module):
+class ScalePredictionHead(nn.Module):
     """
     The head that predicts a chart coordinate for each cell of each patch.
 
@@ -92,10 +92,10 @@ class StabilizerPredictionHead(nn.Module):
         return self.head(x)
 
 
-@register_stabilizer("vit")
-class ViT(LearnedStabilizer[ViTStabilizerConfig]):
+@register_collision("entropic", method="vit")
+class ViT(LearnedEntropicBGK[EntropicViTCollision]):
     """
-    The stabilizer that predicts the scale ``alpha`` with a vision transformer.
+    The learned entropic collision that predicts ``alpha`` with a vision transformer.
 
     A strided convolution embeds each patch of the grid. A transformer encoder attends
     over the patches, and a head predicts a chart coordinate for each cell. The chart of
@@ -104,18 +104,23 @@ class ViT(LearnedStabilizer[ViTStabilizerConfig]):
     grid. The patch size must divide the grid.
 
     Args:
-        model_config: The configuration of the ViT model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        site: Where the model keeps its checkpoints. The default keeps none.
-        logger: The process log of the run.
+        config: The configuration of the ViT model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+        lattice_config: The configuration of the lattice, which the checkpoints
+            record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
     """
+
+    accepts_filter: ClassVar[bool] = False
+    """The network couples the cells of the grid (a convolution, attention or a
+    normalization over the grid), so it cannot skip a cell and refuses a filter."""
 
     compile_targets: ClassVar[tuple[str, ...]] = (
         "patch_embed",
         "transformer",
-        "stabilizer_head",
+        "scale_head",
     )
 
     in_channels: int
@@ -132,27 +137,27 @@ class ViT(LearnedStabilizer[ViTStabilizerConfig]):
     transformer: nn.TransformerEncoder
     norm: nn.LayerNorm
     dropout: nn.Dropout
-    stabilizer_head: StabilizerPredictionHead
+    scale_head: ScalePredictionHead
 
     def __init__(
         self,
-        model_config: ViTStabilizerConfig,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
-        site: CheckpointSite = NO_CHECKPOINTS,
+        config: EntropicViTCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
         super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            site=site,
-            logger=logger,
+            config,
             context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
         )
-        cfg = self.model_config
+        cfg = self.config
 
         if cfg.in_channels == -1:
             self.in_channels = self.input_feature_channels()
@@ -201,7 +206,7 @@ class ViT(LearnedStabilizer[ViTStabilizerConfig]):
         )
         self.dropout = nn.Dropout(self.dropout_rate)
 
-        self.stabilizer_head = StabilizerPredictionHead(
+        self.scale_head = ScalePredictionHead(
             self.embed_dim,
             self.patch_size,
             dtype=self.numeric.dtype,
@@ -227,26 +232,18 @@ class ViT(LearnedStabilizer[ViTStabilizerConfig]):
             nn.init.constant_(m.bias, 0)
             nn.init.constant_(m.weight, 1.0)
 
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: Tensor,
-        mask: Tensor,
-    ) -> None:
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
         """
-        Write ``stability_scale`` from the ViT output of *features*.
+        Write ``entropic_scale`` from the ViT output of the learned features.
 
         The first call fixes the grid shape. The model acts in every cell. It raises a
         :class:`ValueError` if the patch size does not divide the grid.
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end, shape
-                ``(batch, channels, nx, ny)``.
-            mask: Ignored.
         """
-        del mask
+        features = self.front_end(self.build_features(fields))
         if self.nx is None or self.ny is None:
             self.nx = features.shape[-2]
             self.ny = features.shape[-1]
@@ -272,13 +269,11 @@ class ViT(LearnedStabilizer[ViTStabilizerConfig]):
         x = self.norm(x)
         x = self.dropout(x)
 
-        stabilizer_patches = self.stabilizer_head(x)
+        scale_patches = self.scale_head(x)
 
         B = x.shape[0]
-        stabilizer_patches = stabilizer_patches.view(
-            B, H, W, self.patch_size, self.patch_size
-        )
-        stabilizer_patches = stabilizer_patches.permute(0, 1, 3, 2, 4).contiguous()
-        scale_input = stabilizer_patches.view(B, 1, self.nx, self.ny)
+        scale_patches = scale_patches.view(B, H, W, self.patch_size, self.patch_size)
+        scale_patches = scale_patches.permute(0, 1, 3, 2, 4).contiguous()
+        scale_input = scale_patches.view(B, 1, self.nx, self.ny)
 
-        fields.mesoscopic["stability_scale"] = self.chart.alpha(scale_input)
+        fields.mesoscopic["entropic_scale"] = self.chart(scale_input)

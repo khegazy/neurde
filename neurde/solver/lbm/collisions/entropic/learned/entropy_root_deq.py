@@ -12,8 +12,9 @@ native solver. Both models build from ``entropy_root_core.py``, and
 The forward design has seven parts:
 
 1. The ``FeatureEncoder`` runs once and gives the latent context ``z``, the injection.
-2. The DEQ state is an unconstrained latent ``y``. The chart maps ``tanh(y)`` onto the
-   full configured interval ``[α_min, α_max]`` around ``α_init``.
+2. The DEQ state is an unconstrained latent ``y``. The chart maps ``y`` onto the full
+   configured interval ``[α_min, α_max]`` around ``α_init``, and ``tanh(y)`` feeds the
+   update block.
 3. Each iteration uses the damped map ``y_{k+1} = (1−λ) y_k + λ f_θ(z, tanh(y_k), h_k)``.
    The damping conditions longer-horizon training. It does not change the fixed point.
 4. The public ``α`` is rebuilt in the precision of the run (``precision.dtype``). So
@@ -41,15 +42,19 @@ from torch import Tensor
 from torchdeq import get_deq
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
-from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import EntropyRootDEQStabilizerConfig
-from neurde.fields import Fields
-from neurde.fields.variables.spec import VariableSpec, mesoscopic
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    LearnedStabilizer,
+from neurde.config.collisions.entropic.learned.entropy_root_deq import (
+    EntropicEntropyRootDEQCollision,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
-from neurde.solver.lbm.collisions.entropic.learned.deq_jac import attach_jacobian_probe
+from neurde.config.common.lattice import LatticeConfig
+from neurde.fields import Fields
+from neurde.fields.variables.spec import VariableSpec
+from neurde.simulation.flop_formulas import estimate_entropy_root_deq_forward_flops
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.entropic.learned.deq_jac import (
+    attach_jacobian_probe,
+    deq_variables,
+)
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
     ACTIVATIONS,
     EntropyProblem,
@@ -61,6 +66,8 @@ from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
@@ -182,10 +189,10 @@ class UpdateBlock(nn.Module):
         return (1.0 - self.damping) * state_model + self.damping * candidate
 
 
-@register_stabilizer("entropy_root_deq")
-class EntropyRootDEQ(LearnedStabilizer[EntropyRootDEQStabilizerConfig]):
+@register_collision("entropic", method="entropy_root_deq")
+class EntropyRootDEQ(LearnedEntropicBGK[EntropicEntropyRootDEQCollision]):
     """
-    The entropy-root DEQ surrogate for the ELBM ``stability_scale``.
+    The entropy-root DEQ surrogate for the ELBM ``entropic_scale``.
 
     The model encodes the features once. It solves a damped latent fixed point with
     detached physics hints. It then maps the latent through the chart of the model, in
@@ -196,13 +203,18 @@ class EntropyRootDEQ(LearnedStabilizer[EntropyRootDEQStabilizerConfig]):
     ``derivative`` gives a high-gain symlog of ``H'`` itself.
 
     Args:
-        model_config: The configuration of the model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        site: Where the model keeps its checkpoints. The default keeps none.
-        logger: The process log of the run.
+        config: The configuration of the model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+        lattice_config: The configuration of the lattice, which the checkpoints
+            record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
     """
+
+    accepts_filter: ClassVar[bool] = False
+    """The network couples the cells of the grid (a convolution, attention or a
+    normalization over the grid), so it cannot skip a cell and refuses a filter."""
 
     compile_targets: ClassVar[tuple[str, ...]] = ("encoder", "update_block")
 
@@ -211,43 +223,28 @@ class EntropyRootDEQ(LearnedStabilizer[EntropyRootDEQStabilizerConfig]):
     @classmethod
     @override
     def variables(cls, D: int) -> tuple[VariableSpec, ...]:
-        """
-        Return the pre-collision H and the fixed-point report, with the stability scale.
-
-        Solving for the scale produces them. So they belong to the models that solve, and
-        not to the solver whose step they describe. The run records neither.
-
-        Args:
-            D: The number of spatial dimensions.
-
-        Returns:
-            The specs of ``stability_scale``, ``h_pre`` and ``deq_info``.
-        """
-        return (
-            *super().variables(D),
-            mesoscopic("h_pre", owner=cls.__name__),
-            mesoscopic("deq_info", owner=cls.__name__),
-        )
+        """Return the entropic scale, the pre-collision H and the fixed-point report."""
+        return (*super().variables(D), *deq_variables(cls.__name__))
 
     def __init__(
         self,
-        model_config: EntropyRootDEQStabilizerConfig,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
-        site: CheckpointSite = NO_CHECKPOINTS,
+        config: EntropicEntropyRootDEQCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
         super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            site=site,
-            logger=logger,
+            config,
             context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
         )
-        cfg = self.model_config
+        cfg = self.config
 
         self.hidden_dim = cfg.hidden_dim if cfg.hidden_dim is not None else 64
         self.num_layers = cfg.num_layers if cfg.num_layers is not None else 5
@@ -335,80 +332,92 @@ class EntropyRootDEQ(LearnedStabilizer[EntropyRootDEQStabilizerConfig]):
             f"residual_hint_gain={self.gains.residual:g})"
         )
 
-    @torch.compiler.disable
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: Tensor,
-        mask: Tensor,
-    ) -> None:
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
         """
-        Write ``stability_scale`` as the projected root of the entropy balance.
+        Write ``entropic_scale`` as the projected root of the entropy balance.
 
         The method solves the latent fixed point from the scale of the last step. It also
         writes ``h_pre`` and ``deq_info``, the report of the solve with a Jacobian probe.
         It does not write ``F_collided``. The physical ELBM collision is
         ``F + αβ(Feq−F)`` with ``β = 1/(2τ)``, and ``τ`` is not on the batch of the
-        stabilizer training. The value ``F + α(Feq−F)`` is the entropy-root mirror and not
+        standalone training. The value ``F + α(Feq−F)`` is the entropy-root mirror and not
         a collision.
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end.
-            mask: Ignored.
         """
-        del mask
-        # The features have been through the front end in BaseStabilizer.forward, in
-        # the run's precision; the cast to the network's dtype is the last step.
-        features = features.to(dtype=self.precision.network)
-        # Entropy / root geometry stay in the run's precision; do not let bf16
-        # autocast touch H / H' / Broyden — that freezes training.
-        with torch.autocast(device_type="cuda", enabled=False):
-            problem = EntropyProblem.from_fields(
-                fields,
-                dist_label=self.input_spec.input_dists[0],
-                lattice=self.lattice,
-                numeric=self.numeric,
-            )
-        B, _, *spatial_grid = problem.F.shape
+        features = self.front_end(self.build_features(fields))
 
-        # Only the encoder convolutions use AMP. Leave injection in the
-        # encoder's output dtype (bf16 under AMP) — casting to float32 here
-        # zeros learning via the DEQ/IFT path.
-        with self.network_autocast():
-            injection = self.encoder(features)
+        # The solve stays out of compile; the front end above does not.
+        @torch.compiler.disable
+        def solve_scale(features: Tensor) -> None:
+            # The features are in the run's precision; the cast to the network's
+            # dtype is the last step.
+            features = features.to(dtype=self.precision.network)
+            # Entropy / root geometry stay in the run's precision; do not let bf16
+            # autocast touch H / H' / Broyden — that freezes training.
+            with torch.autocast(device_type="cuda", enabled=False):
+                problem = EntropyProblem.from_fields(
+                    fields,
+                    dist_label=self.input_spec.input_dists[0],
+                    lattice=self.lattice,
+                    numeric=self.numeric,
+                )
+            B, _, *spatial_grid = problem.F.shape
 
-        # Last step's scale, detached: see the note in `deq.py`.
-        prev_alpha = fields.mesoscopic.get("stability_scale")
-        if prev_alpha is not None and prev_alpha.shape[0] == B:
-            state_init = self.chart.state(
-                prev_alpha.detach().to(dtype=self.numeric.dtype)
-            )
-        else:
-            state_init = self.numeric.zeros((B, 1, *spatial_grid))
+            # Only the encoder convolutions use AMP. Leave injection in the
+            # encoder's output dtype (bf16 under AMP) — casting to float32 here
+            # zeros learning via the DEQ/IFT path.
+            with self.network_autocast():
+                injection = self.encoder(features)
 
-        def func(latent: Tensor) -> Tensor:
-            alpha = self.chart.alpha(latent.to(dtype=self.numeric.dtype))
-            return self.update_block(
-                latent, injection, *problem.hints(alpha, self.chart, self.gains)
-            )
+            # Last step's scale, detached: see the note in `deq.py`.
+            prev_alpha = fields.mesoscopic.get("entropic_scale")
+            if prev_alpha is not None and prev_alpha.shape[0] == B:
+                state_init = self.chart.state(prev_alpha.detach())
+            else:
+                state_init = self.numeric.zeros((B, 1, *spatial_grid))
 
-        # Keep the DEQ fixed-point solver out of any autocast region the trainer
-        # wraps the forward in.
-        with torch.autocast(device_type="cuda", enabled=False):
-            state_out, info = self.deq_solver(func, state_init)
-            state = state_out[0] if isinstance(state_out, list) else state_out
+            def func(latent: Tensor) -> Tensor:
+                alpha = self.chart(latent)
+                return self.update_block(
+                    latent,
+                    injection,
+                    *problem.hints(alpha, self.config.alpha_min, self.gains),
+                )
 
-        alpha = problem.project(self.chart.alpha(state.to(dtype=self.numeric.dtype)))
+            # Keep the DEQ fixed-point solver out of any autocast region the trainer
+            # wraps the forward in.
+            with torch.autocast(device_type="cuda", enabled=False):
+                state_out, info = self.deq_solver(func, state_init)
+                state = state_out[0] if isinstance(state_out, list) else state_out
 
-        def held_map() -> Callable[[Tensor], Tensor]:
-            hints = problem.hints(self.chart.alpha(state), self.chart, self.gains)
-            return lambda y: self.update_block.candidate(y, injection, *hints)
+            alpha = problem.project(self.chart(state))
 
-        # Do not emit F_collided here: physical ELBM collision is
-        # F + αβ(Feq−F) with β=1/(2τ), and τ is not on the stabilizer-train
-        # batch. Returning F+α(Feq−F) is the entropy-root mirror, not collision.
-        fields.mesoscopic["stability_scale"] = alpha
-        fields.mesoscopic["h_pre"] = problem.H_pre
-        fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, state)
+            def held_map() -> Callable[[Tensor], Tensor]:
+                hints = problem.hints(
+                    self.chart(state), self.config.alpha_min, self.gains
+                )
+                return lambda y: self.update_block.candidate(y, injection, *hints)
+
+            # Do not emit F_collided here: physical ELBM collision is
+            # F + αβ(Feq−F) with β=1/(2τ), and τ is not on the standalone training
+            # batch. Returning F+α(Feq−F) is the entropy-root mirror, not collision.
+            fields.mesoscopic["entropic_scale"] = alpha
+            fields.mesoscopic["h_pre"] = problem.H_pre
+            fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, state)
+
+        solve_scale(features)
+
+    @override
+    def network_flops(self, n_cells: int) -> int:
+        """The FLOPs of one encode and of the update at each iteration of the solve."""
+        return estimate_entropy_root_deq_forward_flops(
+            in_channels=self.input_feature_channels(),
+            hidden_dim=self.hidden_dim,
+            num_layers=self.num_layers,
+            n_spatial_points=n_cells,
+            lattice_q=self.lattice.Q,
+            deq_max_iterations=self.max_iterations,
+        )

@@ -81,7 +81,7 @@ stronger than tidiness.
 
 In a closed periodic box the collision conserves $\sum_i F_i$, $\sum_i F_i\boldsymbol{c}_i$ and
 $\sum_i G_i$ to rounding, step after step (`tests/solver/lbm/test_conservation.py`). It does so also
-where the temperature varies and through the entropic stabilizer, which only changes the
+where the temperature varies and through the entropic collision, which only changes the
 relaxation rate. For that, the $G$ equilibrium must reproduce $2\rho E$ exactly. A BGK step
 changes $\sum_i G_i$ by $(\sum_i G^{\mathrm{eq}}_i - \sum_i G_i)/\tau$, so every step creates or destroys
 whatever the equilibrium misses in its zeroth moment.
@@ -182,10 +182,10 @@ equilibrium. The paper finds that the initial thermodynamic fluctuations change 
 decay by less than 5 percent below a turbulent Mach number of 0.5.
 
 On D2Q9 the energy-and-flux closure of `G` (`levermore`) has a band of waves of a few cells at low
-viscosity. The entropic stabilizer holds it at a finite amplitude, and the dilatation then holds those waves and no turbulence
+viscosity. The entropic collision holds it at a finite amplitude, and the dilatation then holds those waves and no turbulence
 at box Reynolds numbers above $2\times10^4$. The cases use the product-form closure of `G`
 (`extended`), which has no such band. With it the run stays finite to a turbulent Mach number of 0.4 at a base temperature of
-0.2, and to 0.3 at 0.25 only at a high viscosity. A cold and fast cell is where it diverges. The entropic BGK with its stabilizer is
+0.2, and to 0.3 at 0.25 only at a high viscosity. A cold and fast cell is where it diverges. The entropic BGK collision is
 the only collision that completes every run of the window.
 [the note on the window](https://github.com/khegazy/neurde/blob/main/docs/notes/research/compressible_hit_stability_window.md).
 

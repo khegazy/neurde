@@ -32,14 +32,10 @@ import torch
 
 from neurde.calculators.stencil import LatticeStencil, SpatialDerivativeHost
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
-from neurde.config.common.collision import CollisionConfigBase, MRTCollision
+from neurde.config.collisions.common.base_collision import CollisionConfigBase
+from neurde.config.collisions.mrt.mrt import MRTCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.learned_collision import (
-    LearnedCollisionConfig,
-    learned_collision_name,
-)
 from neurde.config.components.solver import LBMSolverConfig
-from neurde.config.components.stabilizer import StabilizerConfig
 from neurde.config.components.subgrid import (
     EddyConfig,
     EffectiveViscosityConfig,
@@ -102,10 +98,9 @@ from neurde.solver.lbm.boundaries.domain import (
 from neurde.solver.lbm.boundaries.domain_face import face_overlays
 from neurde.solver.lbm.checkpoints import LBMCheckpoints
 from neurde.solver.lbm.collide_step import CollideStep
-from neurde.solver.lbm.collisions import get_collision, get_stabilizer
+from neurde.solver.lbm.collisions import get_collision
 from neurde.solver.lbm.collisions.bgk.bgk import BGK
-from neurde.solver.lbm.collisions.common.numeric_bgk import NumericBGK
-from neurde.solver.lbm.collisions.learned.collision import LearnedCollision
+from neurde.solver.lbm.collisions.learned.learned_collisions import LearnedCollisionBase
 from neurde.solver.lbm.collisions.mrt.mrt import MRT
 from neurde.solver.lbm.compile_layout import iterative_equilibrium_on_solver
 from neurde.solver.lbm.forcing.build import (
@@ -126,7 +121,6 @@ from neurde.solver.lbm.stream import get_stream
 from neurde.solver.lbm.subgrid.closures import SubgridClosures
 from neurde.solver.lbm.subgrid.eddy import get_eddy_closure
 from neurde.solver.lbm.subgrid.effective_viscosity import (
-    ClosureContext,
     EffectiveViscosity,
     get_effective_viscosity,
 )
@@ -148,7 +142,6 @@ if TYPE_CHECKING:
     from neurde.solver.base.protocols import ComponentState
     from neurde.solver.lbm.boundaries.walls.manager import BoundaryOverlay
     from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-    from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
     from neurde.solver.lbm.stream.fixed.standard import StandardStream
     from neurde.solver.lbm.subgrid.eddy.base_eddy_closure import BaseEddyClosure
     from neurde.units.scale_report import ScaleReport
@@ -160,7 +153,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
     """
     The lattice Boltzmann solver: collision, lattice-shift streaming and boundaries.
 
-    The solver takes the case's blocks and the task's closures and stabilizer from the run.
+    The solver takes the case's blocks and the task's closures and collision from the run.
 
     Args:
         run_cfg: The composed run config.
@@ -183,8 +176,14 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
     physics: LBMPhysics[Any]  # ty: ignore[incompatible-mutable-override]
     bulk_mask: torch.Tensor | None
     collision: BaseCollision[Any] | None
-    learned_collisions: torch.nn.ModuleDict
-    """The learned collisions that replace the case's for their population, by label."""
+    """The run's collision (``run_cfg.collision``)."""
+    case_collision: BaseCollision[Any] | None
+    """
+    The case's collision, for the populations that the run's learned collision leaves out.
+
+    ``None`` unless the run's collision is a :class:`LearnedCollisionBase` that does not
+    name every population of the physics.
+    """
     subgrid: SubgridClosures
     """The optional closures of the relaxation time (``case.subgrid``)."""
     transport: StandardStream
@@ -226,8 +225,6 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
                 f"case {case.id!r} states no equilibrium closure: LBMSolver needs one "
                 "for each population (case.equilibrium_closure)"
             )
-        stabilizer_config = run_cfg.stabilizer
-        learned_collision_configs = run_cfg.learned_collisions
         self.forcing_application = "guo"
         self.forcing_term = None
         self.seed_unwritten = False
@@ -272,15 +269,19 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
 
         self.obstacles.build_walls()
 
-        stabilizer = self.setup_stabilizer(stabilizer_config, site.child("stabilizer"))
-        effective_viscosity = self.setup_effective_viscosity(
-            case.subgrid.effective, site.child("effective_viscosity")
+        self.collision = self.setup_collision(
+            run_cfg.collision, site.child("collision")
         )
-        self.collision = self.setup_collision(case.collision, stabilizer)
-        self.collision.declare_units(context)
-        self.learned_collisions = self.setup_learned_collisions(
-            learned_collision_configs or {}, site
+        # A learned collision relaxes the populations it names; the case's collision
+        # relaxes the others, and is built only when there are others.
+        self.case_collision = (
+            self.setup_collision(case.collision, NO_CHECKPOINTS)
+            if isinstance(self.collision, LearnedCollisionBase)
+            and set(self.physics.populations.labels)
+            - set(self.collision.config.populations)
+            else None
         )
+        effective_viscosity = self.setup_effective_viscosity(case.subgrid.effective)
         self.subgrid = SubgridClosures(
             effective=effective_viscosity,
             eddy=self.setup_eddy(case.subgrid.eddy),
@@ -294,13 +295,11 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         self.checkpoints = LBMCheckpoints(
             self,
             site=site,
-            # What a resume reads back: the closures and stabilizer this
+            # What a resume reads back: the closures and collision this
             # solver was built with.
             model_config={
                 "equilibrium_closures": to_plain_value(closure_configs),
-                "stabilizer": to_plain_value(stabilizer_config),
-                "collision": to_plain_value(learned_collision_configs),
-                "effective_viscosity": to_plain_value(case.subgrid.effective),
+                "collision": to_plain_value(run_cfg.collision),
             },
             lattice_config=case.lattice,
             weights=run_cfg.weights,
@@ -331,7 +330,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
 
         The ``momentum_time_scale`` is the solver's too. The solver writes it, after the
         mass population relaxes, as the time scale that the collision applied
-        (:meth:`BaseCollision.time_scale`), whatever the collision.
+        (:meth:`BaseCollision.collision_time_scale`), whatever the collision.
 
         Args:
             physics_cls: The physics class of the run.
@@ -602,7 +601,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
 
         A collision can measure the departure from equilibrium
         (:attr:`~neurde.solver.lbm.collisions.common.base_collision.BaseCollision.reads_state_equilibrium`)
-        or hand it to a stabilizer. It then asks for the equilibrium of ``sum f`` and
+        to set its scale. It then asks for the equilibrium of ``sum f`` and
         ``sum f c / sum f``. What it measures is then the flow's departure from equilibrium
         and not the size of the source.
 
@@ -626,7 +625,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
             self.physics.populations.mass_label,
             {**observables, mass: bare[mass], "velocity": bare["velocity"]},
             fields=fields,
-            context="the stabilizer's equilibrium",
+            context="the equilibrium the collision measures against",
         )
 
     # -------------------------------------------------------------------------------- #
@@ -875,53 +874,33 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
     #                            SETUP (CALLED BY __init__)                            #
     # -------------------------------------------------------------------------------- #
 
-    def setup_stabilizer(
-        self,
-        stabilizer_config: StabilizerConfig | None,
-        site: CheckpointSite,
-    ) -> BaseStabilizer[Any]:
-        """
-        Build the stabilizer of the collision.
-
-        Args:
-            stabilizer_config: The stabilizer. None builds ``NumericBGK``.
-            site: Where a learned model keeps its checkpoints.
-
-        Returns:
-            The stabilizer.
-        """
-        return get_stabilizer(
-            stabilizer_config=stabilizer_config,
-            lattice_config=self.lattice_config,
-            logger=self.logger,
-            lattice=self.lattice,
-            context=self.context,
-            site=site,
-        )
-
     def setup_collision(
         self,
         collision_config: CollisionConfigBase | None,
-        stabilizer: BaseStabilizer[Any],
+        site: CheckpointSite,
     ) -> BaseCollision[Any]:
         """
-        Build the collision and bind the stabilizer to it.
+        Build the collision.
+
+        A numeric collision relaxes every population of the physics. A learned collision
+        (:class:`LearnedCollisionBase`) relaxes the populations its config names.
 
         Args:
             collision_config: The collision. The method refuses None.
-            stabilizer: The stabilizer to bind.
+            site: Where a learned collision keeps its checkpoints.
 
         Returns:
             The collision.
 
         Raises:
-            ValueError: If *collision_config* is None, or if the collision does not relax
-                a population of the physics.
+            ValueError: If *collision_config* is None, if a learned collision names a
+                population the physics does not have, or if the collision does not relax
+                a population it is given.
         """
         if collision_config is None:
             raise ValueError(
                 "LBMSolver requires a collision: set case.collision (config key "
-                "`collision`), for example `collision: {type: bgk}`"
+                "`collision`), for example `collision: {type: BGK}`"
             )
         components = self.physics.populations.vector_components(
             self.context.grid.components
@@ -944,12 +923,26 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
                 supported=self.physics.subgrid_eddy_viscosity,
             )
         collision = get_collision(
-            collision_config=collision_config, numeric=self.numeric, lattices=lattices
+            collision_config,
+            context=self.context,
+            logger=self.logger,
+            lattices=lattices,
+            lattice_config=self.lattice_config,
+            site=site,
         )
         populations = self.physics.populations
         relaxed = populations.relaxed_by(collision.relaxes)
+        given = populations.labels
+        if isinstance(collision, LearnedCollisionBase):
+            given = collision.config.populations
+            if unknown := sorted(set(given) - set(populations.labels)):
+                raise ValueError(
+                    f"the learned collision names {unknown}, which "
+                    f"{type(self.physics).__name__} does not have: it has "
+                    f"{list(populations.labels)}"
+                )
         for declared in populations.populations:
-            if declared.label not in relaxed:
+            if declared.label in given and declared.label not in relaxed:
                 kind = (
                     "a vector"
                     if declared.vector
@@ -963,59 +956,51 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
                     f"does not relax: it relaxes only the {collision.relaxes!r} "
                     "populations"
                 )
-        collision.bind_stabilizer(stabilizer)
         return collision
 
-    def setup_learned_collisions(
-        self,
-        configs: Mapping[str, LearnedCollisionConfig],
-        site: CheckpointSite,
-    ) -> torch.nn.ModuleDict:
+    @property
+    def collisions(self) -> tuple[BaseCollision[Any], ...]:
         """
-        Build the learned collisions of the populations that the model replaces.
+        Every collision of the run: the run's, then the case's when there is one.
+
+        The solver does for each what it does for a collision outside the collide: the
+        domain checks, the periodic axes, the step diagnostics and the audit of reads.
+        """
+        return tuple(c for c in (self.collision, self.case_collision) if c is not None)
+
+    def collision_of(self, label: str) -> BaseCollision[Any]:
+        """
+        Return the collision that relaxes the population *label*.
+
+        It is the run's collision, or the case's collision for a population that the
+        run's learned collision does not name.
 
         Args:
-            configs: The learned collision configuration of each population, by label.
-            site: Where the learned collisions keep their checkpoints.
+            label: A population label of the physics.
 
         Returns:
-            The learned collisions, by label.
+            The collision of the population.
 
         Raises:
-            ValueError: If a label is not an unsigned scalar population of the physics.
+            ValueError: If no collision of the run relaxes *label*.
         """
-        populations = self.physics.populations
-        unsigned = populations.relaxed_by("unsigned")
-        collisions = torch.nn.ModuleDict()
-        for label, config in configs.items():
-            if label not in unsigned:
-                raise ValueError(
-                    f"a learned collision relaxes an unsigned scalar population of "
-                    f"{type(self.physics).__name__} ({list(unsigned)}), not {label!r}"
-                )
-            collisions[label] = LearnedCollision(
-                label,
-                config,
-                self.lattice_config,
-                nodes=self.lattice.velocities,
-                conserve_momentum=label == populations.mass_label,
-                context=self.context,
-                logger=self.logger,
-                site=site.child(learned_collision_name(label)),
-            )
-        return collisions
+        for collision in self.collisions:
+            if (
+                not isinstance(collision, LearnedCollisionBase)
+                or label in collision.config.populations
+            ):
+                return collision
+        raise ValueError(f"no collision of the run relaxes the population {label!r}")
 
     def setup_effective_viscosity(
         self,
         config: EffectiveViscosityConfig | None,
-        site: CheckpointSite,
     ) -> EffectiveViscosity[Any] | None:
         """
         Build the effective viscosity of a homogenized medium.
 
         Args:
             config: The effective viscosity configuration. None builds none.
-            site: Where a learned closure keeps its checkpoints.
 
         Returns:
             The closure, or None when *config* is None.
@@ -1031,18 +1016,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
                 "one population a physics relaxes; the other populations of "
                 f"{type(self.physics).__name__} would keep the physical one"
             )
-        return get_effective_viscosity(
-            config,
-            ClosureContext(
-                numeric=self.numeric,
-                lattice_config=self.lattice_config,
-                lattice=self.lattice,
-                logger=self.logger,
-                context=self.context,
-                device=self.numeric.device,
-                site=site,
-            ),
-        )
+        return get_effective_viscosity(config, self.numeric)
 
     def setup_eddy(self, eddy_config: EddyConfig | None) -> BaseEddyClosure | None:
         """
@@ -1144,9 +1118,9 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
             obstacles=self.obstacles.case,
             decomposed=layout.enabled,
         )
-        if self.collision is not None:
-            self.collision.bind_periodic_axes(periodic_axes)
-            self.collision.require_domain(
+        for collision in self.collisions:
+            collision.bind_periodic_axes(periodic_axes)
+            collision.require_domain(
                 periodic_axes=periodic_axes,
                 obstacles=self.obstacles.case,
                 decomposed=layout.enabled,
@@ -1262,23 +1236,14 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
             refusals.append(
                 "the lattice is shifted or its links vary from cell to cell"
             )
-        collision = self.collision
-        if not isinstance(collision, (BGK, MRT)):
-            refusals.append(
-                f"the {type(collision).__name__} collision reads the absolute population "
-                "(the entropic one takes its logarithm, KBC divides by its equilibrium; "
-                "BGK, MRT and the regularized collisions take what is left of it)"
-            )
-        stabilizer = None if collision is None else collision.stabilizer
-        if stabilizer is not None and not isinstance(stabilizer, NumericBGK):
-            refusals.append(
-                f"the {type(stabilizer).__name__} stabilizer reads the population"
-            )
-        if (
-            self.subgrid.effective is not None
-            and self.subgrid.effective.learned is not None
-        ):
-            refusals.append("a learned effective viscosity reads the population")
+        for collision in self.collisions:
+            if not isinstance(collision, (BGK, MRT)):
+                refusals.append(
+                    f"the {type(collision).__name__} collision reads the absolute "
+                    "population (the entropic one takes its logarithm, KBC divides by "
+                    "its equilibrium, a learned one reads it whole; BGK, MRT and the "
+                    "regularized collisions take what is left of it)"
+                )
         if self.subgrid.eddy is not None:
             refusals.append("the eddy closure reads the density from the population")
         if self.subgrid.shock is not None:
@@ -1315,8 +1280,8 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         physics.bind_population_rest(rest)
         assert isinstance(equilibrium, Polynomial)
         equilibrium.bind_population_rest(rest)
-        if isinstance(collision, MRT):
-            collision.bind_population_rest(label, rest)
+        if isinstance(self.collision, MRT):
+            self.collision.bind_population_rest(label, rest)
 
     @override
     def whole_populations(self, dists: Mapping[str, Any]) -> dict[str, Any]:
@@ -1513,9 +1478,9 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         self, *, accepted_step: int, fields: Fields
     ) -> None:
         """
-        Record how hard the stabilizer worked on the step just taken.
+        Record how hard the collision worked on the step just taken.
 
-        The record is ``lbm.stabilizer`` in the run's statistics: the cadence log, the
+        The record is ``lbm.collision`` in the run's statistics: the cadence log, the
         trackers and the rollout summary.
 
         Args:
@@ -1526,12 +1491,10 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         statistics = self.simulation_statistics
         if statistics is None:
             return
-        collision = self.collision
-        if collision is None or collision.stabilizer is None:
-            return
-        sample = collision.stabilizer.step_diagnostics(fields)
-        if sample is not None:
-            statistics.record("lbm.stabilizer", sample)
+        for collision in self.collisions:
+            sample = collision.step_diagnostics(fields)
+            if sample is not None:
+                statistics.record("lbm.collision", sample)
 
     # -------------------------------------------------------------------------------- #
     #                       COMPONENT STATE AND RUNTIME CONTROL                        #
@@ -1551,14 +1514,10 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         found = super().statistics_owners()
         if self.collision is not None:
             found["collision"] = self.collision
+        if self.case_collision is not None:
+            found["case_collision"] = self.case_collision
         if self.subgrid.eddy is not None:
             found["eddy"] = self.subgrid.eddy
-        if self.collision is not None and self.collision.stabilizer is not None:
-            found["stabilizer"] = self.collision.stabilizer
-        if self.subgrid.effective is not None and (
-            learned := self.subgrid.effective.learned
-        ):
-            found["effective_viscosity"] = learned
         for label, equilibrium in self.equilibria.items():
             found[f"equilibrium/{label}"] = equilibrium
         return found
@@ -1566,20 +1525,11 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
     @override
     def learned_components(self) -> dict[str, LearnedComponent]:
         found: dict[str, LearnedComponent] = {}
-        if self.collision is not None and isinstance(
-            self.collision.stabilizer, LearnedComponent
-        ):
-            found["stabilizer"] = self.collision.stabilizer
-        if self.subgrid.effective is not None and (
-            learned := self.subgrid.effective.learned
-        ):
-            found["effective_viscosity"] = learned
+        if isinstance(self.collision, LearnedComponent):
+            found["collision"] = self.collision
         for label, equilibrium in self.equilibria.items():
             if isinstance(equilibrium, LearnedComponent):
                 found[label] = equilibrium
-        for label, learned in self.learned_collisions.items():
-            if isinstance(learned, LearnedCollision):
-                found[learned_collision_name(label)] = learned
         return found
 
     @override
@@ -1610,10 +1560,10 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
 
         The row tests the time scale against the least one at which BGK on this velocity
         set is stable at the speed of the plan (:func:`check_bgk_stability`). The bound
-        holds for the plain BGK collision on the second-order polynomial equilibrium.
-        Any other collision, a stabilizer or learned collision that moves the time
-        scale, or another closure of ``F`` makes it meaningless. The row then says that
-        it was not applied.
+        holds for the plain BGK collision of the mass population on the second-order
+        polynomial equilibrium. Any other collision of that population, a learned one
+        included, or another closure of ``F`` makes it meaningless. The row then says
+        that it was not applied.
 
         Args:
             plan: The scale report of the run.
@@ -1621,7 +1571,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         Returns:
             The row, or an empty list when the plan has no speed or time scale.
         """
-        collision = self.collision
+        collision = self.collision_of(self.physics.populations.mass_label)
         closure = self.equilibria["F"] if "F" in self.equilibria else None
         reason = None
         if not isinstance(collision, BGK):
@@ -1629,10 +1579,6 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
                 f"the collision is {type(collision).__name__}, not the single-relaxation "
                 "BGK that the bound is for"
             )
-        elif not isinstance(collision.stabilizer, NumericBGK):
-            reason = "a stabilizer changes the time scale that BGK relaxes with"
-        elif self.learned_collisions:
-            reason = "a learned collision replaces BGK"
         elif not isinstance(closure, Polynomial):
             reason = (
                 "the equilibrium of F is not the second-order polynomial that the "
@@ -1651,7 +1597,8 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         """
         Refuse a run that reads a variable it does not declare.
 
-        The physics, the collision, the equilibria and the stabilizer read variables.
+        The physics, the collision, the equilibria and the subgrid closures read
+        variables.
 
         Args:
             catalog: The variables the run declares.
@@ -1662,11 +1609,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         }
         for kind, component in (
             ("physics", self.physics),
-            ("collision", self.collision),
-            (
-                "stabilizer",
-                None if self.collision is None else self.collision.stabilizer,
-            ),
+            *(("collision", collision) for collision in self.collisions),
             *self.subgrid.present.items(),
         ):
             if component is not None:

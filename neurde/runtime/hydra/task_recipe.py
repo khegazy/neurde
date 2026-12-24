@@ -14,16 +14,25 @@ objects.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from omegaconf import DictConfig, OmegaConf, open_dict
 from pydantic import BaseModel
 
+from neurde.config.collisions.common.base_collision import (
+    CollisionConfigBase,
+    NumericCollision,
+)
+from neurde.config.collisions.kbc.kbc import KBCCollision
 from neurde.config.components.metric_terms import metric_term_registration
 from neurde.config.components.training import SYNTHETIC_DATA_TYPE
 from neurde.config.plain import to_plain_dict
 from neurde.config.task_models import EVAL_TASKS, TRAIN_TASKS
+from neurde.fields.variables.names import viscous_time_key
 from neurde.runtime.hydra.recipe_terms import select_diagnostics, select_loss_terms
+
+if TYPE_CHECKING:
+    from neurde.kinetic.populations import LBMPopulationModel
 
 
 def _resolve_closure_population(cfg: DictConfig) -> str:
@@ -72,11 +81,14 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
     * A solver run scores the populations themselves where the model learns their
       collision. The closure fixes the equilibrium, and the collision fixes what departs
       from it.
-    * A collision task scores the stability scale only. It reads the populations that
-      its model declares.
+    * A collision task scores the mesoscopic variables that its collision records
+      (``record=True`` in its ``variables``), such as the stability scale. It reads the
+      populations that its collision declares. A numeric collision, which has no
+      relaxation time of its own when it runs alone, also reads the recorded viscous
+      time of the mass population.
 
-    A solver run with a learned stabilizer scores its scale too. It scores it
-    against the scale that the numeric stabilizer of the case recorded. A
+    A solver run whose learned collision is of the case's type scores its scale too. It
+    scores it against the scale that the numeric method of the case recorded. A
     finite-volume (``finite_volume``) case has no populations to read, so nothing derives. A
     surrogate reads and predicts the populations that its model names, and every
     observable. A macroscopic surrogate therefore reads no population, so it trains on
@@ -132,23 +144,44 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
     ):
         keys["target_obstacles"] = ["fluid_mask"]
     if label in ("train_collision", "eval_collision"):
+        collision = _scored_collision(cfg)
         keys |= {
             "target_dists": [],
             "target_observables": [],
-            "target_mesoscopic": ["stability_scale"],
+            "target_mesoscopic": _recorded_mesoscopic(cfg, collision),
         }
-        keys["input_dists"] = [*labels, *sorted(_populations_read(cfg) - set(labels))]
+        masked = bool(OmegaConf.select(cfg, "case.obstacles"))
+        read = collision_populations_read(collision, populations, masked=masked)
+        keys["input_dists"] = [*labels, *sorted(read - set(labels))]
+        if masked:
+            # The run mask of the collision (``BaseCollision.acting_cells``), which also
+            # masks the metrics of an evaluation to the fluid cells.
+            keys["input_obstacles"] = ["fluid_mask"]
+        # A filter may compare ``time_scale``, which ``measuring`` builds from the
+        # viscous time.
+        if (
+            isinstance(collision, NumericCollision)
+            or (collision is not None and collision.filter is not None)
+            or outside_reads_equilibrium(collision, masked=masked)
+        ):
+            # The time scale of a collision evaluated alone is read from the recorded
+            # viscous time. It is to be computed from the physics
+            # (`viscous_time`/`viscous_times` on the physics scheme) once a collision
+            # evaluated alone holds a physics; see
+            # docs/notes/issues/collision_alone_time_scale_from_the_physics.md.
+            keys["input_mesoscopic"] = [viscous_time_key(populations.mass_label)]
         return keys
     if label in ("train_solver", "eval_solver") and _teaches_the_scale(cfg):
-        keys["target_mesoscopic"] = ["stability_scale"]
+        keys["target_mesoscopic"] = ["entropic_scale"]
     learned = (
         [OmegaConf.select(cfg, "task.population")]
         if label == "train_closure"
         else list(OmegaConf.select(cfg, "model.equilibrium_closure") or ())
     )
     collided = (
-        list(OmegaConf.select(cfg, "model.collision") or ())
+        list(OmegaConf.select(cfg, "model.collision.populations") or ())
         if label in ("train_solver", "eval_solver")
+        and OmegaConf.select(cfg, "model.collision.type") == "learned"
         else []
     )
     if learned or collided:
@@ -186,8 +219,8 @@ def _conditions_read(cfg: DictConfig) -> list[str]:
         return []
     typed = ModelConfig.model_validate(to_plain_dict(model))
     learned: list[BaseModel] = [*(typed.equilibrium_closure or {}).values()]
-    if typed.stabilizer is not None:
-        learned.append(typed.stabilizer)
+    if typed.collision is not None:
+        learned.append(typed.collision)
     return sorted(
         {
             label
@@ -199,51 +232,147 @@ def _conditions_read(cfg: DictConfig) -> list[str]:
 
 def _teaches_the_scale(cfg: DictConfig) -> bool:
     """
-    Whether a learned stabilizer is held to the scale in the data.
+    Whether a learned collision is held to the scale in the data.
 
-    The numeric stabilizer of the case recorded that scale. A solver run teaches it
-    when the model learns a stabilizer and the case has a numeric one.
+    The numeric method of the case's collision recorded that scale. A solver run
+    teaches it when the model states a collision of the case's type and the case's
+    collision has a method.
 
     Args:
         cfg: The composed root config.
 
     Returns:
-        True if the model has a stabilizer and the case has a numeric stabilizer.
+        True if the model's collision is of the case's type and the case's has a method.
     """
-    teacher = OmegaConf.select(cfg, "case.collision.stabilizer.type")
-    return bool(OmegaConf.select(cfg, "model.stabilizer")) and teacher is not None
+    model_type = OmegaConf.select(cfg, "model.collision.type")
+    return (
+        model_type is not None
+        and model_type == OmegaConf.select(cfg, "case.collision.type")
+        and OmegaConf.select(cfg, "case.collision.method") is not None
+    )
 
 
-def _populations_read(cfg: DictConfig) -> set[str]:
+def _scored_collision(cfg: DictConfig) -> CollisionConfigBase | None:
     """
-    The populations that the stabilizer of the run reads from each batch.
-
-    A ``neq`` calculator of ``F`` reads ``Feq`` too. An entropy-root model reads the
-    equilibrium of its first population. The model's own stabilizer counts, else
-    the case's.
+    The collision that a collision task trains or scores: the model's, else the case's.
 
     Args:
         cfg: The composed root config.
+
+    Returns:
+        The typed collision block, or ``None`` when neither states one.
+    """
+    from neurde.config.components.model import ModelConfig
+
+    collision = OmegaConf.select(cfg, "model.collision") or OmegaConf.select(
+        cfg, "case.collision"
+    )
+    if collision is None:
+        return None
+    return ModelConfig.model_validate({"collision": to_plain_dict(collision)}).collision
+
+
+def _recorded_mesoscopic(
+    cfg: DictConfig, collision: CollisionConfigBase | None
+) -> list[str]:
+    """
+    The mesoscopic variables that a collision gives the carrier and a rollout records.
+
+    They are what a collision task compares by default: the class of the collision
+    declares them in its ``variables`` with ``record=True``. The command line chooses
+    others with ``task.<train|eval>.dataset.target_mesoscopic=[...]``.
+
+    Args:
+        cfg: The composed root config.
+        collision: The collision of the task, or ``None`` for none.
+
+    Returns:
+        The names of the variables, in the order the class declares them.
+
+    Raises:
+        ValueError: If the case has no spatial grid to count the dimensions of, or no
+            collision is registered under the pair of the block.
+    """
+    from neurde.config.common.discretization import DiscretizationConfig
+    from neurde.context.dimension import spatial_grid_dimension_from_config
+    from neurde.solver.lbm.collisions import collision_class
+
+    if collision is None:
+        return []
+    D = spatial_grid_dimension_from_config(
+        DiscretizationConfig.model_validate(to_plain_dict(cfg.case.discretization))
+    )
+    if D is None:
+        raise ValueError(
+            "a collision task needs the spatial grid of the case to find the variables "
+            "its collision records: set case.discretization.spatial.grid"
+        )
+    return [
+        spec.name
+        for spec in collision_class(collision).variables(D)
+        if spec.partition == "mesoscopic" and spec.record
+    ]
+
+
+def outside_reads_equilibrium(
+    collision: CollisionConfigBase | None, *, masked: bool
+) -> bool:
+    """
+    Whether the cells outside the collision's acting cells read ``Feq`` and ``tau``.
+
+    A KBC collision gives them the closed-form ``gamma``, which reads its split of the
+    departure, only when some cells do not act: with a filter, or with the run mask of a
+    case with obstacles. A fully learned collision, which collides them by BGK, never
+    trains alone, so no collision task holds one.
+
+    Args:
+        collision: The collision of the task, or ``None`` for none.
+        masked: Whether the case has obstacles, so that its batches hold the run mask.
+
+    Returns:
+        Whether the batches need the equilibrium and the viscous time.
+    """
+    return isinstance(collision, KBCCollision) and (
+        collision.filter is not None or masked
+    )
+
+
+def collision_populations_read(
+    collision: CollisionConfigBase | None,
+    populations: LBMPopulationModel,
+    *,
+    masked: bool = False,
+) -> set[str]:
+    """
+    The populations that a collision reads from each batch.
+
+    A ``neq`` calculator of ``F`` reads ``Feq`` too. An entropy-root model reads the
+    equilibrium of its first population. A filter reads the populations and equilibria
+    of the physics that its ``input_dists`` name (decision 17 of the filter plan); a
+    name of another partition, such as ``density``, is no population. The cells outside
+    the acting cells may read the equilibrium (:func:`outside_reads_equilibrium`).
+
+    Args:
+        collision: The collision of the task, or ``None`` for none.
+        populations: The populations of the physics.
+        masked: Whether the case has obstacles, so that its batches hold the run mask.
 
     Returns:
         The population labels.
     """
     from neurde.calculators.composite import populations_read
-    from neurde.config.components.model import ModelConfig
-    from neurde.config.components.stabilizer import LearnedStabilizerConfig
 
-    stabilizer = OmegaConf.select(cfg, "model.stabilizer") or OmegaConf.select(
-        cfg, "case.collision.stabilizer"
-    )
-    if stabilizer is None:
-        return set()
-    typed = ModelConfig.model_validate({"stabilizer": to_plain_dict(stabilizer)})
-    entries = getattr(typed.stabilizer, "input_dists", None) or []
+    entries = getattr(collision, "input_dists", None) or []
     reads = populations_read(entries)
-    if isinstance(typed.stabilizer, LearnedStabilizerConfig) and (
-        typed.stabilizer.reads_equilibrium
-    ):
+    # Only the learned entropic configs state the flag.
+    if getattr(collision, "reads_equilibrium", False):
         reads.add(f"{entries[0]}eq")
+    if collision is not None and collision.filter is not None:
+        stored = {*populations.labels, *populations.equilibria}
+        reads |= populations_read(collision.filter.input_dists) & stored
+    if outside_reads_equilibrium(collision, masked=masked):
+        mass = populations.named(populations.mass_label)
+        reads |= {mass.label, mass.equilibrium}
     return reads
 
 
@@ -270,7 +399,7 @@ def _run_facts(cfg: DictConfig) -> set[str]:
     """
     What the conditions of a recipe are checked against.
 
-    These are the physics and the features of the case and the stabilizer type of the
+    These are the physics and the features of the case and the collision method of the
     model.
 
     Args:
@@ -281,9 +410,9 @@ def _run_facts(cfg: DictConfig) -> set[str]:
     """
     facts = {f"physics:{cfg.case.physics.type}"}
     facts |= {f"feature:{tag}" for tag in cfg.case.get("features") or ()}
-    stabilizer = OmegaConf.select(cfg, "model.stabilizer.type")
-    if stabilizer:
-        facts.add(f"stabilizer:{stabilizer}")
+    method = OmegaConf.select(cfg, "model.collision.method")
+    if method:
+        facts.add(f"method:{method}")
     return facts
 
 
@@ -312,7 +441,7 @@ def _applicable_loss(cfg: DictConfig) -> dict[str, Any]:
 
 def _load_equilibrium_for_the_loss(cfg: DictConfig) -> None:
     """
-    Add the equilibrium of the mass population to the inputs of a stabilizer dataset.
+    Add the equilibrium of the mass population to the inputs of a collision dataset.
 
     The mirror entropy and the scale regularizer of the loss read it from the batch. A
     model that reads it already has it. The step changes nothing when the loss holds no
@@ -367,6 +496,14 @@ def apply_task_recipe(cfg: DictConfig) -> None:
             if cfg.case.get("forecast") and label != "eval_collision":
                 fixed["forecast"] = to_plain_dict(cfg.case.forecast)
             body = to_plain_dict(OmegaConf.merge(fixed, cfg.task.eval))
+            evaluate = body.get("evaluate")
+            # A collision's snapshots are compared on what its dataset targets.
+            if (
+                label == "eval_collision"
+                and evaluate is not None
+                and evaluate.get("mesoscopic") is None
+            ):
+                evaluate["mesoscopic"] = body["dataset"].get("target_mesoscopic")
             terms = body.pop("diagnostics", None)
             forecast = body.get("forecast")
             # A list on the command line is the run's, whatever the recipe says.

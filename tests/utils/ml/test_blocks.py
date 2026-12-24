@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The network blocks of `neurde.utils.ml` that the learned stabilizers are built
+"""The network blocks of `neurde.utils.ml` that the learned collisions are built
 from: the U-Net convolution block, the ViT patch embedding and the Swin transformer
 block, each on what it must do and refuse."""
 

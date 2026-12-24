@@ -34,6 +34,7 @@ from neurde.forcing.energy_population import energy_population_source
 from neurde.physics_schemes.compressible_fluids.physics import CompressibleFluids
 from neurde.physics_schemes.registry import get_grid_optimizer
 from neurde.simulation.access import kinetic_solver_of
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.forcing.guo import guo_population_projection
 from neurde.solver.lbm.physics.compressible_fluids import ENERGY_POPULATION_FACTOR
 from neurde.solver.lbm.solver import LBMSolver
@@ -238,9 +239,9 @@ def test_collide_energy_relaxation_uses_stabilized_tau() -> None:
     """
     The energy relaxation takes the STABILIZED tau_F, not the raw one.
 
-    Run the real collide on a state the entropic stabilizer has to intervene on, and
+    Run the real collide on a state the entropic collision has to intervene on, and
     ``thermal_time_scale`` must follow the stabilized value. Feeding the raw tau_F would
-    silently drop the stabilizer's contribution from the energy relaxation (an
+    silently drop the collision's contribution from the energy relaxation (an
     effective-Prandtl drift: a dynamics change).
     """
     solver = fresh_solver_for(
@@ -265,20 +266,20 @@ def test_collide_energy_relaxation_uses_stabilized_tau() -> None:
         fields = solver.collide(fields)
 
     raw = fields.mesoscopic["time_scale"]
-    stabilized = fields.mesoscopic["momentum_time_scale"]
+    applied = fields.mesoscopic["momentum_time_scale"]
     prandtl = float(solver.physics.physics_parameters.prandtl)
-    assert not torch.allclose(stabilized, raw), "the stabilizer never intervened"
+    assert not torch.allclose(applied, raw), "the collision never intervened"
     torch.testing.assert_close(
         fields.mesoscopic["thermal_time_scale"],
-        0.5 + (stabilized - 0.5) / prandtl,
+        0.5 + (applied - 0.5) / prandtl,
         rtol=1e-14,
         atol=0.0,
     )
     assert not torch.allclose(
         fields.mesoscopic["thermal_time_scale"], 0.5 + (raw - 0.5) / prandtl
     )
-    # what the run records is the physics' time, before the stabilizer: ``tau - 1/2`` of the
-    # unstabilized time and that over Pr, while the stabilizer's work is ``stability_scale``
+    # what the run records is the physics' time, before the collision: ``tau - 1/2`` of the
+    # unstabilized time and that over Pr, while the collision's work is ``entropic_scale``
     torch.testing.assert_close(
         fields.mesoscopic[viscous_time_key("F")], raw - 0.5, rtol=1e-14, atol=0.0
     )
@@ -292,13 +293,13 @@ def test_collide_energy_relaxation_uses_stabilized_tau() -> None:
 
 def _collided_stressed_state(
     force: torch.Tensor | None = None,
-    stabilizer_calls: list[None] | None = None,
+    scale_calls: list[None] | None = None,
     energy_source: torch.Tensor | None = None,
 ):
     """The solver, the populations before and the carrier after one real ``collide`` of
-    a random state the entropic stabilizer intervenes on, optionally under a momentum
-    source or an energy source; each call of the stabilizer is appended to
-    *stabilizer_calls*."""
+    a random state the entropic scale intervenes on, optionally under a momentum
+    source or an energy source; each measurement of the scale is appended to
+    *scale_calls*."""
     solver = fresh_solver_for(
         "testing/minimal_compressible",
         "++case.discretization.spatial.grid=[8,8]",
@@ -306,12 +307,16 @@ def _collided_stressed_state(
     )
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)
-    if stabilizer_calls is not None:
-        assert solver.collision is not None
-        assert solver.collision.stabilizer is not None
-        solver.collision.stabilizer.register_forward_hook(
-            lambda *_: stabilizer_calls.append(None)
-        )
+    if scale_calls is not None:
+        collision = solver.collision
+        assert isinstance(collision, EntropicBGK)
+        measure = collision.entropic_scale
+
+        def counted(fields: Fields) -> None:
+            scale_calls.append(None)
+            measure(fields)
+
+        object.__setattr__(collision, "entropic_scale", counted)
     generator = torch.Generator().manual_seed(11)
     observables = {
         "density": 1.0 + 0.5 * torch.rand(1, 1, 8, 8, generator=generator).double(),
@@ -347,9 +352,9 @@ def test_collide_relaxes_f_by_the_stabilized_tau_and_the_extension_of_its_pressu
     for. (``G``'s energy flux, which relaxes by ``thermal_time_scale`` beyond its
     quasi-equilibrium, is checked for every collision in ``test_collisions.py``.)"""
     solver, before, fields = _collided_stressed_state()
-    stabilized = fields.mesoscopic["momentum_time_scale"]
+    applied = fields.mesoscopic["momentum_time_scale"]
     remainder = fields.dists["F_collided"] - (
-        before["F"] + (fields.dists["Feq"] - before["F"]) / stabilized
+        before["F"] + (fields.dists["Feq"] - before["F"]) / applied
     )
 
     nodes = solver.lattice.grad_abscissae
@@ -366,7 +371,7 @@ def test_collide_relaxes_f_by_the_stabilized_tau_and_the_extension_of_its_pressu
         divergence = 0.5 * (
             torch.roll(q, -1, dims=1 + axis) - torch.roll(q, 1, dims=1 + axis)
         )
-        expected[:, axis, axis] = (1.0 - 0.5 / stabilized[:, 0]) * divergence
+        expected[:, axis, axis] = (1.0 - 0.5 / applied[:, 0]) * divergence
     assert float(expected.abs().max()) > 1e-3, "no anomaly to compensate"
     torch.testing.assert_close(stress, expected, rtol=1e-12, atol=1e-14)
     torch.testing.assert_close(
@@ -380,12 +385,12 @@ def test_collide_relaxes_f_by_the_stabilized_tau_and_the_extension_of_its_pressu
     )
 
 
-def test_the_stabilizer_model_runs_once_per_collide_and_g_reuses_its_scale() -> None:
-    """``F`` asks the stabilizer for the scale; ``G`` relaxes beside it and takes the
+def test_the_scale_is_measured_once_per_collide_and_g_reuses_it() -> None:
+    """``F`` measures the scale; ``G`` relaxes beside it and takes the
     one ``F`` set rather than asking again."""
     calls: list[None] = []
 
-    _collided_stressed_state(stabilizer_calls=calls)
+    _collided_stressed_state(scale_calls=calls)
 
     assert len(calls) == 1
 
@@ -424,13 +429,13 @@ def test_collide_adds_the_guo_force_to_f_at_the_stabilized_tau() -> None:
     force = 1e-3 * torch.randn(1, 2, 8, 8, generator=generator).double()
     solver, before, fields = _collided_stressed_state(force)
     unforced_solver, _, unforced = _collided_stressed_state()
-    stabilized = fields.mesoscopic["momentum_time_scale"]
+    applied = fields.mesoscopic["momentum_time_scale"]
 
     delivered = fields.dists["F_collided"] - unforced.dists["F_collided"]
 
     torch.testing.assert_close(
         delivered,
-        (1.0 - 0.5 / stabilized)
+        (1.0 - 0.5 / applied)
         * guo_population_projection(
             lattice=solver.lattice,
             force=force,
@@ -504,7 +509,7 @@ def test_shear_wave_decay_recovers_viscosity() -> None:
     with ``nu = (tau - 1/2) T0``; measuring nu validates the runtime tau <-> viscosity
     relation independently of how the formula is written. The case's entropic-BGK
     stack stays (the compressible collide requires a stabilized time scale); on a
-    smooth resolved wave the stabilizer is ~identity, and a real deviation SHOULD fail.
+    smooth resolved wave the collision is ~identity, and a real deviation SHOULD fail.
     """
     n_x, n_y, n_steps = 32, 4, 90
     t0, tau_target = 0.35, 0.8

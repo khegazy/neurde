@@ -131,7 +131,7 @@ def test_a_mixture_loader_is_refused_by_evaluate_and_scored_by_evaluate_groups(
 ) -> None:
     trainer, model = trainer_for(
         "testing/minimal_weakly",
-        "model=stabilizer_mlp",
+        "model=entropic_mlp",
         task="train_collision",
         steps=60,
         mixed_with=("testing/minimal_weakly_re5000",),
@@ -165,7 +165,7 @@ def test_the_short_last_batch_of_a_mixture_rollout_scores_its_real_samples_only(
     """
     trainer, model = trainer_for(
         "testing/minimal_weakly",
-        "model=stabilizer_mlp",
+        "model=entropic_mlp",
         task="train_collision",
         steps=60,
         batch_size=3,

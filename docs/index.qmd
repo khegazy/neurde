@@ -5,7 +5,7 @@ toc: false
 ---
 
 Neurde is a framework for exploring kinetic theory and machine learning hybrid models.
-It runs Lattice Boltzmann, DUGKS and finite-volume solvers, with learnable equilibria (learned closure) and stabilizers trained as components of a full solver.
+It runs Lattice Boltzmann, DUGKS and finite-volume solvers, with learnable equilibria (learned closure) and collisions trained as components of a full solver.
 
 Neurde separates physics (compressible fluids, acoustics, shallow water, magnetohydrodynamics) from numerics (the solver).
 A typical Lattice Boltzmann workflow runs `simulate`, `train_component` (a closure, then the collision), `train_solver` and `eval` in turn.
@@ -79,7 +79,7 @@ The finite-volume solver for hyperbolic benchmarks, with populations in a frame 
 ::: {.card-body}
 ### [learned closure](learned-closures/learned-closure.qmd) {.card-title .mt-0}
 
-Learned equilibria and entropy-based stabilizers.
+Learned equilibria and entropy-based collisions.
 :::
 :::
 :::

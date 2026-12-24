@@ -6,7 +6,7 @@ Define the calculator configs: the derived fields a case or a model asks for by 
 A case, a learned model or a physics asks for them by name, for example ``neq``,
 ``vorticity`` or ``departure_moments``. This file is separate because
 :mod:`neurde.calculators` registers one class for each tag here, and the closure and
-stabilizer configs name a calculator through ``DistRef``.
+collision configs name a calculator through ``DistRef``.
 
 Each calculator has one model, told apart by ``type``. The models are the entries of
 :data:`CALCULATOR_CONFIGS`: a calculator of a project registers its own there, beside
@@ -54,7 +54,7 @@ class CalculatorConfig(BaseModel):
     type: str
 
     # Whether the calculator takes a spatial derivative of its host, so that it needs a
-    # host with a grid. A stabilizer has none. A subclass that differentiates sets
+    # host with a grid. A collision has none. A subclass that differentiates sets
     # it.
     differentiates: ClassVar[bool] = False
 

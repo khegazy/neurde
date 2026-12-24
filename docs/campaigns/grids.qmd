@@ -198,9 +198,9 @@ stages:
     axes:
       - case: [group/dpsl_50k, group/dpsl_100k]
       - case.discretization.spatial.grid: [[64, 64], [32, 32]]
-  - name: stabilizer
+  - name: collision
     task: train_component
-    fixed_overrides: [model=stabilizer_deq_fneq]
+    fixed_overrides: [model=entropic_deq_fneq]
     axes:
       - case: [group/dpsl_50k, group/dpsl_100k]
       - launch.seed: [1, 2, 3, 4]
@@ -216,9 +216,9 @@ stages:
       - launch.seed: [1, 2, 3, 4]
       - case.discretization.spatial.grid: [[64, 64], [32, 32]]
     after:
-      - stage: stabilizer                  # the head of each chain starts from the
-        match: [case, launch.seed]        # stabilizer ...
-        link: weights.stabilizer
+      - stage: collision                  # the head of each chain starts from the
+        match: [case, launch.seed]        # collision ...
+        link: weights.collision
         first_of: case.discretization.spatial.grid
       - chain: case.discretization.spatial.grid
         link: weights.solver              # ... and the rest from the solver before
@@ -251,7 +251,7 @@ An `after:` entry names the points that one point waits on, in one of two ways, 
   stage must write a dataset, and exactly one point of it matches.
 - **`link: <override key>`** gives the key the run directory of the point waited on.
   `weights.solver=<run dir>` starts a run from the weights that run trained.
-  [weights](../config/training.qmd#component-pretrain) names the keys `weights.stabilizer`,
+  [weights](../config/training.qmd#component-pretrain) names the keys `weights.collision`,
   `weights.G` and `weights.solver`. A link needs exactly one point to wait on. An entry without
   a link only orders the runs and can wait on several.
 

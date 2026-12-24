@@ -94,8 +94,8 @@ class NeurdeDataset(Dataset[Any]):
             ``transform``.
         model_type: Kind of model that the dataset feeds. A dataset that is not temporal
             accepts ``solver``, ``learned_closure`` and ``surrogate``, whose target is in the
-            input frame. It accepts ``stabilizer``, ``collision`` and ``streaming``,
-            whose target is in the next step.
+            input frame. It accepts ``collision``, whose target is in the next
+            step.
         pred_length: Horizon of the targets, in recorded frames after the input frame. A
             temporal dataset shortens a horizon above 75% of its window to 75% and
             warns.
@@ -171,7 +171,7 @@ class NeurdeDataset(Dataset[Any]):
         recorded_times: The time (``time``) of each recorded slot, in the units of the
             file.
         needs_adjacent_steps: Whether the target of a sample must be the step after its
-            input (a stabilizer label).
+            input (a collision label).
         frames: The input frames (indices into the recorded slots) that a sample can
             start at.
 
@@ -272,7 +272,7 @@ class NeurdeDataset(Dataset[Any]):
             self.n_targets = 1
             if model_type in ["solver", "learned_closure", "surrogate"]:
                 self._target_shift = 0
-            elif model_type in ["stabilizer", "collision", "streaming"]:
+            elif model_type == "collision":
                 self._target_shift = 1
                 self.needs_adjacent_steps = True
             else:
@@ -435,19 +435,41 @@ class NeurdeDataset(Dataset[Any]):
             elif isinstance(parameters.get(label), int | float):
                 self.condition_constants[label] = float(parameters[label])
 
-    def _condition_fields(self, idx_t: int) -> dict[str, torch.Tensor]:
+    def _condition_fields(self, idx_b: int, idx_t: int) -> dict[str, torch.Tensor]:
         """Return the conditions at slot ``idx_t``, each constant over the cells."""
-        values = {
-            **self.condition_constants,
+        return {
             **{
-                label: float(self.file[grouped_disk_path("mesoscopic", label)][idx_t])
+                label: torch.full((1, *self.spatial_shape), value, dtype=self.dtype)
+                for label, value in self.condition_constants.items()
+            },
+            **{
+                label: self._mesoscopic_at(label, idx_b, idx_t)
                 for label in self.condition_scalars
             },
         }
-        return {
-            label: torch.full((1, *self.spatial_shape), value, dtype=self.dtype)
-            for label, value in values.items()
-        }
+
+    def _mesoscopic_at(self, key: str, idx_b: int, idx_t: int) -> torch.Tensor:
+        """
+        Read one mesoscopic variable of rollout ``idx_b`` at slot ``idx_t``.
+
+        A run records a variable that is one number over the cells as a scalar per step,
+        ``(T,)``. The viscous time of a uniform relaxation time is one. The method
+        returns it constant over the cells, so that it has the shape ``(1, *spatial)`` of
+        a variable recorded per cell.
+
+        Args:
+            key: The name of the variable under ``mesoscopic/``.
+            idx_b: The rollout of the file.
+            idx_t: The time slot.
+
+        Returns:
+            The variable, ``(C, *spatial)``, in the dtype of the run.
+        """
+        record = self.file[grouped_disk_path("mesoscopic", key)]
+        if record.ndim == 1:
+            value = float(record[idx_t])
+            return torch.full((1, *self.spatial_shape), value, dtype=self.dtype)
+        return torch.tensor(record[idx_b, :, idx_t], dtype=self.dtype)
 
     def _setup_variable_lists(
         self,
@@ -568,8 +590,8 @@ class NeurdeDataset(Dataset[Any]):
         """
         Raise the floor of the time window past early spin-up frames.
 
-        Stabilizer labels are recorded after collide, stream and equilibrium. So input
-        index ``t`` supervises ``stability_scale`` at ``t + target_shift``. Early
+        Collision labels are recorded after collide, stream and equilibrium. So input
+        index ``t`` supervises ``entropic_scale`` at ``t + target_shift``. Early
         targets are often near-BGK, or outliers of the initial condition, and
         ``min_time_index`` skips those input frames. It moves the start of the window.
         This holds when the split runs along time (one trajectory) and along the batch
@@ -610,7 +632,7 @@ class NeurdeDataset(Dataset[Any]):
 
         Raises:
             ValueError: If the window is too short for the horizon.
-            ValueError: If no frame has a next step that a stabilizer label needs.
+            ValueError: If no frame has a next step that a collision label needs.
             ValueError: If no frame has a target ``step_spacing`` solver steps ahead.
         """
         assert not self.is_temporal or pred_length is not None
@@ -868,10 +890,7 @@ class NeurdeDataset(Dataset[Any]):
 
         if self.input_mesoscopic is not None:
             data_input_mesoscopic = {
-                key: torch.tensor(
-                    self.file[grouped_disk_path("mesoscopic", key)][idx_b, :, idx_t],
-                    dtype=self.dtype,
-                )
+                key: self._mesoscopic_at(key, idx_b, idx_t)
                 for key in self.input_mesoscopic
             }
         else:
@@ -884,7 +903,7 @@ class NeurdeDataset(Dataset[Any]):
         else:
             data_input_obstacles = {}
 
-        data_input_observables |= self._condition_fields(idx_t)
+        data_input_observables |= self._condition_fields(idx_b, idx_t)
         if (
             self.is_temporal
             and self.model_type == "surrogate"

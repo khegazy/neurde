@@ -12,7 +12,7 @@ from neurde.config.project import Project
 from neurde.runtime.hydra.compose import compose_run_config
 from tests.support.cases import CPU_OVERRIDES, compose_case
 
-STABILIZER_CASE = "taylor_green_vortex/Re-50k_Ma-1en1"
+COLLISION_CASE = "taylor_green_vortex/Re-50k_Ma-1en1"
 
 TRAINED_ON = {
     "learned_closure_mlp_f": (
@@ -33,24 +33,30 @@ TRAINED_ON = {
     "corbetta": (
         "testing/minimal_compressible",
         "train_solver",
-        ["++case.collision.stabilizer=null"],
+        ["collision@case.collision=bgk/bgk"],
     ),
-    "stabilizer_deq": (STABILIZER_CASE, "train_collision", []),
-    "stabilizer_deq_mlp": (STABILIZER_CASE, "train_collision", []),
-    "stabilizer_deq_fneq": (
+    "kbc_mlp": (
+        "testing/minimal_weakly",
+        "train_collision",
+        ["collision@case.collision=kbc/numeric/closed_form"],
+    ),
+    "tau_net": ("testing/minimal_weakly", "train_solver", []),
+    "entropic_deq": (COLLISION_CASE, "train_collision", []),
+    "entropic_deq_mlp": (COLLISION_CASE, "train_collision", []),
+    "entropic_deq_fneq": (
         "doubly_periodic/shear_layer",
         "train_collision",
         [],
     ),
-    "stabilizer_paper_entropy_root_deq": (
+    "entropic_paper_entropy_root_deq": (
         "doubly_periodic/shear_layer",
         "train_collision",
         [],
     ),
-    "stabilizer_mlp": (STABILIZER_CASE, "train_collision", []),
-    "stabilizer_mlp_reynolds": (STABILIZER_CASE, "train_collision", []),
-    "stabilizer_mlp_tau": (STABILIZER_CASE, "train_collision", []),
-    "stabilizer_mlp_fneq": (
+    "entropic_mlp": (COLLISION_CASE, "train_collision", []),
+    "entropic_mlp_reynolds": (COLLISION_CASE, "train_collision", []),
+    "entropic_mlp_tau": (COLLISION_CASE, "train_collision", []),
+    "entropic_mlp_fneq": (
         "doubly_periodic/shear_layer",
         "train_collision",
         [],
@@ -72,11 +78,7 @@ def test_a_model_is_trained_on_a_case_that_fits_it(model: str) -> None:
     run_cfg = compose_case(case, [f"model={model}", *extra], task=task)
 
     assert run_cfg.model is not None
-    assert (
-        run_cfg.model.equilibrium_closure
-        or run_cfg.model.collision
-        or run_cfg.model.stabilizer
-    )
+    assert run_cfg.model.equilibrium_closure or run_cfg.model.collision
 
 
 @pytest.mark.parametrize("model", sorted(TRAINED_ON))
@@ -84,7 +86,9 @@ def test_a_model_is_laid_over_the_numerics_of_the_case_it_is_deployed_on(
     model: str,
 ) -> None:
     case, _, extra = TRAINED_ON[model]
-    states_case = [item for item in extra if item.startswith("++case.")]
+    states_case = [
+        item for item in extra if item.startswith(("++case.", "collision@case."))
+    ]
     simulate = compose_case(case, states_case)
 
     run_cfg = compose_case(case, [f"model={model}", *states_case], task="eval_solver")
@@ -105,8 +109,7 @@ def test_a_model_is_laid_over_the_numerics_of_the_case_it_is_deployed_on(
         run_cfg.equilibrium_closures[dist] == simulate.equilibrium_closures[dist]
         for dist in kept
     )
-    stabilizer = run_cfg.model.stabilizer or simulate.stabilizer
-    assert run_cfg.stabilizer == stabilizer
+    assert run_cfg.collision == (run_cfg.model.collision or simulate.collision)
 
 
 def test_a_training_task_without_a_model_is_refused() -> None:

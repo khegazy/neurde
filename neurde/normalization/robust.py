@@ -3,8 +3,8 @@
 """
 Compute the robust statistics of a pre-pass: what a learned model fits once and freezes.
 
-``front_end`` and ``neurde.solver.lbm.collisions.common.chart`` both import this file, so
-it sits below them. The model fits the statistics once, on the train split.
+``front_end`` and ``neurde.solver.lbm.collisions.common.learned_scale`` both import this
+file, so it sits below them. The model fits the statistics once, on the train split.
 
 A pre-pass reads a few batches and keeps a fixed number of randomly chosen cells from
 each. It keeps cells and not whole batches. A field of ``10^6`` cells carries no more

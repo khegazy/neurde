@@ -19,7 +19,6 @@ import torch
 from hypothesis import given, settings
 from neurde.units.relaxation import (
     floor_viscous_time,
-    relaxation_rate,
     step_rate,
     time_scale_of,
     viscous_time_of,
@@ -155,4 +154,4 @@ def test_the_rate_of_a_viscous_time_at_the_lattice_step_is_one_over_its_time_sca
     bit for bit: the two solvers' rates are one definition."""
     time = torch.tensor(share, dtype=torch.float64)
 
-    assert torch.equal(step_rate(time), relaxation_rate(time_scale_of(time)))
+    assert torch.equal(step_rate(time), 1.0 / time_scale_of(time))

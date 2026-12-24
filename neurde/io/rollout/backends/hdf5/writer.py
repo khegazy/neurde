@@ -515,7 +515,7 @@ class Hdf5Recording(RecordingBackend):
                 )
             for path, val in walk_mesoscopic_paths(save_payload.mesoscopic):
                 # Distributions get ``has_units=True``; non-dist mesoscopic
-                # leaves (e.g. ``stability_scale``) skip per-variable units.
+                # leaves (e.g. ``entropic_scale``) skip per-variable units.
                 has_units = path.startswith(f"{DISTS_DISK_GROUP}/")
                 self.create_dataset(path, val, pred_length, has_units=has_units)
             for source, bag in save_payload.flat_bags():

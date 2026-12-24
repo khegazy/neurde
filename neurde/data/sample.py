@@ -61,7 +61,7 @@ class PhysicsBuckets:
         observables: Observable tensors by name.
         obstacles: Obstacle tensors by name.
         scratch: Scratch bags that a forward left on the carrier, such as the
-            ``deq_info`` of a DEQ stabilizer, which the Jacobian regularizer reads.
+            ``deq_info`` of a DEQ collision, which the Jacobian regularizer reads.
             The bags are not tensors, so :meth:`merge` leaves them out. A batch from a
             dataset has none.
     """

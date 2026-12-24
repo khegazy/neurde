@@ -79,7 +79,7 @@ def test_a_case_with_every_block_builds() -> None:
 
 @pytest.mark.parametrize("value", [..., None])
 def test_a_case_without_a_collision_names_the_field_and_the_key(value: Any) -> None:
-    with pytest.raises(ValueError, match=r"case\.collision.*`collision`.*type: bgk"):
+    with pytest.raises(ValueError, match=r"case\.collision.*`collision`.*type: BGK"):
         _build(collision=value)
 
 

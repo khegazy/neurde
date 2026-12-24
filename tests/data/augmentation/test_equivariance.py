@@ -5,7 +5,7 @@ The symmetries augmentation samples are symmetries of the real solver:
 `neurde/data/augmentation` against `neurde/solver/lbm`.
 
 Stepping a moved state gives the moved stepped state, for every field the rollout records
-(populations, observables, the vorticity, the stabilizer's scale), each moved by its own law.
+(populations, observables, the vorticity, the collision's scale), each moved by its own law.
 This is the claim ``BasePhysics.preserves_geometry`` makes, tested per physics; a physics
 that does not hold it is refused by the augmentation, and the test that says which
 physics claim it is the list below.
@@ -35,7 +35,7 @@ STEPS = 6
 CLOCK = frozenset({"time", "time_index", "dt", "time_convection"})
 TOLERANCE = 1e-9
 """Relative, to the largest value of the field: rounding of a reordered lattice sum, and
-the entropic root of the stabilizer, which is found to a tolerance of its own."""
+the entropic root of the collision, which is found to a tolerance of its own."""
 
 ELEMENTS = [
     pytest.param(Isometry((1, 0), (1, -1), (3, 5)), id="quarter-turn-shift"),

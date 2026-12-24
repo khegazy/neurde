@@ -1,0 +1,15 @@
+# Entropic BGK whose alpha a Newton-Raphson solve of the entropy balance sets.
+#
+# Selected via: collision@case.collision=entropic/numeric/newton
+#
+# Flat |H'| (≤ 1e-15) with unfinished entropy residual refuses the Newton
+# update (α unchanged). Convergence is on |G(α)| ≤ tol, not |Δα| or clamp.
+# Negative mirror populations (outside the log-entropy domain) fail the cell.
+#
+type: entropic
+method: newton
+# uint8 cell maps: max_iterations must stay <= 255 when store/record_cell_maps is on.
+max_iterations: 50
+input_dists:
+  - F
+  - Feq

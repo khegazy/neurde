@@ -15,7 +15,7 @@ doing and carries no sign: to first order it is the thermodynamic work of the de
 moments, ``(1 + a) sum r + b . sum r c`` with ``ln(feq0/w) = a + b . c`` (the entropic
 equilibrium is linear in ``c`` there), and to second order ``sum r^2 / 2 g0``.
 
-With the stabilizer given the source-shifted ``Feq`` instead, ``alpha`` is a root of a different
+With the collision given the source-shifted ``Feq`` instead, ``alpha`` is a root of a different
 segment, and the collision toward the equilibrium of ``f`` can *create* entropy.
 """
 

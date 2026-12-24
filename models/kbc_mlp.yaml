@@ -1,0 +1,7 @@
+# A learned KBC collision: an MLP of F, density and velocity predicts gamma. Chosen with
+# model=kbc_mlp, on a KBC case.
+defaults:
+  - /collision@collision: kbc/learned/mlp
+collision:
+  input_dists: [F]
+  input_observables: [density, velocity]

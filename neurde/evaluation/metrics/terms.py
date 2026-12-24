@@ -28,9 +28,9 @@ from neurde.config.components.metric_terms import (
     metric_term_registration,
 )
 from neurde.data.sample import PhysicsBuckets, SupervisedSample
+from neurde.evaluation.metrics.collision import CollisionTerms
 from neurde.evaluation.metrics.pointwise import PointwiseTerms
 from neurde.evaluation.metrics.spectral import SpectralTerms
-from neurde.evaluation.metrics.stabilizer import StabilizerTerms
 from neurde.evaluation.metrics.thermodynamic import ThermodynamicTerms
 from neurde.io.rollout.layout import TIME_KEYS
 from neurde.simulation.access import solver_of
@@ -73,7 +73,7 @@ def _parse_supervision(
     return obs_list, meso_list, obs_is_all
 
 
-class Metrics(PointwiseTerms, SpectralTerms, ThermodynamicTerms, StabilizerTerms):
+class Metrics(PointwiseTerms, SpectralTerms, ThermodynamicTerms, CollisionTerms):
     """
     The terms of a loss or an evaluation, resolved to kernels and applied to a sample.
 

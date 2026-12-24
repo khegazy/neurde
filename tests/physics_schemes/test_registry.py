@@ -40,7 +40,7 @@ def authored_parameters_by_physics_type() -> dict[str, type]:
             for t in typing.get_args(config.model_fields["parameters"].annotation)
             if t is not type(None)
         )
-        out[physics_type] = parameters
+        out[str(physics_type)] = parameters
     return out
 
 

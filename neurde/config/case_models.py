@@ -13,12 +13,23 @@ is a separate file so that ``neurde.context.dimension`` and
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    SerializeAsAny,
+    model_validator,
+)
 
+from neurde.config.collisions.common.base_collision import (
+    COLLISION_CONFIGS,
+    CollisionConfigBase,
+    NumericCollision,
+)
 from neurde.config.common.boundary_conditions import BoundaryConditions
-from neurde.config.common.collision import CollisionConfig
 from neurde.config.common.discretization import DiscretizationConfig
 from neurde.config.common.lattice import LatticeConfig
 from neurde.config.common.units import UnitsConfig
@@ -64,9 +75,19 @@ class CaseConfig(BaseModel):
 
     # Composable physics groups, selected in the ``defaults:`` list (``/physics: ...``).
     physics: PhysicsConfig
-    # The collision operator of the lattice step. The LBM solver refuses `None`. A finite-volume
-    # run relaxes by BGK and takes `None` or BGK.
-    collision: CollisionConfig | None = None
+    # The collision operator of the lattice step, `{type, method, ...}`. A case describes
+    # a simulation, so it takes a numeric collision only (a `NumericCollision`); a learned
+    # one is a model's. The LBM solver refuses `None`. A finite-volume run relaxes by BGK
+    # and takes `None` or BGK.
+    collision: (
+        Annotated[
+            SerializeAsAny[CollisionConfigBase],
+            BeforeValidator(
+                COLLISION_CONFIGS.subset("numeric collision", NumericCollision).validate
+            ),
+        ]
+        | None
+    ) = None
     # The closures of what the grid does not resolve: a subgrid-scale eddy viscosity and
     # the effective viscosity of a homogenized medium. Absent means none.
     subgrid: SubgridConfig = Field(default_factory=SubgridConfig)

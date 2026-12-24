@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The narrow ``torch.compile`` layout of a learned stabilizer
-(`LearnedStabilizer.compile_core`): only the MLP core is compiled."""
+"""The narrow ``torch.compile`` layout of a learned collision
+(`LearnedComponent.compile_core`): only the MLP core is compiled."""
 
 from __future__ import annotations
 
@@ -9,40 +9,40 @@ import pytest
 import torch
 from neurde.fields import Fields
 from neurde.solver.compile import apply_model_compile
-from tests.support.solvers import learned_stabilizer_for
+from tests.support.solvers import learned_entropic_for
 
 VORTICITY_MLP = (
-    "~model.stabilizer",
-    "+model.stabilizer={type: mlp, input_dists: [F], input_observables: "
+    "~model.collision",
+    "+model.collision={type: entropic, method: mlp, input_dists: [F], input_observables: "
     "[vorticity], layer_widths: [10,8,1], alpha_min: 1.0, alpha_max: 3.0}",
 )
 
 
 @pytest.mark.compile
-def test_learned_stabilizer_compiles_its_mlp_core_only() -> None:
-    model = learned_stabilizer_for("testing/minimal_compressible", *VORTICITY_MLP)
+def test_a_learned_collision_compiles_its_mlp_core_only() -> None:
+    model = learned_entropic_for("testing/minimal_compressible", *VORTICITY_MLP)
 
     layout = model.compile_core()
 
-    assert layout.arm == "learned_stabilizer"
+    assert layout.arm == "learned_network"
     assert layout.compiled == ["mlp_model"]
 
 
 @pytest.mark.compile
-def test_model_compile_does_not_compile_the_whole_stabilizer_module() -> None:
-    model = learned_stabilizer_for("testing/minimal_compressible", *VORTICITY_MLP)
+def test_model_compile_does_not_compile_the_whole_collision_module() -> None:
+    model = learned_entropic_for("testing/minimal_compressible", *VORTICITY_MLP)
 
     apply_model_compile(model)
 
     assert model.compile_active
     assert model.compile_layout is not None
-    assert model.compile_layout.arm == "learned_stabilizer"
+    assert model.compile_layout.arm == "learned_network"
     assert model.compile_layout.compiled == ["mlp_model"]
 
 
 @pytest.mark.compile
-def test_the_narrowly_compiled_stabilizer_mlp_runs_forward_and_backward() -> None:
-    model = learned_stabilizer_for("testing/minimal_compressible", *VORTICITY_MLP)
+def test_the_narrowly_compiled_entropic_mlp_runs_forward_and_backward() -> None:
+    model = learned_entropic_for("testing/minimal_compressible", *VORTICITY_MLP)
     apply_model_compile(model)
     batch, nx, ny = 1, 4, 4
     population = torch.randn(batch, 9, nx, ny, dtype=torch.float64, requires_grad=True)
@@ -56,7 +56,7 @@ def test_the_narrowly_compiled_stabilizer_mlp_runs_forward_and_backward() -> Non
     )
 
     model(fields)
-    fields.mesoscopic["stability_scale"].sum().backward()
+    fields.mesoscopic["entropic_scale"].sum().backward()
 
-    assert fields.mesoscopic["stability_scale"].shape == (batch, 1, nx, ny)
+    assert fields.mesoscopic["entropic_scale"].shape == (batch, 1, nx, ny)
     assert population.grad is not None

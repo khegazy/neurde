@@ -215,7 +215,7 @@ class LatticeCorrections:
         ``w (c_a^2 - T_L) / (2 T_L^2)`` of each axis, exact on these nodes.
 
         ``tau`` is the time that the collision of the mass population applied. The extension keeps
-        the size that the viscosity it was derived for has, also under a stabilizer or a subgrid
+        the size that the viscosity it was derived for has, also under a collision or a subgrid
         model.
 
         Args:

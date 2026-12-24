@@ -359,10 +359,21 @@
     "CollisionConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "stabilizer": {
+      "filter": {
        "anyOf": [
         {
-         "$ref": "#/$defs/StabilizerConfigBase"
+         "$ref": "#/$defs/FilterConfigBase"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "method": {
+       "anyOf": [
+        {
+         "type": "string"
         },
         {
          "type": "null"
@@ -503,6 +514,18 @@
      "type": "object"
     },
     "EffectiveViscosityConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "FilterConfigBase": {
      "additionalProperties": false,
      "properties": {
       "type": {
@@ -950,18 +973,6 @@
        "default": null
       }
      },
-     "type": "object"
-    },
-    "StabilizerConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
      "type": "object"
     },
     "SubgridConfig": {
@@ -3057,10 +3068,21 @@
     "CollisionConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "stabilizer": {
+      "filter": {
        "anyOf": [
         {
-         "$ref": "#/$defs/StabilizerConfigBase"
+         "$ref": "#/$defs/FilterConfigBase"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "method": {
+       "anyOf": [
+        {
+         "type": "string"
         },
         {
          "type": "null"
@@ -4472,6 +4494,18 @@
      },
      "type": "object"
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FlopEstimateConfig": {
      "additionalProperties": false,
      "properties": {
@@ -5006,50 +5040,6 @@
      },
      "type": "object"
     },
-    "LearnedCollisionConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "activation": {
-       "default": "relu",
-       "enum": [
-        "relu",
-        "gelu",
-        "tanh",
-        "selu"
-       ],
-       "type": "string"
-      },
-      "bias": {
-       "default": true,
-       "type": "boolean"
-      },
-      "correct": {
-       "default": true,
-       "type": "boolean"
-      },
-      "hidden": {
-       "default": [
-        50,
-        50,
-        50
-       ],
-       "items": {
-        "type": "integer"
-       },
-       "minItems": 1,
-       "type": "array"
-      },
-      "softmax": {
-       "default": false,
-       "type": "boolean"
-      },
-      "symmetrize": {
-       "default": true,
-       "type": "boolean"
-      }
-     },
-     "type": "object"
-    },
     "LossEnvelope": {
      "additionalProperties": false,
      "properties": {
@@ -5178,10 +5168,7 @@
       "collision": {
        "anyOf": [
         {
-         "additionalProperties": {
-          "$ref": "#/$defs/LearnedCollisionConfig"
-         },
-         "type": "object"
+         "$ref": "#/$defs/CollisionConfigBase"
         },
         {
          "type": "null"
@@ -5196,17 +5183,6 @@
           "$ref": "#/$defs/ClosureConfigBase"
          },
          "type": "object"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "stabilizer": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/StabilizerConfigBase"
         },
         {
          "type": "null"
@@ -6494,18 +6470,6 @@
        "default": null
       }
      },
-     "type": "object"
-    },
-    "StabilizerConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
      "type": "object"
     },
     "SubgridConfig": {
@@ -9613,10 +9577,21 @@
     "CollisionConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "stabilizer": {
+      "filter": {
        "anyOf": [
         {
-         "$ref": "#/$defs/StabilizerConfigBase"
+         "$ref": "#/$defs/FilterConfigBase"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "method": {
+       "anyOf": [
+        {
+         "type": "string"
         },
         {
          "type": "null"
@@ -9813,6 +9788,18 @@
      "type": "object"
     },
     "EffectiveViscosityConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "FilterConfigBase": {
      "additionalProperties": false,
      "properties": {
       "type": {
@@ -10100,60 +10087,13 @@
      ],
      "type": "object"
     },
-    "LearnedCollisionConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "activation": {
-       "default": "relu",
-       "enum": [
-        "relu",
-        "gelu",
-        "tanh",
-        "selu"
-       ],
-       "type": "string"
-      },
-      "bias": {
-       "default": true,
-       "type": "boolean"
-      },
-      "correct": {
-       "default": true,
-       "type": "boolean"
-      },
-      "hidden": {
-       "default": [
-        50,
-        50,
-        50
-       ],
-       "items": {
-        "type": "integer"
-       },
-       "minItems": 1,
-       "type": "array"
-      },
-      "softmax": {
-       "default": false,
-       "type": "boolean"
-      },
-      "symmetrize": {
-       "default": true,
-       "type": "boolean"
-      }
-     },
-     "type": "object"
-    },
     "ModelConfig": {
      "additionalProperties": false,
      "properties": {
       "collision": {
        "anyOf": [
         {
-         "additionalProperties": {
-          "$ref": "#/$defs/LearnedCollisionConfig"
-         },
-         "type": "object"
+         "$ref": "#/$defs/CollisionConfigBase"
         },
         {
          "type": "null"
@@ -10168,17 +10108,6 @@
           "$ref": "#/$defs/ClosureConfigBase"
          },
          "type": "object"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "stabilizer": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/StabilizerConfigBase"
         },
         {
          "type": "null"
@@ -10673,18 +10602,6 @@
      },
      "type": "object"
     },
-    "StabilizerConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    },
     "SubgridConfig": {
      "additionalProperties": false,
      "properties": {
@@ -11076,7 +10993,7 @@
   "init": "(variants: Variants[B], kind: str, marker: type) -> None",
   "kind": "class",
   "methods": {
-   "models": "property(self) -> dict[str, type[B]]",
+   "models": "property(self) -> dict[Key, type[B]]",
    "validate": "(self, value: object) -> B"
   }
  },
@@ -11345,12 +11262,14 @@
  },
  "Variants": {
   "abstract": [],
-  "init": "(kind: str, base: type[B]) -> None",
+  "init": "(kind: str, base: type[B], tags: tuple[str, ...] = ('type',)) -> None",
   "kind": "class",
   "methods": {
+   "keys": "(self, source: type[BaseModel] | Mapping[str, object]) -> tuple[Key, ...]",
+   "label": "property(self) -> str",
    "register": "(self, model: type[M]) -> type[M]",
    "subset": "(self, kind: str, marker: type) -> Subset[B]",
-   "unregister": "(self, tag: str) -> type[B]",
+   "unregister": "(self, key: Key) -> type[B]",
    "validate": "(self, value: object) -> B"
   }
  },

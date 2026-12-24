@@ -20,6 +20,7 @@ import neurde
 import torch
 from neurde import get_model
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.common.base_collision import CollisionConfigBase
 from neurde.config.common.discretization import (
     DiscretizationConfig,
     resolve_discretization,
@@ -31,6 +32,7 @@ from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
 from neurde.fields import Fields
 from neurde.initialization.context import InitializeResult
 from neurde.initialization.loader import run_initialize
+from neurde.lattice import Lattice
 from neurde.logging import NeurdeProcessLog
 from neurde.logging.trackers.base import ExperimentTracker
 from neurde.physics_schemes.compressible_fluids.physics import CompressibleFluids
@@ -43,15 +45,14 @@ from neurde.simulation.access import kinetic_solver_of
 from neurde.simulation.clock import advance_clock
 from neurde.simulation.rollout_results import forecast_on
 from neurde.solver.base import BaseSolver
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    BaseStabilizer,
-    LearnedStabilizer,
-)
+from neurde.solver.lbm.collisions import get_collision
+from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.units.validation import ValidationReport
 from neurde.utils.tensor import default_dtype
 from tests.support.assertions import narrow
 from tests.support.cases import UNIT_VARIANTS, compose_case
-from tests.support.contexts import grid_config
+from tests.support.contexts import grid_config, grid_context
 
 CPU = torch.device("cpu")
 
@@ -434,33 +435,47 @@ def learned_closure_for(
     )
 
 
-def stabilizer_for(
-    case: str,
-    *overrides: str,
-    grid: tuple[int, int] = (4, 4),
-    task: str = "train_collision",
-) -> BaseStabilizer[Any]:
-    """The standalone stabilizer *case* configures for *task*, built on a small
-    *grid*."""
-    run_cfg = compose_case(case, overrides, task=task)
-    return get_model(
-        "stabilizer",
-        run_cfg,
-        process_config=single_process_config(device="cpu"),
-        discretization=grid_config(grid),
-        logger=NeurdeProcessLog.null("tests.support.stabilizer"),
+def collision_for(
+    config: CollisionConfigBase, lattices: Mapping[str, Lattice] | None = None
+) -> BaseCollision[Any]:
+    """The collision of *config*, built alone in a fresh lattice-unit context
+    (:func:`~tests.support.contexts.grid_context`), with the velocity sets *lattices*."""
+    return get_collision(
+        config,
+        context=grid_context((4, 4)),
+        logger=NeurdeProcessLog.null("tests.support.collision"),
+        lattices=lattices,
     )
 
 
-def learned_stabilizer_for(
+def standalone_collision_for(
     case: str,
     *overrides: str,
     grid: tuple[int, int] = (4, 4),
     task: str = "train_collision",
-) -> LearnedStabilizer[Any]:
-    """:func:`stabilizer_for` of a case whose stabilizer is a learned one."""
-    model = stabilizer_for(case, *overrides, grid=grid, task=task)
-    assert isinstance(model, LearnedStabilizer)
+) -> BaseCollision[Any]:
+    """The collision *case* configures for *task*, built alone by `get_model` on a
+    small *grid*, as a collision task builds it."""
+    run_cfg = compose_case(case, overrides, task=task)
+    return get_model(
+        "collision",
+        run_cfg,
+        process_config=single_process_config(device="cpu"),
+        discretization=grid_config(grid),
+        logger=NeurdeProcessLog.null("tests.support.collision"),
+    )
+
+
+def learned_entropic_for(
+    case: str,
+    *overrides: str,
+    grid: tuple[int, int] = (4, 4),
+    task: str = "train_collision",
+) -> LearnedEntropicBGK[Any]:
+    """:func:`standalone_collision_for` of a case whose collision is a learned
+    entropic one."""
+    model = standalone_collision_for(case, *overrides, grid=grid, task=task)
+    assert isinstance(model, LearnedEntropicBGK)
     return model
 
 
@@ -477,23 +492,22 @@ def flow_literal(value: object) -> str:
     return str(value)
 
 
-def learned_stabilizer_overrides(
-    stabilizer_type: str, **params: object
-) -> tuple[str, ...]:
+def learned_entropic_overrides(method: str, **params: object) -> tuple[str, ...]:
     """
-    Overrides that make a case's trained stabilizer a *stabilizer_type* network.
+    Overrides that make the model's collision the learned entropic *method*.
 
     The block reads ``F`` plus density and velocity unless *params* says otherwise;
     *params* are the architecture's own fields (widths, depth, heads, ``alpha_min`` ...).
     """
     block: dict[str, object] = {
-        "type": stabilizer_type,
+        "type": "entropic",
+        "method": method,
         "input_dists": ["F"],
         "input_observables": ["density", "velocity"],
         **params,
     }
     body = ",".join(f"{key}: {flow_literal(val)}" for key, val in block.items())
-    return ("~model.stabilizer", f"+model.stabilizer={{{body}}}")
+    return ("~model.collision", f"+model.collision={{{body}}}")
 
 
 def solver_unit_moves(forward: Callable[[], object]) -> int:

@@ -22,13 +22,6 @@ import torch.nn as nn
 from torch.nn.parallel import DistributedDataParallel
 
 from neurde.config.components.closure_base import ClosureConfig
-from neurde.config.components.stabilizer import (
-    DEQStabilizerConfig,
-    EntropyRootDEQStabilizerConfig,
-    MLPStabilizerConfig,
-    NativeDEQStabilizerConfig,
-    PaperEntropyRootDEQStabilizerConfig,
-)
 from neurde.config.components.training import FlopEstimateConfig
 from neurde.equilibrium_closures.base_equilibrium import BaseEquilibrium
 from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
@@ -36,24 +29,11 @@ from neurde.simulation.access import solver_of
 from neurde.simulation.flop_formulas import (
     branch_flop_log_metrics,
     count_parameters,
-    estimate_deq_forward_flops,
-    estimate_entropy_root_deq_forward_flops,
     learned_closure_cfg_with_resolved_vit_channels,
     learned_closure_forward_flops,
-    stabilizer_mlp_flops,
 )
 from neurde.solver.base import KineticSolver
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    BaseStabilizer,
-    LearnedStabilizer,
-)
-from neurde.solver.lbm.collisions.entropic.learned.entropy_root_deq import (
-    EntropyRootDEQ,
-)
-from neurde.solver.lbm.collisions.entropic.learned.native_deq import NativeDEQ
-from neurde.solver.lbm.collisions.entropic.learned.paper_entropy_root_deq import (
-    PaperEntropyRootDEQ,
-)
+from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.solver.lbm.solver import LBMSolver
 from neurde.solver.surrogate.network import NetworkSurrogate
 
@@ -278,7 +258,7 @@ class TrainingFlopEstimator:
         core = model.module if isinstance(model, DistributedDataParallel) else model
         if isinstance(core, nn.ModuleDict):
             raise TypeError("a ModuleDict of components has no single context to size")
-        self._core: BaseSolver | BaseEquilibrium[Any] | BaseStabilizer[Any] = core
+        self._core: BaseSolver | BaseEquilibrium[Any] | BaseCollision[Any] = core
         self.spatial_shape = require_spatial_shape_from_dataset(dataset)
         self.n_spatial_points = self.batch_size * math.prod(self.spatial_shape)
         self.lattice_q = _lattice_q(model)
@@ -396,15 +376,13 @@ class TrainingFlopEstimator:
                     components[f"learned_closure_{label}_{key}"] = value
                 total += f
             collision = solver.collision if isinstance(solver, LBMSolver) else None
-            stabilizer = None if collision is None else collision.stabilizer
-            if isinstance(stabilizer, LearnedStabilizer):
-                f, stabilizer_components = self._learned_stabilizer_forward(stabilizer)
-                components.update(stabilizer_components)
-                total += f
+            f, collision_components = self._learned_collision_forward(collision)
+            components.update(collision_components)
+            total += f
             return total, components
 
-        if self.model_type == "stabilizer":
-            return self._learned_stabilizer_forward(core)
+        if self.model_type == "collision":
+            return self._learned_collision_forward(core)
 
         if self.model_type == "surrogate" and isinstance(solver, NetworkSurrogate):
             total = self.batch_size * solver.network_forward_flops(self.spatial_shape)
@@ -412,74 +390,21 @@ class TrainingFlopEstimator:
 
         return total, components
 
-    def _learned_stabilizer_forward(self, core: object) -> tuple[int, dict[str, int]]:
-        components: dict[str, int] = {}
-        if not isinstance(core, LearnedStabilizer):
-            return 0, components
-
-        cfg = core.model_config
-        if isinstance(core, EntropyRootDEQ | PaperEntropyRootDEQ) and isinstance(
-            cfg, EntropyRootDEQStabilizerConfig | PaperEntropyRootDEQStabilizerConfig
-        ):
-            # The module resolved the config's defaults when it was built.
-            f = estimate_entropy_root_deq_forward_flops(
-                in_channels=core.input_feature_channels(),
-                hidden_dim=core.hidden_dim,
-                num_layers=core.num_layers,
-                n_spatial_points=self.n_spatial_points,
-                lattice_q=self.lattice_q,
-                deq_max_iterations=core.max_iterations,
-            )
-            components["stabilizer_entropy_root_deq"] = f
-            return f, components
-
-        if isinstance(core, NativeDEQ) and isinstance(cfg, NativeDEQStabilizerConfig):
-            f = estimate_entropy_root_deq_forward_flops(
-                in_channels=core.input_feature_channels(),
-                hidden_dim=cfg.hidden_dim,
-                num_layers=cfg.num_layers,
-                n_spatial_points=self.n_spatial_points,
-                lattice_q=self.lattice_q,
-                deq_max_iterations=cfg.solver.max_iterations,
-            )
-            components["stabilizer_native_deq"] = f
-            return f, components
-
-        if isinstance(cfg, DEQStabilizerConfig):
-            widths = list(cfg.layer_widths)
-            in_ch = widths[0]
-            if in_ch == -1:
-                # Classic DEQ concatenates three physics hints onto features.
-                in_ch = core.input_feature_channels() + 3
-            layers = [in_ch, *list(widths[1:])]
-            f = estimate_deq_forward_flops(
-                layers,
-                n_spatial_points=self.n_spatial_points,
-                lattice_q=self.lattice_q,
-                deq_max_iterations=int(
-                    cfg.deq_max_iterations if cfg.deq_max_iterations is not None else 10
-                ),
-            )
-            components["stabilizer_deq"] = f
-            return f, components
-
-        if isinstance(cfg, MLPStabilizerConfig):
-            widths = list(cfg.layer_widths)
-            in_ch = widths[0]
-            if in_ch == -1:
-                in_ch = core.input_feature_channels()
-            layers = [in_ch, *list(widths[1:])]
-            f = stabilizer_mlp_flops(layers, n_samples=self.n_spatial_points)
-            components["stabilizer_mlp"] = f
-            return f, components
-
-        return 0, components
+    def _learned_collision_forward(self, core: object) -> tuple[int, dict[str, int]]:
+        """The FLOPs of a collision's network, under ``collision/<type>_<method>``."""
+        if not isinstance(core, BaseCollision):
+            return 0, {}
+        f = core.network_flops(self.n_spatial_points)
+        if not f:
+            return 0, {}
+        config = core.config
+        return f, {f"collision/{config.type.lower()}_{config.method}": f}
 
     def estimate(self) -> FlopBreakdown:
         """
         Estimate the FLOPs of one optimizer step.
 
-        A learned closure or stabilizer run evaluates the trained component once. A solver run
+        A learned closure or collision run evaluates the trained component once. A solver run
         evaluates the learned components at each step, plus the optional physics
         baseline. A surrogate run evaluates its network at each step. A step with a graph costs ``train_step_forward_multiplier`` forward
         passes. A step without a graph costs one plain forward pass. The backward pass
@@ -493,7 +418,7 @@ class TrainingFlopEstimator:
         cfg = self.flop_config
         learned_fwd, components = self._learned_forward()
 
-        if self.model_type in ("learned_closure", "stabilizer"):
+        if self.model_type in ("learned_closure", "collision"):
             # One evaluation of the component being trained.
             grad_steps = 1
             forward = int(learned_fwd * cfg.train_step_forward_multiplier)

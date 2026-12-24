@@ -3,7 +3,7 @@
 """
 The FLOP counts of primitive layers and einsums, with MAC = 2 FLOPs.
 
-The ``learned_closure`` and ``stabilizer`` modules build their formulas on these counts. The file
+The ``learned_closure`` and ``collision`` modules build their formulas on these counts. The file
 is the base family of the package and imports no other module of Neurde.
 """
 

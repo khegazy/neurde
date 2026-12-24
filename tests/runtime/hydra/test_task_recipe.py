@@ -15,10 +15,13 @@ from typing import Any
 
 import pytest
 import yaml
+from neurde.config.collisions.common.base_collision import NumericCollision
 from neurde.config.components.metric_terms import WeightedMseParams
 from neurde.config.project import Project
 from neurde.config.task_models import TrainComponentTaskConfig
+from neurde.fields.variables.names import viscous_time_key
 from neurde.runtime.hydra.task_recipe import derived_field_keys
+from neurde.solver.lbm.collisions import collision_class
 from tests.support.assertions import narrow, present
 from tests.support.cases import (
     compose_case,
@@ -29,6 +32,7 @@ from tests.support.cases import (
     train_loss,
     train_task,
 )
+from tests.support.solvers import learned_entropic_overrides
 
 CYLINDER = "flow_around_objects/cylinder"
 TGV = "taylor_green_vortex/Re-50k_Ma-1en1"
@@ -74,7 +78,7 @@ def shipped_dataloader(preset: str) -> dict[str, Any]:
         ),
         pytest.param(CYLINDER, "train_solver", [], "solver_neurde", id="train_solver"),
         pytest.param(
-            TGV, "train_collision", [], "stabilizer_neurde", id="train_collision"
+            TGV, "train_collision", [], "collision_neurde", id="train_collision"
         ),
         pytest.param(CYLINDER, "eval_solver", [], "eval_neurde", id="eval_solver"),
     ],
@@ -127,12 +131,20 @@ def test_the_physics_and_the_model_fix_the_populations_a_case_does_not_author(
     [
         pytest.param("train_solver", [], ["F", "G"], id="both"),
         pytest.param(
-            "train_solver", ["~model.collision.F"], ["G"], id="the energy population"
+            "train_solver",
+            ["model.collision.populations=[G]"],
+            ["G"],
+            id="the energy population",
         ),
         pytest.param("eval_solver", [], ["F", "G"], id="eval"),
         pytest.param(
             "train_solver",
-            ["model=learned_closure_mlp_g", "+model.collision.G={hidden: [8]}"],
+            [
+                "model=learned_closure_mlp_g",
+                "+collision@model.collision=learned/corbetta",
+                "+model.collision.populations=[G]",
+                "model.collision.hidden=[8]",
+            ],
             ["Geq", "G"],
             id="a closure's equilibrium too",
         ),
@@ -145,7 +157,12 @@ def test_a_solver_run_scores_the_populations_whose_collision_the_model_learns(
     it, so a learned collision is scored on the population itself."""
     run_cfg = compose_case(
         "sod/subsonic",
-        ["model=corbetta", "++case.collision.stabilizer=null", *overrides],
+        [
+            "model=corbetta",
+            "collision@case.collision=bgk/bgk",
+            "~case.collision.scales",
+            *overrides,
+        ],
         task=task,
     )
     dataset = (
@@ -162,40 +179,40 @@ def test_a_solver_run_scores_the_populations_whose_collision_the_model_learns(
 @pytest.mark.parametrize(
     ("case", "model", "task", "scored"),
     [
-        pytest.param(TGV, "stabilizer_deq", "train_solver", True, id="taylor-green"),
-        pytest.param(DOUBLY_PERIODIC, "stabilizer_deq", "train_solver", True, id="dp"),
-        pytest.param(TGV, "stabilizer_deq", "eval_solver", True, id="eval"),
+        pytest.param(TGV, "entropic_deq", "train_solver", True, id="taylor-green"),
+        pytest.param(DOUBLY_PERIODIC, "entropic_deq", "train_solver", True, id="dp"),
+        pytest.param(TGV, "entropic_deq", "eval_solver", True, id="eval"),
         pytest.param(
             CYLINDER, "learned_closure_mlp_g", "train_solver", False, id="closure"
         ),
         pytest.param(
-            "testing/minimal_stabilizer",
-            "stabilizer_mlp",
+            "testing/minimal_entropic",
+            "entropic_mlp",
             "train_solver",
             True,
             id="a case with no flow tags has one mse, on the scale",
         ),
         pytest.param(
             "acoustic/mvp",
-            "stabilizer_mlp",
+            "entropic_mlp",
             "train_solver",
             False,
-            id="no scale was recorded: the case's own stabilizer is none",
+            id="no scale was recorded: the case's own collision is none",
         ),
     ],
 )
-def test_a_solver_run_holds_a_learned_stabilizer_model_to_the_recorded_scale(
+def test_a_solver_run_holds_a_learned_collision_model_to_the_recorded_scale(
     case: str, model: str, task: str, scored: bool
 ) -> None:
-    """Whatever the case, a solver run whose model learns the stabilizer is scored on
-    the scale its numeric stabilizer recorded; a closure-only model is not."""
+    """Whatever the case, a solver run whose model learns the collision is scored on
+    the scale its numeric collision recorded; a closure-only model is not."""
     run_cfg = compose_case(case, [f"model={model}"], task=task)
     section = (
         train_task(run_cfg).train if task == "train_solver" else eval_task(run_cfg).eval
     )
-    assert (present(section.dataset).target_mesoscopic == ["stability_scale"]) == scored
+    assert (present(section.dataset).target_mesoscopic == ["entropic_scale"]) == scored
     if task == "train_solver" and scored:
-        assert train_loss(run_cfg)["mse"].envelope.mesoscopic == ["stability_scale"]
+        assert train_loss(run_cfg)["mse"].envelope.mesoscopic == ["entropic_scale"]
 
 
 def test_a_closure_task_is_scored_on_the_equilibrium_of_the_distribution_it_trains() -> (
@@ -232,25 +249,92 @@ def test_a_closure_task_refuses_a_distribution_the_model_does_not_learn() -> Non
         compose_case(CYLINDER, ["task.population=F"], task="train_closure")
 
 
-def test_a_stabilizer_task_scores_the_stability_scale_and_reads_what_its_model_reads() -> (
+def test_a_collision_task_scores_the_entropic_scale_and_reads_what_its_model_reads() -> (
     None
 ):
     """No target but the scale; the populations are the model's declared ones, with the
     `Feq` that a `neq` calculator reads."""
     plain = train_task(compose_case(TGV, task="train_collision")).train.dataset
-    assert plain.target_mesoscopic == ["stability_scale"]
+    assert plain.target_mesoscopic == ["entropic_scale"]
     assert plain.target_dists == plain.target_observables == []
     assert plain.input_dists == ["F"]
     fneq = train_task(
         compose_case(
-            DOUBLY_PERIODIC, ["model=stabilizer_deq_fneq"], task="train_collision"
+            DOUBLY_PERIODIC, ["model=entropic_deq_fneq"], task="train_collision"
         )
     ).train.dataset
     assert fneq.input_dists == ["F", "Feq"]
 
 
-@pytest.mark.parametrize("model", ["stabilizer_deq", "stabilizer_deq_mlp"])
-def test_a_stabilizer_model_that_solves_the_entropy_balance_gets_the_equilibrium(
+@pytest.mark.parametrize(
+    ("threshold", "populations"),
+    [
+        (
+            {"variable": "F", "calculator": {"type": "neq", "variations": ["L2"]}},
+            ["F", "Feq"],
+        ),
+        ({"variable": "density"}, ["F"]),
+    ],
+    ids=["neq_of_F", "observable"],
+)
+def test_a_collision_task_loads_the_populations_its_filter_reads(
+    threshold: dict[str, object], populations: list[str]
+) -> None:
+    """A filter that reads ``Feq`` through ``neq`` loads it, though the model's inputs
+    are ``F`` alone; a filter on an observable loads no population (decision 17 of the
+    filter plan)."""
+    overrides = learned_entropic_overrides(
+        "mlp",
+        layer_widths=[-1, 8, 1],
+        filter={"type": "threshold", "cutoff": 1e-3, **threshold},
+    )
+    dataset = train_task(
+        compose_case(TGV, list(overrides), task="train_collision")
+    ).train.dataset
+    assert dataset.input_dists == populations
+    # A filter may compare ``time_scale``, which the viscous time gives.
+    assert dataset.input_mesoscopic == [viscous_time_key("F")]
+
+
+def test_a_kbc_collision_task_loads_what_its_cells_outside_the_filter_read() -> None:
+    """With a filter the cells outside take the closed-form ``gamma``, which reads the
+    split of the departure and the time scale: ``Feq`` and the viscous time load."""
+    kbc = ("collision@case.collision=kbc/numeric/closed_form", "model=kbc_mlp")
+    plain = train_task(
+        compose_case("testing/minimal_weakly", list(kbc), task="train_collision")
+    ).train.dataset
+    filtered = train_task(
+        compose_case(
+            "testing/minimal_weakly",
+            [
+                *kbc,
+                "+model.collision.filter={type: threshold, variable: density, "
+                "cutoff: 1.0}",
+            ],
+            task="train_collision",
+        )
+    ).train.dataset
+
+    assert plain.input_dists == ["F"]
+    assert plain.input_mesoscopic == []
+    assert filtered.input_dists == ["F", "Feq"]
+    assert filtered.input_mesoscopic == [viscous_time_key("F")]
+
+
+def test_a_collision_task_on_an_obstacle_case_loads_the_run_mask() -> None:
+    """The collision reads ``fluid_mask`` as its run mask, and an evaluation masks its
+    metrics to the fluid cells with it."""
+    trained = train_task(compose_case(CYLINDER, task="train_collision")).train.dataset
+    scored = present(
+        eval_task(compose_case(CYLINDER, task="eval_collision")).eval.dataset
+    )
+
+    assert trained.input_obstacles == ["fluid_mask"]
+    assert scored.input_obstacles == ["fluid_mask"]
+
+
+@pytest.mark.parametrize("model", ["entropic_deq", "entropic_deq_mlp"])
+def test_a_collision_model_that_solves_the_entropy_balance_gets_the_equilibrium(
     model: str,
 ) -> None:
     """The balance reads `Feq` of its first population from each batch, though the
@@ -338,7 +422,7 @@ def test_every_recipe_of_a_task_trains_on_a_loss(task: str, recipe: str) -> None
     models = {
         "train_closure": "learned_closure_mlp_g",
         "train_solver": "learned_closure_mlp_g",
-        "train_collision": "stabilizer_deq",
+        "train_collision": "entropic_deq",
     }
     case = TGV if task == "train_collision" else CYLINDER
     run_cfg = compose_case(
@@ -377,7 +461,7 @@ def test_the_ipta_recipe_supervises_a_sparse_subset_of_a_long_horizon() -> None:
 
 @pytest.mark.parametrize(
     "model",
-    ["stabilizer_deq_fneq", "stabilizer_paper_entropy_root_deq"],
+    ["entropic_deq_fneq", "entropic_paper_entropy_root_deq"],
 )
 def test_a_model_that_solves_the_entropy_balance_is_trained_by_the_weighted_mse(
     model: str,
@@ -400,8 +484,8 @@ def test_the_paper_model_is_trained_by_the_papers_loss_and_the_others_by_the_nor
         assert term.params.w_non_bgk == 1.0e5
         return term.envelope.scale, term.params.normalize_by_target_rms
 
-    assert weighted("stabilizer_paper_entropy_root_deq") == (1.0, False)
-    assert weighted("stabilizer_deq_fneq") == (1.0e-5, True)
+    assert weighted("entropic_paper_entropy_root_deq") == (1.0, False)
+    assert weighted("entropic_deq_fneq") == (1.0e-5, True)
 
 
 def test_a_recipe_gives_the_solver_its_curriculum() -> None:
@@ -469,7 +553,7 @@ def test_the_learned_closure_loss_aims_at_the_equilibrium_of_its_distribution() 
 def test_the_loss_is_the_terms_of_the_recipe_that_apply_to_the_case(
     case: str, task: str, terms: set[str]
 ) -> None:
-    """The physics, the case's features, its stabilizer and what its dataset supervises
+    """The physics, the case's features, its collision and what its dataset supervises
     choose among the recipe's terms; the case names none of them."""
     loss = train_loss(compose_case(case, task=task))
     assert terms <= set(loss)
@@ -479,11 +563,11 @@ def test_the_loss_is_the_terms_of_the_recipe_that_apply_to_the_case(
 @pytest.mark.parametrize(
     ("model", "terms", "absent"),
     [
-        ("stabilizer_deq", {"weighted_mse", "jac_reg"}, set()),
-        ("stabilizer_mlp", {"mse"}, {"weighted_mse", "jac_reg"}),
+        ("entropic_deq", {"weighted_mse", "jac_reg"}, set()),
+        ("entropic_mlp", {"mse"}, {"weighted_mse", "jac_reg"}),
     ],
 )
-def test_the_stabilizer_loss_follows_the_model_that_is_trained(
+def test_the_collision_loss_follows_the_model_that_is_trained(
     model: str, terms: set[str], absent: set[str]
 ) -> None:
     """The DEQ family adds the weighted and Jacobian terms; any model has the mse."""
@@ -526,24 +610,77 @@ def test_a_shock_case_is_scored_on_the_populations_its_dataset_targets() -> None
     assert present(loss)["mse"].envelope.observables == ["Geq"]
 
 
-# ----------------------------------- the stabilizer evaluation ---------------------------------- #
+# ----------------------------------- the collision evaluation ---------------------------------- #
 
 
-def test_the_stabilizer_eval_scores_the_scale_at_the_recipes_snapshots() -> None:
-    run_cfg = compose_case(DOUBLY_PERIODIC, task="eval_collision")
-    assert present(present(eval_task(run_cfg).eval.evaluate).times)[:2] == [500, 1000]
-    assert present(eval_task(run_cfg).eval.evaluate).mesoscopic == ["stability_scale"]
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param([], id="entropic"),
+        pytest.param(["collision@case.collision=kbc/numeric/closed_form"], id="kbc"),
+        pytest.param(
+            ["collision@case.collision=entropic/numeric/piecewise"], id="piecewise"
+        ),
+        pytest.param(["model=entropic_deq"], id="learned"),
+    ],
+)
+def test_the_collision_eval_scores_what_its_collision_records_at_the_recipes_snapshots(
+    overrides: list[str],
+) -> None:
+    """
+    The variables compared are those that the class of the evaluated collision
+    declares recorded.
+
+    A numeric one also reads the recorded viscous time, its relaxation time when it runs
+    alone.
+    """
+    run_cfg = compose_case(DOUBLY_PERIODIC, overrides, task="eval_collision")
+    collision = present(run_cfg.collision)
+    recorded = [
+        spec.name
+        for spec in collision_class(collision).variables(2)
+        if spec.partition == "mesoscopic" and spec.record
+    ]
+    dataset = present(eval_task(run_cfg).eval.dataset)
+    evaluate = present(eval_task(run_cfg).eval.evaluate)
+
+    assert "entropic_scale" in recorded
+    assert present(evaluate.times)[:2] == [500, 1000]
+    assert dataset.target_mesoscopic == evaluate.mesoscopic == recorded
+    numeric = isinstance(collision, NumericCollision)
+    assert dataset.input_mesoscopic == (["viscous_time_F"] if numeric else [])
+
+
+def test_the_variables_a_collision_eval_compares_on_the_command_line_win() -> None:
+    run_cfg = compose_case(
+        DOUBLY_PERIODIC,
+        [
+            "collision@case.collision=entropic/numeric/piecewise",
+            "task.eval.dataset.target_mesoscopic=[stability_eps]",
+        ],
+        task="eval_collision",
+    )
     assert present(eval_task(run_cfg).eval.dataset).target_mesoscopic == [
-        "stability_scale"
+        "stability_eps"
+    ]
+    assert present(eval_task(run_cfg).eval.evaluate).mesoscopic == ["stability_eps"]
+
+    run_cfg = compose_case(
+        DOUBLY_PERIODIC,
+        ["task.eval.evaluate.mesoscopic=[momentum_time_scale]"],
+        task="eval_collision",
+    )
+    assert present(eval_task(run_cfg).eval.evaluate).mesoscopic == [
+        "momentum_time_scale"
     ]
 
 
-def test_the_eval_stabilizer_dataset_reads_what_the_stabilizer_model_reads() -> None:
+def test_the_eval_collision_dataset_reads_what_the_collision_model_reads() -> None:
     run_cfg = compose_case(DOUBLY_PERIODIC, task="eval_collision")
     assert present(eval_task(run_cfg).eval.dataset).input_dists == ["F", "Feq"]
 
 
-def test_an_evaluate_dataset_key_on_the_command_line_overrides_the_stabilizer_keys() -> (
+def test_an_evaluate_dataset_key_on_the_command_line_overrides_the_collision_keys() -> (
     None
 ):
     run_cfg = compose_case(
@@ -557,8 +694,8 @@ def test_an_evaluate_dataset_key_on_the_command_line_overrides_the_stabilizer_ke
     ]
 
 
-def test_a_stabilizer_eval_has_no_solver_forecast_to_run() -> None:
-    """A stabilizer rolls nothing out: the case's forecast block (times, diagnostics
+def test_a_collision_eval_has_no_solver_forecast_to_run() -> None:
+    """A collision rolls nothing out: the case's forecast block (times, diagnostics
     of a solver rollout) is not part of its eval."""
     assert (
         eval_task(compose_case(DOUBLY_PERIODIC, task="eval_collision")).eval.forecast
@@ -665,10 +802,10 @@ def test_a_case_with_no_forecast_gets_no_diagnostics() -> None:
 
 
 @pytest.mark.parametrize("task", ["train_collision", "eval_collision"])
-def test_the_stabilizer_tasks_skip_the_early_frames_the_stabilizer_loader_skips(
+def test_the_collision_tasks_skip_the_early_frames_the_collision_loader_skips(
     task: str,
 ) -> None:
-    """The eval recipe states the same `min_time_index` as the stabilizer loader."""
+    """The eval recipe states the same `min_time_index` as the collision loader."""
     run_cfg = compose_case(DOUBLY_PERIODIC, task=task)
     dataset = (
         train_task(run_cfg).train.dataset
@@ -676,9 +813,7 @@ def test_the_stabilizer_tasks_skip_the_early_frames_the_stabilizer_loader_skips(
         else eval_task(run_cfg).eval.dataset
     )
     preset = yaml.safe_load(
-        (
-            Project.current().configs / "dataloader" / "stabilizer_neurde.yaml"
-        ).read_text()
+        (Project.current().configs / "dataloader" / "collision_neurde.yaml").read_text()
     )
     assert present(dataset).min_time_index == preset["min_time_index"]
 
@@ -732,7 +867,7 @@ def _monitors(loss: dict[str, Any]) -> set[str]:
 
 
 @pytest.mark.parametrize("recipe", ["default", "thermo"])
-def test_a_stabilizer_run_watches_the_scale_it_predicts_without_optimizing_it(
+def test_a_collision_run_watches_the_scale_it_predicts_without_optimizing_it(
     recipe: str,
 ) -> None:
     """A scale that collapses to one value has no spread: the monitors are reported
@@ -740,20 +875,20 @@ def test_a_stabilizer_run_watches_the_scale_it_predicts_without_optimizing_it(
     loss = train_loss(compose_case(TGV, [f"recipe={recipe}"], task="train_collision"))
     assert SCALE_MONITORS <= _monitors(loss)
     assert all(
-        present(loss)[name].envelope.mesoscopic == ["stability_scale"]
+        present(loss)[name].envelope.mesoscopic == ["entropic_scale"]
         for name in SCALE_MONITORS
     )
 
 
-def test_the_stabilizer_regularizer_is_reported_by_the_thermodynamic_recipe() -> None:
+def test_the_collision_regularizer_is_reported_by_the_thermodynamic_recipe() -> None:
     loss = train_loss(compose_case(TGV, ["recipe=thermo"], task="train_collision"))
-    assert "penalize_stability_scale" in _monitors(loss)
-    assert "penalize_stability_scale" not in train_loss(
+    assert "penalize_entropic_scale" in _monitors(loss)
+    assert "penalize_entropic_scale" not in train_loss(
         compose_case(TGV, task="train_collision")
     )
 
 
-def test_the_thermodynamic_stabilizer_recipe_loads_the_equilibrium_its_terms_read() -> (
+def test_the_thermodynamic_collision_recipe_loads_the_equilibrium_its_terms_read() -> (
     None
 ):
     """The mirror entropy and the scale regularizer read ``Feq`` from the batch, which
@@ -766,8 +901,8 @@ def test_the_thermodynamic_stabilizer_recipe_loads_the_equilibrium_its_terms_rea
 
 
 @pytest.mark.parametrize("recipe", ["default", "thermo"])
-@pytest.mark.parametrize("model", ["stabilizer_mlp", "stabilizer_deq"])
-def test_the_stabilizer_recipes_hold_no_term_of_the_collision_of_a_solver(
+@pytest.mark.parametrize("model", ["entropic_mlp", "entropic_deq"])
+def test_the_collision_recipes_hold_no_term_of_the_collision_of_a_solver(
     model: str, recipe: str
 ) -> None:
     """The H-theorem reads ``F_collided``, which only a solver prediction holds."""
@@ -782,7 +917,7 @@ def test_the_stabilizer_recipes_hold_no_term_of_the_collision_of_a_solver(
     ("case", "model", "watched"),
     [
         (CYLINDER, "learned_closure_mlp_g", False),
-        (TGV, "stabilizer_deq", True),
+        (TGV, "entropic_deq", True),
     ],
 )
 def test_a_solver_run_watches_the_scale_only_when_its_model_learns_one(
@@ -853,7 +988,7 @@ def test_a_solver_eval_scores_one_step_errors_of_every_field(task: str) -> None:
     }
 
 
-def test_a_stabilizer_eval_has_no_one_step_metrics_block() -> None:
+def test_a_collision_eval_has_no_one_step_metrics_block() -> None:
     assert (
         eval_task(compose_case(TGV, task="eval_collision")).eval.training_eval is None
     )

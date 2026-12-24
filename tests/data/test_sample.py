@@ -53,7 +53,7 @@ def test_supervised_sample_live_input_uses_catalog() -> None:
 
 def test_a_forwards_scratch_bags_ride_beside_the_predictions_not_in_them() -> None:
     """
-    A stabilizer leaves solver stats (``deq_info``) on the carrier.
+    A collision leaves solver stats (``deq_info``) on the carrier.
 
     They are
     not tensors, so the prediction's tensor buckets and flat view leave them out, and
@@ -62,14 +62,14 @@ def test_a_forwards_scratch_bags_ride_beside_the_predictions_not_in_them() -> No
     f0 = torch.ones(2, 3)
     fields = Fields.ephemeral(
         observables={"density": torch.ones(2, 1, 4)},
-        mesoscopic={"stability_scale": torch.ones(2, 1, 4), "deq_info": {"f0": f0}},
+        mesoscopic={"entropic_scale": torch.ones(2, 1, 4), "deq_info": {"f0": f0}},
     )
 
     buckets = predictions_from_fields(fields)
 
-    assert set(buckets.mesoscopic) == {"stability_scale"}
+    assert set(buckets.mesoscopic) == {"entropic_scale"}
     assert buckets.scratch == {"deq_info": {"f0": f0}}
-    assert set(buckets.merge()) == {"density", "stability_scale"}
+    assert set(buckets.merge()) == {"density", "entropic_scale"}
     assert buckets.slice(0, 1).scratch["deq_info"]["f0"] is f0
     assert buckets.contiguous().scratch is buckets.scratch
     moved = buckets.to("cpu")

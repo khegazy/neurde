@@ -70,8 +70,8 @@ def test_a_recipe_is_the_recipe_of_the_task_being_run() -> None:
 
 
 def test_a_group_the_case_selects_is_overridden_at_the_case() -> None:
-    selected = rewrite_overrides(["case=testing/minimal", "collision=bgk"])
-    assert selected[-1] == "collision@case.collision=bgk"
+    selected = rewrite_overrides(["case=testing/minimal", "collision=bgk/bgk"])
+    assert selected[-1] == "collision@case.collision=bgk/bgk"
 
 
 def test_the_finite_volume_transport_a_case_selects_is_overridden_at_the_case() -> None:

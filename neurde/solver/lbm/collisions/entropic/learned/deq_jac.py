@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Build the Hutchinson probe of the Jacobian of a DEQ stabilizer.
+Build the Hutchinson probe of the Jacobian of a DEQ collision, and declare its report.
 
 A model that solves a fixed point ``y = f(y)`` leaves a *probe* of the map ``f`` at the
 solution, beside its scale. The probe is a function. When called, it returns one
@@ -9,8 +9,9 @@ Hutchinson draw of ``||J||_F^2 / d``. Here ``J = df/dy`` at ``y⋆``, and ``d`` 
 of cells. The probe does nothing until then. The file attaches the probe to the
 ``deq_info`` report of the model.
 
-The four DEQ models and the stabilizer metric share the file, so it stays out of any one
-model. The ``jac_reg`` term calls the probe on the steps that its cadence selects. So a
+The four DEQ realizations and the collision metric share the file, so it stays out of any
+one realization. The four declare the report and the pre-collision H through
+:func:`deq_variables`. The ``jac_reg`` term calls the probe on the steps that its cadence selects. So a
 forward pass that the term does not score pays for no Jacobian.
 
 The draw is ``||J v||^2 / d`` with ``v ~ N(0, I)``. Its expectation is ``||J||_F^2 / d``
@@ -27,6 +28,8 @@ from typing import Any
 
 import torch
 from torch import Tensor
+
+from neurde.fields.variables.spec import VariableSpec, mesoscopic
 
 type JacobianProbe = Callable[[], Tensor]
 
@@ -69,3 +72,19 @@ def attach_jacobian_probe(
     report: dict[str, Any] = {} if info is None else info
     report[JACOBIAN_KEY] = probe
     return report
+
+
+def deq_variables(owner: str) -> tuple[VariableSpec, ...]:
+    """
+    Return the pre-collision H and the fixed-point report that a DEQ realization writes.
+
+    Solving for the scale produces them. So they belong to the realizations that solve,
+    and not to the solver whose step they describe. The run records neither.
+
+    Args:
+        owner: The name of the class that declares them.
+
+    Returns:
+        The specs of ``h_pre`` and ``deq_info``.
+    """
+    return (mesoscopic("h_pre", owner=owner), mesoscopic("deq_info", owner=owner))

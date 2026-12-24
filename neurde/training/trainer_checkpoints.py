@@ -4,7 +4,7 @@
 The trainer's checkpoint files: its bundle, its milestones and its resume order.
 
 ``TrainerCheckpoints`` writes and reads the trainer-level bundle of optimizer,
-scheduler, RNG and curriculum state. The weights of each component (learned closure, stabilizer,
+scheduler, RNG and curriculum state. The weights of each component (learned closure, collision,
 FNO) are the solver's own :class:`~neurde.checkpoints.component.ComponentCheckpoints`.
 
 It is a separate file from ``neurde.checkpoints`` because it holds trainer-level state,

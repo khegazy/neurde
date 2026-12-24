@@ -15,10 +15,10 @@ from tests.support.training import TrainTask, trainer_for
     ("case", "model", "task"),
     [
         ("testing/minimal", "learned_closure_mlp_f", "train_closure"),
-        ("testing/minimal_weakly", "stabilizer_mlp", "train_collision"),
+        ("testing/minimal_weakly", "entropic_mlp", "train_collision"),
     ],
 )
-def test_a_closure_or_stabilizer_model_is_summarized_not_skipped(
+def test_a_closure_or_collision_model_is_summarized_not_skipped(
     case: str,
     model: str,
     task: TrainTask,

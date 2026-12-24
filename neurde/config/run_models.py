@@ -26,6 +26,12 @@ from pydantic import (
 )
 
 from neurde.config.case_models import CaseConfig
+from neurde.config.collisions.common.base_collision import (
+    CollisionConfigBase,
+    LearnedScaleCollision,
+    NumericCollision,
+)
+from neurde.config.collisions.learned.learned_collisions import FullyLearnedCollision
 from neurde.config.common.normalization import NormalizationType
 from neurde.config.components.closure_base import ClosureConfig
 from neurde.config.components.domain_decomposition import DomainDecompositionConfig
@@ -38,10 +44,6 @@ from neurde.config.components.forcing import MultipoleSourcesForcingTermConfig
 from neurde.config.components.io import IOConfig
 from neurde.config.components.launch import DistributedConfig, LaunchConfig
 from neurde.config.components.learned_closure import LearnedClosure
-from neurde.config.components.learned_collision import (
-    LearnedCollisionConfig,
-    learned_collision_name,
-)
 from neurde.config.components.model import ModelConfig
 from neurde.config.components.paths import PathsConfig, RequiredPath
 from neurde.config.components.plots import PlotsConfig
@@ -51,10 +53,6 @@ from neurde.config.components.runtime_control import (
     TrackConfig,
 )
 from neurde.config.components.runtime_logging import RuntimeLoggingConfig
-from neurde.config.components.stabilizer import (
-    LearnedStabilizerConfig,
-    StabilizerConfig,
-)
 from neurde.config.components.training import SYNTHETIC_DATA_TYPE
 from neurde.config.task_models import (
     DEPLOY_TASKS,
@@ -101,11 +99,11 @@ class SolverRunConfig(BaseModel):
     # The time-dependent control: tracks, bindings, alarms and signals. `None` runs
     # without control.
     runtime_control: RuntimeControlConfig | None = None
-    # The learned closures and the stabilizer of a deployed run: ``model=<name>``.
+    # The learned closures and the collision of a deployed run: ``model=<name>``.
     model: ModelConfig | None = None
     # Where the learned components of the run start from, by component: ``solver`` (the
     # whole solver, or the surrogate), the population label of a closure, or
-    # ``stabilizer``. Each is a checkpoint file or a training run, which compose names by
+    # ``collision``. Each is a checkpoint file or a training run, which compose names by
     # the file it holds.
     weights: dict[str, RequiredPath] = Field(default_factory=dict)
 
@@ -229,7 +227,7 @@ class SolverRunConfig(BaseModel):
         Refuse the case options that a learned collision makes void.
 
         A learned collision relaxes a population by a network that reads neither the
-        relaxation time nor the scale that a stabilizer sets. The network conserves what
+        relaxation time nor the scale that an entropic collision sets. The network conserves what
         it was told to conserve. So what acts on the numeric collision through those has
         nothing to act on. The checks that need the physics registry are in
         :func:`~neurde.runtime.run_checks.check_run_against_registries`.
@@ -242,7 +240,7 @@ class SolverRunConfig(BaseModel):
                 Also if a subgrid closure is active.
         """
         learned = self.model.collision if self.model else None
-        if not learned or not self.deploy:
+        if not isinstance(learned, FullyLearnedCollision) or not self.deploy:
             return self
         if self.case.solver.type == "finite_volume":
             raise ValueError(
@@ -274,7 +272,7 @@ class SolverRunConfig(BaseModel):
     @property
     def deploy(self) -> bool:
         """
-        Whether the learned closures and stabilizer replace the numeric ones.
+        Whether the learned closures and collision replace the numeric ones.
 
         The learned ones are those of the model. The numeric ones are those of the case.
         A solver that names a model runs it. A run of an app runs it on the tasks
@@ -313,30 +311,17 @@ class SolverRunConfig(BaseModel):
         return merged or None
 
     @property
-    def learned_collisions(self) -> dict[str, LearnedCollisionConfig] | None:
+    def collision(self) -> CollisionConfigBase | None:
         """
-        The learned collision of each population that this task runs.
+        The collision block that this task runs.
 
-        It replaces the collision of the case. On a deploy task it is the collision of
-        the model. Otherwise it is ``None``.
+        It is the model's block when the task deploys a model that states one.
+        Otherwise it is the case's, which may be ``None`` on a finite-volume case. No
+        check compares the two: the case describes the simulation that made the data.
         """
-        if self.deploy and self.model is not None:
+        if self.deploy and self.model is not None and self.model.collision is not None:
             return self.model.collision
-        return None
-
-    @property
-    def stabilizer(self) -> StabilizerConfig | None:
-        """
-        The stabilizer that this task runs.
-
-        It is the stabilizer of the model when the model deploys one. Otherwise it is
-        the stabilizer of the collision of the case, and ``None`` means the scale of
-        plain BGK.
-        """
-        if self.deploy and self.model is not None and self.model.stabilizer is not None:
-            return self.model.stabilizer
-        collision = self.case.collision
-        return None if collision is None else collision.stabilizer
+        return self.case.collision
 
     @property
     def case_path(self) -> str:
@@ -402,7 +387,9 @@ class NeurdeRunConfig(SolverRunConfig):
         """
         Require that a training task has something to train.
 
-        A finite-volume case has nothing that a task trains.
+        A finite-volume case has nothing that a task trains. A collision task, which
+        trains or scores the collision alone, needs one of the two collisions that
+        train alone.
 
         Returns:
             The config itself.
@@ -413,26 +400,33 @@ class NeurdeRunConfig(SolverRunConfig):
         """
         if self.case.solver.type == "finite_volume" and self.task.name in TRAIN_TASKS:
             raise ValueError(
-                f"{task_label(self.task)} trains a learned closure or stabilizer, and "
+                f"{task_label(self.task)} trains a learned closure or collision, and "
                 "a finite-volume case has none: its solver is not learned"
             )
         learned = self.model.equilibrium_closure if self.model else None
+        collision = self.model.collision if self.model else None
         label = task_label(self.task)
+        what = (
+            "a collision that trains alone (model.collision): a learned scale, such as "
+            "a learned entropic BGK or a learned KBC"
+        )
         needs = {
             "train_closure": (learned, "a learned closure"),
-            "train_collision": (
-                self.model and self.model.stabilizer,
-                "a learned collision (a stabilizer)",
+            "train_collision": (isinstance(collision, LearnedScaleCollision), what),
+            # With no learned collision, the eval scores the case's numeric one.
+            "eval_collision": (
+                collision is None
+                or isinstance(collision, LearnedScaleCollision | NumericCollision),
+                what,
             ),
             "train_solver": (
-                self.model
-                and (learned or self.model.collision or self.model.stabilizer),
-                "a learned closure, collision or stabilizer",
+                learned or (collision and not isinstance(collision, NumericCollision)),
+                "a learned closure or collision",
             ),
         }
         if label in needs and not needs[label][0]:
             raise ValueError(
-                f"{label} trains {needs[label][1]}: choose a model "
+                f"{label} needs {needs[label][1]}: choose a model "
                 "with model=<name> (models/<name>.yaml)"
             )
         return self
@@ -442,7 +436,7 @@ class NeurdeRunConfig(SolverRunConfig):
         """
         Require ``data`` to be a mixture that this task can train on.
 
-        ``data`` lists the rollouts that a closure or stabilizer is pretrained on.
+        ``data`` lists the rollouts that a closure or collision is pretrained on.
 
         Returns:
             The config itself.
@@ -497,7 +491,7 @@ class NeurdeRunConfig(SolverRunConfig):
             assert task.population is not None
             names = {task.population}
         elif trains_or_scores_the_collision(task):
-            names = {"stabilizer"}
+            names = {"collision"} if self.loads_weights else set()
         elif isinstance(
             task,
             TrainSolverTaskConfig | TrainSurrogateTaskConfig | EvalTaskConfig,
@@ -508,12 +502,10 @@ class NeurdeRunConfig(SolverRunConfig):
                 for label, closure in (self.equilibrium_closures or {}).items()
                 if isinstance(closure, LearnedClosure)
             }
-            if isinstance(self.stabilizer, LearnedStabilizerConfig):
-                names.add("stabilizer")
-            names |= {
-                learned_collision_name(label)
-                for label in (self.learned_collisions or {})
-            }
+            if self.collision is not None and not isinstance(
+                self.collision, NumericCollision
+            ):
+                names.add("collision")
         else:
             names = set()
         unknown = sorted(set(self.weights) - names)
@@ -528,10 +520,23 @@ class NeurdeRunConfig(SolverRunConfig):
     @override
     def deploy(self) -> bool:
         """
-        Whether this task runs the trained (deployed) closures and stabilizer.
+        Whether this task runs the trained (deployed) closures and collision.
 
         An ``eval`` task with no ``model`` and no ``weights`` runs the numeric ones.
         """
         if isinstance(self.task, EvalTaskConfig):
             return self.model is not None or bool(self.weights)
         return self.task.name in DEPLOY_TASKS
+
+    @property
+    def loads_weights(self) -> bool:
+        """
+        Whether this task loads trained weights into what it builds.
+
+        A task that deploys a model loads them. A collision trained or scored alone
+        loads them only when it is learned: a numeric collision has nothing to load.
+        """
+        return self.deploy and not (
+            trains_or_scores_the_collision(self.task)
+            and isinstance(self.collision, NumericCollision)
+        )

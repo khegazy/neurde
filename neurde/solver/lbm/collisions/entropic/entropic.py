@@ -1,121 +1,237 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold EntropicBGK, the BGK collision with an entropy-based stabilizer.
+Hold EntropicBGK and LearnedEntropicBGK, the bases of the entropic BGK collision.
 
-The ``stabilizer`` of the collision computes a scale factor for each cell. The factor
-modifies the relaxation time. It enforces the H-theorem and prevents numerical blow-up
-at under-resolved resolutions. The file is the entry of the ``entropic`` family folder.
-``collisions/plugins.py`` imports it to register the collision as ``entropic_BGK``. The
-stabilizers that set the scale live in the sub-folders ``numeric/`` and ``learned/``.
+The collision relaxes with the time ``2 tau / alpha``. Its scale ``alpha`` is computed
+per cell from the departure of ``F`` from ``Feq``. It enforces the H-theorem and prevents
+numerical blow-up at under-resolved resolutions. The file is the entry of the
+``entropic`` family folder. Neither class is registered: a block of ``type: entropic``
+names its method, and each realization registers under ``("entropic", <method>)``. The
+numeric realizations live in ``numeric/`` and the learned ones, which subclass
+:class:`LearnedEntropicBGK`, in ``learned/``.
 """
 
 from __future__ import annotations
 
 from math import prod
-from typing import TYPE_CHECKING, override
+from typing import ClassVar, override
 
 import torch
 
-from neurde.config.common.collision import EntropicBGKCollision
+from neurde.config.collisions.entropic.entropic import (
+    EntropicBGKCollision,
+    LearnedEntropicBGKCollision,
+)
 from neurde.fields import Fields
+from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.simulation.flop_formulas import bgk_collision_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.units.relaxation import relaxation_rate
-
-if TYPE_CHECKING:
-    pass
+from neurde.solver.lbm.collisions.common.learned_scale import LearnedScale
 
 
-@register_collision("entropic_BGK")
-class EntropicBGK(BaseCollision[EntropicBGKCollision]):
+class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
     """
-    The BGK collision with the stabilized rate ``alpha / (2 tau)``.
+    The BGK collision with the entropic rate ``alpha / (2 tau)``.
 
-    The scale ``alpha`` comes from the stabilizer that the solver binds. A cell at
-    equilibrium has ``alpha = 2``, and the collision is then plain BGK.
+    A realization writes :meth:`entropic_scale`, which sets ``alpha`` of every cell. A
+    cell at equilibrium has ``alpha = 2``, and the collision is then plain BGK.
 
     Args:
         config: The configuration of the collision.
-        numeric: The run's device, precision and guards.
-        lattices: The velocity sets of the populations, by label. The collision does not
-            read them.
+        context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label. The scale is measured
+            on that of the mass population.
     """
 
     reads_state_equilibrium = True
-    """Its stabilizer measures the departure of ``F`` from ``Feq``."""
-    reads = frozenset({"stability_scale"})
-    """
-    The variables that the collision reads. It reads the scale that it relaxes with.
+    """The collision measures the departure of ``F`` from ``Feq``."""
 
-    A stabilizer declares and writes the scale. A run with no model that declares it
-    is refused at build. The stabilizer type ``none`` writes no scale.
+    accepts_filter: ClassVar[bool] = True
+    """
+    The entropic collision accepts a filter: a cell outside the acting cells takes
+    ``alpha = 2`` (BGK) without being measured. A realization that reads the neighbours of
+    a cell refuses one.
     """
 
+    @classmethod
     @override
-    def time_scale(self, fields: Fields) -> torch.Tensor:
+    def variables(cls, D: int) -> tuple[VariableSpec, ...]:
         """
-        Return the stabilized time scale ``2 tau / alpha`` of each cell.
+        Return the scale that every entropic realization writes.
 
-        It equals ``tau`` where ``alpha = 2``. Here ``tau`` is the time before the
-        stabilizer, ``fields.mesoscopic["time_scale"]``, with the closures and the floor.
-        The ``alpha`` is the ``stability_scale`` of the stabilizer.
+        A realization that reports more than the scale adds its names to these. A
+        residual and an iteration count are two examples.
 
         Args:
-            fields: The run's fields, after the stabilizer wrote ``stability_scale``.
+            D: The number of spatial dimensions. The scale is one value per cell for
+                every ``D``.
+
+        Returns:
+            The specs of the variables, which hold ``entropic_scale`` only.
+        """
+        del D  # the scale is one value per cell in every spatial dimension
+        # One name, one quantity: the scale this step produced is also the warm start
+        # the next step reads. The owner is the family's, so that every realization
+        # declares the same variable.
+        return (mesoscopic("entropic_scale", owner=EntropicBGK.__name__, record=True),)
+
+    @override
+    def collision_time_scale(self, fields: Fields) -> torch.Tensor:
+        """
+        Return the entropic time scale ``2 tau / alpha`` of each cell.
+
+        It equals ``tau`` where ``alpha = 2``. Here ``tau`` is
+        ``fields.mesoscopic["time_scale"]``, with the closures and the floor. The
+        ``alpha`` is the ``entropic_scale`` that :meth:`entropic_scale` wrote.
+
+        Args:
+            fields: The run's fields, after the scale was written.
 
         Returns:
             The time scale of each cell, in lattice time.
         """
         return (2 * fields.mesoscopic["time_scale"]) / fields.mesoscopic[
-            "stability_scale"
+            "entropic_scale"
         ]
 
+    def relax(self, fields: Fields, dist_label: str) -> torch.Tensor:
+        """
+        Relax the population *dist_label* toward its equilibrium by the entropic time.
+
+        The one relax line of the type: :meth:`forward` collides with it, and a method's
+        :meth:`repair_output` reuses it, so a repaired cell gets the same arithmetic.
+
+        Args:
+            fields: The run's fields, after the scale was written.
+            dist_label: The label of the population to relax.
+
+        Returns:
+            ``F + (Feq - F) / (2 tau / alpha)``, shape of ``F``.
+        """
+        F = fields.dists[dist_label]
+        Feq = fields.dists[dist_label + "eq"]
+        # Relaxes by the entropic time 2 tau / alpha, not by tau.
+        return F + (Feq - F) / self.collision_time_scale(fields)
+
+    def entropic_scale(self, fields: Fields) -> None:
+        """
+        Write ``alpha`` of every cell into ``fields.mesoscopic["entropic_scale"]``.
+
+        The method runs inside :meth:`measuring`. It may read the leaves of the last step
+        as its warm start. Every realization, numeric or learned, overrides it: a learned
+        one runs its front end and network here. A realization that accepts a filter
+        computes the acting cells only (:meth:`acting_cells`, :meth:`gather_acting`) and
+        gives the others ``alpha = 2`` (:meth:`scatter_acting`).
+
+        Args:
+            fields: The run's fields.
+
+        Raises:
+            NotImplementedError: Always. A realization overrides the method.
+        """
+        raise NotImplementedError
+
+    def repair_output(
+        self, fields: Fields, *, dist_label: str | None, kept: torch.Tensor | None
+    ) -> None:
+        """
+        Repair the output of the measuring call, after the relax, in the solver's units.
+
+        :meth:`forward` calls it last, on the call that measures the scale, before it
+        denormalizes. A method that cannot compute some cells (:meth:`method_filter`)
+        overrides it to give those cells what it gives them today. Here it does nothing.
+
+        Args:
+            fields: The carrier, after the relax.
+            dist_label: The population that was collided, or ``None`` when the call only
+                measured the scale.
+            kept: The cells the method could compute, from :meth:`method_filter` under
+                the measuring equilibrium, or ``None`` for every cell.
+        """
+        del fields, dist_label, kept
+
+    @override
     def forward(
         self,
         fields: Fields,
         *,
-        dist_label: str,
+        dist_label: str | None = None,
         state_equilibrium: torch.Tensor | None = None,
-        stabilized: bool = True,
+        is_normalized: bool = False,
     ) -> None:
         """
         Collide the population ``dist_label`` with the entropic BGK operator.
 
-        The stabilizer sets the scale when *stabilized* is true. Otherwise the population
-        reuses the ``stability_scale`` already on ``fields.mesoscopic``. The collision of
-        ``G`` in the compressible physics reuses the scale that ``F`` computed before it. When
-        there is a *state_equilibrium*, the stabilizer measures the scale against it. Then
-        the half step of a force is not read as nonequilibrium. The population relaxes
-        toward ``Feq`` at the stabilized rate. That delivers the shift at the rate that the
-        source assumes.
+        The collision measures the scale when *dist_label* is the mass population of the
+        physics. Any other population reuses the ``entropic_scale`` already on
+        ``fields.mesoscopic``, so the physics relaxes the mass population first. The
+        collision of ``G`` in the compressible physics reuses the scale that ``F``
+        computed before it. When there is a *state_equilibrium*, the scale is measured
+        against it. Then the half step of a force is not read as nonequilibrium. The
+        population relaxes toward ``Feq`` at the entropic rate. That delivers the shift
+        at the rate that the source assumes.
+
+        Called with no population, as a collision that trains alone is, the method
+        measures the scale and relaxes nothing: a training batch holds no relaxation
+        time. On the call that measures, :meth:`repair_output` runs last, after the
+        relax.
 
         Args:
             fields: The run's fields. The method writes ``{dist_label}_collided`` to
                 ``fields.dists``.
-            dist_label: The label of the population to collide.
+            dist_label: The label of the population to collide, or ``None`` to measure
+                the scale only.
             state_equilibrium: The equilibrium of the moments of the populations, or
                 ``None``. See :meth:`BaseCollision.forward`.
-            stabilized: Whether the stabilizer sets the scale for this population.
+            is_normalized: Whether *fields* is already in the solver's units, as in a
+                run, whose step normalized the carrier. ``False`` normalizes it on entry
+                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
         """
-        F = fields.dists[dist_label]
-        Feq = fields.dists[dist_label + "eq"]
+        with self.normalized(fields, is_normalized=is_normalized):
+            measures = dist_label in (None, self.mass_label)
+            kept = None
+            if measures:
+                # Sets ``entropic_scale`` (alpha) from the departure of F from Feq, after
+                # the closures have settled tau. The cells the method can compute are
+                # read under the same equilibrium.
+                with self.measuring(fields, state_equilibrium):
+                    self.entropic_scale(fields)
+                    kept = self.method_filter(fields)
+            if dist_label is not None:
+                F = self.relax(fields, dist_label)
 
-        if self.stabilizer is not None and stabilized:
-            # Sets ``stability_scale`` (alpha) from the departure of F from Feq: this is
-            # where the stabilizer acts, after the closures have settled tau.
-            self.stabilizer(fields, state_equilibrium=state_equilibrium)
-        # Relaxes by the stabilized time 2 tau / alpha, not by tau.
-        F = F + relaxation_rate(self.time_scale(fields)) * (Feq - F)
+                add_simulation_flops(
+                    self,
+                    f"collision/{dist_label}/entropic_bgk",
+                    bgk_collision_flops(
+                        n_spatial_points=F.shape[0] * prod(F.shape[2:]),
+                        lattice_q=F.shape[1],
+                    ),
+                )
+                fields.dists[f"{dist_label}_collided"] = F
+            if measures:
+                self.repair_output(fields, dist_label=dist_label, kept=kept)
 
-        add_simulation_flops(
-            self,
-            f"collision/{dist_label}/entropic_bgk",
-            bgk_collision_flops(
-                n_spatial_points=F.shape[0] * prod(F.shape[2:]),
-                lattice_q=F.shape[1],
-            ),
-        )
-        fields.dists[f"{dist_label}_collided"] = F
+
+class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
+    LearnedScale[ConfigT], EntropicBGK[ConfigT]
+):
+    """
+    The entropic collision whose scale a network predicts from the learned features.
+
+    The front end, the chart and their fit are those of every learned scale
+    (:class:`~neurde.solver.lbm.collisions.common.learned_scale.LearnedScale`). The
+    network belongs to the realization, which runs it in :meth:`entropic_scale`, on the
+    acting cells when it accepts a filter (:meth:`acting_cells`).
+
+    Args:
+        config: The configuration of the learned collision.
+        context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+        lattice_config: The configuration of the lattice, which the checkpoints record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
+    """

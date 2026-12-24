@@ -1,0 +1,111 @@
+# Copyright (c) 2025-2026 The Neurde authors
+# SPDX-License-Identifier: Apache-2.0
+"""
+Hold KBCMLP, the learned KBC collision that predicts ``gamma`` with a dense network.
+
+The realization registers as ``("KBC", "mlp")``. Each network architecture has its own
+file under ``learned/``, and ``collisions/plugins.py`` imports this one.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, ClassVar, override
+
+from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.kbc.learned.mlp import KBCMLPCollision
+from neurde.config.common.lattice import LatticeConfig
+from neurde.fields import Fields
+from neurde.simulation.flop_formulas import dense_net_flops
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
+from neurde.utils.ml.layers import DenseNet, resolve_layer_widths
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from neurde.context.context import NeurdeContext
+    from neurde.lattice import Lattice
+    from neurde.logging import NeurdeProcessLog
+
+
+@register_collision("KBC", method="mlp")
+class KBCMLP(LearnedKBC[KBCMLPCollision]):
+    """
+    The KBC collision that predicts ``gamma`` of each cell with an MLP.
+
+    The network acts on the features of one cell at a time, in every acting cell. It is built
+    after the front end and the chart, as the entropic MLP is, so a fixed seed gives the
+    weights that the entropic MLP has on the same features.
+
+    Args:
+        config: The configuration of the MLP.
+        context: The run's context.
+        logger: The process log of the run.
+        lattices: The lattice of each population, by label. It must hold ``F``.
+        lattice_config: The configuration of the lattice, which the checkpoints record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
+    """
+
+    compile_targets: ClassVar[tuple[str, ...]] = ("mlp_model",)
+
+    supports_autocast = True
+
+    mlp_model: DenseNet
+
+    def __init__(
+        self,
+        config: KBCMLPCollision,
+        *,
+        context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
+    ) -> None:
+        super().__init__(
+            config,
+            context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
+        )
+        self.mlp_model = DenseNet(
+            config.layer_widths,
+            config.activation,
+            output_activation=config.output_activation,
+            dtype=self.numeric.dtype,
+            device=self.numeric.device,
+            input_dim=self.input_feature_channels(),
+        )
+
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
+        """
+        Write ``gamma`` as ``entropic_scale``, from the MLP output of the features.
+
+        With a filter or a run mask the network runs on the acting cells only
+        (:meth:`acting_cells`), and the others take the closed-form ``gamma`` with the
+        contraction bound (:meth:`~KBC.bounded_gamma`).
+
+        Args:
+            fields: The run's fields. The method also adds the FLOPs of the network.
+        """
+        features = self.build_features(fields)
+        cells = self.acting_cells(fields)
+        gamma = self.per_cell_scale(
+            self.mlp_model,
+            self.gather_acting(features, cells),
+            flops="collision/kbc_mlp",
+        )
+        fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+            gamma, cells, 0.0 if cells is None else self.bounded_gamma(fields)
+        )
+
+    @override
+    def network_flops(self, n_cells: int) -> int:
+        """The FLOPs of the dense network on *n_cells* cells."""
+        widths = resolve_layer_widths(
+            self.config.layer_widths, self.input_feature_channels()
+        )
+        return dense_net_flops(widths, n_samples=n_cells)

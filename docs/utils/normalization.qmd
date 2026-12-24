@@ -428,7 +428,7 @@ context (its grid and its physics parameters): case units at rest
   by `torch.compile` leaves the grid alone, because a compiled step runs inside an eager
   bracket that already moved it.
 - **During the rollout** — everything is in the lattice frame.
-  Internal functions (equilibrium, collision, streaming, stabilizer) expect and
+  Internal functions (equilibrium, collision, streaming) expect and
   return normalized quantities. This is intentional and correct.
 - **Output / recording** — at record time the recorder calls
   `value_in_case_units(key, value)` for every key. **Observables therefore come back in
@@ -789,7 +789,7 @@ When a model's `feature` target is `batch`:
 ### Intended use
 
 The batch feature is for **ML training and inference** on macroscopic fields (learned closure,
-stabilizer, benchmarks). The default `feature` is `none`. No tracked
+collision, benchmarks). The default `feature` is `none`. No tracked
 case YAML uses `batch`.
 
 ### Full LBM rollouts under batch (unsupported today)

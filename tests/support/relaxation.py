@@ -4,7 +4,7 @@
 The time scale of each population as the lattice step reads it off a physics.
 
 The oracle is ``tau = 1/2 + max(t, eps)`` for the viscous time ``t`` that
-``viscous_times`` states. It applies no closure and no stabilizer. The collide step of
+``viscous_times`` states. It applies no closure and no collision. The collide step of
 the solver applies the same floor (`neurde/solver/lbm/collide_step.py`), and a test of
 the step holds the two together.
 """
@@ -26,7 +26,7 @@ def lattice_time_scales(
     physics: BasePhysics[Any], observables: Mapping[str, Tensor]
 ) -> dict[str, Tensor]:
     """
-    Return the time scale ``tau`` of each population before any closure or stabilizer.
+    Return the time scale ``tau`` of each population before any closure or collision.
 
     Args:
         physics: The physics that states the viscous times.

@@ -117,11 +117,11 @@ def test_mesoscopic_scalars_and_populations_are_read_from_their_own_sources(
 ) -> None:
     with GroupedRolloutReader.open(lbm_path) as reader:
         meta = reader.meta()
-        scale = reader.read_slab("stability_scale", 2, source="mesoscopic")
+        scale = reader.read_slab("entropic_scale", 2, source="mesoscopic")
         f0 = reader.read_slab("F", 1, source="dists", channel=0)
         f1 = reader.read_slab("F", 1, source="dists", channel=1)
 
-    assert meta.has("stability_scale", source="mesoscopic")
+    assert meta.has("entropic_scale", source="mesoscopic")
     assert {"F", "G"} <= set(meta.contents.dists)
     assert scale.shape == f0.shape == (4, 4)
     assert np.isfinite(scale).all()

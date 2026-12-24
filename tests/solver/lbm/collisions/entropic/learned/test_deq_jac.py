@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The Jacobian probe of a DEQ stabilizer: `neurde/solver/lbm/collisions/entropic/learned/deq_jac.py`."""
+"""The Jacobian probe of a DEQ collision: `neurde/solver/lbm/collisions/entropic/learned/deq_jac.py`."""
 
 from __future__ import annotations
 

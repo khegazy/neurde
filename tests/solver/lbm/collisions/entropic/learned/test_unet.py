@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The learned stabilizer U-Net (`neurde.solver.lbm.collisions.entropic.learned.unet`) as
+"""The learned collision U-Net (`neurde.solver.lbm.collisions.entropic.learned.unet`) as
 `get_model` builds it from a composed case: the scale it writes, the gradient it passes
 back, and the skip-connection path for a grid the pooling does not halve evenly."""
 
@@ -11,18 +11,18 @@ import torch
 from neurde.solver.lbm.collisions.entropic.learned.unet import UNet
 from tests.support.assertions import present
 from tests.support.fields import nonequilibrium_carrier, predicted_scale
-from tests.support.solvers import learned_stabilizer_overrides, stabilizer_for
+from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 from tests.support.training import backward_gradients
 
-CASE = "testing/minimal_stabilizer"
+CASE = "testing/minimal_entropic"
 ALPHA_MIN, ALPHA_MAX = 1.5, 2.5
 
 
 def small_unet(*features: int) -> UNet:
     torch.manual_seed(0)
-    model = stabilizer_for(
+    model = standalone_collision_for(
         CASE,
-        *learned_stabilizer_overrides(
+        *learned_entropic_overrides(
             "unet",
             features=list(features),
             alpha_min=ALPHA_MIN,
@@ -53,7 +53,7 @@ def test_one_forward_writes_a_finite_scale_inside_the_configured_interval() -> N
     assert scale.dtype == torch.float64
     assert torch.isfinite(scale).all()
     assert ALPHA_MIN <= scale.min() <= scale.max() <= ALPHA_MAX
-    assert "stability_scale" in fields.mesoscopic
+    assert "entropic_scale" in fields.mesoscopic
 
 
 def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient() -> None:
@@ -62,7 +62,7 @@ def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient() -> Non
     def forward() -> torch.Tensor:
         fields = nonequilibrium_carrier((8, 8))
         model(fields)
-        return fields.mesoscopic["stability_scale"]
+        return fields.mesoscopic["entropic_scale"]
 
     gradients = backward_gradients(model, forward)
 

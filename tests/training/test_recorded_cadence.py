@@ -4,7 +4,7 @@
 Training on a rollout recorded at a cadence: ``io.save_every_n`` and ``io.save_burst``.
 
 A thinned rollout has its frames ``save_every_n`` steps apart, which the trainer sees in
-``time_index`` and meets with a spaced block (`grad_strategies/chunked.py`); a stabilizer
+``time_index`` and meets with a spaced block (`grad_strategies/chunked.py`); a collision
 label belongs to the step after its input, so that task trains on the pairs a burst of
 consecutive steps records.
 """
@@ -21,9 +21,9 @@ from neurde.training.grad_strategies.micro_batch import require_forecast_complet
 from tests.support.training import accumulate_gradients, trainer_for
 
 
-def test_a_stabilizer_model_trains_on_the_pairs_a_burst_records(tmp_path: Path) -> None:
+def test_a_collision_model_trains_on_the_pairs_a_burst_records(tmp_path: Path) -> None:
     trainer, model = trainer_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         task="train_collision",
         steps=60,
         batch_size=2,
@@ -86,7 +86,7 @@ def test_a_component_trained_on_stored_fields_has_no_forecast_to_check(
     tmp_path: Path,
 ) -> None:
     _, model = trainer_for(
-        "testing/minimal_stabilizer", task="train_collision", tmp_path=tmp_path
+        "testing/minimal_entropic", task="train_collision", tmp_path=tmp_path
     )
 
     assert require_forecast_completed(model) is None

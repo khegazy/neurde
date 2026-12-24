@@ -3,7 +3,7 @@
 """
 Define the base class that gives every model its normalization.
 
-The solver, the equilibria, the stabilizers and the surrogates inherit
+The solver, the equilibria, the collisions and the surrogates inherit
 :class:`Normalize`, so this file sits below all of them. The unit conversion and the
 batch statistics are separate files that the class composes. The file holds
 :class:`AppliedNorms`, the record of one ``normalize`` call, and the ``Partition`` type.
@@ -16,7 +16,7 @@ nothing else.
 Two rules make this composable, and both are the point of the class:
 
 * **A model undoes its own work.** No model inspects, reverses or re-applies the
-  normalization of another. A stabilizer with batch normalization can then run
+  normalization of another. A collision with batch normalization can then run
   inside a step whose solver works in lattice units, and the two do not interfere.
 * **Applied state is carried, not assumed.** A model compares the tags on the context
   and the fields with its own targets. It applies only the difference. So the same model
@@ -136,7 +136,7 @@ class AppliedNorms:
 
 class Normalize(nn.Module):
     """
-    The base of every model: solvers, equilibria, stabilizers and surrogates.
+    The base of every model: solvers, equilibria, collisions and surrogates.
 
     The subject of the class is normalization: the units that a model computes in
     (``SOLVER_UNITS``) and what it does to its inputs. A model is built in the context

@@ -1,4 +1,4 @@
-# The task that trains the learned part of the collision, the stabilizer. Its training
+# The task that trains a learned collision alone. Its training
 # recipe (the loop) is the `task/train_collision` choice, `recipe=<name>`. Select it with
 # `task=train_component task.target=collision`.
 defaults:

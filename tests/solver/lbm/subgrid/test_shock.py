@@ -165,21 +165,18 @@ def test_a_sensor_acts_through_the_time_scale_so_bgk_and_a_scale_of_two_relax_al
     None
 ):
     """The entropic collision at ``alpha = 2`` is BGK: a sensor that adds to the time
-    scale reaches both, and the stabilizer has nothing to do with it."""
+    scale reaches both, and the collision has nothing to do with it."""
     sensor_block = "+case.subgrid.shock={type: pressure_sensor, coefficient: 20.0}"
     grid = "case.discretization.spatial.grid=[16,16]"
     steps = "++case.discretization.temporal.grid=20"
     pulse = "++case.initial_conditions.density_pulse.amplitude=0.3"
     runs = []
     for overrides in (
-        (
-            "collision@case.collision=bgk",
-            "++case.collision.stabilizer=null",
-        ),
-        (
-            "collision@case.collision=entropic_bgk",
-            "++case.collision.stabilizer=null",
-        ),
+        ("collision@case.collision=bgk/bgk",),
+        # The case's piecewise entropic collision, held at alpha = 2 in every cell: an
+        # entropic block names a method, and one band of scale 2 that every cell is
+        # below is the method that leaves alpha at 2.
+        ("++case.collision.tolerances=[1.0e30]", "++case.collision.scales=[2.0]"),
     ):
         run_cfg = compose_case(
             COMPRESSIBLE, [grid, steps, pulse, sensor_block, *overrides]

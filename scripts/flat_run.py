@@ -92,7 +92,7 @@ NOTES: dict[str, str] = {
         "configs/task/<task>/<recipe>.yaml (the loop, the loss, the dataset and the "
         "diagnostics of the run), then what the experiment sets on top."
     ),
-    "model": "models/<name>.yaml: the learned closures and stabilizer the run trains.",
+    "model": "models/<name>.yaml: the learned closures and collision the run trains.",
     "case": (
         "simulations/<group>/<case>.yaml with the presets its defaults list selects "
         "(physics, collision, lattice, boundary conditions, forecast, sampling)."

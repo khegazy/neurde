@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The learned stabilizer CNN (`neurde.solver.lbm.collisions.entropic.learned.cnn`) as `get_model`
+The learned collision CNN (`neurde.solver.lbm.collisions.entropic.learned.cnn`) as `get_model`
 builds it from a composed case: the scale it writes and the gradient it passes back.
 """
 
@@ -11,18 +11,18 @@ import torch
 from neurde.solver.lbm.collisions.entropic.learned.cnn import CNN
 from tests.support.assertions import present
 from tests.support.fields import nonequilibrium_carrier, predicted_scale
-from tests.support.solvers import learned_stabilizer_overrides, stabilizer_for
+from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 from tests.support.training import backward_gradients
 
-CASE = "testing/minimal_stabilizer"
+CASE = "testing/minimal_entropic"
 ALPHA_MIN, ALPHA_MAX = 1.5, 2.5
 
 
 def small_cnn() -> CNN:
     torch.manual_seed(0)
-    model = stabilizer_for(
+    model = standalone_collision_for(
         CASE,
-        *learned_stabilizer_overrides(
+        *learned_entropic_overrides(
             "cnn",
             conv_filters=[-1, 4, 4],
             conv_kernels=3,
@@ -50,7 +50,7 @@ def test_one_forward_writes_a_finite_scale_inside_the_configured_interval() -> N
     assert scale.shape == (1, 1, 4, 4)
     assert torch.isfinite(scale).all()
     assert ALPHA_MIN <= scale.min() <= scale.max() <= ALPHA_MAX
-    assert "stability_scale" in fields.mesoscopic
+    assert "entropic_scale" in fields.mesoscopic
 
 
 def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient() -> None:
@@ -59,7 +59,7 @@ def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient() -> Non
     def forward() -> torch.Tensor:
         fields = nonequilibrium_carrier((4, 4))
         model(fields)
-        return fields.mesoscopic["stability_scale"]
+        return fields.mesoscopic["entropic_scale"]
 
     gradients = backward_gradients(model, forward)
 

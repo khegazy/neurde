@@ -8,14 +8,13 @@
 # (`case.discretization.temporal.grid`), which scales with the grid at fixed Mach number
 # (acoustic scaling, ~39 N steps).
 #
-# The stabilizer reads the non-equilibrium part of F (`neq`, norm L2), so the
+# The collision reads the non-equilibrium part of F (`neq`, norm L2), so the
 # closure computes it on the live fields. A rollout file does not record it.
 
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
-  - /collision: entropic_bgk
+  - /collision: entropic/numeric/newton
   - /lattice: d2q9
-  - /collision/stabilizer@collision.stabilizer: entropic
   - /forecast: doubly_periodic
 id: shear_layer
 group: doubly_periodic
@@ -53,7 +52,7 @@ boundary_conditions:
       - y
 coarse_grain:
   ignore_datasets:
-    - stability_scale
+    - entropic_scale
   skip_existing: true
   scheduler: threads
 initial_conditions:

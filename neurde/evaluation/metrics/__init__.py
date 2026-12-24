@@ -4,7 +4,7 @@
 The metric terms of a loss or an eval, as one ``Metrics`` class.
 
 The package re-exports ``Metrics``, which inherits the kernels of the families in
-``pointwise``, ``spectral``, ``thermodynamic`` and ``stabilizer``.
+``pointwise``, ``spectral``, ``thermodynamic`` and ``collision``.
 """
 
 from neurde.evaluation.metrics.terms import Metrics

@@ -20,7 +20,7 @@ from neurde.initialization.context import InitializeContext
 from neurde.initialization.primitives import field_axes
 from neurde.simulation.access import kinetic_solver_of
 from neurde.solver.base import BaseSolver
-from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
+from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.utils.tensor import dtype_tiny
 from tests.support.cases import load_case_initialize
 from tests.support.finite_volume_solver import finite_volume_solver
@@ -238,7 +238,7 @@ def nonequilibrium_carrier(
     only ``F`` is moved, so ``F`` stays positive and ``Feq`` is the model's reference.
     """
     solver = solver_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         f"case.discretization.spatial.grid=[{grid[0]},{grid[1]}]",
     )
     seeded = uniform_lbm_fields(solver, velocity=0.02, temperature=1.0 / 3.0)
@@ -254,13 +254,13 @@ def nonequilibrium_carrier(
 
 
 def predicted_scale(
-    model: BaseStabilizer[Any], grid: tuple[int, int] = (4, 4)
+    model: BaseCollision[Any], grid: tuple[int, int] = (4, 4)
 ) -> tuple[Fields, torch.Tensor]:
     """
     One forward of *model* over a fresh `nonequilibrium_carrier` on *grid*.
 
-    Returns the carrier the model wrote on and the ``stability_scale`` it left there.
+    Returns the carrier the model wrote on and the ``entropic_scale`` it left there.
     """
     fields = nonequilibrium_carrier(grid)
     model(fields)
-    return fields, fields.mesoscopic["stability_scale"]
+    return fields, fields.mesoscopic["entropic_scale"]

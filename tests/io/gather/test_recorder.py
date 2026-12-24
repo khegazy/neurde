@@ -251,7 +251,7 @@ def test_a_run_that_leaves_equilibria_out_still_records_its_mesoscopic_scalars(
     )
 
     with h5py.File(path, "r") as f:
-        assert "stability_scale" in f["mesoscopic"]
+        assert "entropic_scale" in f["mesoscopic"]
         assert "Feq" not in f["mesoscopic/dists"]
 
 

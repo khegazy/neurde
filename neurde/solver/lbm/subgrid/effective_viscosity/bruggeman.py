@@ -4,18 +4,18 @@
 The Bruggeman effective viscosity: ``nu_e = nu eps^-exponent`` [@Bruggeman1935].
 
 The file holds ``Bruggeman``, the closure that scales the viscosity of a homogenized cell
-by its porosity to a power. It registers as ``bruggeman``. Each closure has its own file,
-like ``tau_net``.
+by its porosity to a power. It registers as ``bruggeman``. Each closure has its own file.
 """
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 import torch
 
 from neurde.config.components.subgrid import BruggemanEffectiveViscosity
 from neurde.fields import Fields
 from neurde.solver.lbm.subgrid.effective_viscosity.base_effective_viscosity import (
-    ClosureContext,
     EffectiveViscosity,
     tau_of_viscosity_ratio,
 )
@@ -23,6 +23,9 @@ from neurde.solver.lbm.subgrid.effective_viscosity.registry import (
     register_effective_viscosity,
 )
 from neurde.subgrid.effective import bruggeman_ratio
+
+if TYPE_CHECKING:
+    from neurde.context.numeric import Numeric
 
 
 @register_effective_viscosity("bruggeman")
@@ -37,13 +40,11 @@ class Bruggeman(EffectiveViscosity[BruggemanEffectiveViscosity]):
 
     Args:
         config: The exponent, the porosity observable and the porosity floor.
-        ctx: What the closure is built from.
+        numeric: The device and the precision of the run.
     """
 
-    def __init__(
-        self, config: BruggemanEffectiveViscosity, ctx: ClosureContext
-    ) -> None:
-        super().__init__(config, ctx)
+    def __init__(self, config: BruggemanEffectiveViscosity, numeric: Numeric) -> None:
+        super().__init__(config, numeric)
         self.reads = frozenset({config.porosity_observable})
 
     def forward(

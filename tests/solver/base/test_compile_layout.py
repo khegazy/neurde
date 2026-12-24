@@ -98,7 +98,7 @@ def test_a_compiled_learned_equilibrium_keeps_its_eager_method_for_amp() -> None
         "finite_volume_kernels",
         "iterative_equilibrium",
         "full_step",
-        "learned_equilibrium",
+        "learned_network",
     ],
 )
 def test_a_layout_is_logged_under_the_name_of_its_arm(
@@ -115,11 +115,11 @@ def test_a_layout_is_logged_under_the_name_of_its_arm(
     assert arm in record.message and "['k']" in record.message
 
 
-def test_a_learned_stabilizer_with_nothing_to_compile_says_it_stays_eager(
+def test_a_learned_network_with_nothing_to_compile_says_it_stays_eager(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     solver = finite_volume_solver(fresh_solver_for(*SOD_16))
-    solver.compile_layout = CompileLayout(arm="learned_stabilizer")
+    solver.compile_layout = CompileLayout(arm="learned_network")
 
     with caplog.at_level(logging.INFO, logger="neurde.simulation"):
         log_compile_layout(solver)

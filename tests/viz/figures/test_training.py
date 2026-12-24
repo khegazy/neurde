@@ -4,7 +4,7 @@
 Training-time snapshots: `neurde.viz.figures.training.py`.
 
 A snapshot is one validation sample pushed through the model being trained, so each row
-builds a real one-epoch trainer (a learned equilibrium or a stabilizer) over a real
+builds a real one-epoch trainer (a learned equilibrium or a collision) over a real
 rollout and hands `log_training_snapshots` the model and validation dataset the trainer
 itself holds. Figures are matplotlib (the default backend): no browser is involved, and
 the experiment tracker is the recording fake. The correlation figures follow the
@@ -74,18 +74,18 @@ def test_default_variables_are_the_targets_of_the_train_dataset(
     learned_closure, _ = trainer_for(
         "testing/minimal", tmp_path=tmp_path / "learned_closure"
     )
-    stabilizer, _ = trainer_for(
-        "testing/minimal_stabilizer",
+    collision, _ = trainer_for(
+        "testing/minimal_entropic",
         task="train_collision",
-        tmp_path=tmp_path / "stabilizer",
+        tmp_path=tmp_path / "collision",
     )
 
     assert default_training_viz_variables(
         learned_closure.train_loader.dataset, model_type="learned_closure"
     ) == ["Feq"]
     assert default_training_viz_variables(
-        stabilizer.train_loader.dataset, model_type="stabilizer"
-    ) == ["stability_scale"]
+        collision.train_loader.dataset, model_type="collision"
+    ) == ["entropic_scale"]
 
 
 @pytest.mark.parametrize(
@@ -323,12 +323,12 @@ def test_a_snapshot_with_no_variables_leaves_the_plot_directory_alone(
     assert not (tmp_path / "plots").exists()
 
 
-def test_a_stabilizer_snapshot_plots_the_scale_field(
+def test_a_collision_snapshot_plots_the_scale_field(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     tracker = recording_tracker(monkeypatch)
     trainer, model = trainer_for(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         task="train_collision",
         tmp_path=tmp_path,
         tracker=tracker,
@@ -344,19 +344,19 @@ def test_a_stabilizer_snapshot_plots_the_scale_field(
             sample_index=0,
             save_disk=True,
             log_tracker=True,
-            tracker_prefix="stabilizer",
+            tracker_prefix="collision",
             correlation_matrix=PlotCorrelationMatrixConfig(enabled=False),
         ),
         plot_dir=tmp_path / "plots",
         global_step=7,
-        variables=["stability_scale"],
+        variables=["entropic_scale"],
         logger=trainer.logger,
     )
 
     assert (
-        tmp_path / "plots" / "training" / "train_stability_scale_step-000007.png"
+        tmp_path / "plots" / "training" / "train_entropic_scale_step-000007.png"
     ).is_file()
-    assert tracker.figures == [("stabilizer/stability_scale", 7)]
+    assert tracker.figures == [("collision/entropic_scale", 7)]
 
 
 def test_a_trainer_is_built_with_snapshots_configured(tmp_path: Path) -> None:

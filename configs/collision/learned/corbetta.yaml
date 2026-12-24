@@ -1,0 +1,9 @@
+# The collision as a symmetric, conserving MLP ([@Corbetta2023]; the baseline of learned
+# closure, [@LaraBenitez2025, App. F.1 of v2]), one network for each population that the
+# model file names in `populations`.
+#
+# Selected via: defaults: [/collision@collision: learned/corbetta] in a model file
+type: learned
+method: corbetta
+hidden: [50, 50, 50]
+activation: relu

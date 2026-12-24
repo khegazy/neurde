@@ -1,0 +1,272 @@
+# Copyright (c) 2025-2026 The Neurde authors
+# SPDX-License-Identifier: Apache-2.0
+"""
+Hold EntropicNewtonRaphson, the entropic collision that solves for ``alpha`` by Newton.
+
+The model finds the ``alpha`` of each cell by Newton iteration. It uses a series near
+equilibrium, where the entropy balance cannot resolve the departure. It registers as
+``("entropic", "newton")``. It is one realization per file, like its numeric siblings,
+and ``collisions/plugins.py`` imports it.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING, override
+
+import torch
+
+from neurde.config.collisions.entropic.numeric.newton import EntropicNewtonCollision
+from neurde.constants import (
+    ELBM_ALPHA_PRECISION,
+    ELBM_BGK_ALPHA,
+    ELBM_SERIES_S2_MAX,
+)
+from neurde.fields import Fields
+from neurde.simulation.cell_maps import CellMapProducer
+from neurde.simulation.flop_formulas import (
+    entropic_nr_iteration_flops,
+    entropic_nr_setup_flops,
+)
+from neurde.simulation.flops import add_simulation_flops
+from neurde.simulation.statistics import SolverStepStats, iter_stats_on_device
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
+from neurde.solver.lbm.collisions.entropic.numeric.entropy_root import (
+    EntropyAlpha,
+    entropy_alpha,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from neurde.context.context import NeurdeContext
+    from neurde.lattice import Lattice
+    from neurde.logging import NeurdeProcessLog
+
+
+@register_collision("entropic", method="newton")
+class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision]):
+    """
+    The entropic collision that finds the ELBM path length ``alpha`` by Newton's method.
+
+    The model reads ``F`` and ``Feq`` from ``input_dists``. It needs the ``temperature``
+    observable. When the config sets no tolerance, the tolerance on the Newton step is the
+    square root of the machine epsilon. The constructor asserts that ``input_dists`` has
+    two entries.
+
+    Args:
+        config: The configuration of the entropic model.
+        context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+
+    Raises:
+        ValueError: If ``input_dists`` holds no equilibrium population.
+    """
+
+    cell_map_key = "entropic_nr_iters"
+
+    def __init__(
+        self,
+        config: EntropicNewtonCollision,
+        *,
+        context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+    ) -> None:
+        super().__init__(config, context=context, logger=logger, lattices=lattices)
+        cfg = self.config
+
+        self.max_iterations = cfg.max_iterations
+        # Tolerance on the Newton step in alpha; sqrt(machine_eps) when unset.
+        self.tol = cfg.tol
+        logger.info(
+            "Entropic stability params: max_iterations=%s tol=%s "
+            "(tolerance on the Newton step in alpha; sqrt(machine_eps) if unset)",
+            self.max_iterations,
+            self.tol,
+        )
+
+        input_dists = self.input_spec.input_dists
+        assert len(input_dists) == 2, (
+            "Input populations into entropic can only be the single particle "
+            "population (F) and it's equilibrium (Feq)"
+        )
+        idx_eq = next(
+            (i for i, label in enumerate(input_dists) if label.endswith("eq")), None
+        )
+        if idx_eq is None:
+            raise ValueError(
+                "For entropic collision, one must specify a population (F) "
+                f"and it's equilibrium (Feq), instead {input_dists} was given."
+            )
+        self.eq_dist_label = input_dists[idx_eq]
+        self.dist_label = input_dists[(idx_eq + 1) % 2]
+
+    @torch.compiler.disable
+    def entropic_scale(self, fields: Fields) -> None:
+        """
+        Write the ELBM path length ``alpha`` of every cell to ``entropic_scale``.
+
+        The method finds the isoentropy root of each cell from its own populations. Where
+        the departure from equilibrium is too small for the entropy balance to resolve, it
+        uses the series ``2 - S3 / (3 S2)``. Elsewhere it runs a Newton iteration on the
+        cancellation-free form of the balance
+        (:func:`~neurde.solver.lbm.collisions.entropic.numeric.entropy_root.entropy_alpha`).
+        A cell with a negative population, where ``H`` is not defined
+        (:meth:`method_filter`), is left to :meth:`repair_output`, which gives it
+        ``alpha = 2 tau`` after the relax. With a filter or a run mask the method solves
+        the acting cells only (:meth:`acting_cells`), and the others take ``alpha = 2``.
+        The method carries nothing from the last step. So the result is a function of
+        ``(F, Feq)`` of this step alone.
+
+        Args:
+            fields: The run's fields.
+        """
+        # Only the acting cells enter the solve; the failed cells are not among them
+        # (:meth:`method_filter`), and the others take alpha = 2 below.
+        cells = self.acting_cells(fields)
+        F = self.gather_acting(fields.dists[self.dist_label], cells)
+        Feq = self.gather_acting(fields.dists[self.eq_dist_label], cells)
+        temperature = fields.observables["temperature"]
+        lattice_weights = self.gather_acting(
+            self.lattice.weights(temperature).to(dtype=self.numeric.dtype), cells
+        )
+        root = entropy_alpha(
+            F,
+            Feq,
+            lattice_weights,
+            s2_series_max=min(
+                self.numeric.eps / ELBM_ALPHA_PRECISION, ELBM_SERIES_S2_MAX
+            ),
+            max_iterations=self.max_iterations,
+            tolerance=self.tol if self.tol is not None else self.numeric.eps**0.5,
+            floor=self.numeric.floor,
+        )
+        # No iteration ran outside the acting cells.
+        self.publish_cell_map(
+            fields,
+            self.scatter_acting(
+                root.iterations + root.converged.to(torch.int32), cells, 0
+            ),
+        )
+        sim_stats = self.simulation_statistics
+        # An empty acting set solved nothing, and its statistics are not defined.
+        if sim_stats is not None and root.iterations.numel() > 0:
+            # The sparse path solved no failed cell; the dense path solved them all.
+            failed = (
+                torch.zeros_like(root.converged)
+                if cells is not None
+                else ~self.method_filter(fields)
+            )
+            sim_stats.record(
+                "lbm.entropic",
+                SolverStepStats.pending(
+                    self.step_stats(root, failed), sample_count=root.iterations.numel()
+                ),
+            )
+        iterations_done = root.iterations_run
+        n_points = F.shape[0] * math.prod(F.shape[2:])
+        q = F.shape[1]
+        add_simulation_flops(
+            self,
+            "collision/entropic_newton",
+            entropic_nr_setup_flops(n_spatial_points=n_points, lattice_q=q)
+            + iterations_done
+            * entropic_nr_iteration_flops(n_spatial_points=n_points, lattice_q=q),
+        )
+        fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+            root.alpha, cells, ELBM_BGK_ALPHA
+        )
+
+    @override
+    def method_filter(self, fields: Fields) -> torch.Tensor:
+        """
+        Return the cells where ``H`` is defined.
+
+        Those are the cells with no value of ``F`` or ``Feq`` below ``-eps``. The others
+        (the failed ones) have no isoentropy segment; :meth:`repair_output` gives them
+        ``alpha = 2 tau``.
+
+        Args:
+            fields: The run's fields, inside :meth:`measuring`.
+
+        Returns:
+            A boolean tensor of shape ``(B, 1, *grid)``, true where the solve holds.
+        """
+        eps = self.numeric.eps
+        F = fields.dists[self.dist_label]
+        Feq = fields.dists[self.eq_dist_label]
+        return ~(
+            (F < -eps).any(dim=1, keepdim=True) | (Feq < -eps).any(dim=1, keepdim=True)
+        )
+
+    @override
+    def repair_output(
+        self, fields: Fields, *, dist_label: str | None, kept: torch.Tensor | None
+    ) -> None:
+        """
+        Give the failed cells what ``alpha = 2 tau`` gives, after the relax.
+
+        That value makes the entropic time ``2 tau / alpha`` equal to 1, so the relax
+        gives ``F + (Feq - F)``, which is ``Feq`` up to rounding. The method writes
+        ``entropic_scale = 2 tau``, which a later population reads, and relaxes the
+        failed cells of this call again with it (:meth:`relax`). So they get what main's
+        stabilizer gave them, which set ``alpha = 2 tau`` before the one relax. A later
+        population is not repaired, as before.
+
+        Args:
+            fields: The carrier, after the relax.
+            dist_label: The population that was collided, or ``None``.
+            kept: The cells where the solve holds (:meth:`method_filter`), or ``None``.
+        """
+        if kept is None:
+            return
+        tau = fields.mesoscopic["time_scale"].to(dtype=self.numeric.dtype)
+        scale = fields.mesoscopic["entropic_scale"]
+        fields.mesoscopic["entropic_scale"] = torch.where(kept, scale, 2.0 * tau)
+        if dist_label is not None:
+            collided = f"{dist_label}_collided"
+            fields.dists[collided] = torch.where(
+                kept, fields.dists[collided], self.relax(fields, dist_label)
+            )
+
+    def step_stats(self, root: EntropyAlpha, failed: torch.Tensor) -> torch.Tensor:
+        """
+        Summarize a solve in eight values, which stay on the device.
+
+        Reading them needs a sync (:class:`~neurde.simulation.metrics.PendingSample`). The
+        values are ``iter_mean``, ``iter_p95``, ``iter_max``, ``converged_frac``,
+        ``residual_max``, ``clamp_frac``, ``fallback_frac`` and ``hit_max_iter_frac``.
+
+        The ``iterations`` count only increments while a cell is still working. So a
+        one-shot root leaves 0, and a converged cell counts as 1 step used. The clamp and
+        fallback fractions are per Newton pass, of the most passes that any cell took.
+
+        Args:
+            root: The result of the solve.
+            failed: The cells with a negative population, which skip the solve. Shape
+                ``(B, 1, *grid)``.
+
+        Returns:
+            The summary, shape ``(8,)``, in float64.
+        """
+        dtype = torch.float64
+        steps_used = root.iterations + root.converged.to(torch.int32)
+        passes = root.iterations.max().clamp_min(1).to(dtype)
+        hit_max = (
+            (root.iterations >= self.max_iterations) & ~root.converged & ~failed
+        ).to(dtype)
+        return torch.stack(
+            [
+                *iter_stats_on_device(
+                    steps_used, max_steps=self.max_iterations + 1
+                ).unbind(),
+                root.converged.to(dtype).mean(),
+                root.step.max().to(dtype),
+                (root.projected.to(dtype) / passes).mean(),
+                ((~root.converged).to(dtype) / passes).mean(),
+                hit_max.mean(),
+            ]
+        )

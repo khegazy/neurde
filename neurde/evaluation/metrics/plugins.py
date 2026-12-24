@@ -9,8 +9,8 @@ before anything imports the kernels. Nothing else imports it by name.
 """
 
 from neurde.evaluation.metrics import (  # noqa: F401
+    collision,
     pointwise,
     spectral,
-    stabilizer,
     thermodynamic,
 )

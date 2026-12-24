@@ -108,7 +108,7 @@ class VariableCatalog:
 
         The class that writes a variable declares it. So an unmet read is a component
         whose writer is not part of the run. A closure that needs a magnetic field on a
-        physics that has none is an example. A stabilizer that reads the scratch of
+        physics that has none is an example. A collision that reads the scratch of
         another collision is another. Without this check the run would fail with a bare
         ``KeyError`` on the first step. One message lists every component with a missing
         name.
@@ -131,7 +131,7 @@ class VariableCatalog:
             raise ValueError(
                 f"{listed}. No component of this run declares them: a variable is "
                 "declared by the class that writes it, so use a physics, collision or "
-                "stabilizer that does, or drop the component that reads it."
+                "collision that does, or drop the component that reads it."
             )
 
     def names(self) -> tuple[str, ...]:

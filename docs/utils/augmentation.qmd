@@ -20,7 +20,7 @@ symmetries (the target moved with it) gives more data of the same dynamics. It a
 equivariance that the architecture does not have.
 
 ```bash
-python -m neurde.apps.train case=doubly_periodic/shear_layer model=stabilizer_deq_fneq \
+python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq \
   task=train_component task.target=collision augmentation=geometric
 python -m neurde.apps.train case=... model=<model> task=train_solver augmentation=geometric augmentation.permute=false
 ```
@@ -92,8 +92,8 @@ agrees with moving it, because the closure is covariant.
 `tests/data/augmentation/test_equivariance.py` steps the real solver on a periodic box from
 an asymmetric state and from the state moved by an element. It compares every recorded
 field of the second run with the first run moved by its law. The fields are populations, observables, vorticity and the scale of
-the entropic stabilizer. The measured relative error is $10^{-14}$ to $10^{-12}$ for the
-isothermal physics with the entropic stabilizer and for the thermal compressible physics (D2Q9,
+the entropic collision. The measured relative error is $10^{-14}$ to $10^{-12}$ for the
+isothermal physics with the entropic collision and for the thermal compressible physics (D2Q9,
 mirrors, exchanges and shifts). The same error holds for a linearly forced D3Q27 box (all three axes, the
 axial vorticity). `test_group.py` checks the laws against independent computations: the
 momentum of a moved population against the vector law, and a finite-difference curl against the

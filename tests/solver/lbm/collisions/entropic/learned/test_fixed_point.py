@@ -14,7 +14,7 @@ from typing import Literal
 
 import pytest
 import torch
-from neurde.config.components.stabilizer import DEQSolverConfig
+from neurde.config.collisions.entropic.learned.native_deq import DEQSolverConfig
 from neurde.solver.lbm.collisions.entropic.learned.fixed_point import broyden, solve
 
 B, D = 3, 6

@@ -5,6 +5,6 @@
  },
  "get_model": {
   "kind": "function",
-  "signature": "(model_type: Literal['learned_closure', 'stabilizer'], run_cfg: SolverRunConfig, *, logger: NeurdeProcessLog, population: str | None = None, process_config: ProcessConfig | None = None, discretization: DiscretizationConfig | None = None, reload: Reload | None = None, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None), compile: bool = False) -> BaseEquilibrium[Any] | ModuleDict | BaseStabilizer[Any]"
+  "signature": "(model_type: Literal['learned_closure', 'collision'], run_cfg: SolverRunConfig, *, logger: NeurdeProcessLog, population: str | None = None, process_config: ProcessConfig | None = None, discretization: DiscretizationConfig | None = None, reload: Reload | None = None, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None), compile: bool = False) -> BaseEquilibrium[Any] | ModuleDict | BaseCollision[Any]"
  }
 }

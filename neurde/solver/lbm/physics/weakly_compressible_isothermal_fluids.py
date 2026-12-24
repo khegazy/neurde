@@ -70,7 +70,7 @@ class LBMWeaklyCompressibleIsothermalFluids(
             step: The collide step that provides the relaxation and the source delivery.
         """
         times = self.viscous_times(fields.observables, **self.lattice_step())
-        step.relax("F", times["F"], stabilized=True)
+        step.relax("F", times["F"])
         step.deliver_sources()
 
     @override

@@ -60,7 +60,7 @@ def test_the_simulate_template_launches_one_simulation_per_point(
         for command in commands
         for item in command
         if item.startswith(prefix)
-    ] == ["bgk", "regularized", "recursive_regularized"]
+    ] == ["bgk/bgk", "mrt/regularized", "mrt/recursive_regularized"]
     for command in commands:
         run_cfg = compose_run_config(
             command[command.index("neurde.apps.simulate") + 1 :]

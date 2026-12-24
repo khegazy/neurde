@@ -3,7 +3,7 @@
 """
 What a component reads from the carrier that it does not declare itself.
 
-``ReadsVariables`` is the mixin that physics, collisions, stabilizers, equilibria
+``ReadsVariables`` is the mixin that physics, collisions, equilibria
 and time-scale closures inherit. The lattice solver and the reads audit test use it. It
 is a separate file because a base shared by those packages can live in none of them.
 """
@@ -15,7 +15,7 @@ class ReadsVariables:
     """
     A component that reads variables that another component writes.
 
-    A physics, a collision, a stabilizer and an equilibrium share this class. Each
+    A physics, a collision and an equilibrium share this class. Each
     lists in :attr:`reads` the observables and the scratch variables that it reads and
     does not declare in its own ``variables()``. It lists them by the name that it reads
     them under. They are also variables that some physics does not record. Examples are

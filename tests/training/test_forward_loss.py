@@ -152,7 +152,7 @@ def test_gradients_are_not_gated_outside_ddp(tmp_path: Path) -> None:
 
 CORBETTA = (
     "model=corbetta",
-    "case.collision.stabilizer=null",
+    "collision@case.collision=bgk/bgk",
 )
 
 

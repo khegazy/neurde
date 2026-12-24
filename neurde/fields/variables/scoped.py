@@ -8,7 +8,7 @@ name that a run can write is fixed before the first step. Two scopes are narrowe
 run and cannot use that table.
 
 A **component trained on its own** has no run to seal its table. A learned closure equilibrium, a
-stabilizer and a surrogate are such components. The component is built from a
+collision and a surrogate are such components. The component is built from a
 checkpoint and a label list. It declares a table of exactly the names that it can touch.
 This keeps the guarantee that a component cannot write outside its own vocabulary.
 

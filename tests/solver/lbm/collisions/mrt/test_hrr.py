@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 import torch
-from neurde.config.common.collision import COLLISION_CONFIGS
+from neurde.config.collisions.common.base_collision import COLLISION_CONFIGS
 from neurde.context.identity import Identity
 from neurde.kinetic.polynomials.hermite.basis import hermite_polynomials
 from neurde.lattice import Lattice
@@ -280,7 +280,12 @@ def test_the_hybrid_collision_does_not_prefer_an_axis(name: str) -> None:
         ({"type": "MRT", "basis": "central_hermite", "sigma": -0.1}, r"\[0, 1\]"),
         ({"type": "BGK", "sigma": 0.9}, "Extra inputs are not permitted"),
         (
-            {"type": "KBC", "basis": "central_hermite", "sigma": 0.9},
+            {
+                "type": "KBC",
+                "method": "closed_form",
+                "basis": "central_hermite",
+                "sigma": 0.9,
+            },
             "Extra inputs are not permitted",
         ),
     ],
@@ -296,21 +301,18 @@ def test_the_weight_moves_the_identity_key_and_a_collision_without_it_keeps_its_
     None
 ):
     def key(*overrides: str) -> str:
-        case = compose_case(
-            "testing/minimal_weakly",
-            ("++case.collision.stabilizer=null", *overrides),
-        )
+        case = compose_case("testing/minimal_weakly", overrides)
         return Identity.from_run(case).key
 
-    recursive = key("collision@case.collision=recursive_regularized")
+    recursive = key("collision@case.collision=mrt/recursive_regularized")
     keys = {
         recursive,
-        key("collision@case.collision=hrr"),
-        key("collision@case.collision=hrr", "++case.collision.sigma=0.9"),
+        key("collision@case.collision=mrt/hrr"),
+        key("collision@case.collision=mrt/hrr", "++case.collision.sigma=0.9"),
     }
 
     assert len(keys) == 3
-    assert key("collision@case.collision=recursive_regularized") == recursive
+    assert key("collision@case.collision=mrt/recursive_regularized") == recursive
 
 
 SHEAR_THETA = 1 / 3
@@ -359,8 +361,7 @@ def shear_decay(n: int, reynolds: float, sigma: float | None) -> tuple[float, fl
         f"case.discretization.spatial.grid=[{n},{n}]",
         f"case.discretization.temporal.grid={SHEAR_STEPS}",
         f"++case.physics.parameters.reynolds={reynolds}",
-        "++case.collision.stabilizer=null",
-        "collision@case.collision=recursive_regularized",
+        "collision@case.collision=mrt/recursive_regularized",
         *extra,
     )
     solver = kinetic_solver_of(solver)
@@ -492,8 +493,7 @@ def test_a_domain_with_obstacles_refuses_the_weight_when_the_solver_is_built() -
     with pytest.raises(ValueError, match="periodic domain"):
         fresh_solver_for(
             "ibm/sphere_link_wall",
-            "collision@case.collision=hrr",
-            "++case.collision.stabilizer=null",
+            "collision@case.collision=mrt/hrr",
         )
 
 
@@ -503,16 +503,14 @@ def test_the_weight_is_refused_by_a_physics_that_is_not_one_isothermal_populatio
     with pytest.raises(ValueError, match="single isothermal population"):
         fresh_solver_for(
             "testing/minimal_compressible",
-            "collision@case.collision=hrr",
-            "++case.collision.stabilizer=null",
+            "collision@case.collision=mrt/hrr",
         )
 
 
 def test_the_collision_through_the_case_carries_the_weight() -> None:
     solver = fresh_solver_for(
         "testing/minimal_weakly",
-        "++case.collision.stabilizer=null",
-        "collision@case.collision=hrr",
+        "collision@case.collision=mrt/hrr",
         "++case.collision.sigma=0.7",
     )
 

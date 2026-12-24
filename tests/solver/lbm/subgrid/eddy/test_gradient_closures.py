@@ -221,8 +221,7 @@ def vortex_fields(
     solver = fresh_solver_for(
         "testing/minimal_weakly",
         f"case.discretization.spatial.grid=[{grid[0]},{grid[1]}]",
-        "collision@case.collision=bgk",
-        "++case.collision.stabilizer=null",
+        "collision@case.collision=bgk/bgk",
         f"+subgrid/eddy@case.subgrid.eddy={name}",
         f"++case.subgrid.eddy.constant={CONSTANT}",
     )
@@ -405,7 +404,7 @@ def test_each_closure_and_its_constant_move_the_identity_key() -> None:
 
 @pytest.mark.parametrize("name", MODELS)
 @pytest.mark.parametrize(
-    "collision", ["bgk", "regularized", "recursive_regularized", "mrt"]
+    "collision", ["bgk/bgk", "mrt/regularized", "mrt/recursive_regularized", "mrt/mrt"]
 )
 def test_every_collision_carries_the_closure(name: str, collision: str) -> None:
     steps = 60
@@ -413,7 +412,6 @@ def test_every_collision_carries_the_closure(name: str, collision: str) -> None:
         "testing/minimal_weakly",
         f"case.discretization.spatial.grid=[{SPATIAL[0] * 6},{SPATIAL[1] * 6}]",
         f"case.discretization.temporal.grid={steps}",
-        "++case.collision.stabilizer=null",
         f"collision@case.collision={collision}",
         f"+subgrid/eddy@case.subgrid.eddy={name}",
     )

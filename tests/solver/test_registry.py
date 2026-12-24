@@ -10,7 +10,8 @@ from typing import Any, Literal, override
 
 import pytest
 from neurde import build_solver
-from neurde.config.common.collision import CollisionConfigBase
+from neurde.config.collisions.bgk.bgk import BGKCollision
+from neurde.config.collisions.common.base_collision import CollisionConfigBase
 from neurde.config.common.lattice import LatticeConfig
 from neurde.config.components.closure import LevermoreClosure
 from neurde.config.components.solver import (
@@ -18,7 +19,6 @@ from neurde.config.components.solver import (
     LBMSolverConfig,
     SolverConfigBase,
 )
-from neurde.config.components.stabilizer import MLPStabilizerConfig
 from neurde.config.physics.base import PhysicsBlockConfig
 from neurde.config.run_models import SolverRunConfig
 from neurde.equilibrium_closures import get_equilibrium
@@ -29,15 +29,15 @@ from neurde.physics_schemes.registry import get_physics_class
 from neurde.runtime.distributed.process import single_process_config
 from neurde.solver import get_solver_class
 from neurde.solver.finite_volume.solver import FiniteVolumeSolver
-from neurde.solver.lbm.collisions import get_collision, get_stabilizer
+from neurde.solver.lbm.collisions import get_collision
 from neurde.solver.lbm.solver import LBMSolver
 from neurde.solver.registry import SOLVER_REGISTRY, register_solver
 from neurde.solver.surrogate.solver import SurrogateSolver
 from tests.support.assertions import narrow
 from tests.support.cases import compose_case
-from tests.support.contexts import CPU64, case_context
+from tests.support.contexts import case_context
 from tests.support.physics import lattice
-from tests.support.solvers import CPU
+from tests.support.solvers import CPU, collision_for
 
 
 def test_the_finite_volume_solver_type_maps_to_the_finite_volume_solver() -> None:
@@ -51,15 +51,6 @@ def test_the_lbm_solver_type_maps_to_the_lbm_solver() -> None:
 @pytest.mark.parametrize(
     "runner",
     [
-        pytest.param(
-            lambda: get_stabilizer(
-                MLPStabilizerConfig.model_construct(type="missing"),
-                LatticeConfig(type="D2Q9"),
-                logger=NeurdeProcessLog.null("tests.registry"),
-                context=case_context(compose_case("testing/minimal")),
-            ),
-            id="stabilizer",
-        ),
         pytest.param(
             lambda: get_equilibrium(
                 LevermoreClosure.model_construct(type="missing"),
@@ -75,9 +66,7 @@ def test_the_lbm_solver_type_maps_to_the_lbm_solver() -> None:
             id="solver",
         ),
         pytest.param(
-            lambda: get_collision(
-                CollisionConfigBase.model_construct(type="missing"), CPU64
-            ),
+            lambda: collision_for(CollisionConfigBase.model_construct(type="missing")),
             id="collision",
         ),
     ],
@@ -99,9 +88,7 @@ def test_an_unregistered_type_names_itself_and_lists_what_is_registered(
             id="solver",
         ),
         pytest.param(
-            lambda: get_collision(
-                CollisionConfigBase.model_construct(type="missing"), CPU64
-            ),
+            lambda: collision_for(CollisionConfigBase.model_construct(type="missing")),
             id="collision",
         ),
         pytest.param(lambda: get_physics_class("missing"), id="physics class"),
@@ -134,12 +121,11 @@ def test_the_physics_lookups_refuse_an_unknown_type_in_the_same_words() -> None:
     assert built.value.args[0] == looked_up.value.args[0]
 
 
-def test_the_default_stabilizer_model_computes_in_the_numeric_of_its_context() -> None:
+def test_a_collision_computes_in_the_numeric_of_its_context() -> None:
     context = case_context(compose_case("testing/minimal"))
 
-    model = get_stabilizer(
-        None,
-        LatticeConfig(type="D2Q9"),
+    model = get_collision(
+        BGKCollision(),
         logger=NeurdeProcessLog.null("tests.registry"),
         context=context,
     )

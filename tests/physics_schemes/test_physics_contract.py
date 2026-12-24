@@ -129,7 +129,7 @@ def test_the_lattice_step_relaxes_each_population_by_the_time_the_physics_states
 ) -> None:
     """``relaxations`` is ``viscous_times`` at the lattice's step: one collision per
     declared population, in order, at ``tau = 1/2 + t`` of the one statement of the
-    physics, and only the mass population takes the stabilizer's scale."""
+    physics, and only the mass population takes the collision's scale."""
     run_cfg = compose_case(CASE_OF[physics_type])
     solver = fresh_solver_for(CASE_OF[physics_type])
     solver = kinetic_solver_of(solver)

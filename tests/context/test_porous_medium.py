@@ -192,10 +192,9 @@ def overrides(*closure: str) -> list[str]:
     block = [f"+case.subgrid.effective={body}" for body in closure]
     return [
         "++case.physics.parameters.reference.density=2.0",
-        "collision@case.collision=bgk",
+        "collision@case.collision=bgk/bgk",
         "++case.discretization.spatial.grid=[16,16]",
         "++case.discretization.temporal.grid=20",
-        "++case.collision.stabilizer=null",
         *block,
     ]
 

@@ -25,9 +25,7 @@ import torch
 from neurde.initialization.context import InitializeContext
 from neurde.initialization.loader import stage_boundary
 from neurde.porous.physics import LBMPorousPhysics, PorousPhysics
-from tests.support.cases import compose_case
 from tests.support.finite_volume_porous import (
-    CASE,
     DTYPE,
     medium_run,
     porosity_ramp,
@@ -36,7 +34,7 @@ from tests.support.finite_volume_porous import (
     steps_for,
 )
 from tests.support.finite_volume_solver import finite_volume_solver
-from tests.support.porous import generalized_flow, porosity_file, vorticity
+from tests.support.porous import generalized_flow, vorticity
 from tests.support.solvers import solver_default_dtype
 
 N = 32
@@ -323,24 +321,6 @@ def test_the_step_stages_the_viscous_force_of_the_medium_alone(tmp_path: Path) -
     viscous = solver.porous_viscosity.source(observables, solver.gradient)
     assert viscous.force is not None
     torch.testing.assert_close(staged.force, viscous.force)
-
-
-@pytest.mark.parametrize(
-    ("overrides", "message"),
-    [
-        (
-            ["++case.subgrid.effective={type: tau_net}"],
-            "learned closure",
-        ),
-    ],
-    ids=("learned",),
-)
-def test_a_learned_effective_viscosity_is_refused(
-    tmp_path: Path, overrides: list[str], message: str
-) -> None:
-    path = porosity_file(tmp_path / "porosity.h5", porosity_ramp(N))
-    with pytest.raises(ValueError, match=message):
-        compose_case(CASE, [f"++case.porous_medium={{path: {path}}}", *overrides])
 
 
 def test_the_finite_volume_step_has_no_porosity_on_the_grid(tmp_path: Path) -> None:

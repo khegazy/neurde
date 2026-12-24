@@ -57,7 +57,7 @@ def component_interface(
         model_config: The resolved config of the component.
         lattice_config: The config of the lattice that the component runs on.
         name: The name of the component: the population label of a closure, or
-            ``stabilizer``.
+            ``collision``.
         exempt: The dotted paths into the model config of the settings that do not
             change the function of the parameters. The interface leaves them out, so a
             checkpoint loads under another value of them.

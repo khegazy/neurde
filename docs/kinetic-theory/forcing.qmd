@@ -240,7 +240,7 @@ populations: the moments $\sum f$ and $\sum f c$ (`moments`), then its closure
 half step (`BasePhysics.half_step_moments` of the physics' `multipole_source`) adds the sources' half steps between the two:
 $\rho=\sum f+q/2$ and $\rho\boldsymbol u=(\sum f\boldsymbol c+F/2)\,\rho/\sum f$ [@Xiao2025, Eq. 16].
 The closure's $\boldsymbol u=\rho\boldsymbol u/\rho$ is therefore [@Xiao2025, Eq. 18], and the closure never reads a
-population. A stabilizer computes its equilibrium from the closure of the moments alone,
+population. A collision computes its equilibrium from the closure of the moments alone,
 without the half steps.
 
 What is verified, and where:
@@ -260,7 +260,7 @@ The paper's own cases are all at rest. The mean-flow checks are Neurde's.
 Limits. The application accepts a BGK or an entropic BGK collision, on one rank. The
 application places the sources on the global grid and differences the quadrupole on the local
 tile. The prefactor $1 - 1/2\tau$ takes the time scale that the collision actually
-applied in each cell (`BaseCollision.time_scale`: the physics' $\tau$ for BGK, the
+applied in each cell (`BaseCollision.collision_time_scale`: the physics' $\tau$ for BGK, the
 stabilized $2\tau/\alpha$ for the entropic collision). The sources therefore deliver $q$ and $F + q u$
 exactly in every cell and step, equilibrium or not
 (`tests/solver/lbm/forcing/test_multipole_relaxation.py`). With the constant $\tau$
@@ -314,7 +314,7 @@ So what survives is the dissipation. The collision's entropy production is nonne
 separate from what the source injects. What does not survive, and cannot for any forced system, is
 $H(f'') \le H(f)$. A source can pump the entropy up.
 
-If the stabilizer receives the *shifted* equilibrium, $\alpha$ is the root along
+If the collision receives the *shifted* equilibrium, $\alpha$ is the root along
 $f + t(f^{eq}_s - f)$, a different line. The relaxation toward $f^{eq}_0$ at
 $\omega = \alpha/2\tau$ can then overshoot the isoentropic point of its own line: $D < 0$, the
 collision creating entropy. The table shows the result measured on the entropic weakly compressible physics
@@ -340,7 +340,7 @@ over the cells where $|J| > 10^{-8}$.
 Limits of the statement:
 
 - It needs $\tau \ge 1/2$ and positive populations.
-- The cells that the stabilizer marks failed (a negative population, relaxed straight to $f^{eq}$ with $\alpha = 2\tau$)
+- The cells that the collision marks failed (a negative population, relaxed straight to $f^{eq}$ with $\alpha = 2\tau$)
   are outside it.
 - $\alpha$ in the series region is the series, not the root, so $D \ge 0$ there
   holds up to $O(e^2)\,\delta\alpha$, far below rounding.

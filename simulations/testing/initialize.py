@@ -268,7 +268,7 @@ class SingleModeIC(InitialConditions):
     "minimal_weakly",
     "minimal_weakly_re5000",
     "minimal_weakly_re10000",
-    "minimal_stabilizer",
+    "minimal_entropic",
     "control_forcing_ramp",
     "control_forcing_pulse",
     "minimal_random_modes",

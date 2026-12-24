@@ -358,7 +358,7 @@ class TrainerClass:
         # Suppress per-batch `[rollout]` / `[sim_stats]` log emissions during
         # training. `model.forward` would otherwise emit "[rollout] entering
         # rollout loop ..." etc. on every micro-batch step, drowning out the
-        # actual training metrics. Component models (learned closure / stabilizer) have
+        # actual training metrics. Component models (learned closure / collision) have
         # no solver runtime; only full solvers expose ``runtime``.
         core = model.module if isinstance(model, DistributedDataParallel) else model
         if isinstance(core, BaseSolver):

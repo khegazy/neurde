@@ -51,10 +51,8 @@ from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
 from neurde.api.closures import PolynomialClosure
 from neurde.api.collisions import (
     BGKCollision,
-    EntropicBGKCollision,
-    EntropicStabilizerConfig,
-    KBCCollision,
-    KBCStabilizerConfig,
+    EntropicNewtonCollision,
+    KBCClosedFormCollision,
     MRTCollision,
 )
 from neurde.api.config import (
@@ -192,7 +190,7 @@ def run_vortex(collision, reynolds=REYNOLDS, cells=CELLS, steps=STEPS):
     shape = torch.stack([-torch.cos(k * x) * torch.sin(k * y), torch.sin(k * x) * torch.cos(k * y)])
     amplitude = ((velocity * shape[:, None]).sum((0, 2, 3)) / (shape**2).sum() / speed).numpy()
     energy = (velocity**2).sum(0).mean((1, 2)).numpy()
-    scale = state.mesoscopic.get("stability_scale")
+    scale = state.mesoscopic.get("entropic_scale")
     steps_axis = np.arange(steps + 1)
     return {
         "reynolds": reynolds,
@@ -215,9 +213,9 @@ def run_vortex(collision, reynolds=REYNOLDS, cells=CELLS, steps=STEPS):
 
 COLLISIONS = {
     "BGK": BGKCollision(),
-    "entropic BGK": EntropicBGKCollision(stabilizer=EntropicStabilizerConfig(input_dists=["F", "Feq"])),
+    "entropic BGK": EntropicNewtonCollision(input_dists=["F", "Feq"]),
     "MRT": MRTCollision(basis="central_hermite"),
-    "KBC": KBCCollision(basis="hermite", stabilizer=KBCStabilizerConfig()),
+    "KBC": KBCClosedFormCollision(basis="hermite"),
 }
 results = {name: run_vortex(collision) for name, collision in COLLISIONS.items()}
 for name, result in results.items():
@@ -230,7 +228,7 @@ print(f"entropic alpha stays between {low:.3f} and {high:.3f}")
 Each collision is one block, such as `MRTCollision(basis="central_hermite")`, and nothing else in the case changes.
 A composed case holds the same blocks as presets in `configs/collision/`.
 All four runs have the same `tau` of 0.63856, so they share one viscosity.
-The entropic BGK collision reads the `alpha` that its stabilizer sets. Its `alpha` stays between 1.982 and 2.017, near the value 2 of plain BGK.
+The entropic BGK collision reads the `alpha` that its method, `newton`, sets. Its `alpha` stays between 1.982 and 2.017, near the value 2 of plain BGK.
 The four decay rates lie within 0.13% of the closed form.
 
 ```{python}
@@ -408,7 +406,7 @@ The peak falls from 0.02231 to 0.00764, which is 34% of its start. The amplitude
 
 - **The decay rate.** Every collision recovers the closed form. At a Reynolds number of 40 the error of the rate is 0.049% (entropic BGK), 0.063% (BGK), 0.105% (KBC) and 0.127% (MRT).
 - **The Reynolds number.** The measured number sits above the stated one by at most 0.17% at both 40 and 400. The order of the four collisions does not change between them.
-- **The stabilizer.** The entropic BGK collision keeps `alpha` between 1.982 and 2.017. Its decay rate is the closest to the closed form, and BGK is next.
+- **The entropic scale.** The entropic BGK collision keeps `alpha` between 1.982 and 2.017. Its decay rate is the closest to the closed form, and BGK is next.
 - **The start.** All four runs lose 0.93% of their amplitude against the closed form in step 1. They settle near -0.6% by step 11.
 - **The energy.** The kinetic energy equals the square of the amplitude, so one closed form gives both.
 
@@ -436,7 +434,7 @@ All six errors stay below 0.2%. The trend of the error with the cell count diffe
 
 ## Where this lives in Neurde
 
-- [Collisions and stabilizers in Python](../api/collisions.qmd) lists the four collision configs, the stabilizers and the registries.
+- [Collisions in Python](../api/collisions.qmd) lists the collision configs, their realizations and the registries.
 - [Collisions](../lattice-boltzmann/collisions.qmd) explains what each collision relaxes.
 - [Units reference](../units/index.qmd) derives the viscosity and `tau` from the Reynolds and Mach numbers.
 - [Physics config in Python](../api/physics.qmd) lists `WeaklyCompressibleParameters`.

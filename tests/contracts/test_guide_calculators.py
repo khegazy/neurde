@@ -43,7 +43,7 @@ from neurde.api.calculators import (
     build_calculator,
     host_partials,
 )
-from neurde.api.collisions import FilterConfig
+from neurde.api.collisions import EntropicMLPCollision, ThresholdFilterConfig
 from neurde.api.core import Fields, UnitDimension
 from neurde.api.solvers import BaseSolver
 from pydantic import TypeAdapter, ValidationError
@@ -328,16 +328,22 @@ def test_build_calculator_finds_the_plugin_by_the_tag_of_its_config(
     assert [str(output.kind) for output in built.outputs()] == ["scalar"]
 
 
-def test_the_plugin_is_a_configured_entry_of_a_stabilizer_filter(
+def test_the_plugin_is_a_configured_entry_of_a_learned_input(
     energy: dict[str, object],
 ) -> None:
     config = narrow(energy["KineticEnergyConfig"], type)
 
-    block = FilterConfig.model_validate(
-        {"function": {"type": TAG, "scale": 3.0}, "cutoff": 1.0}
+    block = EntropicMLPCollision.model_validate(
+        {
+            "type": "entropic",
+            "method": "mlp",
+            "layer_widths": [-1, 1],
+            "input_observables": [{"type": TAG, "scale": 3.0}],
+        }
     )
 
-    function = narrow(block.function, config)
+    assert isinstance(block.input_observables, list)
+    function = narrow(block.input_observables[0], config)
     assert getattr(function, "scale") == 3.0  # noqa: B009
 
 
@@ -491,13 +497,15 @@ def test_the_slope_plugin_declares_that_it_differentiates(
     assert slope["host_partials"] is host_partials
 
 
-def test_a_stabilizer_filter_refuses_the_slope_plugin_as_it_has_no_grid(
+def test_a_collision_filter_refuses_the_slope_plugin_as_it_has_no_grid(
     slope: dict[str, object],
 ) -> None:
     del slope
 
     with pytest.raises(ValidationError, match="takes a spatial derivative"):
-        FilterConfig.model_validate({"function": {"type": SLOPE}, "cutoff": 1.0})
+        ThresholdFilterConfig.model_validate(
+            {"variable": "density", "calculator": {"type": SLOPE}, "cutoff": 1.0}
+        )
 
 
 def test_the_slope_plugin_takes_the_central_difference_of_the_finite_volume_host(

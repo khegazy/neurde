@@ -143,7 +143,7 @@ def test_taylor_green_conserves_mass_and_momentum() -> None:
 @pytest.fixture(scope="module")
 def compressible_results() -> dict[str, torch.Tensor]:
     """A periodic compressible rollout from a small transverse shear wave, through the
-    sod case's entropic-BGK + stabilizer stack (the compressible collide needs a
+    sod case's entropic-BGK + collision stack (the compressible collide needs a
     stabilized time scale)."""
     n_x, n_y = 16, 8
     run_cfg = compose_case(CASE_SOD_SUBSONIC)
@@ -168,7 +168,7 @@ def test_compressible_conserves_mass_and_momentum(
     compressible_results: dict[str, torch.Tensor],
 ) -> None:
     """Both exact invariants hold at machine precision through the full entropic-BGK +
-    stabilizer stack: the stabilizer changes the relaxation RATE, which cannot touch a
+    collision stack: the collision changes the relaxation RATE, which cannot touch a
     collision invariant (measured: mass 1.1e-16, momentum 1.3e-15 over 8 steps)."""
     density, velocity = (
         compressible_results["density"],
@@ -191,7 +191,7 @@ def test_compressible_conserves_total_energy(
 ) -> None:
     """
     Total energy is an exact invariant too, through the full stack (G relaxes toward a
-    Levermore equilibrium whose zeroth moment is the energy; the stabilizer only changes
+    Levermore equilibrium whose zeroth moment is the energy; the collision only changes
     the rate).
 
     It once drifted by 9.4e-7 over these 8 steps: the equilibrium's Newton solve

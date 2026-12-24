@@ -23,7 +23,7 @@ from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
 from neurde.fields import Fields
 from neurde.logging import NeurdeProcessLog
 from neurde.simulation.access import solver_of
-from neurde.solver.lbm.collisions.common.base_stabilizer import LearnedStabilizer
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.solver.lbm.collisions.entropic.learned.mlp import MLP
 from neurde.solver.lbm.solver import LBMSolver
 from neurde.training.amp import apply_precision_to_model, resolve_precision
@@ -31,8 +31,8 @@ from tests.support.assertions import narrow, present
 from tests.support.lbm import lbm_solver
 from tests.support.solvers import (
     learned_closure_for,
-    learned_stabilizer_for,
-    learned_stabilizer_overrides,
+    learned_entropic_for,
+    learned_entropic_overrides,
     solver_for,
 )
 from tests.support.training import trainer_for
@@ -41,30 +41,30 @@ DEVICE = torch.device("cuda")
 SCOPES = [
     pytest.param("learned_closure", "train_closure", id="learned_closure"),
     pytest.param("solver", "train_solver", id="solver"),
-    pytest.param("stabilizer", "train_collision", id="stabilizer"),
+    pytest.param("collision", "train_collision", id="collision"),
 ]
-STABILIZER_CASE = "testing/minimal_stabilizer"
-MLP_STABILIZER = ("precision.dtype=float32",)
-DEQ_STABILIZER = (
+COLLISION_CASE = "testing/minimal_entropic"
+MLP_COLLISION = ("precision.dtype=float32",)
+DEQ_COLLISION = (
     "precision.dtype=float32",
-    *learned_stabilizer_overrides("entropy_root_deq"),
+    *learned_entropic_overrides("entropy_root_deq"),
 )
 
 
 LOGGER = NeurdeProcessLog.null("neurde.tests")
 
 
-def mixed(model: LearnedStabilizer | LearnedEquilibrium) -> PrecisionPolicy:
+def mixed(model: LearnedEntropicBGK | LearnedEquilibrium) -> PrecisionPolicy:
     return PrecisionPolicy(physics=model.numeric.dtype, autocast=torch.bfloat16)
 
 
-def _with_amp[M: LearnedStabilizer | LearnedEquilibrium](model: M) -> M:
+def _with_amp[M: LearnedEntropicBGK | LearnedEquilibrium](model: M) -> M:
     model.apply_precision(mixed(model), logger=LOGGER)
     return model
 
 
-def _stabilizer_fields(
-    model: LearnedStabilizer, *, dtype: torch.dtype, seed: int
+def _collision_fields(
+    model: LearnedEntropicBGK, *, dtype: torch.dtype, seed: int
 ) -> Fields:
     """Physics-like float64 inputs of the solver path, a float32 network under AMP."""
     torch.manual_seed(seed)
@@ -91,38 +91,38 @@ def _stabilizer_fields(
 @pytest.mark.parametrize(
     "overrides",
     [
-        pytest.param(MLP_STABILIZER, id="mlp"),
-        pytest.param(DEQ_STABILIZER, id="entropy_root_deq"),
+        pytest.param(MLP_COLLISION, id="mlp"),
+        pytest.param(DEQ_COLLISION, id="entropy_root_deq"),
         pytest.param(
             (
                 "precision.dtype=float32",
-                *learned_stabilizer_overrides("paper_entropy_root_deq"),
+                *learned_entropic_overrides("paper_entropy_root_deq"),
             ),
             id="paper_entropy_root_deq",
         ),
         pytest.param(
-            ("precision.dtype=float32", *learned_stabilizer_overrides("native_deq")),
+            ("precision.dtype=float32", *learned_entropic_overrides("native_deq")),
             id="native_deq",
         ),
     ],
 )
-def test_stabilizer_amp_forward_is_close_to_the_float32_reference(
+def test_collision_amp_forward_is_close_to_the_float32_reference(
     overrides: tuple[str, ...],
 ) -> None:
     """Same float32 weights: AMP bf16 autocast against a pure float32 forward."""
-    reference = learned_stabilizer_for(STABILIZER_CASE, *overrides).to(DEVICE)
-    amp_model = learned_stabilizer_for(STABILIZER_CASE, *overrides).to(DEVICE)
+    reference = learned_entropic_for(COLLISION_CASE, *overrides).to(DEVICE)
+    amp_model = learned_entropic_for(COLLISION_CASE, *overrides).to(DEVICE)
     amp_model.load_state_dict(reference.state_dict())
     _with_amp(amp_model)
 
     with torch.no_grad():
-        fields_ref = _stabilizer_fields(reference, dtype=torch.float64, seed=7)
-        fields_amp = _stabilizer_fields(reference, dtype=torch.float64, seed=7)
+        fields_ref = _collision_fields(reference, dtype=torch.float64, seed=7)
+        fields_amp = _collision_fields(reference, dtype=torch.float64, seed=7)
         reference(fields_ref)
         amp_model(fields_amp)
 
-    a_ref = fields_ref.mesoscopic["stability_scale"]
-    a_amp = fields_amp.mesoscopic["stability_scale"]
+    a_ref = fields_ref.mesoscopic["entropic_scale"]
+    a_amp = fields_amp.mesoscopic["entropic_scale"]
     assert torch.isfinite(a_ref).all()
     assert torch.isfinite(a_amp).all()
     assert a_amp.min() >= 1.0 - 1e-4
@@ -134,11 +134,11 @@ def test_stabilizer_amp_forward_is_close_to_the_float32_reference(
 @pytest.mark.parametrize(
     "overrides",
     [
-        pytest.param(DEQ_STABILIZER, id="entropy_root_deq"),
+        pytest.param(DEQ_COLLISION, id="entropy_root_deq"),
         pytest.param(
             (
                 "precision.dtype=float32",
-                *learned_stabilizer_overrides("paper_entropy_root_deq"),
+                *learned_entropic_overrides("paper_entropy_root_deq"),
             ),
             id="paper_entropy_root_deq",
         ),
@@ -149,7 +149,7 @@ def test_under_mixed_precision_the_encoder_alone_runs_in_the_reduced_dtype(
 ) -> None:
     """The paper's precision: the encoder's convolutions in bfloat16, the update block's
     in float32."""
-    model = _with_amp(learned_stabilizer_for(STABILIZER_CASE, *overrides).to(DEVICE))
+    model = _with_amp(learned_entropic_for(COLLISION_CASE, *overrides).to(DEVICE))
     seen: dict[str, set[torch.dtype]] = {"encoder": set(), "update_block": set()}
     for name, dtypes in seen.items():
         for layer in getattr(model, name).modules():
@@ -159,7 +159,7 @@ def test_under_mixed_precision_the_encoder_alone_runs_in_the_reduced_dtype(
                 )
 
     with torch.no_grad():
-        model(_stabilizer_fields(model, dtype=torch.float64, seed=3))
+        model(_collision_fields(model, dtype=torch.float64, seed=3))
 
     assert seen == {
         "encoder": {torch.bfloat16},
@@ -210,13 +210,13 @@ def test_learned_closure_amp_keeps_the_equilibrium_close_to_the_float64_renormal
 
 
 @pytest.mark.gpu
-def test_stabilizer_amp_backward_gives_finite_gradients() -> None:
-    model = _with_amp(learned_stabilizer_for(STABILIZER_CASE).to(DEVICE))
-    fields = _stabilizer_fields(model, dtype=torch.float64, seed=11)
+def test_collision_amp_backward_gives_finite_gradients() -> None:
+    model = _with_amp(learned_entropic_for(COLLISION_CASE).to(DEVICE))
+    fields = _collision_fields(model, dtype=torch.float64, seed=11)
     target = torch.full((1, 1, 8, 8), 2.0, device=DEVICE, dtype=torch.float32)
 
     model(fields)
-    loss = torch.mean((fields.mesoscopic["stability_scale"] - target) ** 2)
+    loss = torch.mean((fields.mesoscopic["entropic_scale"] - target) ** 2)
     loss.backward()
 
     grads = [p.grad for p in model.parameters() if p.requires_grad]
@@ -271,7 +271,7 @@ def test_a_run_that_does_not_ask_for_amp_gets_the_native_policy(
     with caplog.at_level(logging.INFO):
         policy = resolve_precision(
             precision("float32"),
-            model_type="stabilizer",
+            model_type="collision",
             device=torch.device("cpu"),
             logger=NeurdeProcessLog("neurde.tests.amp"),
         )
@@ -322,7 +322,7 @@ def test_the_autocast_region_is_a_no_op_off_cuda() -> None:
 
 
 def test_casting_a_models_weights_does_not_change_its_precision() -> None:
-    model = learned_stabilizer_for(STABILIZER_CASE, "precision.dtype=float64")
+    model = learned_entropic_for(COLLISION_CASE, "precision.dtype=float64")
 
     model.to(dtype=torch.float32)
 
@@ -330,19 +330,17 @@ def test_casting_a_models_weights_does_not_change_its_precision() -> None:
     assert model.numeric.dtype == torch.float64
 
 
-def test_a_stabilizer_model_takes_the_policy_and_keeps_its_physics_ends_in_float64() -> (
+def test_a_collision_model_takes_the_policy_and_keeps_its_physics_ends_in_float64() -> (
     None
 ):
     """The network is cast to float32 for autocast; the front end and the chart are the
     physics side of the model and stay in the carrier's dtype, so a scale fitted in
     float64 is not rounded to float32."""
-    model = narrow(
-        learned_stabilizer_for(STABILIZER_CASE, "precision.dtype=float64"), MLP
-    )
+    model = narrow(learned_entropic_for(COLLISION_CASE, "precision.dtype=float64"), MLP)
     assert next(model.parameters()).dtype == torch.float64
 
     applied = apply_precision_to_model(
-        model, mixed(model), model_type="stabilizer", logger=LOGGER
+        model, mixed(model), model_type="collision", logger=LOGGER
     )
 
     assert applied
@@ -358,7 +356,7 @@ def test_applying_the_same_policy_twice_is_a_no_op(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """The trainer applies the policy before compile and again before its optimizer."""
-    model = learned_stabilizer_for(STABILIZER_CASE, "precision.dtype=float64")
+    model = learned_entropic_for(COLLISION_CASE, "precision.dtype=float64")
     model.apply_precision(mixed(model), logger=LOGGER)
 
     with caplog.at_level(logging.INFO):
@@ -373,7 +371,7 @@ def test_applying_the_same_policy_twice_is_a_no_op(
 def test_a_model_without_a_scoped_autocast_keeps_its_dtype_and_says_so(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    model = learned_stabilizer_for(STABILIZER_CASE, "precision.dtype=float64")
+    model = learned_entropic_for(COLLISION_CASE, "precision.dtype=float64")
     type(model).supports_autocast = False
     try:
         with caplog.at_level(logging.WARNING):
@@ -390,7 +388,7 @@ def test_a_model_without_a_scoped_autocast_keeps_its_dtype_and_says_so(
 
 
 def test_a_policy_for_another_physics_dtype_is_refused() -> None:
-    model = learned_stabilizer_for(STABILIZER_CASE, "precision.dtype=float64")
+    model = learned_entropic_for(COLLISION_CASE, "precision.dtype=float64")
 
     with pytest.raises(ValueError, match="physics dtype"):
         model.apply_precision(
@@ -400,12 +398,12 @@ def test_a_policy_for_another_physics_dtype_is_refused() -> None:
 
 
 def test_the_native_policy_leaves_a_model_alone() -> None:
-    model = learned_stabilizer_for(STABILIZER_CASE, "precision.dtype=float64")
+    model = learned_entropic_for(COLLISION_CASE, "precision.dtype=float64")
 
     applied = apply_precision_to_model(
         model,
         PrecisionPolicy(physics=torch.float64),
-        model_type="stabilizer",
+        model_type="collision",
         logger=LOGGER,
     )
 
@@ -413,15 +411,13 @@ def test_the_native_policy_leaves_a_model_alone() -> None:
     assert next(model.parameters()).dtype == torch.float64
 
 
-def test_policy_skips_a_numeric_stabilizer_silently(
+def test_policy_skips_a_numeric_collision_silently(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A solver whose stabilizer is numeric has nothing to cast, and says nothing of it
+    """A solver whose collision is numeric has nothing to cast, and says nothing of it
     being unsupported."""
     solver = solver_for("testing/minimal_weakly")
-    assert not isinstance(
-        present(lbm_solver(solver).collision).stabilizer, LearnedStabilizer
-    )
+    assert not isinstance(present(lbm_solver(solver).collision), LearnedEntropicBGK)
 
     with caplog.at_level(logging.INFO):
         applied = apply_precision_to_model(
@@ -435,10 +431,10 @@ def test_policy_skips_a_numeric_stabilizer_silently(
     assert not any("not supported" in message for message in caplog.messages)
 
 
-def test_a_stabilizer_run_on_another_model_is_skipped_and_the_policy_is_not_applied(
+def test_a_collision_run_on_another_model_is_skipped_and_the_policy_is_not_applied(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A learned equilibrium is a learned component, but not a stabilizer."""
+    """A learned equilibrium is a learned component, but not a collision."""
     model = narrow(
         learned_closure_for(
             "testing/minimal", "precision.dtype=float64", population="F"
@@ -450,14 +446,14 @@ def test_a_stabilizer_run_on_another_model_is_skipped_and_the_policy_is_not_appl
         applied = apply_precision_to_model(
             model,
             mixed(model),
-            model_type="stabilizer",
+            model_type="collision",
             logger=NeurdeProcessLog("neurde.tests.amp"),
         )
 
     assert applied is False
     assert not model.precision.mixed
     assert next(model.parameters()).dtype == torch.float64
-    assert any("not a stabilizer" in message for message in caplog.messages)
+    assert any("not a collision" in message for message in caplog.messages)
 
 
 def test_the_policy_casts_the_learned_equilibria_of_a_solver(tmp_path: Path) -> None:
@@ -478,12 +474,12 @@ def test_the_policy_casts_the_learned_equilibria_of_a_solver(tmp_path: Path) -> 
 
 
 @pytest.mark.gpu
-@pytest.mark.parametrize("scope", ["stabilizer", "learned_closure"])
+@pytest.mark.parametrize("scope", ["collision", "learned_closure"])
 def test_the_policy_applied_after_loading_weights_casts_the_network(scope: str) -> None:
     """The eval path loads float64 weights, then arms AMP: the network is cast to
     float32 and its scoped autocast is on."""
-    if scope == "stabilizer":
-        model = learned_stabilizer_for(STABILIZER_CASE, "precision.dtype=float64").to(
+    if scope == "collision":
+        model = learned_entropic_for(COLLISION_CASE, "precision.dtype=float64").to(
             DEVICE
         )
     else:

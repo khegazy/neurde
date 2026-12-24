@@ -38,7 +38,7 @@ def test_a_stage_waits_on_the_points_of_another_that_agree_on_the_keys_both_vary
             {"name": "data", "axes": [{N: [3, 5]}]},
             {
                 "name": "train",
-                "axes": [{SEED: ["bgk", "regularized"]}, {N: [3, 5]}],
+                "axes": [{SEED: ["bgk/bgk", "mrt/regularized"]}, {N: [3, 5]}],
                 "after": [{"stage": "data"}],
             },
         ],
@@ -65,10 +65,13 @@ def test_the_keys_to_match_can_be_stated(tmp_path: Path) -> None:
     manifests = _planned(
         tmp_path,
         [
-            {"name": "data", "axes": [{N: [3, 5]}, {SEED: ["bgk", "regularized"]}]},
+            {
+                "name": "data",
+                "axes": [{N: [3, 5]}, {SEED: ["bgk/bgk", "mrt/regularized"]}],
+            },
             {
                 "name": "train",
-                "axes": [{N: [3, 5]}, {SEED: ["bgk", "regularized"]}],
+                "axes": [{N: [3, 5]}, {SEED: ["bgk/bgk", "mrt/regularized"]}],
                 "after": [{"stage": "data", "match": [N]}],
             },
         ],
@@ -106,7 +109,7 @@ def test_a_chain_waits_on_the_previous_value_among_points_that_agree_on_the_rest
         [
             {
                 "name": "chain",
-                "axes": [{SEED: ["bgk", "regularized"]}, {N: [7, 5, 3]}],
+                "axes": [{SEED: ["bgk/bgk", "mrt/regularized"]}, {N: [7, 5, 3]}],
                 "after": [{"chain": N, "link": "weights.solver"}],
             }
         ],
@@ -116,11 +119,11 @@ def test_a_chain_waits_on_the_previous_value_among_points_that_agree_on_the_rest
     ids = {(p.params[SEED], p.params[N]): p.id for p in points}
     assert [[w.point for w in p.after] for p in points] == [
         [],
-        [ids["bgk", 7]],
-        [ids["bgk", 5]],
+        [ids["bgk/bgk", 7]],
+        [ids["bgk/bgk", 5]],
         [],
-        [ids["regularized", 7]],
-        [ids["regularized", 5]],
+        [ids["mrt/regularized", 7]],
+        [ids["mrt/regularized", 5]],
     ]
     assert {w.stage for p in points for w in p.after} == {"chain"}
 
@@ -136,11 +139,11 @@ def test_the_points_of_a_ragged_design_chain_each_within_its_own_case(
                 "axes": [
                     {
                         "points": [
-                            {SEED: "bgk", N: 7},
-                            {SEED: "bgk", N: 5},
-                            {SEED: "bgk", N: 3},
-                            {SEED: "regularized", N: 5},
-                            {SEED: "regularized", N: 3},
+                            {SEED: "bgk/bgk", N: 7},
+                            {SEED: "bgk/bgk", N: 5},
+                            {SEED: "bgk/bgk", N: 3},
+                            {SEED: "mrt/regularized", N: 5},
+                            {SEED: "mrt/regularized", N: 3},
                         ]
                     }
                 ],
@@ -168,7 +171,7 @@ def test_a_stage_that_waits_on_points_that_do_not_exist_is_refused(
 def test_a_link_to_several_points_is_refused_and_an_ordering_over_them_is_not(
     tmp_path: Path,
 ) -> None:
-    data = {"name": "data", "axes": [{SEED: ["bgk", "regularized"]}]}
+    data = {"name": "data", "axes": [{SEED: ["bgk/bgk", "mrt/regularized"]}]}
     train = {"name": "train", "axes": [{N: [3]}]}
     link = {"stage": "data", "match": [], "link": "weights.solver"}
 
@@ -193,7 +196,7 @@ def test_a_point_that_waits_on_two_stages_lists_the_dependencies_in_order(
                 "name": "c",
                 "axes": [{N: [3]}],
                 "after": [
-                    {"stage": "b", "link": "weights.stabilizer"},
+                    {"stage": "b", "link": "weights.collision"},
                     {"stage": "a", "link": "weights.solver"},
                 ],
             },
@@ -202,10 +205,10 @@ def test_a_point_that_waits_on_two_stages_lists_the_dependencies_in_order(
 
     point = manifests["c"].points[0]
     assert [(p.stage, p.link) for p in point.after] == [
-        ("b", "weights.stabilizer"),
+        ("b", "weights.collision"),
         ("a", "weights.solver"),
     ]
-    assert point.launch_params()["weights.stabilizer"].endswith(
+    assert point.launch_params()["weights.collision"].endswith(
         f"pipe/b/{point_id({N: 3})}"
     )
     assert point.launch_params()["weights.solver"].endswith(
@@ -219,15 +222,15 @@ def test_a_dependency_on_a_stage_can_be_the_head_of_each_chain_only(
     manifests = _planned(
         tmp_path,
         [
-            {"name": "stab", "axes": [{SEED: ["bgk", "regularized"]}]},
+            {"name": "stab", "axes": [{SEED: ["bgk/bgk", "mrt/regularized"]}]},
             {
                 "name": "solver",
-                "axes": [{SEED: ["bgk", "regularized"]}, {N: [7, 5, 3]}],
+                "axes": [{SEED: ["bgk/bgk", "mrt/regularized"]}, {N: [7, 5, 3]}],
                 "after": [
                     {
                         "stage": "stab",
                         "match": [SEED],
-                        "link": "weights.stabilizer",
+                        "link": "weights.collision",
                         "first_of": N,
                     },
                     {"chain": N, "link": "weights.solver"},
@@ -239,7 +242,7 @@ def test_a_dependency_on_a_stage_can_be_the_head_of_each_chain_only(
     waits = [
         [(w.stage, w.link) for w in point.after] for point in manifests["solver"].points
     ]
-    head = [("stab", "weights.stabilizer")]
+    head = [("stab", "weights.collision")]
     rest = [("solver", "weights.solver")]
     assert waits == [head, rest, rest, head, rest, rest]
 

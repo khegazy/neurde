@@ -65,7 +65,7 @@ def test_simulation_dir_under_data_root(tmp_path: Path) -> None:
             CYLINDER, "train_closure", ["task.population=G"], id="learned_closure"
         ),
         pytest.param(CYLINDER, "train_solver", [], id="solver"),
-        pytest.param(CASE_TGV_RE50K, "train_solver", [], id="stabilizer_stack_differs"),
+        pytest.param(CASE_TGV_RE50K, "train_solver", [], id="entropic_stack_differs"),
     ],
 )
 def test_train_tasks_share_the_simulate_identity_key(
@@ -77,12 +77,12 @@ def test_train_tasks_share_the_simulate_identity_key(
     assert simulate.case.simulation_subdir == train.case.simulation_subdir
 
 
-def test_the_stabilizer_stacks_differ_on_the_row_that_pins_the_task_independence() -> (
+def test_the_collision_methods_differ_on_the_row_that_pins_the_task_independence() -> (
     None
 ):
     simulate = compose_case(CASE_TGV_RE50K)
-    train = compose_case(CASE_TGV_RE50K, ["model=stabilizer_deq"], task="train_solver")
-    assert present(simulate.stabilizer).type != present(train.stabilizer).type
+    train = compose_case(CASE_TGV_RE50K, ["model=entropic_deq"], task="train_solver")
+    assert present(simulate.collision).method != present(train.collision).method
 
 
 def test_a_learned_closure_train_dataset_reads_the_simulate_subdir() -> None:

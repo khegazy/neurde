@@ -81,7 +81,7 @@ task:
         monitor_only: false
   name: train_solver
 
-# models/<name>.yaml: the learned closures and stabilizer the run trains.
+# models/<name>.yaml: the learned closures and collision the run trains.
 model:
   equilibrium_closure:
     G:
@@ -122,20 +122,19 @@ case:
       dynamic_viscosity: 0.025
       specific_heat_ratio: 2
   collision:
-    type: entropic_BGK
-    stabilizer:
-      type: piecewise
-      input_dists:
-      - F
-      - Feq
-      tolerances:
-      - 0.01
-      - 0.1
-      - 1.0
-      scales:
-      - 2.0
-      - 1.905
-      - 1.851
+    type: entropic
+    method: piecewise
+    input_dists:
+    - F
+    - Feq
+    tolerances:
+    - 0.01
+    - 0.1
+    - 1.0
+    scales:
+    - 2.0
+    - 1.905
+    - 1.851
   lattice:
     type: D2Q9
     shifts:

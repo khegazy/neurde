@@ -14,8 +14,8 @@ back::
     M^-1 diag(g(omega_k)) M (f - feq)
 
 Here ``omega_k`` is the rate of mode ``k`` as a fraction of the step
-(``dt / (t + dt / 2)``, :func:`~neurde.units.relaxation.relaxation_rate`). The factor
-``g`` is what the caller needs of it. It is ``omega`` for the relaxation of the lattice
+(``dt / (t + dt / 2)``, ``1 / tau`` on the lattice). The factor ``g`` is what the
+caller needs of it. It is ``omega`` for the relaxation of the lattice
 and ``1 - omega`` for the collided population. It is another function for every other
 map that the finite-volume step makes of the same departure.
 
@@ -63,7 +63,8 @@ from typing import TYPE_CHECKING, Literal, cast, override
 import torch
 from torch import Tensor, nn
 
-from neurde.config.common.collision import MRTBasis, MRTCollision
+from neurde.config.collisions.common.moment_bases import MRTBasis
+from neurde.config.collisions.mrt.mrt import MRTCollision
 from neurde.solver.lbm.collisions.common.moment_bases import (
     MomentBasis,
     ProductHermite,

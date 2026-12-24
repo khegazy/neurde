@@ -22,18 +22,18 @@ from neurde.solver.lbm.collisions.entropic.learned.paper_entropy_root_deq import
 )
 from tests.support.assertions import present
 from tests.support.fields import nonequilibrium_carrier, predicted_scale
-from tests.support.solvers import learned_stabilizer_overrides, stabilizer_for
+from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 from tests.support.training import backward_gradients
 
-CASE = "testing/minimal_stabilizer"
+CASE = "testing/minimal_entropic"
 ALPHA_MIN, ALPHA_MAX = 1.0, 3.0
 
 
 def small_model(**params: object) -> PaperEntropyRootDEQ:
     torch.manual_seed(0)
     settings = {"hidden_dim": 8, "num_layers": 3, "deq_max_iterations": 6, **params}
-    model = stabilizer_for(
-        CASE, *learned_stabilizer_overrides("paper_entropy_root_deq", **settings)
+    model = standalone_collision_for(
+        CASE, *learned_entropic_overrides("paper_entropy_root_deq", **settings)
     )
     assert isinstance(model, PaperEntropyRootDEQ)
     return model
@@ -130,7 +130,7 @@ def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient(
     def forward() -> torch.Tensor:
         fields = nonequilibrium_carrier()
         model(fields)
-        return fields.mesoscopic["stability_scale"]
+        return fields.mesoscopic["entropic_scale"]
 
     gradients = backward_gradients(model, forward)
 

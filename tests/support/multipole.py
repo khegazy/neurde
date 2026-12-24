@@ -32,8 +32,7 @@ PHYSICS = {
     "weakly_compressible": (
         "testing/minimal_weakly",
         [
-            "collision@case.collision=bgk",
-            "++case.collision.stabilizer=null",
+            "collision@case.collision=bgk/bgk",
             "case.physics.parameters.reynolds=5000",
         ],
     ),
@@ -158,8 +157,8 @@ def forced_step(
     equilibrium.
 
     The sources ``q`` and ``F`` are random of size *source*. With ``state_equilibrium`` the
-    collision is given the equilibrium of the populations' own moments for its stabilizer
-    model; without, the stabilizer sees the one the collision relaxes toward.
+    collision measures its scale against the equilibrium of the populations' own moments;
+    without, against the one it relaxes toward.
     """
     run_cfg = compose_case(
         "testing/minimal_weakly", [f"case.discretization.spatial.grid=[{grid},{grid}]"]
@@ -180,8 +179,7 @@ def forced_step(
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)
     physics, collision = solver.physics, solver.collision
-    stabilizer = None if collision is None else collision.stabilizer
-    assert physics is not None and collision is not None and stabilizer is not None
+    assert physics is not None and collision is not None
     if not state_equilibrium:
         object.__setattr__(solver, "populations_equilibrium", lambda fields: None)
     generator = torch.Generator().manual_seed(seed)
@@ -222,7 +220,7 @@ def forced_step(
             object.__delattr__(solver, "populations_equilibrium")
         unforced_equilibrium = solver.populations_equilibrium(fields)
         assert unforced_equilibrium is not None
-        omega = 1.0 / collision.time_scale(fields)
+        omega = 1.0 / collision.collision_time_scale(fields)
         unforced = before + omega * (unforced_equilibrium - before)
         after = fields.dists["F_collided"].clone()
         weights = solver.lattice.weights(fields.observables["temperature"])

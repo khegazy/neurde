@@ -39,7 +39,7 @@ class SupervisionSpec(BaseModel):
     # observable that prediction and target share, one at a time. A whole-state term
     # takes the list `[all]`. `None` names none.
     observables: list[str] | str | None = None
-    # The names of the mesoscopic fields the term scores, such as `stability_scale`.
+    # The names of the mesoscopic fields the term scores, such as `entropic_scale`.
     # `None` names none.
     mesoscopic: list[str] | None = None
     # One weight for each scored variable, observables first and then mesoscopic. It
@@ -116,7 +116,7 @@ class ShellBandParams(MetricParams):
 class WeightedMseParams(MetricParams):
     """The ``params`` of the weighted MSE metric."""
 
-    # The weight of the target residual `|stability_scale - 2|` in the factor `1 +
+    # The weight of the target residual `|entropic_scale - 2|` in the factor `1 +
     # w_non_bgk |residual|` of each error. `0` gives the plain MSE.
     w_non_bgk: float = 100.0
     normalize_by_target_rms: bool = True
@@ -181,7 +181,7 @@ class MetricTermRegistration:
     requires_spatial_shape: bool = False
     # Whether the term reads ``Feq`` beside ``F`` and the stability scale. A stability
     # task loads ``Feq`` for the run when its loss holds such a term. The prediction of
-    # a stabilizer echoes the populations of its batch.
+    # a collision echoes the populations of its batch.
     reads_equilibrium: bool = False
 
 

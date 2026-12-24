@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-`neurde/units/error_models.py`: the error and stabilizers of the lattice Boltzmann
+`neurde/units/error_models.py`: the error and stability models of the lattice Boltzmann
 method.
 
 The closed forms are checked at values typed from their definitions, and the stability

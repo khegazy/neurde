@@ -1,0 +1,14 @@
+# An entropic collision whose entropy-root DEQ predicts the scale, on F, its non-equilibrium part and the
+# vorticity. Chosen with model=entropic_deq_fneq.
+defaults:
+  - /collision@collision: entropic/learned/entropy_root_deq
+collision:
+  input_dists:
+    - F
+    - type: neq
+      variations:
+        - L2
+  input_observables:
+    - density
+    - velocity
+    - vorticity

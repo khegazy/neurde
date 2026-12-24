@@ -120,4 +120,3 @@ def test_each_module_counts_into_its_own_bag() -> None:
 
     assert counted("collision") == 12
     assert counted("equilibrium/F") == 30
-    assert counted("stabilizer") == 0

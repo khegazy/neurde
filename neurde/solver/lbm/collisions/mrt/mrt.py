@@ -36,11 +36,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from math import prod
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 import torch
 
-from neurde.config.common.collision import MRTBasis, MRTCollision
+from neurde.config.collisions.common.moment_bases import MRTBasis
+from neurde.config.collisions.mrt.mrt import MRTCollision
 from neurde.config.components.subgrid import require_periodic_stencil
 from neurde.fields import Fields
 from neurde.lattice import Lattice
@@ -49,10 +50,11 @@ from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.mrt.modal import ModalRelaxationSet
-from neurde.units.relaxation import relaxation_rate
 
 if TYPE_CHECKING:
-    from neurde.context.numeric import Numeric
+    from neurde.config.collisions.common.base_collision import CollisionConfigBase
+    from neurde.context.context import NeurdeContext
+    from neurde.logging import NeurdeProcessLog
     from neurde.obstacles.case_obstacles import CaseObstacles
 
 
@@ -63,7 +65,8 @@ class MRT(BaseCollision[MRTCollision]):
 
     Args:
         config: The ``collision:`` block.
-        numeric: The device, precision and guards of the run.
+        context: The run's context.
+        logger: The process log of the run.
         lattices: The lattice of each population, by label. It must not be empty.
 
     Raises:
@@ -82,21 +85,56 @@ class MRT(BaseCollision[MRTCollision]):
     reads_state_equilibrium = True
     relaxations: ModalRelaxationSet
 
+    accepts_filter: ClassVar[bool] = True
+    """The MRT collision accepts a filter, except with ``sigma`` set
+    (:meth:`check_filter`): a cell outside the acting cells takes the BGK collide."""
+
     def __init__(
         self,
         config: MRTCollision,
-        numeric: Numeric,
+        *,
+        context: NeurdeContext,
+        logger: NeurdeProcessLog,
         lattices: Mapping[str, Lattice] | None = None,
     ) -> None:
-        super().__init__(config, numeric, lattices)
+        super().__init__(config, context=context, logger=logger, lattices=lattices)
         if not lattices:
             raise ValueError("The MRT collision works in moments of the lattice.")
-        self.relaxations = ModalRelaxationSet(numeric, lattices, config)
+        self.relaxations = ModalRelaxationSet(self.numeric, lattices, config)
         self.sigma = config.sigma
         if config.basis == MRTBasis.CENTRAL_HERMITE:
             # The shift of the central moments is ``sum F c / sum F``: of a field, whose
             # zeroth moment crosses zero, it is not defined.
             self.relaxes = "unsigned"
+
+    @classmethod
+    @override
+    def check_filter(cls, config: CollisionConfigBase) -> None:
+        """
+        Refuse a filter with ``sigma`` set, whose strain rate reads the neighbours.
+
+        The hybrid stress takes a central difference of the velocity
+        (``ModalRelaxation.hybrid_stress_correction``), which on the acting cells alone
+        would be taken between unrelated cells.
+
+        Args:
+            config: The ``collision:`` block.
+
+        Raises:
+            ValueError: If *config* has a filter and ``sigma``, or for the reasons of
+                :meth:`BaseCollision.check_filter`.
+        """
+        if (
+            config.filter is not None
+            and isinstance(config, MRTCollision)
+            and config.sigma is not None
+        ):
+            raise ValueError(
+                "the MRT collision with sigma set (the hrr preset) differences the "
+                "velocity over the neighbours of a cell, so it computes every cell and "
+                "takes no filter: remove `filter`, or unset `sigma`"
+            )
+        super().check_filter(config)
 
     @override
     def require_domain(
@@ -136,7 +174,7 @@ class MRT(BaseCollision[MRTCollision]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
-        stabilized: bool = True,
+        is_normalized: bool = False,
     ) -> None:
         """
         Collide one population with its modal relaxation.
@@ -153,42 +191,61 @@ class MRT(BaseCollision[MRTCollision]):
             dist_label: The population to collide.
             state_equilibrium: The equilibrium of the moments of the populations.
                 ``None`` means ``feq``.
-            stabilized: Unused.
+            is_normalized: Whether *fields* is already in the solver's units, as in a
+                run, whose step normalized the carrier. ``False`` normalizes it on entry
+                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
 
         Raises:
             ValueError: If the collision has no lattice for ``dist_label``.
         """
-        del stabilized
-        dists = fields.dists
-        F = dists[dist_label]
-        omega = torch.broadcast_to(
-            relaxation_rate(fields.mesoscopic["time_scale"]),
-            (F.shape[0], 1, *F.shape[2:]),
-        )
-
-        if dist_label not in self.relaxations:
-            raise ValueError(
-                f"The MRT collision was given no lattice for the population "
-                f"{dist_label!r}; it has {sorted(self.relaxations)}."
+        with self.normalized(fields, is_normalized=is_normalized):
+            dists = fields.dists
+            if dist_label not in self.relaxations:
+                raise ValueError(
+                    f"The MRT collision was given no lattice for the population "
+                    f"{dist_label!r}; it has {sorted(self.relaxations)}."
+                )
+            relaxation = self.relaxations[dist_label]
+            grid_F, grid_Feq = dists[dist_label], dists[dist_label + "eq"]
+            grid_omega = torch.broadcast_to(
+                1.0 / fields.mesoscopic["time_scale"],
+                (grid_F.shape[0], 1, *grid_F.shape[2:]),
             )
-        relaxation = self.relaxations[dist_label]
-        Feq = dists[dist_label + "eq"]
-        reference = Feq if state_equilibrium is None else state_equilibrium
-        collided = F - relaxation.relax(F, F - reference, omega, lambda rate: rate)
-        if self.sigma is not None:
-            collided = collided + (1.0 - omega) * relaxation.hybrid_stress_correction(
-                F, F - reference, 1.0 / omega, self.sigma
+            # The hybrid stress reads the neighbours, so with sigma every cell acts.
+            cells = None if self.sigma is not None else self.acting_cells(fields)
+            F = self.gather_acting(grid_F, cells)
+            Feq = self.gather_acting(grid_Feq, cells)
+            omega = self.gather_acting(grid_omega, cells)
+            reference = (
+                Feq
+                if state_equilibrium is None
+                else self.gather_acting(state_equilibrium, cells)
             )
-        if state_equilibrium is not None:
-            collided = collided + omega * (Feq - state_equilibrium)
+            collided = F - relaxation.relax(F, F - reference, omega, lambda rate: rate)
+            if self.sigma is not None:
+                collided = collided + (
+                    1.0 - omega
+                ) * relaxation.hybrid_stress_correction(
+                    F, F - reference, 1.0 / omega, self.sigma
+                )
+            if state_equilibrium is not None:
+                collided = collided + omega * (Feq - reference)
 
-        n_cells = F.shape[0] * prod(F.shape[2:])
-        Q = F.shape[1]
-        add_simulation_flops(
-            self,
-            f"collision/{dist_label}/mrt",
-            bgk_collision_flops(n_spatial_points=n_cells, lattice_q=Q)
-            + relaxation.flops(n_cells, Q)
-            + (0 if self.sigma is None else relaxation.hybrid_flops(n_cells, Q)),
-        )
-        dists[f"{dist_label}_collided"] = collided
+            n_cells = F.shape[0] * prod(F.shape[2:])
+            Q = F.shape[1]
+            add_simulation_flops(
+                self,
+                f"collision/{dist_label}/mrt",
+                bgk_collision_flops(n_spatial_points=n_cells, lattice_q=Q)
+                + relaxation.flops(n_cells, Q)
+                + (0 if self.sigma is None else relaxation.hybrid_flops(n_cells, Q)),
+            )
+            # The cells outside the acting cells take the BGK collide, as BGK writes it.
+            collided = self.scatter_acting(
+                collided,
+                cells,
+                0.0
+                if cells is None
+                else grid_F + (grid_Feq - grid_F) / fields.mesoscopic["time_scale"],
+            )
+            dists[f"{dist_label}_collided"] = collided

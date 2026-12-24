@@ -32,12 +32,12 @@ class LearnedClosureCapacity(BaseModel):
 
 class DeqCapacity(BaseModel):
     """
-    The layer stack of the stabilizer DEQ (``stabilizer_deq``).
+    The layer stack of the learned entropic DEQ (``entropic_deq``).
 
     Args:
         layer_widths: The layer sizes of the update network, from input to output.
         deq_max_iterations: The most iterations of the DEQ.
-        stabilizer_feature_channels: The ``BaseStabilizer`` feature channels, before the
+        collision_feature_channels: The feature channels of the learned collision, before the
             three DEQ hints.
     """
 
@@ -45,7 +45,7 @@ class DeqCapacity(BaseModel):
 
     layer_widths: list[int]
     deq_max_iterations: int
-    stabilizer_feature_channels: int
+    collision_feature_channels: int
 
 
 class PointCapacity(BaseModel):
@@ -62,7 +62,7 @@ class PointCapacity(BaseModel):
         basis_width: The width of the basis network.
         rank: The rank.
         detail: The layer stacks of the family.
-        hidden_width: The hidden width of a ``stabilizer_deq`` point. ``None`` for
+        hidden_width: The hidden width of an ``entropic_deq`` point. ``None`` for
             another family.
     """
 

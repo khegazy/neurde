@@ -8,7 +8,7 @@ A generic edge of the LBM (a face, a wall, the sponge, the rollout, the monitors
 readers) asks its physics (`PopulationModel.mass_observable`, or
 `neurde.physics_schemes.registry.mass_observable_names` where there is a file and no
 physics) and never names the quantity. What may name it is a component of a gas: a
-closure, a stabilizer, a face or an obstacle whose physics is the gas's pressure law,
+closure, a collision, a face or an obstacle whose physics is the gas's pressure law,
 which a physics that records no density refuses at build (`reads`, or the physics
 parameters it takes). Reading ``height`` as ``density`` there would run and be wrong (a
 shallow layer's pressure is ``g h^2 / 2``, not ``rho theta``), so those stay, and are
