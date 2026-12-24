@@ -8,7 +8,7 @@
 #   python -m neurde.apps.simulate case=ibm/cylinder_link_wall
 defaults:
   - /physics: compressible_fluids
-  - /collision@collision: entropic/numeric/piecewise
+  - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
   - /forecast: default
 

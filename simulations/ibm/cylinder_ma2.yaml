@@ -40,7 +40,7 @@
 defaults:
   - /physics: compressible_fluids
   # Positivity clamp on F injects mass under high-Ma IBM (same as Couette).
-  - /collision@collision: entropic/numeric/piecewise
+  - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
   - /forecast: default
 

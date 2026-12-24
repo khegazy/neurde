@@ -7,7 +7,7 @@
 
 defaults:
   - /physics: shallow_water
-  - /collision@collision: bgk/bgk
+  - /collision: bgk/bgk
   - /lattice: d2q9
   - /forecast: short
 

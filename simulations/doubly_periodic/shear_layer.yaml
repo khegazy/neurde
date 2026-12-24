@@ -13,7 +13,7 @@
 
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
-  - /collision@collision: entropic/numeric/newton
+  - /collision: entropic/numeric/newton
   - /lattice: d2q9
   - /forecast: doubly_periodic
 id: shear_layer

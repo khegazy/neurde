@@ -1,6 +1,6 @@
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
-  - /collision@collision: bgk/bgk
+  - /collision: bgk/bgk
   - /lattice: d3q27
   - /forecast: very_long
 equilibrium_closure:

@@ -8,7 +8,7 @@
 # `++case.obstacles.0.angle_of_attack_deg=4`.
 defaults:
   - /physics: compressible_fluids
-  - /collision@collision: entropic/numeric/piecewise
+  - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
   - /forecast: default
 equilibrium_closure:

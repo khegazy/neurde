@@ -11,7 +11,7 @@
 #   python -m neurde.apps.simulate case=motion/projectile_tube
 defaults:
   - /physics: compressible_fluids
-  - /collision@collision: entropic/numeric/piecewise
+  - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
   - /forecast: default
 

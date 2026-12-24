@@ -9,7 +9,7 @@
 
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
-  - /collision@collision: bgk/bgk
+  - /collision: bgk/bgk
   - /lattice: d2q9
   - /forecast: short
 

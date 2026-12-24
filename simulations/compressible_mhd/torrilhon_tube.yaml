@@ -14,7 +14,7 @@
 #   python -m neurde.apps.simulate case=compressible_mhd/torrilhon_tube launch.device=cuda
 defaults:
   - /physics: compressible_mhd
-  - /collision@collision: mrt/regularized
+  - /collision: mrt/regularized
   - /lattice: d2q9
   - /forecast: short
 equilibrium_closure:

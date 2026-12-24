@@ -185,7 +185,7 @@ A case YAML has three parts. The first is a `defaults:` list, which selects comp
 ```yaml
 defaults:
   - /physics: acoustic
-  - /collision@collision: bgk/bgk
+  - /collision: bgk/bgk
   - /lattice: d2q9
   - /forecast: default
 equilibrium_closure:
@@ -214,8 +214,6 @@ boundary_conditions:
       - x
       - y
 ```
-A preset in a sub-folder names its package in a `defaults:` list (`/collision@collision: bgk/bgk`). Without it, Hydra 1.4 puts the block at `collision.bgk`.
-
 
 The `defaults:` entries use the package-override syntax of Hydra to place groups at specific locations:
 

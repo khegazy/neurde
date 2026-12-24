@@ -12,7 +12,7 @@
 #     task.protocol=hold_analytic task.steps=1000 launch.device=cuda
 defaults:
   - /physics: compressible_fluids
-  - /collision@collision: entropic/numeric/piecewise
+  - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
   - /forecast: default
   - /conservation_monitor: closed

@@ -14,7 +14,7 @@
 #       io=hdf5_async_compression io.record_populations=false io.record_equilibria=false
 defaults:
   - /physics: compressible_mhd
-  - /collision@collision: mrt/regularized
+  - /collision: mrt/regularized
   - /lattice: d2q9
   - /forecast: short
 equilibrium_closure:

@@ -18,7 +18,7 @@
 #     case.initial_conditions.angular_wave.angle_deg=25
 defaults:
   - /physics: compressible_fluids
-  - /collision@collision: entropic/numeric/piecewise
+  - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
   - /forecast: default
 
