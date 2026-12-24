@@ -219,8 +219,8 @@ def test_a_physical_case_holds_its_lattice_kinematic_viscosity_from_the_build() 
     held = {}
     for system, viscosity in (("lattice", nu_lattice), ("SI", nu_lattice * factor)):
         run_cfg = unit_case_run(spec, system)
-        parameters = run_cfg.case.physics.parameters
-        run_cfg.case.physics = run_cfg.case.physics.model_copy(
+        parameters = run_cfg.simulation.physics.parameters
+        run_cfg.simulation.physics = run_cfg.simulation.physics.model_copy(
             update={
                 "parameters": present(parameters).model_copy(
                     update={"dynamic_viscosity": None, "kinematic_viscosity": viscosity}

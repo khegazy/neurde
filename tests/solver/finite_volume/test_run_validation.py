@@ -34,9 +34,11 @@ Break = Callable[[NeurdeRunConfig], dict[str, object]]
 
 def _parameters(**changes: object) -> Break:
     def replace_parameters(run_cfg: NeurdeRunConfig) -> dict[str, object]:
-        parameters = present(run_cfg.case.physics.parameters).model_copy(update=changes)
+        parameters = present(run_cfg.simulation.physics.parameters).model_copy(
+            update=changes
+        )
         return {
-            "physics": run_cfg.case.physics.model_copy(
+            "physics": run_cfg.simulation.physics.model_copy(
                 update={"parameters": parameters}
             )
         }
@@ -49,9 +51,9 @@ def _parameters(**changes: object) -> Break:
     [
         pytest.param(
             lambda run_cfg: {
-                "discretization": run_cfg.case.discretization.model_copy(
+                "discretization": run_cfg.simulation.discretization.model_copy(
                     update={
-                        "spatial": run_cfg.case.discretization.spatial.model_copy(
+                        "spatial": run_cfg.simulation.discretization.spatial.model_copy(
                             update={"grid": None}
                         )
                     }
@@ -62,7 +64,9 @@ def _parameters(**changes: object) -> Break:
         ),
         pytest.param(
             lambda run_cfg: {
-                "physics": run_cfg.case.physics.model_copy(update={"type": "acoustic"})
+                "physics": run_cfg.simulation.physics.model_copy(
+                    update={"type": "acoustic"}
+                )
             },
             "compressible_fluids",
             id="physics_other_than_compressible_fluids",
@@ -78,7 +82,7 @@ def _parameters(**changes: object) -> Break:
         ),
         pytest.param(
             lambda run_cfg: {
-                "lattice": run_cfg.case.lattice.model_copy(
+                "lattice": run_cfg.simulation.lattice.model_copy(
                     update={"shifts": [0.5, 0.0]}
                 )
             },
@@ -97,7 +101,7 @@ def test_a_finite_volume_run_that_breaks_a_requirement_is_refused(
 
 def test_a_freestream_reynolds_hold_supplies_the_viscosity() -> None:
     run_cfg = compose_case("ibm/cylinder_finite_volume")
-    parameters = run_cfg.case.physics.parameters
+    parameters = run_cfg.simulation.physics.parameters
     assert isinstance(parameters, CompressibleFluidsParameters)
     assert parameters.dynamic_viscosity is None
     assert parameters.mach is not None
@@ -123,7 +127,8 @@ def test_the_physics_a_finite_volume_run_may_name_are_the_ones_that_declare_its_
     one."""
     run_cfg = compose_case("sod/default")
     acoustic = with_case_update(
-        run_cfg, physics=run_cfg.case.physics.model_copy(update={"type": "acoustic"})
+        run_cfg,
+        physics=run_cfg.simulation.physics.model_copy(update={"type": "acoustic"}),
     )
 
     with pytest.raises(

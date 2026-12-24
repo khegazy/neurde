@@ -4,7 +4,7 @@
 # A right-moving acoustic wave of the Euler equations on a gas at rest; the transport test
 # replaces it with the exact eigenvector of the linearised kinetic model.
 #
-# Run: python -m neurde.apps.simulate case=testing/finite_volume_sl_periodic
+# Run: python -m neurde.apps.simulate sim=testing/finite_volume_sl_periodic
 
 defaults:
   - /solver: finite_volume_semi_lagrangian

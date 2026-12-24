@@ -50,7 +50,7 @@ def reference_rollout_attrs(
     if case_id:
         attrs[CASE_ID_ATTR] = case_id
 
-    case = cfg.get("case") or {}
+    case = cfg.get("simulation") or {}
     gamma = (case.get("physics") or {}).get("parameters", {}).get("specific_heat_ratio")
     if gamma is not None:
         attrs[GAMMA_ATTR] = float(gamma)

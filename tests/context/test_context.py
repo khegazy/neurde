@@ -296,13 +296,13 @@ def test_a_standalone_component_is_bound_to_a_context(
         run_cfg,
         process_config=single_process_config(device="cpu"),
         logger=NeurdeProcessLog.null(f"tests.standalone.{model_type}"),
-        discretization=resolve_discretization(run_cfg.case.discretization),
+        discretization=resolve_discretization(run_cfg.simulation.discretization),
     )
     models = _normalize_models(built)
     assert models
     for model in models:
         assert model.context is not None, type(model).__name__
-        assert model.context.units.system.name == (run_cfg.case.units or "none")
+        assert model.context.units.system.name == (run_cfg.simulation.units or "none")
 
 
 @pytest.mark.parametrize(
@@ -331,7 +331,7 @@ def test_a_standalone_component_converts_by_the_embedded_table(
         model_type,
         run_cfg,
         process_config=single_process_config(device="cpu"),
-        discretization=resolve_discretization(run_cfg.case.discretization),
+        discretization=resolve_discretization(run_cfg.simulation.discretization),
         logger=NeurdeProcessLog.null(f"tests.standalone.{model_type}"),
     )
     alone = _normalize_models(built)[0].context

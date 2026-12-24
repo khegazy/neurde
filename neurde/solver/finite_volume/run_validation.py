@@ -64,14 +64,14 @@ def finite_volume_physics_class(
         run_cfg: The composed run config.
 
     Returns:
-        The physics class registered for ``run_cfg.case.physics.type``.
+        The physics class registered for ``run_cfg.simulation.physics.type``.
 
     Raises:
         ValueError: If the physics is not registered or declares no ``finite_volume``
             populations.
     """
     load_plugins()
-    physics_type = run_cfg.case.physics.type
+    physics_type = run_cfg.simulation.physics.type
     if "finite_volume" not in physics_solver_families(physics_type):
         steppable = sorted(
             name for name, kind in PHYSICS_FAMILIES if kind == "finite_volume"
@@ -103,10 +103,10 @@ def _validate_finite_volume_unshifted_lattices(
         ValueError: If the case lattice or a population lattice has a nonzero shift.
     """
     checks: list[tuple[str, list[float] | None]] = [
-        ("lattice.shifts", run_cfg.case.lattice.shifts),
+        ("lattice.shifts", run_cfg.simulation.lattice.shifts),
     ]
     for contract, lat_cfg in physics_cls.authored_population_lattices(
-        run_cfg.case.physics
+        run_cfg.simulation.physics
     ).items():
         checks.append(
             (f"physics.population_lattices[{contract!r}].shifts", lat_cfg.shifts)
@@ -147,7 +147,7 @@ def _validate_finite_volume_collision(
         ValueError: If the run states a collision or closure that the step does not
             take.
     """
-    case = run_cfg.case
+    case = run_cfg.simulation
     collision = run_cfg.collision
     if collision is not None and not isinstance(collision, BGKCollision):
         raise ValueError(
@@ -210,7 +210,7 @@ def validate_finite_volume_run(run_cfg: SolverRunConfig) -> None:
     """
     Check a composed :class:`SolverRunConfig` for the finite-volume solver.
 
-    :class:`~neurde.config.case_models.CaseConfig` owns the shared case fields
+    :class:`~neurde.config.simulation_models.SimulationConfig` owns the shared case fields
     (``discretization``, ``boundary_conditions``). This gate adds the solver
     requirements: a concrete spatial grid and length that match the dimension. The config
     already refuses a decomposed domain and a time axis that is not adaptive.
@@ -222,7 +222,7 @@ def validate_finite_volume_run(run_cfg: SolverRunConfig) -> None:
         ValueError: If the run has an unsupported grid, physics, boundary, closure or
             forcing.
     """
-    case = run_cfg.case
+    case = run_cfg.simulation
 
     spatial = case.discretization.spatial
     if spatial.grid is None or spatial.length is None:

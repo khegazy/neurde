@@ -87,7 +87,7 @@ class LearnedClosureMLPFamily(ScalingFamily[ScalePoint]):
         self,
         point: ScalePoint,
         *,
-        case: str,
+        sim: str,
         model: str,
         task: str,
         population: str,
@@ -99,7 +99,7 @@ class LearnedClosureMLPFamily(ScalingFamily[ScalePoint]):
 
         Args:
             point: The point.
-            case: The case, as ``<group>/<case>``.
+            sim: The case, as ``<group>/<case>``.
             model: The model file.
             task: The training task.
             population: The equilibrium closure that the task trains.
@@ -112,7 +112,7 @@ class LearnedClosureMLPFamily(ScalingFamily[ScalePoint]):
         """
         return hydra_overrides_for_point(
             point,
-            case=case,
+            sim=sim,
             model=model,
             task=task,
             population=population,

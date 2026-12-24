@@ -353,7 +353,7 @@ class BaseSolver(Normalize, abc.ABC):
             The solver. A run with out-of-plane components and a learned part raises
             ``NotImplementedError``.
         """
-        logger.info(f"Building solver {run_cfg.case.solver.type}")
+        logger.info(f"Building solver {run_cfg.simulation.solver.type}")
         solver = cls(
             run_cfg,
             context=context,
@@ -411,7 +411,9 @@ class BaseSolver(Normalize, abc.ABC):
             self.runtime_control = RuntimeControl.from_config(
                 runtime_control,
                 spatial_ndim=D,
-                track_kinds=control_track_kinds(runtime_control, run_cfg.case_path),
+                track_kinds=control_track_kinds(
+                    runtime_control, run_cfg.simulation_name
+                ),
             )
             driven, dimensions = driven_declarations(
                 tuple(runtime_control.bindings), D=D
@@ -426,7 +428,7 @@ class BaseSolver(Normalize, abc.ABC):
         self.refuse_unmet_reads(context.variables.catalog)
         if self.settles_scales:
             self._settle_scales()
-        self.conservation_monitor_config = run_cfg.case.conservation_monitor
+        self.conservation_monitor_config = run_cfg.simulation.conservation_monitor
         # The weights go to the device of the run. The context already names it, so the
         # move does not override the numeric that every component shares.
         torch.nn.Module.to(self, self.numeric.device)

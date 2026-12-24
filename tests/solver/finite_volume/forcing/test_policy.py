@@ -70,7 +70,7 @@ def test_resolve_force_centering_from_forcing_term() -> None:
     )
     physics_config = compose_case(
         "testing/finite_volume_raw_sod", [forcing]
-    ).case.physics
+    ).simulation.physics
 
     assert resolve_force_centering(solver, physics_config) == "trapezoid"
     assert solver.force_centering == "trapezoid"
@@ -96,7 +96,7 @@ RAW_SOD = "testing/finite_volume_raw_sod"
 def test_build_forcing_law_none_without_config() -> None:
     solver = finite_volume_solver(fresh_solver_for(RAW_SOD))
 
-    physics_config = compose_case(RAW_SOD).case.physics
+    physics_config = compose_case(RAW_SOD).simulation.physics
 
     assert build_forcing_law(solver, physics_config) is None
 
@@ -104,7 +104,7 @@ def test_build_forcing_law_none_without_config() -> None:
 def test_build_forcing_law_linear() -> None:
     forcing = "+physics.forcing_term={type: linear, rate: 0.05}"
     solver = finite_volume_solver(fresh_solver_for(RAW_SOD, forcing))
-    physics_config = compose_case(RAW_SOD, [forcing]).case.physics
+    physics_config = compose_case(RAW_SOD, [forcing]).simulation.physics
 
     law = build_forcing_law(solver, physics_config)
 

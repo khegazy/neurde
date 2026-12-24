@@ -2822,7 +2822,7 @@
  },
  "load_verify": {
   "kind": "function",
-  "signature": "(case_path: str) -> tuple[VerifyFn, ModuleType]"
+  "signature": "(simulation_name: str) -> tuple[VerifyFn, ModuleType]"
  },
  "metric_term_registration": {
   "kind": "function",
@@ -2846,7 +2846,7 @@
  },
  "run_case_verify": {
   "kind": "function",
-  "signature": "(case_path: str, solver: KineticSolver, cfg: VerifyCfg, *, dim: int, artifacts: VerifyArtifacts) -> VerificationReport"
+  "signature": "(simulation_name: str, solver: KineticSolver, cfg: VerifyCfg, *, dim: int, artifacts: VerifyArtifacts) -> VerificationReport"
  },
  "run_periodic_flow_analysis": {
   "kind": "function",

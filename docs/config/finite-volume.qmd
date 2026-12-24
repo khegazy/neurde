@@ -20,7 +20,7 @@ It is a separate page because only a case on the finite-volume solver needs thes
 ## Finite-volume specifics
 
 Finite-volume solver benchmarks live as
-`simulations/<benchmark>/default.yaml` with `case=<benchmark>/default`. Other finite-volume cases of a benchmark have names of their own, such as `sod/finite_volume_3d`.
+`simulations/<benchmark>/default.yaml` with `sim=<benchmark>/default`. Other finite-volume cases of a benchmark have names of their own, such as `sod/finite_volume_3d`.
 
 ### The finite-volume solver config surfaces (solver vs preset vs transport)
 
@@ -223,7 +223,7 @@ The recipe of an initializer, with the `initializer` decorator and a painter tha
 ### Solver construction
 
 `build_solver(cfg)` (`FiniteVolumeSolver.from_run`)
-reads the transport policy from `cfg.case.solver`, the grid from `cfg.case.discretization`, and
+reads the transport policy from `cfg.simulation.solver`, the grid from `cfg.simulation.discretization`, and
 the IO from `cfg.io` (`fold_case_blocks` has already merged the case
 overrides). It constructs the solver
 directly from the composed `NeurdeRunConfig`.

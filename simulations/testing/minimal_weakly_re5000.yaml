@@ -5,7 +5,7 @@
 # Fast, deterministic CPU regression fixture — not a physics demo. A smooth
 # single-mode Taylor-Green-like velocity field; fields must stay finite.
 #
-# Run: python -m neurde.apps.simulate case=testing/minimal_weakly_re5000
+# Run: python -m neurde.apps.simulate sim=testing/minimal_weakly_re5000
 
 defaults:
   - /physics: weakly_compressible_isothermal_fluids

@@ -12,7 +12,7 @@
 # turnover time is `grid / k_peak` cells over the scaled rms speed).
 #
 # Run:
-#   python -m neurde.apps.simulate case=compressible_mhd/random_turbulence launch.device=cuda \
+#   python -m neurde.apps.simulate sim=compressible_mhd/random_turbulence launch.device=cuda \
 #       ++io.record_populations=false
 defaults:
   - /physics: compressible_mhd

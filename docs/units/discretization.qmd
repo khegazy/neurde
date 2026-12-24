@@ -67,7 +67,7 @@ discretization:
   config. The code pins the characteristic length and time scales to the resolutions,
   so the physical spacing is `spatial.resolution` alone.
 - **`optimal` (derived):** a **preprocessing step**, never part of a run.
-  `python -m neurde.apps.optimize_grid case=<exp>/<case>` resolves the unit
+  `python -m neurde.apps.optimize_grid sim=<exp>/<case>` resolves the unit
   system and checks the physics' required inputs. It then runs the physics' grid
   optimizer (`neurde/physics_schemes/<physics>/optimize_grid.py`, looked up with
   `get_grid_optimizer`). The optimizer derives both axes together and returns a full

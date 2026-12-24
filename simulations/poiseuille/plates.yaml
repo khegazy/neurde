@@ -19,7 +19,7 @@
 # (the physics the LBM's body force is written for).
 #
 # Run:
-#   python -m neurde.apps.simulate case=poiseuille/plates
+#   python -m neurde.apps.simulate sim=poiseuille/plates
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: bgk/bgk

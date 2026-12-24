@@ -25,9 +25,9 @@ import pytest
 import torch
 from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
 from neurde.api.config import (
-    CaseConfig,
     DiscretizationConfig,
     LatticeConfig,
+    SimulationConfig,
     SolverRunConfig,
     SpatialDiscretizationConfig,
     TemporalDiscretizationConfig,
@@ -195,7 +195,7 @@ def step_uniform_gas(page: Page, subgrid: dict[str, Any]) -> Any:
 
 def finite_volume_run(subgrid: dict[str, Any]) -> SolverRunConfig:
     """The run of a doubly periodic isothermal box for the finite-volume solver."""
-    case = CaseConfig(
+    case = SimulationConfig(
         id="subgrid_guide_fv",
         group=None,
         units="lattice",
@@ -215,7 +215,7 @@ def finite_volume_run(subgrid: dict[str, Any]) -> SolverRunConfig:
         solver=FiniteVolumeSolverConfig(cfl=0.15),
         boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=("x", "y"))),
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def step_finite_volume_box(subgrid: dict[str, Any]) -> Any:

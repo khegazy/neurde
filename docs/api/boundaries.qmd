@@ -135,7 +135,7 @@ from neurde.api.boundaries import (
     WallFace,
 )
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -229,7 +229,7 @@ A case written in Python builds a finite-volume solver as [Using Neurde from Pyt
 ```{python}
 #| label: resolve
 def finite_volume_run(boundary_conditions):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="boundaries_demo",
         group=None,
         units="lattice",
@@ -248,7 +248,7 @@ def finite_volume_run(boundary_conditions):
         solver=FiniteVolumeSolverConfig(cfl=0.2),
         boundary_conditions=boundary_conditions,
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def sod(x):

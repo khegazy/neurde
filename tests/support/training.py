@@ -153,8 +153,8 @@ def trainer_for(
     logger: NeurdeProcessLog | LoggerClass | None = None
     if tracker is not None:
         logger = LoggerClass(
-            case_id=run_cfg.case.id,
-            experiment=run_cfg.case.group or run_cfg.case.id,
+            case_id=run_cfg.simulation.id,
+            experiment=run_cfg.simulation.group or run_cfg.simulation.id,
             model_type=ctx.model_type,
             population=ctx.population,
             tracker=run_cfg.launch.tracker.model_copy(
@@ -165,7 +165,7 @@ def trainer_for(
             log_dir=ctx.log_dir,
             chkpt_dir=ctx.chkpt_dir,
             process_config=ctx.process_config,
-            tag=f"{run_cfg.case.id}:{ctx.model_type}",
+            tag=f"{run_cfg.simulation.id}:{ctx.model_type}",
         )
     return build_trainer(ctx, logger=logger)
 

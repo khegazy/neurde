@@ -1,7 +1,7 @@
 # @package _global_
 # Finite-volume double rarefaction — 1D.
 #
-# Run: python -m neurde.apps.simulate case=double_rarefaction/default
+# Run: python -m neurde.apps.simulate sim=double_rarefaction/default
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids

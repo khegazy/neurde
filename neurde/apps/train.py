@@ -88,8 +88,8 @@ def main(cfg: DictConfig) -> None:
     ctx = build_train_context(run_cfg)
     tracker = run_cfg.launch.tracker
     logger = LoggerClass(
-        case_id=run_cfg.case.id,
-        experiment=run_cfg.case.group or run_cfg.case.id,
+        case_id=run_cfg.simulation.id,
+        experiment=run_cfg.simulation.group or run_cfg.simulation.id,
         model_type=ctx.model_type,
         population=ctx.population,
         tracker=tracker,
@@ -98,7 +98,7 @@ def main(cfg: DictConfig) -> None:
         log_dir=ctx.log_dir,
         chkpt_dir=ctx.chkpt_dir,
         process_config=ctx.process_config,
-        tag=f"{run_cfg.case.id}:{tracker.run_name or ctx.model_type}",
+        tag=f"{run_cfg.simulation.id}:{tracker.run_name or ctx.model_type}",
     )
 
     try:

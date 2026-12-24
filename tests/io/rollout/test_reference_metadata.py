@@ -23,7 +23,7 @@ from neurde.runtime.hydra.simulate_save_config import simulate_save_config
 def test_reference_rollout_attrs_include_boundary_conditions() -> None:
     attrs = reference_rollout_attrs(
         {
-            "case": {
+            "simulation": {
                 "id": "Re-50k",
                 "group": "hit",
                 "boundary_conditions": {"Periodic": {"axes": ["x", "y", "z"]}},
@@ -38,7 +38,7 @@ def test_reference_rollout_attrs_include_boundary_conditions() -> None:
 def _sod_reference_cfg() -> dict[str, Any]:
     """The save config a sod simulate writes beside its rollout."""
     return simulate_save_config(
-        compose_run_config(["case=sod/default", "task=simulate"])
+        compose_run_config(["sim=sod/default", "task=simulate"])
     )
 
 

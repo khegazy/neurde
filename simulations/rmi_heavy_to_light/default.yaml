@@ -1,7 +1,7 @@
 # @package _global_
 # The finite-volume solver RMI (heavy-to-light) — 2D.
 #
-# Run: python -m neurde.apps.simulate case=rmi_heavy_to_light/default
+# Run: python -m neurde.apps.simulate sim=rmi_heavy_to_light/default
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids

@@ -91,7 +91,7 @@ defaults:
 ```
 
 ```bash
-python -m neurde.apps.simulate case=sod/mine
+python -m neurde.apps.simulate sim=sod/mine
 ```
 
 The copy keeps `id: default`. The `initialize.py` of `sod` registers its initial state under the case

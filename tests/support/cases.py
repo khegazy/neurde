@@ -176,7 +176,7 @@ def _default_model(case: str, task: str) -> str:
     if task == "train_collision":
         return "entropic_mlp"
     physics = compose_cfg(
-        [f"case={case}", "task=simulate", *_derived_grid_override(case)]
+        [f"sim={case}", "task=simulate", *_derived_grid_override(case)]
     ).physics.type
     return {
         "compressible_fluids": "learned_closure_mlp_g",
@@ -193,7 +193,7 @@ def _derived_grid_override(case: str) -> tuple[str, ...]:
     for one is derived once per process into a temporary directory the process removes
     on exit.
     """
-    marker = compose_cfg([f"case={case}", "task=optimize_grid", *CPU_OVERRIDES])
+    marker = compose_cfg([f"sim={case}", "task=optimize_grid", *CPU_OVERRIDES])
     if MARKER_KEY not in marker:
         return ()
     from tests.support.optimal_grid import derive_optimal_grid_file
@@ -252,7 +252,7 @@ def compose_case(
         )
     return compose_run_config(
         [
-            f"data=[{','.join(data)}]" if data else f"case={case}",
+            f"data=[{','.join(data)}]" if data else f"sim={case}",
             f"task={task}",
             *CPU_OVERRIDES,
             *_derived_grid_override(case),
@@ -284,14 +284,14 @@ def learned_closure(run_cfg: NeurdeRunConfig, label: str) -> LearnedClosure:
 
 def parameters_of[T: BaseParameters](run_cfg: NeurdeRunConfig, kind: type[T]) -> T:
     """The authored physics parameters of a run, as the *kind* its physics states."""
-    parameters = run_cfg.case.physics.parameters
+    parameters = run_cfg.simulation.physics.parameters
     assert isinstance(parameters, kind)
     return parameters
 
 
 def solver_config_of[T: SolverConfigBase](run_cfg: NeurdeRunConfig, kind: type[T]) -> T:
     """The solver block of a run, as the *kind* its ``solver.type`` names."""
-    solver = run_cfg.case.solver
+    solver = run_cfg.simulation.solver
     assert isinstance(solver, kind), (
         f"solver.type={solver.type!r} is not a {kind.__name__}"
     )
@@ -320,7 +320,7 @@ def compose_case_cfg(
     the case, the marker keys) with the typed run built from it.
     """
     problem = (
-        training_data(case, overrides) if task.startswith("train") else [f"case={case}"]
+        training_data(case, overrides) if task.startswith("train") else [f"sim={case}"]
     )
     return compose_cfg(
         [
@@ -368,7 +368,7 @@ def compose_synthetic_learned_closure(*extra: str) -> NeurdeRunConfig:
 
 def minimal_physics_config() -> PhysicsConfig:
     """`testing/minimal`'s physics, as the composed case holds it."""
-    return compose_case("testing/minimal").case.physics
+    return compose_case("testing/minimal").simulation.physics
 
 
 def physics_config(type_name: str, **sections: Any) -> dict[str, Any]:
@@ -427,8 +427,8 @@ def apply_si_gauge(
     time: float = SI_TIME,
 ) -> None:
     """SI discretization + unit system for gauge/resolution sweeps."""
-    run_cfg.case.discretization.spatial.set_resolution(length)
-    run_cfg.case.discretization.temporal.set_resolution(time)
+    run_cfg.simulation.discretization.spatial.set_resolution(length)
+    run_cfg.simulation.discretization.temporal.set_resolution(time)
     apply_unit_system(run_cfg, system="SI", density=density, temperature=temperature)
 
 
@@ -454,8 +454,8 @@ def convert_sod_to_physical(
         dim,
     )
     sp = parameters_of(run_cfg, CompressibleFluidsParameters)
-    run_cfg.case.initial_conditions = riemann_in_units(
-        run_cfg.case.initial_conditions, sf
+    run_cfg.simulation.initial_conditions = riemann_in_units(
+        run_cfg.simulation.initial_conditions, sf
     )
     sp.dynamic_viscosity = present(sp.dynamic_viscosity) * sf["dynamic_viscosity"]
     sp.R_specific = 1.0 * sf["R_specific"]
@@ -478,13 +478,13 @@ def apply_lattice_gauge(
     temperature: float | None = None,
     **extra_scales: float,
 ) -> None:
-    """Set ``run_cfg.case.units`` to a validated lattice gauge (simulate path)."""
+    """Set ``run_cfg.simulation.units`` to a validated lattice gauge (simulate path)."""
     scales: dict[str, float] = dict(extra_scales)
     if density is not None:
         scales["density"] = density
     if temperature is not None:
         scales["temperature"] = temperature
-    run_cfg.case.units = UnitsConfig.model_validate(
+    run_cfg.simulation.units = UnitsConfig.model_validate(
         {"system": "lattice", "characteristic_scales": scales}
     )
 
@@ -497,14 +497,14 @@ def apply_unit_system(
     temperature: float = 1.0,
 ) -> None:
     """
-    Set ``run_cfg.case.units`` to a validated physical unit system (simulate path).
+    Set ``run_cfg.simulation.units`` to a validated physical unit system (simulate path).
 
     ``density``/``temperature`` are the free-gauge characteristic scales expressed
     in ``system`` units; length/time scales stay pinned to the discretization
     resolution. Temperature is not a free gauge for EOS physics (they derive
     their own scale) — leave it at the default 1.0 unless the physics has no EOS.
     """
-    run_cfg.case.units = UnitsConfig.model_validate(
+    run_cfg.simulation.units = UnitsConfig.model_validate(
         {
             "system": system,
             "characteristic_scales": {"density": density, "temperature": temperature},
@@ -538,17 +538,19 @@ def apply_periodic_box(
     streams on an integer lattice (a permutation): the cases that shrink a composed run
     to ask what a closed domain preserves, or how a wave decays in one.
     """
-    set_spatial_grid(run_cfg.case.discretization, list(grid))
-    run_cfg.case.discretization.temporal.set_steps(steps)
-    run_cfg.case.lattice.shifts = [0.0] * len(grid)
-    run_cfg.case.boundary_conditions = periodic_everywhere(len(grid))
+    set_spatial_grid(run_cfg.simulation.discretization, list(grid))
+    run_cfg.simulation.discretization.temporal.set_steps(steps)
+    run_cfg.simulation.lattice.shifts = [0.0] * len(grid)
+    run_cfg.simulation.boundary_conditions = periodic_everywhere(len(grid))
 
 
 def multipole_sources(run_cfg: NeurdeRunConfig) -> list[MultipoleSourceConfig]:
     """The sources of *run_cfg*'s ``multipole_sources`` forcing term, editable in place."""
-    forcing = run_cfg.case.physics.forcing_term
+    forcing = run_cfg.simulation.physics.forcing_term
     if not isinstance(forcing, MultipoleSourcesForcingTermConfig):
-        raise TypeError(f"{run_cfg.case.id} has no multipole_sources forcing term")
+        raise TypeError(
+            f"{run_cfg.simulation.id} has no multipole_sources forcing term"
+        )
     return forcing.sources
 
 
@@ -567,7 +569,7 @@ def set_multipole_sources(
     if control is not None:
         replaced = (
             []
-            if run_cfg.case.physics.forcing_term is None
+            if run_cfg.simulation.physics.forcing_term is None
             else multipole_sources(run_cfg)
         )
         generated = {
@@ -587,7 +589,7 @@ def set_multipole_sources(
                 },
             }
         )
-    run_cfg.case.physics = run_cfg.case.physics.model_copy(
+    run_cfg.simulation.physics = run_cfg.simulation.physics.model_copy(
         update={
             "forcing_term": None
             if sources is None
@@ -611,7 +613,9 @@ def with_case_update(run_cfg: NeurdeRunConfig, **changes: object) -> NeurdeRunCo
     replace what the validator under test must reject. *changes* are ``case`` fields
     by name (``physics=``, ``lattice=``, ``discretization=``).
     """
-    return run_cfg.model_copy(update={"case": run_cfg.case.model_copy(update=changes)})
+    return run_cfg.model_copy(
+        update={"simulation": run_cfg.simulation.model_copy(update=changes)}
+    )
 
 
 def compose_resumed(
@@ -664,7 +668,7 @@ def riemann_in_units(
 
 def load_case_initialize(run_cfg: NeurdeRunConfig) -> InitializeFn:
     return load_initialize(
-        load_group_module(case_group(str(run_cfg.case_path)), "initialize")
+        load_group_module(case_group(str(run_cfg.simulation_name)), "initialize")
     )
 
 
@@ -677,7 +681,7 @@ def periodic_everywhere(dimension: int) -> BoundaryConditions:
 
 def periodic_axis_names(run_cfg: NeurdeRunConfig) -> list[str]:
     """The names of the axes the case wraps around."""
-    periodic = run_cfg.case.boundary_conditions.Periodic
+    periodic = run_cfg.simulation.boundary_conditions.Periodic
     return [] if periodic is None else list(periodic.axes)
 
 

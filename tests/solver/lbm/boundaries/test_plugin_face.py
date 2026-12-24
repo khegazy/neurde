@@ -167,7 +167,10 @@ def test_a_face_that_a_project_registers_runs_in_an_lbm_case() -> None:
     solver = fresh_solver_for(OPEN_X_CASE, *overrides)
 
     taken = steps_from_case_initialize(
-        solver, run_cfg, resolve_discretization(run_cfg.case.discretization), steps=5
+        solver,
+        run_cfg,
+        resolve_discretization(run_cfg.simulation.discretization),
+        steps=5,
     )
 
     assert taken == 5

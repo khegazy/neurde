@@ -22,12 +22,12 @@ They are the `subgrid` block of the case (`SubgridConfig`,
 `neurde/config/components/subgrid.py`). A case states any of them or none.
 
 ```bash
-python -m neurde.apps.simulate case=<group>/<case> \
+python -m neurde.apps.simulate sim=<group>/<case> \
   +subgrid/eddy@subgrid.eddy=wale ++subgrid.eddy.constant=0.5 \
   ++subgrid.effective='{type: bruggeman, exponent: 0.5}' \
   ++porous_medium='{value: 0.6}'
 
-python -m neurde.apps.simulate case=sod/default \
+python -m neurde.apps.simulate sim=sod/default \
   +subgrid/shock@subgrid.shock=pressure_sensor
 ```
 

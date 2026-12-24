@@ -332,7 +332,7 @@ class FiniteVolumeSolver(KineticSolver, SpatialDerivativeHost):
         logger: NeurdeProcessLog,
         site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
-        case = run_cfg.case
+        case = run_cfg.simulation
         config = case.solver
         if not isinstance(config, FiniteVolumeSolverConfig):
             raise TypeError(
@@ -1718,7 +1718,7 @@ class FiniteVolumeSolver(KineticSolver, SpatialDerivativeHost):
         """
         fine = refined_run(run_cfg, patch, counted_in_cells=False)
         face = {"low": {"type": "neuman"}, "high": {"type": "neuman"}}
-        fine.case.boundary_conditions = BoundaryConditions.model_validate(
+        fine.simulation.boundary_conditions = BoundaryConditions.model_validate(
             {name: face for name in SPATIAL_AXIS_NAMES[: patch.dim]}
         )
         return fine

@@ -12,7 +12,7 @@
 # (docs/notes/research/compressible_hit_stability_window.md). The product form has a
 # narrower window: it keeps the run to a turbulent Mach number of about 0.4 at T0 = 0.2.
 #
-# Run: python -m neurde.apps.simulate case=homogeneous_isotropic_turbulence/compressible_decay_2d
+# Run: python -m neurde.apps.simulate sim=homogeneous_isotropic_turbulence/compressible_decay_2d
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise

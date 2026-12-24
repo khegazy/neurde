@@ -127,7 +127,7 @@ def test_an_accepted_step_goes_through_its_stages_in_order(
     case: str, stages: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_cfg = compose_case(case)
-    discretization = resolve_discretization(run_cfg.case.discretization)
+    discretization = resolve_discretization(run_cfg.simulation.discretization)
     solver = fresh_solver_for(case)
     monkeypatch.setenv(NVTX_ENV, "1")
     calls = nvtx_calls(monkeypatch)

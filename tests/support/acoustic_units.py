@@ -326,13 +326,13 @@ def acoustic_run(problem: AcousticProblem, anchor: Anchor = LATTICE) -> NeurdeRu
             *problem.kernel,
         ],
     )
-    present(run_cfg.case.equilibrium_closure)["F"] = PolynomialClosure(
+    present(run_cfg.simulation.equilibrium_closure)["F"] = PolynomialClosure(
         type="polynomial"
     )
     if anchor.system == "lattice":
-        run_cfg.case.units = UnitsConfig.model_validate({"system": "lattice"})
+        run_cfg.simulation.units = UnitsConfig.model_validate({"system": "lattice"})
     else:
-        run_cfg.case.units = UnitsConfig.model_validate(
+        run_cfg.simulation.units = UnitsConfig.model_validate(
             {
                 "system": anchor.system,
                 "characteristic_scales": {"density": anchor.density},
@@ -391,7 +391,7 @@ def acoustic_run(problem: AcousticProblem, anchor: Anchor = LATTICE) -> NeurdeRu
         ],
     )
     if problem.boundary == "sponge":
-        run_cfg.case.boundary_conditions = BoundaryConditions.model_validate(
+        run_cfg.simulation.boundary_conditions = BoundaryConditions.model_validate(
             {axis: {"low": SPONGE, "high": SPONGE} for axis in ("x", "y")}
         )
     return run_cfg

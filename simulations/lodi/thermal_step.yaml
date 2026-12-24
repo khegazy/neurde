@@ -12,7 +12,7 @@
 # Ref: [@Klass2024]
 #
 # Run:
-#   python -m neurde.apps.simulate case=lodi/thermal_step
+#   python -m neurde.apps.simulate sim=lodi/thermal_step
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise

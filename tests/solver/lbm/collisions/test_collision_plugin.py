@@ -76,7 +76,7 @@ def named(*fields: str) -> list[str]:
 def test_a_collision_that_a_project_registers_is_what_a_case_names() -> None:
     run_cfg = compose_case(CASE, named())
 
-    collision = narrow(run_cfg.case.collision, ScaledBGKConfig)
+    collision = narrow(run_cfg.simulation.collision, ScaledBGKConfig)
     assert collision.factor == FACTOR
     assert '"factor":0.5' in collision.model_dump_json()
 

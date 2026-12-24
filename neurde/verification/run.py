@@ -72,7 +72,7 @@ def run_verification(
             f"run_verification requires task.name='verify', got {task.name!r}"
         )
     log = logger or NeurdeProcessLog("neurde.verify")
-    _verify_fn, verify_module = load_verify(run_cfg.case_path)
+    _verify_fn, verify_module = load_verify(run_cfg.simulation_name)
     compile_flag = run_cfg.launch.compile if compile is None else compile
     solver, artifacts = in_process_rollout(
         run_cfg,
@@ -84,14 +84,14 @@ def run_verification(
     run_dir = run_cfg.paths.run_dir
     if run_dir:
         artifacts["run_dir"] = str(run_dir)
-    artifacts["case_id"] = run_cfg.case.id
+    artifacts["case_id"] = run_cfg.simulation.id
     from neurde.context.dimension import physics_dimension_from_case
 
     report = run_case_verify(
-        run_cfg.case_path,
+        run_cfg.simulation_name,
         kinetic_solver_of(solver),
         {"gates": dict(task.gates)} if task.gates else {},
-        dim=physics_dimension_from_case(run_cfg.case),
+        dim=physics_dimension_from_case(run_cfg.simulation),
         artifacts=artifacts,
     )
 

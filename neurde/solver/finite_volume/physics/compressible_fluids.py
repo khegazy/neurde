@@ -213,13 +213,13 @@ class FiniteVolumeCompressibleFluids(
             ValueError: If the run has no ``dynamic_viscosity`` and the freestream hold cannot
                 supply the viscosity.
         """
-        parameters = run_cfg.case.physics.parameters
+        parameters = run_cfg.simulation.physics.parameters
         if not isinstance(parameters, CompressibleFluidsParameters):
             raise ValueError(
                 "finite-volume solver requires physics.parameters with specific_heat_ratio and "
-                f"prandtl (case id={run_cfg.case.id!r})."
+                f"prandtl (case id={run_cfg.simulation.id!r})."
             )
-        case_id = run_cfg.case.id
+        case_id = run_cfg.simulation.id
         if parameters.prandtl is None:
             raise ValueError(
                 f"finite-volume solver requires physics.parameters.prandtl (case id={case_id!r})."

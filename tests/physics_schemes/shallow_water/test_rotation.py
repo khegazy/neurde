@@ -44,7 +44,7 @@ def lbm_final(case: str, steps: int) -> tuple[dict[str, torch.Tensor], float]:
     solver = fresh_solver_for(case)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            kinetic_solver_of(solver), run_cfg, run_cfg.case.discretization
+            kinetic_solver_of(solver), run_cfg, run_cfg.simulation.discretization
         )
         out = solver(
             initial.fields,
@@ -71,7 +71,7 @@ def finite_volume_final(
     solver = build_finite_volume(run_cfg)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            finite_volume_solver(solver), run_cfg, run_cfg.case.discretization
+            finite_volume_solver(solver), run_cfg, run_cfg.simulation.discretization
         )
         out: Fields = solver(
             initial.fields,
@@ -213,7 +213,7 @@ def test_the_speed_of_a_turning_current_does_not_depend_on_the_collision_regime(
     solver = build_finite_volume(run_cfg)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            finite_volume_solver(solver), run_cfg, run_cfg.case.discretization
+            finite_volume_solver(solver), run_cfg, run_cfg.simulation.discretization
         )
         out = solver(
             initial.fields,

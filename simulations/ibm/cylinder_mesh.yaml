@@ -14,7 +14,7 @@
 # returns is shared by the whole shell, so the density at the poles runs away (stops at
 # step 14 to 211, at every shift). See docs/lattice-boltzmann/continuum-ibm.qmd.
 #
-# Run: python -m neurde.apps.simulate case=ibm/cylinder_mesh
+# Run: python -m neurde.apps.simulate sim=ibm/cylinder_mesh
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise

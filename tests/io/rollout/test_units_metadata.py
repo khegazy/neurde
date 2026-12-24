@@ -70,11 +70,11 @@ LENGTH_RES, TIME_RES, DENSITY_GAUGE = 2.0, 0.5, 4.0
 def imperial_sod() -> NeurdeRunConfig:
     """Sod on a tiny strip, under the custom imperial system with no gas constant."""
     run_cfg = compose_case(CASE_SOD_SUBSONIC)
-    set_spatial_grid(run_cfg.case.discretization, [8, 5])
-    run_cfg.case.discretization.temporal.set_steps(2)
-    run_cfg.case.discretization.spatial.set_resolution(LENGTH_RES)
-    run_cfg.case.discretization.temporal.set_resolution(TIME_RES)
-    run_cfg.case.units = UnitsConfig.model_validate(
+    set_spatial_grid(run_cfg.simulation.discretization, [8, 5])
+    run_cfg.simulation.discretization.temporal.set_steps(2)
+    run_cfg.simulation.discretization.spatial.set_resolution(LENGTH_RES)
+    run_cfg.simulation.discretization.temporal.set_resolution(TIME_RES)
+    run_cfg.simulation.units = UnitsConfig.model_validate(
         {
             "system": "custom",
             "fundamental_units": dict(IMPERIAL),
@@ -94,7 +94,7 @@ def imperial_solver(imperial_sod: NeurdeRunConfig) -> BaseSolver:
 def imperial_file(
     tmp_path: Path, imperial_sod: NeurdeRunConfig, imperial_solver: BaseSolver
 ) -> Path:
-    discretization = resolve_discretization(imperial_sod.case.discretization)
+    discretization = resolve_discretization(imperial_sod.simulation.discretization)
     return write_units_rollout(tmp_path, imperial_solver, discretization)
 
 
@@ -245,8 +245,8 @@ def unitless_sod() -> NeurdeRunConfig:
         CASE_SOD_SUBSONIC,
         ["units=none", "physics.parameters.R_specific=1.0"],
     )
-    set_spatial_grid(run_cfg.case.discretization, [8, 5])
-    run_cfg.case.discretization.temporal.set_steps(2)
+    set_spatial_grid(run_cfg.simulation.discretization, [8, 5])
+    run_cfg.simulation.discretization.temporal.set_steps(2)
     return run_cfg
 
 

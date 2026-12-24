@@ -64,7 +64,7 @@ def test_a_surrogates_file_describes_no_lattice_physics_or_obstacles_though_it_b
         run_cfg,
         process_config=single_process_config(device=torch.device("cpu")),
         logger=NeurdeProcessLog.null("tests.solver.host"),
-        discretization=run_cfg.case.discretization,
+        discretization=run_cfg.simulation.discretization,
     )
 
     geometry = solver.recording_geometry()

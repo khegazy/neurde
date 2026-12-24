@@ -168,7 +168,7 @@ def quiescent_cylinder_solver(
     """
     cell = present(
         resolve_discretization(
-            compose_case(QUIESCENT_BOX).case.discretization
+            compose_case(QUIESCENT_BOX).simulation.discretization
         ).spatial.resolution
     )
     centre = grid // 2 * cell

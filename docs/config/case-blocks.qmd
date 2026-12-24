@@ -30,7 +30,7 @@ refinement:
 ```
 
 ```bash
-python -m neurde.apps.simulate case=testing/minimal_weakly \
+python -m neurde.apps.simulate sim=testing/minimal_weakly \
   '++refinement={lo: [4, 0], hi: [12, 16], ratio: 2}' \
   ++discretization.spatial.grid=[16,16]
 ```
@@ -55,7 +55,7 @@ from it. The details of each family are in
 - **The dataset key** moves with the block (the identity hashes `refinement` with the grid). A run without
   the block keeps its key.
 - **Refused up front:** a decomposed domain, obstacles, a porous medium, a forcing term and runtime control.
-  Also refused is a coarse grid that the run does not state. The config refuses all of these when it is built (`CaseConfig` and `SolverRunConfig`). The hierarchies refuse the rest. The lattice Boltzmann solver refuses a box that is not a slab. The finite-volume solver refuses a patch that touches an edge of a periodic axis. The hierarchies also refuse a vector population.
+  Also refused is a coarse grid that the run does not state. The config refuses all of these when it is built (`SimulationConfig` and `SolverRunConfig`). The hierarchies refuse the rest. The lattice Boltzmann solver refuses a box that is not a slab. The finite-volume solver refuses a patch that touches an edge of a periodic axis. The hierarchies also refuse a vector population.
 
 ## Boundary conditions
 
@@ -151,7 +151,7 @@ Initial-condition (IC) modules live at the **group level**, not per case: `simul
 
 ### Resolution
 
-`load_group_module(case_group(case_path), "initialize")` (`neurde.config.project`) maps a case path to the group `initialize.py`:
+`load_group_module(case_group(simulation_name), "initialize")` (`neurde.config.project`) maps a case path to the group `initialize.py`:
 
 - `acoustic/mvp` → group `"acoustic"` → `simulations/acoustic/initialize.py`
 - `sod/default` → `simulations/sod/initialize.py` (the initializer registered for `default`)
@@ -190,7 +190,7 @@ Both LBM and the finite-volume solver hooks receive a single typed
 ```python
 from neurde.api.initialization import InitializeContext
 
-ctx = InitializeContext.from_run(run_cfg, run_cfg.case.discretization)
+ctx = InitializeContext.from_run(run_cfg, run_cfg.simulation.discretization)
 fields = initialize(solver, ctx)
 ```
 

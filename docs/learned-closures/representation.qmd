@@ -213,7 +213,7 @@ reach it within this budget.
 The data take 20 s on a GPU and 8 GB. Delete them afterwards:
 
 ```bash
-python -m neurde.apps.simulate case=homogeneous_isotropic_turbulence/Re-50k_Ma-1en1 \
+python -m neurde.apps.simulate sim=homogeneous_isotropic_turbulence/Re-50k_Ma-1en1 \
   launch.device=cuda discretization.temporal.grid=2500
 ```
 

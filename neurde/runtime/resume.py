@@ -174,9 +174,9 @@ DEFAULT_TRAIN_POLICY = ResumePolicy(
         {
             "runtime_logging",
             "launch.tracker",
-            "case.boundary_conditions",
-            "case.simulation_subdir",
-            "case.obstacles",
+            "simulation.boundary_conditions",
+            "simulation.simulation_subdir",
+            "simulation.obstacles",
         }
     ),
     allowed=frozenset(

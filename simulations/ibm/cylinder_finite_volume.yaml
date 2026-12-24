@@ -11,7 +11,7 @@
 # policy instead.
 #
 # Run (short smoke):
-#   python -m neurde.apps.simulate case=ibm/cylinder_finite_volume \
+#   python -m neurde.apps.simulate sim=ibm/cylinder_finite_volume \
 #     ++discretization.temporal.grid=80 launch.device=cuda
 defaults:
   - /solver: finite_volume_dugks

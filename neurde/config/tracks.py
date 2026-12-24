@@ -246,7 +246,7 @@ def library_kinds() -> Mapping[str, TrackKind]:
     return _LIBRARY
 
 
-def _group_kinds(case_path: str) -> dict[str, TrackKind]:
+def _group_kinds(simulation_name: str) -> dict[str, TrackKind]:
     """
     Return the ``track_<name>`` functions of the case group of a case.
 
@@ -254,7 +254,7 @@ def _group_kinds(case_path: str) -> dict[str, TrackKind]:
     case's ``type: ricker`` would otherwise mean different things in different groups.
 
     Args:
-        case_path: The case, as ``<group>/<case>``.
+        simulation_name: The case, as ``<group>/<case>``.
 
     Returns:
         The kinds that the ``initialize.py`` of the group defines, by type name. The
@@ -265,10 +265,10 @@ def _group_kinds(case_path: str) -> dict[str, TrackKind]:
     """
     from neurde.config.project import case_group, load_group_module
 
-    if "/" not in case_path:
+    if "/" not in simulation_name:
         return {}
     try:
-        module = load_group_module(case_group(case_path), "initialize")
+        module = load_group_module(case_group(simulation_name), "initialize")
     except FileNotFoundError:
         return {}
     library = library_kinds()
@@ -286,7 +286,9 @@ def _group_kinds(case_path: str) -> dict[str, TrackKind]:
     return kinds
 
 
-def resolve_track_kinds(types: Iterable[str], case_path: str) -> dict[str, TrackKind]:
+def resolve_track_kinds(
+    types: Iterable[str], simulation_name: str
+) -> dict[str, TrackKind]:
     """
     Resolve the track kind of each type that a case names.
 
@@ -295,7 +297,7 @@ def resolve_track_kinds(types: Iterable[str], case_path: str) -> dict[str, Track
 
     Args:
         types: The type names that the case uses.
-        case_path: The case, as ``<group>/<case>``.
+        simulation_name: The case, as ``<group>/<case>``.
 
     Returns:
         The kind of each type, by type name.
@@ -308,13 +310,13 @@ def resolve_track_kinds(types: Iterable[str], case_path: str) -> dict[str, Track
     kinds = {name: library[name] for name in wanted if name in library}
     missing = wanted - set(kinds)
     if missing:
-        group = _group_kinds(case_path)
+        group = _group_kinds(simulation_name)
         kinds.update({name: group[name] for name in missing if name in group})
         unknown = sorted(missing - set(kinds))
         if unknown:
             raise ValueError(
                 f"unknown track {'type' if len(unknown) == 1 else 'types'} {unknown}; the library has "
-                f"{sorted(library)}, and {case_path!r}'s group defines "
+                f"{sorted(library)}, and {simulation_name!r}'s group defines "
                 f"{sorted(group)} (as `{GROUP_PREFIX}<type>` in its "
                 "initialize.py)"
             )
@@ -322,14 +324,14 @@ def resolve_track_kinds(types: Iterable[str], case_path: str) -> dict[str, Track
 
 
 def control_track_kinds(
-    control: RuntimeControlConfig | None, case_path: str
+    control: RuntimeControlConfig | None, simulation_name: str
 ) -> dict[str, TrackKind]:
     """
     Resolve the track types that a control block names.
 
     Args:
         control: The runtime control block, or ``None``.
-        case_path: The case, as ``<group>/<case>``, whose group can define types.
+        simulation_name: The case, as ``<group>/<case>``, whose group can define types.
 
     Returns:
         The kind of each type, by type name. The dict is empty when ``control`` is
@@ -337,7 +339,9 @@ def control_track_kinds(
     """
     if control is None:
         return {}
-    return resolve_track_kinds({t.type for t in control.tracks.values()}, case_path)
+    return resolve_track_kinds(
+        {t.type for t in control.tracks.values()}, simulation_name
+    )
 
 
 def source_digest(source: str) -> str:
@@ -370,7 +374,7 @@ def source_digest(source: str) -> str:
 
 
 def group_digests(
-    control: RuntimeControlConfig | None, case_path: str
+    control: RuntimeControlConfig | None, simulation_name: str
 ) -> dict[str, str]:
     """
     Fingerprint the group functions that the tracks of a control block name.
@@ -380,14 +384,14 @@ def group_digests(
 
     Args:
         control: The runtime control block, or ``None``.
-        case_path: The case, as ``<group>/<case>``, whose group defines the functions.
+        simulation_name: The case, as ``<group>/<case>``, whose group defines the functions.
 
     Returns:
         The digest of each group function, by type name.
     """
     return {
         name: source_digest(inspect.getsource(kind.function))
-        for name, kind in sorted(control_track_kinds(control, case_path).items())
+        for name, kind in sorted(control_track_kinds(control, simulation_name).items())
         if kind.origin == "group"
     }
 

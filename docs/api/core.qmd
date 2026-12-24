@@ -434,7 +434,7 @@ step one. An `Identity` hashes the same case by concern, without building anythi
 import neurde
 from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -451,7 +451,7 @@ from neurde.api.solvers import FiniteVolumeSolverConfig
 
 
 def make_run(cfl):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="core_guide",
         group=None,
         units="lattice",
@@ -472,7 +472,7 @@ def make_run(cfl):
             x=AxisFaces(low=NeumanFace(), high=NeumanFace())
         ),
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 run_cfg = make_run(0.2)

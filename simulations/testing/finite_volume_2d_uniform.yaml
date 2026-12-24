@@ -6,7 +6,7 @@
 # sees one mechanism at a time. The 16x16 box is the smallest grid on which a
 # two-axis face pass and a D2Q16 stencil are both exercised.
 #
-# Run: python -m neurde.apps.simulate case=testing/finite_volume_2d_uniform
+# Run: python -m neurde.apps.simulate sim=testing/finite_volume_2d_uniform
 
 defaults:
   - /solver: finite_volume_dugks

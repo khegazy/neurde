@@ -8,7 +8,7 @@
 # k_r = Da·α/W = 4.8·0.08/72 ≈ 0.005333. Cold IC so T evolves visibly.
 #
 # Run:
-#   python -m neurde.apps.simulate case=li/robin_da4p8
+#   python -m neurde.apps.simulate sim=li/robin_da4p8
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise

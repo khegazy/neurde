@@ -238,7 +238,7 @@ class EntropicDEQFamily(ScalingFamily[DeqScalePoint]):
         self,
         point: DeqScalePoint,
         *,
-        case: str,
+        sim: str,
         model: str,
         task: str,
         population: str,
@@ -250,7 +250,7 @@ class EntropicDEQFamily(ScalingFamily[DeqScalePoint]):
 
         Args:
             point: The point.
-            case: The case, as ``<group>/<case>``.
+            sim: The case, as ``<group>/<case>``.
             model: The model file.
             task: The training task.
             population: Unused. Only the learned closure family reads it.
@@ -263,7 +263,7 @@ class EntropicDEQFamily(ScalingFamily[DeqScalePoint]):
         """
         del population  # learned-closure-only
         overrides = [
-            f"case={case}",
+            f"sim={sim}",
             f"model={model}",
             f"task={task}",
             render_override(LAYERS_PREFIX, list(point.layer_widths)),

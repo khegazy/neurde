@@ -28,7 +28,7 @@ def _spec(tmp_path: Path) -> Path:
         yaml.safe_dump(
             {
                 "name": "unit",
-                "case": "testing/minimal",
+                "sim": "testing/minimal",
                 "task": "simulate",
                 "fixed_overrides": ["io.save_results=false"],
                 "axes": [{"discretization.temporal.grid": [3, 5]}],
@@ -47,7 +47,7 @@ def test_the_simulate_template_launches_one_simulation_per_point(
         [
             str(REPO / "campaigns/grid/simulate.yaml"),
             "--dry-run",
-            "case=testing/minimal",
+            "sim=testing/minimal",
         ]
     )
     lines = capsys.readouterr().out.strip().splitlines()
@@ -66,7 +66,7 @@ def test_the_simulate_template_launches_one_simulation_per_point(
             command[command.index("neurde.apps.simulate") + 1 :]
         )
         assert run_cfg.task.name == "simulate"
-        assert run_cfg.case_path == "testing/minimal"
+        assert run_cfg.simulation_name == "testing/minimal"
 
 
 def test_a_run_launches_the_points_that_have_not_run_and_not_the_others(
@@ -115,7 +115,7 @@ def test_the_command_line_sets_the_case_and_adds_fixed_overrides(
         [
             str(spec),
             "--dry-run",
-            "case=testing/minimal",
+            "sim=testing/minimal",
             "launch.device=cpu",
             "launch=local",
         ]
@@ -186,14 +186,14 @@ def _pipeline_spec(tmp_path: Path) -> Path:
                         "name": "data",
                         "task": "simulate",
                         "axes": [
-                            {"case": ["testing/minimal", "testing/minimal_weakly"]}
+                            {"sim": ["testing/minimal", "testing/minimal_weakly"]}
                         ],
                     },
                     {
                         "name": "train",
                         "task": "simulate",
                         "axes": [
-                            {"case": ["testing/minimal", "testing/minimal_weakly"]}
+                            {"sim": ["testing/minimal", "testing/minimal_weakly"]}
                         ],
                         "after": [{"stage": "data", "link": "weights.solver"}],
                     },
@@ -215,11 +215,11 @@ def test_a_pipeline_dry_run_summarises_each_stage_then_prints_every_command(
         "train: 2 points: 0 complete, 0 failed, 0 submitted, 2 pending",
     ]
     commands = [shlex.split(line) for line in lines[2:]]
-    assert [next(x for x in c if x.startswith("case=")) for c in commands] == [
-        "case=testing/minimal",
-        "case=testing/minimal_weakly",
-        "case=testing/minimal",
-        "case=testing/minimal_weakly",
+    assert [next(x for x in c if x.startswith("sim=")) for c in commands] == [
+        "sim=testing/minimal",
+        "sim=testing/minimal_weakly",
+        "sim=testing/minimal",
+        "sim=testing/minimal_weakly",
     ]
     assert not (tmp_path / "runs").exists()
 
@@ -243,7 +243,7 @@ def test_a_pipeline_run_launches_stage_by_stage_and_writes_a_manifest_for_each(
     for stage in ("data", "train"):
         manifest = GridManifest.load(tmp_path / f"runs/pipe/{stage}/manifest.json")
         assert {p.state().value for p in manifest.points} == {"complete"}
-        assert manifest.case is None
+        assert manifest.sim is None
     train = GridManifest.load(tmp_path / "runs/pipe/train/manifest.json")
     assert [p.stage for pt in train.points for p in pt.after] == ["data", "data"]
 

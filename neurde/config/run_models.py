@@ -25,7 +25,6 @@ from pydantic import (
     model_validator,
 )
 
-from neurde.config.case_models import CaseConfig
 from neurde.config.collisions.common.base_collision import (
     CollisionConfigBase,
     LearnedScaleCollision,
@@ -54,6 +53,7 @@ from neurde.config.components.runtime_control import (
 )
 from neurde.config.components.runtime_logging import RuntimeLoggingConfig
 from neurde.config.components.training import SYNTHETIC_DATA_TYPE
+from neurde.config.simulation_models import SimulationConfig
 from neurde.config.task_models import (
     DEPLOY_TASKS,
     TRAIN_TASKS,
@@ -81,7 +81,7 @@ class SolverRunConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # The case: its physics, grid and config-group selections.
-    case: CaseConfig
+    simulation: SimulationConfig
     # The dtype of the physics, the data and the weights, and the mixed precision of
     # learned networks.
     precision: PrecisionConfig = Field(default_factory=PrecisionConfig)
@@ -103,7 +103,7 @@ class SolverRunConfig(BaseModel):
     model: ModelConfig | None = None
     # The simulations of the further entries of ``data``, in their order, which compose
     # fills. ``case`` is that of the first entry.
-    other_simulations: list[CaseConfig] = Field(default_factory=list)
+    other_simulations: list[SimulationConfig] = Field(default_factory=list)
     # Where the learned components of the run start from, by component: ``solver`` (the
     # whole solver, or the surrogate), the population label of a closure, or
     # ``collision``. Each is a checkpoint file or a training run, which compose names by
@@ -124,7 +124,7 @@ class SolverRunConfig(BaseModel):
         Returns:
             The run, with the tracks and bindings of its drivers in ``runtime_control``.
         """
-        forcing = self.case.physics.forcing_term
+        forcing = self.simulation.physics.forcing_term
         sources = (
             [source.model_dump(exclude_none=True) for source in forcing.sources]
             if isinstance(forcing, MultipoleSourcesForcingTermConfig)
@@ -132,7 +132,7 @@ class SolverRunConfig(BaseModel):
         )
         control = collect_source_drivers(
             sources,
-            collect_obstacle_drivers(self.case.obstacles, self.runtime_control),
+            collect_obstacle_drivers(self.simulation.obstacles, self.runtime_control),
         )
         if control is not self.runtime_control:
             self.runtime_control = control
@@ -154,18 +154,18 @@ class SolverRunConfig(BaseModel):
                 is refined, or if a refined case has runtime control.
         """
         if self.domain_decomposition.enabled:
-            if self.case.solver.type == "finite_volume":
+            if self.simulation.solver.type == "finite_volume":
                 raise ValueError(
                     "domain_decomposition.enabled is not supported with "
                     "solver.type=finite_volume: the finite-volume step has no halo exchange "
                     "(FiniteVolumeSolver._single_step_comm)."
                 )
-            if self.case.refinement is not None:
+            if self.simulation.refinement is not None:
                 raise ValueError(
                     "refinement is not supported with domain_decomposition: a "
                     "patch is one block on one rank"
                 )
-        if self.case.refinement is not None and self.runtime_control not in (
+        if self.simulation.refinement is not None and self.runtime_control not in (
             None,
             RuntimeControlConfig(),
         ):
@@ -182,7 +182,9 @@ class SolverRunConfig(BaseModel):
 
         control = self.runtime_control
         if control is not None:
-            tracks = build_tracks(control, control_track_kinds(control, self.case_path))
+            tracks = build_tracks(
+                control, control_track_kinds(control, self.simulation_name)
+            )
             # Each track is kept as its validated form, defaults included. So two
             # spellings of one track (``t0: 0`` and ``t0: 0.0``, a default written out
             # or left off) are one config and hash to one identity.
@@ -207,7 +209,7 @@ class SolverRunConfig(BaseModel):
         control = self.runtime_control
         if control is None:
             return self
-        forcing = self.case.physics.forcing_term
+        forcing = self.simulation.physics.forcing_term
         declared = (
             {s.control_id for s in forcing.sources if s.control_id}
             if isinstance(forcing, MultipoleSourcesForcingTermConfig)
@@ -245,18 +247,18 @@ class SolverRunConfig(BaseModel):
         learned = self.model.collision if self.model else None
         if not isinstance(learned, FullyLearnedCollision) or not self.deploy:
             return self
-        if self.case.solver.type == "finite_volume":
+        if self.simulation.solver.type == "finite_volume":
             raise ValueError(
                 "model.collision replaces the collision of a lattice Boltzmann "
                 "population, and a finite-volume case has none"
             )
-        if self.case.physics.forcing_term is not None:
+        if self.simulation.physics.forcing_term is not None:
             raise ValueError(
                 "a learned collision does not take a forcing term: the force shifts the "
                 "equilibrium the collision relaxes towards, and the network conserves "
                 "the momentum of the populations it is given"
             )
-        subgrid = self.case.subgrid
+        subgrid = self.simulation.subgrid
         if active := [
             name
             for name, closure in (
@@ -293,7 +295,7 @@ class SolverRunConfig(BaseModel):
         learns only ``G`` keeps the numeric ``F`` of the case. A learned closure that
         states no ``reference_equilibrium`` takes the block of the numeric one that it replaces.
         """
-        simulate = dict(self.case.equilibrium_closure or {})
+        simulate = dict(self.simulation.equilibrium_closure or {})
         if not self.deploy:
             return simulate or None
         merged = {
@@ -324,17 +326,17 @@ class SolverRunConfig(BaseModel):
         """
         if self.deploy and self.model is not None and self.model.collision is not None:
             return self.model.collision
-        return self.case.collision
+        return self.simulation.collision
 
     @property
-    def case_path(self) -> str:
+    def simulation_name(self) -> str:
         """
         The case path ``<group>/<case>`` that resolves the group directory.
 
         A case without a group gives its id alone. For example ``acoustic/mvp``.
         """
-        group = self.case.group
-        case_id = self.case.id
+        group = self.simulation.group
+        case_id = self.simulation.id
         if group:
             return f"{group}/{case_id}"
         return case_id
@@ -379,7 +381,7 @@ class NeurdeRunConfig(SolverRunConfig):
         Raises:
             ValueError: If ``refinement`` is set and the task is not ``simulate``.
         """
-        if self.case.refinement is not None and self.task.name != "simulate":
+        if self.simulation.refinement is not None and self.task.name != "simulate":
             raise ValueError(
                 f"refinement refines the grid of a simulation, and {self.task.name} "
                 "reads no patch: take it off the case or run task=simulate"
@@ -402,7 +404,10 @@ class NeurdeRunConfig(SolverRunConfig):
             ValueError: If a training task runs on a finite-volume case, or the model lacks the
                 learned part that the task trains.
         """
-        if self.case.solver.type == "finite_volume" and self.task.name in TRAIN_TASKS:
+        if (
+            self.simulation.solver.type == "finite_volume"
+            and self.task.name in TRAIN_TASKS
+        ):
             raise ValueError(
                 f"{task_label(self.task)} trains a learned closure or collision, and "
                 "a finite-volume case has none: its solver is not learned"
@@ -456,10 +461,10 @@ class NeurdeRunConfig(SolverRunConfig):
         task = self.task
         if len(set(self.data)) != len(self.data):
             raise ValueError(f"data lists a case twice: {self.data}")
-        if not f"{self.data[0]}/".startswith(f"{self.case_path}/"):
+        if not f"{self.data[0]}/".startswith(f"{self.simulation_name}/"):
             raise ValueError(
                 f"data lists the cases a run trains on and its first is the run's case "
-                f"({self.case_path}), not {self.data[0]}"
+                f"({self.simulation_name}), not {self.data[0]}"
             )
         if len(self.data) == 1:
             return self

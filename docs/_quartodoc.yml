@@ -27,7 +27,6 @@ quartodoc:
       desc: The models that a composed case, a task and a run validate into.
       contents:
         - api.config.AssetSpec
-        - api.config.CaseConfig
         - api.config.CharacteristicScalesConfig
         - api.config.DiscretizationConfig
         - api.config.FigureOutputConfig
@@ -50,6 +49,7 @@ quartodoc:
         - api.config.PrecisionConfig
         - api.config.Project
         - api.config.RolloutPlotsConfig
+        - api.config.SimulationConfig
         - api.config.SolverRunConfig
         - api.config.SpatialDiscretizationConfig
         - api.config.Subset

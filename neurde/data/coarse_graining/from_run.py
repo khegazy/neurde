@@ -41,7 +41,7 @@ def _resolve_source_spatial(
     run_cfg: NeurdeRunConfig,
     source_tier: int | str | None,
 ) -> list[int] | None:
-    simulate_grid = run_cfg.case.discretization.spatial.grid
+    simulate_grid = run_cfg.simulation.discretization.spatial.grid
     return spatial_resolution_for_tier(
         source_tier,
         simulate_grid=list(simulate_grid) if simulate_grid is not None else None,
@@ -98,7 +98,7 @@ def resolve_targets_spatial(
     """
     if explicit is not None:
         return list(explicit)
-    case_defaults = run_cfg.case.coarse_grain or {}
+    case_defaults = run_cfg.simulation.coarse_grain or {}
     default_targets = case_defaults.get("targets_spatial")
     if default_targets is not None:
         return [int(x) for x in default_targets]

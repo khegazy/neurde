@@ -40,12 +40,12 @@ def main() -> None:
     the case sets no ``Q``.
 
     Raises:
-        SystemExit: If neither ``data=`` nor ``case=`` is given (status 2), if the task is not a
+        SystemExit: If neither ``data=`` nor ``sim=`` is given (status 2), if the task is not a
             ``train_*`` task, or if the dataset has no ``spatial_resolution``.
     """
     overrides = sys.argv[1:]
     # A training run names its datasets. A synthetic stream names its case.
-    if not any(o.startswith(("data=[", "case=")) for o in overrides):
+    if not any(o.startswith(("data=[", "sim=")) for o in overrides):
         print(
             "Usage: python scripts/estimate_training_flops.py "
             "'data=[<group>/<case>]' model=<model> task=train_component [task.population=G]",
@@ -76,7 +76,7 @@ def main() -> None:
     if model_type == "learned_closure":
         dist = task.population
         learned_closure_cfg = run_cfg.equilibrium_closures[dist].model_dump()
-        q = int(getattr(run_cfg.case.lattice, "Q", 9) or 9)
+        q = int(getattr(run_cfg.simulation.lattice, "Q", 9) or 9)
         fwd, suffix, extras = learned_closure_forward_flops(
             learned_closure_cfg,
             n_spatial_points=n_spatial,
@@ -90,7 +90,7 @@ def main() -> None:
                 "quick estimate supports MLP / learned_equilibrium (mlp, cnn_lambda)."
             )
             return
-        print(f"case={run_cfg.case_path} task={task.name} population={dist}")
+        print(f"sim={run_cfg.simulation_name} task={task.name} population={dist}")
         print(f"spatial_shape={spatial_shape} batch_size={batch_size}")
         print(f"learned_closure_{dist} forward_flops={fwd} ({suffix})")
         if extras:

@@ -154,7 +154,7 @@ def test_a_compiled_step_traces_the_law_once_and_matches_the_eager_run() -> None
         "physics.forcing_term.correlation_time=5.0",
     )
     run_cfg = compose_case(case, overrides)
-    discretization = resolve_discretization(run_cfg.case.discretization)
+    discretization = resolve_discretization(run_cfg.simulation.discretization)
     eager = fresh_solver_for(case, *overrides)
     compiled = fresh_solver_for(case, *overrides)
     solver = kinetic_solver_of(compiled)

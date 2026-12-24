@@ -56,10 +56,10 @@ To add a term, find the code name first. Count the uses of each rival word with 
 
 | Term | Meaning | Do not write | Where the code names it |
 | ---- | ------- | ------------ | ----------------------- |
-| `case` | One physics, grid and set of preset choices, written as `simulations/<group>/<id>.yaml` and chosen with `case=<group>/<id>`. | setup (for a case), experiment | `neurde/config/case_models.py:CaseConfig`, `case=` |
-| `group` | The directory of `simulations/` that holds related cases and their `initialize.py`. | benchmark | `neurde/config/case_models.py:CaseConfig.group`, `neurde/config/project.py:Project` |
+| `case` | One physics, grid and set of preset choices, written as `simulations/<group>/<id>.yaml` and chosen with `sim=<group>/<id>`. | setup (for a case), experiment | `neurde/config/simulation_models.py:SimulationConfig`, `sim=` |
+| `group` | The directory of `simulations/` that holds related cases and their `initialize.py`. | benchmark | `neurde/config/simulation_models.py:SimulationConfig.group`, `neurde/config/project.py:Project` |
 | `NeurdeRunConfig` | The config of one app invocation: the case with the task, the data, the paths, the launch and the plots. | None counted. | `neurde/config/run_models.py:NeurdeRunConfig`, and `SolverRunConfig` for a library |
-| `preset` | One YAML file of a config group under `configs/`, chosen by a `defaults:` entry or a group choice on the command line. | profile (for a sampling preset) | `neurde/config/case_models.py` (module docstring), `configs/` |
+| `preset` | One YAML file of a config group under `configs/`, chosen by a `defaults:` entry or a group choice on the command line. | profile (for a sampling preset) | `neurde/config/simulation_models.py` (module docstring), `configs/` |
 | `recipe` | The loop, the loss and the dataloader of a train or eval task, one file under `configs/task/<task>/`. | None counted. | `recipe=<variant>`, `configs/task/<task>/` |
 | `NeurdeContext` | What a run resolved to, built once: the numeric policy, physics, units, grid, parameters, identity and initial conditions. | None counted. | `neurde/context/context.py:NeurdeContext`, `neurde/context/build.py:build_context` |
 | `Identity` | The content hashes of a run's physics, numerics, generator and runtime control, whose digest `Identity.key` names the run's data. | None counted. | `neurde/context/identity.py:Identity` |

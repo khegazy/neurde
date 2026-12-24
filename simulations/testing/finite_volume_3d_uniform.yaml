@@ -1,7 +1,7 @@
 # @package _global_
 # 3D finite-volume uniform periodic box — compose / manifest smoke.
 #
-# Run: python -m neurde.apps.simulate case=testing/finite_volume_3d_uniform
+# Run: python -m neurde.apps.simulate sim=testing/finite_volume_3d_uniform
 
 defaults:
   - /solver: finite_volume_dugks

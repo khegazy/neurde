@@ -5,7 +5,7 @@
 # round the box, so it is the initial state again (neurde/reference/vortex.py). Smooth, so it
 # measures accuracy and dissipation, not shock capturing. The carrying flow is Mach 1.2.
 #
-# Run: python -m neurde.apps.simulate case=isentropic_vortex/default
+# Run: python -m neurde.apps.simulate sim=isentropic_vortex/default
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids

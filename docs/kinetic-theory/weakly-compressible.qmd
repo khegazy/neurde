@@ -46,7 +46,7 @@ lists what differs from the ideal gas that the solver was written for:
 mode of `minimal_weakly` at $\mathrm{Re} = 10$ ($\mathrm{Ma} = 0.1$, CFL 0.15):
 
 ```bash
-python -m neurde.apps.simulate case=testing/finite_volume_weakly_compressible_2d
+python -m neurde.apps.simulate sim=testing/finite_volume_weakly_compressible_2d
 ```
 
 The amplitude of the mode decays as $e^{-2\nu k^2 t}$. Here $\nu$ is the lattice viscosity of the physics and

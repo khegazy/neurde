@@ -60,7 +60,7 @@ def _mixed(
 
 def test_data_alone_composes_no_case_file() -> None:
     assert rewrite_overrides([f"data=[{RE_1K},{RE_5K}]", "task=train_collision"]) == [
-        "~case",
+        "~sim",
         "++group=testing",
         "++id=minimal_weakly",
         "++no_case_file=[]",
@@ -72,8 +72,8 @@ def test_data_alone_composes_no_case_file() -> None:
 def test_the_case_of_the_run_is_the_record_of_its_dataset(root: Path) -> None:
     run_cfg = _mixed(root, [RE_1K])
 
-    assert run_cfg.case.discretization.spatial.grid == [8, 8]
-    subdir = run_cfg.case.simulation_subdir
+    assert run_cfg.simulation.discretization.spatial.grid == [8, 8]
+    subdir = run_cfg.simulation.simulation_subdir
     assert subdir is not None
     assert (root / subdir / "config.yaml").is_file()
     assert _train_dataset(run_cfg).simulation == subdir
@@ -88,21 +88,24 @@ def test_each_dataset_brings_its_own_case(root: Path) -> None:
         5000,
         10000,
     ]
-    assert len({run_cfg.case.simulation_subdir, *(m.simulation for m in members)}) == 3
+    assert (
+        len({run_cfg.simulation.simulation_subdir, *(m.simulation for m in members)})
+        == 3
+    )
 
 
 def test_an_entry_can_name_the_dataset_directory(root: Path) -> None:
-    subdir = _mixed(root, [RE_1K]).case.simulation_subdir
+    subdir = _mixed(root, [RE_1K]).simulation.simulation_subdir
     assert subdir is not None
 
-    assert _mixed(root, [subdir]).case.simulation_subdir == subdir
+    assert _mixed(root, [subdir]).simulation.simulation_subdir == subdir
 
 
 def test_what_is_typed_under_case_goes_on_top_of_every_record(root: Path) -> None:
     run_cfg = _mixed(root, [RE_1K, RE_5K], "discretization.temporal.grid=2")
 
     (other,) = run_cfg.other_simulations
-    assert run_cfg.case.discretization.temporal.grid == 2
+    assert run_cfg.simulation.discretization.temporal.grid == 2
     assert other.discretization.temporal.grid == 2
 
 
@@ -131,10 +134,10 @@ def test_a_case_listed_twice_is_refused(root: Path) -> None:
 
 
 def test_a_case_file_beside_data_is_refused(root: Path) -> None:
-    with pytest.raises(ValueError, match="takes no case="):
+    with pytest.raises(ValueError, match="takes no sim="):
         compose_run_config(
             [
-                f"case={RE_1K}",
+                f"sim={RE_1K}",
                 f"data=[{RE_1K}]",
                 f"paths.data_root={root}",
                 f"task={TASK}",
@@ -156,7 +159,7 @@ def test_how_many_steps_a_rollout_ran_is_not_a_difference() -> None:
     mixed = with_members(a, [longer])
 
     assert [m.simulation for m in _train_dataset(mixed).mixture] == [
-        longer.case.simulation_subdir
+        longer.simulation.simulation_subdir
     ]
 
 
@@ -189,8 +192,8 @@ def _physical(length: float, dx: float) -> NeurdeRunConfig:
 def test_a_larger_domain_at_the_same_cell_size_is_mixed() -> None:
     small, large = _physical(1, 0.01), _physical(2, 0.01)
 
-    assert small.case.discretization.spatial.grid == [100, 100]
-    assert large.case.discretization.spatial.grid == [200, 200]
+    assert small.simulation.discretization.spatial.grid == [100, 100]
+    assert large.simulation.discretization.spatial.grid == [200, 200]
     assert len(_train_dataset(with_members(small, [large])).mixture) == 1
 
 

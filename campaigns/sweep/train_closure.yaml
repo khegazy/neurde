@@ -4,7 +4,7 @@
 # population, and launch preset are provided on the CLI:
 #
 #   python -m neurde.campaigns.sweep.run campaigns/sweep/train_closure.yaml \
-#       case=mhd/orszag_tang_vortex \
+#       sim=mhd/orszag_tang_vortex \
 #       model=learned_closure_mlp_mhd \
 #       task.population=F \
 #       launch=perlmutter_regular \
@@ -14,7 +14,7 @@
 # additional fixed_overrides on the CLI.
 
 name: train_closure
-case: null # required on CLI
+sim: null # required on CLI
 task: train_component
 launch: local
 fixed_overrides: []

@@ -32,15 +32,15 @@ ONE_D_GRID = DiscretizationConfig.model_validate(
 
 def test_authored_dimension_wins() -> None:
     run_cfg = compose_case("sod/default")  # dimension: 1 on d2q16
-    assert physics_dimension_from_case(run_cfg.case) == 1
+    assert physics_dimension_from_case(run_cfg.simulation) == 1
 
 
 def test_mesh_dimension_is_the_default_when_not_authored() -> None:
     run_cfg = compose_case(
         "testing/minimal", UNIT_VARIANTS["lattice"]
     )  # 2-D grid, dimension not authored
-    assert present(run_cfg.case.physics.parameters).dimension is None
-    assert physics_dimension_from_case(run_cfg.case) == 2
+    assert present(run_cfg.simulation.physics.parameters).dimension is None
+    assert physics_dimension_from_case(run_cfg.simulation) == 2
 
 
 def _names_all_three(message: str, *, physics: int, lattice: int, grid: int) -> None:
@@ -56,7 +56,7 @@ def test_lattice_and_grid_dimensions_must_agree() -> None:
         (*UNIT_VARIANTS["lattice"], "++physics.parameters.dimension=1"),
     )
     with pytest.raises(ValueError) as refused:
-        physics_dimension(run_cfg.case, run_grid(run_cfg, ONE_D_GRID))
+        physics_dimension(run_cfg.simulation, run_grid(run_cfg, ONE_D_GRID))
     _names_all_three(str(refused.value), physics=1, lattice=2, grid=1)
 
 
@@ -66,7 +66,7 @@ def test_physics_dimension_cannot_exceed_the_grid() -> None:
         (*UNIT_VARIANTS["lattice"], "++physics.parameters.dimension=3"),
     )
     with pytest.raises(ValueError) as refused:
-        physics_dimension(run_cfg.case, run_grid(run_cfg))
+        physics_dimension(run_cfg.simulation, run_grid(run_cfg))
     _names_all_three(str(refused.value), physics=3, lattice=2, grid=2)
 
 
@@ -79,7 +79,7 @@ def test_a_physics_with_out_of_plane_components_may_exceed_the_grid() -> None:
     )
     grid = run_grid(run_cfg)
     assert grid.D == 2
-    assert physics_dimension(run_cfg.case, grid) == 3
+    assert physics_dimension(run_cfg.simulation, grid) == 3
     assert replace(grid, physical_dimension=3).components == 3
 
 
@@ -95,15 +95,15 @@ def test_one_d_physics_on_a_two_d_grid_is_allowed() -> None:
         "testing/minimal",
         (*UNIT_VARIANTS["lattice"], "++physics.parameters.dimension=1"),
     )
-    assert physics_dimension(run_cfg.case, run_grid(run_cfg)) == 1
+    assert physics_dimension(run_cfg.simulation, run_grid(run_cfg)) == 1
 
 
 def test_a_finite_volume_mesh_may_be_narrower_than_its_velocity_set() -> None:
     """A finite-volume velocity set is a quadrature, so a 1-D mesh on D2Q16 is valid."""
     run_cfg = compose_case("sod/default")
     grid = run_grid(run_cfg)
-    assert (get_velocity_set(run_cfg.case.lattice).D, grid.D) == (2, 1)
-    assert physics_dimension(run_cfg.case, grid) == 1
+    assert (get_velocity_set(run_cfg.simulation.lattice).D, grid.D) == (2, 1)
+    assert physics_dimension(run_cfg.simulation, grid) == 1
 
 
 def test_the_context_states_the_dimension_once_on_its_grid() -> None:
@@ -115,8 +115,8 @@ def test_the_context_states_the_dimension_once_on_its_grid() -> None:
 
 def test_the_physics_dimension_is_read_off_the_case() -> None:
     run_cfg = compose_case("testing/minimal")
-    assert physics_dimension_from_case(run_cfg.case) == len(
-        present(run_cfg.case.discretization.spatial.grid)
+    assert physics_dimension_from_case(run_cfg.simulation) == len(
+        present(run_cfg.simulation.discretization.spatial.grid)
     )
 
 
@@ -127,7 +127,7 @@ def test_a_macroscopic_surrogate_may_read_a_finite_volume_case() -> None:
         "sod/default", ["solver=surrogate", "surrogate=fno"], task="train_surrogate"
     )
 
-    assert physics_dimension(run_cfg.case, run_grid(run_cfg)) == 1
+    assert physics_dimension(run_cfg.simulation, run_grid(run_cfg)) == 1
 
 
 def test_a_surrogate_that_predicts_populations_needs_a_lattice_that_matches_the_mesh() -> (
@@ -140,4 +140,4 @@ def test_a_surrogate_that_predicts_populations_needs_a_lattice_that_matches_the_
     )
 
     with pytest.raises(ValueError, match="a streaming lattice must match the grid"):
-        physics_dimension(run_cfg.case, run_grid(run_cfg))
+        physics_dimension(run_cfg.simulation, run_grid(run_cfg))

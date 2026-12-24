@@ -78,7 +78,7 @@ def test_get_data_builds_the_train_stream_and_the_valid_panel() -> None:
     """The composed run's own dataset block drives `get_data` to a stream of batches and
     a fixed validation panel."""
     data = get_data(
-        case_id=MHD.case.id,
+        case_id=MHD.simulation.id,
         model_type="learned_closure",
         data_root=str(MHD.paths.data_root),
         is_train=True,
@@ -105,7 +105,7 @@ def test_get_data_builds_the_train_stream_and_the_valid_panel() -> None:
 def _get_data(run_cfg: NeurdeRunConfig, **kwargs: Any) -> TrainingData:
     """`get_data` of a composed synthetic *run_cfg* on one process, with *kwargs* on top."""
     return get_data(
-        case_id=run_cfg.case.id,
+        case_id=run_cfg.simulation.id,
         model_type="learned_closure",
         data_root=str(run_cfg.paths.data_root),
         is_train=True,

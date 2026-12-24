@@ -89,7 +89,7 @@ def test_a_flat_run_takes_other_datasets_from_the_command_line(paper: str) -> No
     run = _flat(paper, ["data=[sod/transonic]"])
 
     assert run.data == ["sod/transonic"]
-    assert run.case_path == "sod/transonic"
+    assert run.simulation_name == "sod/transonic"
 
 
 @pytest.mark.parametrize("paper", PAPERS)

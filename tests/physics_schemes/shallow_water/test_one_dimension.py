@@ -46,7 +46,7 @@ def gravity_wave_decay_rate(
     )
     grid = [CELLS] if dim == 1 else [CELLS, 4]
     apply_periodic_box(run_cfg, grid, steps=STEPS)
-    parameters = run_cfg.case.physics.parameters
+    parameters = run_cfg.simulation.physics.parameters
     assert isinstance(parameters, ShallowWaterParameters)
     parameters.kinematic_viscosity, parameters.reynolds = 0.02, None
     parameters.pressure_split, parameters.gravity = split, GRAVITY

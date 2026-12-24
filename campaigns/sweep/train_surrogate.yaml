@@ -4,13 +4,13 @@
 # preset are provided on the CLI:
 #
 #   python -m neurde.campaigns.sweep.run campaigns/sweep/train_surrogate.yaml \
-#       case=doubly_periodic/shear_layer \
+#       sim=doubly_periodic/shear_layer \
 #       launch=perlmutter_regular \
 #       surrogate.observables='[density,velocity]' \
 #       surrogate.channels=2
 
 name: train_surrogate
-case: null # required on CLI
+sim: null # required on CLI
 task: train_surrogate
 launch: local
 fixed_overrides:

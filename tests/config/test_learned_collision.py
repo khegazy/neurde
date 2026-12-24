@@ -38,7 +38,7 @@ def test_a_deploy_run_learns_the_collisions_the_model_names() -> None:
 def test_a_simulate_run_keeps_the_numeric_collision_of_its_case() -> None:
     run_cfg = compose_case(COMPRESSIBLE, (BGK, "model=corbetta"))
 
-    assert run_cfg.collision is run_cfg.case.collision
+    assert run_cfg.collision is run_cfg.simulation.collision
 
 
 def test_a_model_that_only_learns_a_collision_has_something_to_train() -> None:
@@ -137,5 +137,5 @@ def test_a_learned_collision_of_the_energy_population_may_keep_the_case_method()
     )
 
     assert narrow(run_cfg.collision, CorbettaCollision).populations == ["G"]
-    assert run_cfg.case.collision is not None
-    assert run_cfg.case.collision.method == "piecewise"
+    assert run_cfg.simulation.collision is not None
+    assert run_cfg.simulation.collision.method == "piecewise"

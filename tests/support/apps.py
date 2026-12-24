@@ -62,7 +62,7 @@ def launch_app(
                 f"data=[{case}]"
                 if any(o.lstrip("+").startswith("task=train") for o in overrides)
                 and not any("synthetic" in o for o in overrides)
-                else f"case={case}"
+                else f"sim={case}"
             ),
             "launch.device=cpu",
             f"launch.compile={str(compile).lower()}",

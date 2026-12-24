@@ -49,7 +49,7 @@ def painted(case: str):
     run_cfg, solver = small(case, 2)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            kinetic_solver_of(solver), run_cfg, run_cfg.case.discretization
+            kinetic_solver_of(solver), run_cfg, run_cfg.simulation.discretization
         )
     return initial.fields.observables
 
@@ -103,7 +103,7 @@ def test_the_lattice_steps_the_start_and_keeps_the_gas_physical(case: str) -> No
     steps = 6
     run_cfg, solver = small(case, steps)
     _, recorded = rollout_from_case_initialize(
-        solver, run_cfg, run_cfg.case.discretization, steps=steps
+        solver, run_cfg, run_cfg.simulation.discretization, steps=steps
     )
     for name in ("density", "temperature", "velocity"):
         assert torch.isfinite(recorded[name]).all(), name

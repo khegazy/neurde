@@ -16,12 +16,12 @@ from pathlib import Path
 
 import pytest
 import torch
-from neurde.config.case_models import CaseConfig
 from neurde.config.physics.base import PHYSICS_CONFIGS
 from neurde.config.plain import to_plain_dict
 from neurde.config.plugins import ensure_package_plugins
 from neurde.config.project import PROJECT_ENV
 from neurde.config.run_models import SolverRunConfig
+from neurde.config.simulation_models import SimulationConfig
 from neurde.config.tagged_unions import validate_physics_config
 from neurde.initialization.state import initial_state
 from neurde.physics_schemes.registry import PHYSICS_FAMILIES, PHYSICS_REGISTRY
@@ -108,9 +108,11 @@ def my_gas_run() -> SolverRunConfig:
     ensure_package_plugins("neurde.physics_schemes")
     sod = typed_sod_run()
     config = sys.modules["plugin_under_test_gas"].MyGasConfig(
-        parameters=sod.case.physics.parameters
+        parameters=sod.simulation.physics.parameters
     )
-    return SolverRunConfig(case=sod.case.model_copy(update={"physics": config}))
+    return SolverRunConfig(
+        simulation=sod.simulation.model_copy(update={"physics": config})
+    )
 
 
 def test_the_run_of_a_plugin_physics_steps_like_any_other(
@@ -134,10 +136,10 @@ def test_the_run_of_a_plugin_physics_steps_like_any_other(
 def test_a_plugin_physics_is_written_out_and_read_back_as_what_it_is(
     project_with_a_gas: Path,
 ) -> None:
-    case = my_gas_run().case
+    case = my_gas_run().simulation
 
     written = to_plain_dict(case)
-    read = CaseConfig.model_validate(written)
+    read = SimulationConfig.model_validate(written)
 
     assert written["physics"]["type"] == "plugin_under_test_gas"
     assert written["physics"]["parameters"]["specific_heat_ratio"] == 1.4

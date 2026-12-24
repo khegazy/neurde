@@ -35,7 +35,7 @@ def _told_loss(
     )
     sweep = SweepConfig(
         name="unit_nevergrad_loss",
-        case="testing/minimal",
+        sim="testing/minimal",
         task="train_solver",
         backend="nevergrad",
         launch="local",

@@ -168,12 +168,12 @@ class KineticSolver(BaseSolver, abc.ABC):
             site=site,
         )
         self.compile_layout = None
-        self.lattice_config = run_cfg.case.lattice
+        self.lattice_config = run_cfg.simulation.lattice
         self.lattice = get_lattice(self.lattice_config, context.numeric, logger=logger)
         self.convection = ConvectionReference()
         self.declare_units()
         self.validate_lattice()
-        self.setup_physics(run_cfg.case.physics, lattice=self.lattice)
+        self.setup_physics(run_cfg.simulation.physics, lattice=self.lattice)
 
     # -------------------------------------------------------------------------------- #
     #                                     THE STEP                                     #

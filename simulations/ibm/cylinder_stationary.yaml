@@ -6,7 +6,7 @@
 # checkerboard noise from AbsorbingLayer corners / roundoff).
 #
 # Run:
-#   python -m neurde.apps.simulate case=ibm/cylinder_stationary
+#   python -m neurde.apps.simulate sim=ibm/cylinder_stationary
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise

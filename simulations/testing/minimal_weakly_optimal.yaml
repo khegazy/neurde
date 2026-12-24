@@ -6,8 +6,8 @@
 # Only the duration is authored (temporal.grid steps).
 #
 # Run, in order:
-#   python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal
-#   python -m neurde.apps.simulate      case=testing/minimal_weakly_optimal
+#   python -m neurde.apps.optimize_grid sim=testing/minimal_weakly_optimal
+#   python -m neurde.apps.simulate      sim=testing/minimal_weakly_optimal
 #
 # The first writes simulations/testing/preprocessing/minimal_weakly_optimal/
 # optimal_grid.yaml; the second reads it at compose. See

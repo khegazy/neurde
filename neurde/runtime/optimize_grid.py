@@ -83,11 +83,11 @@ def optimize_grid_for_run(
         ValueError: If the case has no ``discretization.optimal`` block, uses
             ``lattice`` units, or lacks physics inputs that the optimizer needs.
     """
-    case = run_cfg.case
+    case = run_cfg.simulation
     optimal = case.discretization.optimal
     if optimal is None:
         raise ValueError(
-            f"optimize_grid: case {run_cfg.case_path} has no discretization.optimal "
+            f"optimize_grid: case {run_cfg.simulation_name} has no discretization.optimal "
             "block; add one (an empty {} takes the defaults) to derive its grid."
         )
 
@@ -106,11 +106,11 @@ def optimize_grid_for_run(
     from neurde.context.dimension import physics_dimension_from_case
     from neurde.runtime.control.obstacle_speed import peak_obstacle_speeds
 
-    dimension = physics_dimension_from_case(run_cfg.case)
+    dimension = physics_dimension_from_case(run_cfg.simulation)
     domain_length = None if domain is None else tuple(domain)
     obstacle_speeds = peak_obstacle_speeds(
         run_cfg.runtime_control,
-        control_track_kinds(run_cfg.runtime_control, run_cfg.case_path),
+        control_track_kinds(run_cfg.runtime_control, run_cfg.simulation_name),
         spatial_ndim=dimension,
     )
     case_parameters = to_plain_dict(case.physics.parameters)
@@ -125,7 +125,7 @@ def optimize_grid_for_run(
     if missing:
         raise ValueError(
             f"optimize_grid: {physics_type} cannot derive a grid for case "
-            f"{run_cfg.case_path}; missing: {', '.join(missing)}. Author them under "
+            f"{run_cfg.simulation_name}; missing: {', '.join(missing)}. Author them under "
             "physics.parameters (reference.* under "
             "parameters.reference) or discretization.optimal."
         )

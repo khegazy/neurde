@@ -4,7 +4,7 @@
 # launch preset are provided on the CLI:
 #
 #   python -m neurde.campaigns.sweep.run campaigns/sweep/train_solver.yaml \
-#       case=mhd/orszag_tang_vortex_test \
+#       sim=mhd/orszag_tang_vortex_test \
 #       model=learned_closure_mlp_mhd \
 #       launch=perlmutter_regular \
 #       +backend=deephyper
@@ -14,7 +14,7 @@
 # `features: [magnetic_divergence]` has.
 
 name: train_solver
-case: null # required on CLI
+sim: null # required on CLI
 task: train_solver
 launch: local
 fixed_overrides: []

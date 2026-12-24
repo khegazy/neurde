@@ -47,7 +47,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "  simulations/  cases, and the Python that paints and scores them\n\n"
         "The files are yours to edit. Run an app from inside it, or set NEURDE_PROJECT:\n"
         f"  cd {project.root}\n"
-        "  python -m neurde.apps.simulate case=sod/default launch.device=cpu"
+        "  python -m neurde.apps.simulate sim=sod/default launch.device=cpu"
     )
 
 

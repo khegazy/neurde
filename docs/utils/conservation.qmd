@@ -50,7 +50,7 @@ CLI (the same short group override as ``collision=``, which compose promotes ont
 ``conservation_monitor``):
 
 ```bash
-python -m neurde.apps.simulate case=ibm/thermal_couette conservation_monitor=closed
+python -m neurde.apps.simulate sim=ibm/thermal_couette conservation_monitor=closed
 # equivalent explicit package form:
 #   conservation_monitor=closed
 ```

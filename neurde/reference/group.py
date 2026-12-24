@@ -448,7 +448,7 @@ def case_id_from_mapping(cfg: Mapping[str, Any] | None) -> str:
     raw = cfg.get("id")
     if raw is not None and str(raw):
         return str(raw)
-    case = cfg.get("case")
+    case = cfg.get("simulation")
     if isinstance(case, Mapping):
         nested = case.get("id")
         if nested is not None and str(nested):
@@ -475,7 +475,7 @@ def group_from_mapping(cfg: Mapping[str, Any] | None) -> str:
     exp = cfg.get("group")
     if exp is not None and str(exp):
         return str(exp)
-    case = cfg.get("case")
+    case = cfg.get("simulation")
     if isinstance(case, Mapping):
         nested = case.get("group")
         if nested is not None and str(nested):

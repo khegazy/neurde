@@ -273,11 +273,11 @@ def parameters_hook(run_cfg: SolverRunConfig) -> ParametersHookFn | None:
     Returns:
         The hook, or ``None`` if the case has none.
     """
-    if not run_cfg.case.group:
+    if not run_cfg.simulation.group:
         return None
     from neurde.initialization.hooks import load_parameters_calculator
 
-    return load_parameters_calculator(str(run_cfg.case_path))
+    return load_parameters_calculator(str(run_cfg.simulation_name))
 
 
 def complete_parameters(

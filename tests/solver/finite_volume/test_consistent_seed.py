@@ -535,7 +535,7 @@ def test_a_quiescent_box_under_a_constant_force_gains_it_from_the_consistent_sta
     solver = fresh_solver_for(case, *over)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            finite_volume_solver(solver), run_cfg, run_cfg.case.discretization
+            finite_volume_solver(solver), run_cfg, run_cfg.simulation.discretization
         )
         out = solver(
             initial.fields,

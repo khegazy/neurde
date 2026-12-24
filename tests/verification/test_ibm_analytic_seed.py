@@ -26,7 +26,9 @@ def _seeded(case: str) -> tuple[KineticSolver, Fields]:
     solver = fresh_solver_for(case)
     solver = kinetic_solver_of(solver)
     with torch.no_grad(), solver_default_dtype(solver):
-        fields = run_initialize(solver, run_cfg, run_cfg.case.discretization).fields
+        fields = run_initialize(
+            solver, run_cfg, run_cfg.simulation.discretization
+        ).fields
         assert len(fields.dists) == 0
         prepare_hold_analytic(solver, fields)
     return solver, fields

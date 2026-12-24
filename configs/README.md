@@ -15,7 +15,7 @@ python -m neurde.apps.train 'data=[sod/subsonic]' model=learned_closure_mlp_g ta
 
 | You want to…                            | You edit or add                                                 | You select it with                    |
 | --------------------------------------- | --------------------------------------------------------------- | ------------------------------------- |
-| Run another simulation                  | `simulations/<group>/<id>.yaml` (+ the group's `initialize.py`) | `case=<group>/<id>`                   |
+| Run another simulation                  | `simulations/<group>/<id>.yaml` (+ the group's `initialize.py`) | `sim=<group>/<id>`                    |
 | Train or deploy other learned closures  | `models/<name>.yaml` (flat, no case inside)                     | `model=<name>`                        |
 | Change how a task trains                | `configs/task/<task>/<recipe>.yaml`                             | `task=<task> recipe=<recipe>`         |
 | Change an optimizer, scheduler, machine | `configs/<group>/<preset>.yaml`                                 | `optimizer=…`, `launch=…`, …          |

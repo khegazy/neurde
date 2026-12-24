@@ -44,8 +44,8 @@ def test_a_refinement_carries_one_patch_and_nothing_else() -> None:
 def test_the_block_is_the_cases() -> None:
     run_cfg = compose_case(CASE, (PATCH,))
 
-    assert run_cfg.case.refinement == PatchConfig(lo=[2, 0], hi=[6, 8], ratio=2)
-    assert compose_case(CASE).case.refinement is None
+    assert run_cfg.simulation.refinement == PatchConfig(lo=[2, 0], hi=[6, 8], ratio=2)
+    assert compose_case(CASE).simulation.refinement is None
 
 
 def test_a_case_without_the_block_keeps_its_key_and_the_block_moves_it() -> None:
@@ -76,4 +76,6 @@ def test_only_a_simulation_takes_a_patch(task: str) -> None:
 
 
 def test_a_simulation_takes_one() -> None:
-    assert compose_case(CASE, (PATCH, "task=simulate")).case.refinement is not None
+    assert (
+        compose_case(CASE, (PATCH, "task=simulate")).simulation.refinement is not None
+    )

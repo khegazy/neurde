@@ -27,11 +27,11 @@ from typing import TYPE_CHECKING, Any
 import yaml
 from omegaconf import DictConfig, OmegaConf, open_dict
 
-from neurde.config.case_models import SIMULATION_KEYS
 from neurde.config.common.discretization import DiscretizationConfig
 from neurde.config.hashing import get_config_hash
 from neurde.config.plain import to_plain_dict
 from neurde.config.project import Project
+from neurde.config.simulation_models import SIMULATION_KEYS
 from neurde.context.dimension import spatial_grid_dimension_from_config
 from neurde.context.units_resolution import parse_unit_system
 from neurde.logging import NeurdeProcessLog
@@ -53,14 +53,14 @@ def _log() -> NeurdeProcessLog:
     return NeurdeProcessLog("neurde.optimize_grid")
 
 
-def optimal_grid_path(case_path: str, root: Path | str | None = None) -> Path:
+def optimal_grid_path(simulation_name: str, root: Path | str | None = None) -> Path:
     """
     Name the path of a case's derived grid.
 
     The path is ``<root>/<group>/preprocessing/<case_id>/optimal_grid.yaml``.
 
     Args:
-        case_path: The case as ``<group>/<case_id>``.
+        simulation_name: The case as ``<group>/<case_id>``.
         root: The directory that replaces the project's ``simulations/`` tree. The
             setting ``paths.preprocessing_dir`` supplies it. ``None`` selects the
             project's tree.
@@ -68,7 +68,7 @@ def optimal_grid_path(case_path: str, root: Path | str | None = None) -> Path:
     Returns:
         The path of the file.
     """
-    group, _, case_id = case_path.rpartition("/")
+    group, _, case_id = simulation_name.rpartition("/")
     base = Project.current().simulations if root is None else Path(root).expanduser()
     return base / group / PREPROCESSING_DIRNAME / case_id / OPTIMAL_GRID_FILENAME
 
@@ -173,7 +173,7 @@ def _optimal_grid_fingerprint(case: Mapping[str, Any]) -> str:
 
 
 def optimal_grid_document(
-    plan: OptimalGridPlan, *, case_path: str, fingerprint: str
+    plan: OptimalGridPlan, *, simulation_name: str, fingerprint: str
 ) -> dict[str, Any]:
     """
     Build the document that the app writes to the optimal-grid file.
@@ -184,7 +184,7 @@ def optimal_grid_document(
 
     Args:
         plan: The optimal-grid plan that the derivation produced.
-        case_path: The case as ``<group>/<case_id>``.
+        simulation_name: The case as ``<group>/<case_id>``.
         fingerprint: The hash of the physics that the grid derives from.
 
     Returns:
@@ -199,7 +199,7 @@ def optimal_grid_document(
         raise ValueError("an optimal-grid plan must carry the grid it derived")
     return {
         "schema_version": SCHEMA_VERSION,
-        "case_path": case_path,
+        "simulation_name": simulation_name,
         "physics": plan.physics_type,
         "lattice": report.lattice_name,
         "dim": report.conversion.dim,
@@ -289,22 +289,22 @@ def optimal_grid_is_current(marker: Mapping[str, str]) -> bool:
     )
 
 
-def _run_hint(case_path: str) -> str:
-    return f"python -m neurde.apps.optimize_grid case={case_path}"
+def _run_hint(simulation_name: str) -> str:
+    return f"python -m neurde.apps.optimize_grid sim={simulation_name}"
 
 
-def _check_current(stored: str, current: str, path: Path, case_path: str) -> None:
+def _check_current(stored: str, current: str, path: Path, simulation_name: str) -> None:
     if stored != current:
         raise ValueError(
             f"{path} was derived for fingerprint {stored} but the composed physics "
             f"hash to {current} (physics.parameters, discretization.optimal, the "
             f"domain, lattice, units or dimension changed). Re-run: "
-            f"{_run_hint(case_path)}"
+            f"{_run_hint(simulation_name)}"
         )
 
 
 def _temporal_axis(
-    authored: Mapping[str, Any], derived: Mapping[str, Any], case_path: str
+    authored: Mapping[str, Any], derived: Mapping[str, Any], simulation_name: str
 ) -> dict[str, Any]:
     """
     Build the derived time axis with the duration that the case authored.
@@ -316,7 +316,7 @@ def _temporal_axis(
     Args:
         authored: The case's own ``temporal`` block.
         derived: The ``temporal`` block of the file.
-        case_path: The case as ``<group>/<case_id>``.
+        simulation_name: The case as ``<group>/<case_id>``.
 
     Returns:
         The ``provided`` axis, with the derived step and the authored duration.
@@ -328,7 +328,7 @@ def _temporal_axis(
     length = authored.get("length")
     if grid is not None and length is not None:
         raise ValueError(
-            f"case {case_path} states its duration twice (temporal.grid and "
+            f"case {simulation_name} states its duration twice (temporal.grid and "
             "temporal.length); an optimal case states one, and the derived step "
             "gives the other."
         )
@@ -366,7 +366,7 @@ def apply_optimal_grid(cfg: DictConfig) -> None:
     optimal = OmegaConf.select(cfg, "discretization.optimal")
     if optimal is None:
         return
-    case_path = f"{OmegaConf.select(cfg, 'group')}/{OmegaConf.select(cfg, 'id')}"
+    simulation_name = f"{OmegaConf.select(cfg, 'group')}/{OmegaConf.select(cfg, 'id')}"
     case = to_plain_dict({key: cfg[key] for key in SIMULATION_KEYS if key in cfg})
     # The root block has a default with no tracks, which the grid does not depend on.
     control = OmegaConf.select(cfg, "runtime_control")
@@ -374,22 +374,22 @@ def apply_optimal_grid(cfg: DictConfig) -> None:
         case["runtime_control"] = to_plain_dict(control)
     if (case["discretization"].get("spatial") or {}).get("grid") is not None:
         raise ValueError(
-            f"case {case_path} derives its grid from discretization.optimal, so a "
+            f"case {simulation_name} derives its grid from discretization.optimal, so a "
             "spatial grid (authored, or a discretization.spatial.grid override) "
             "would be replaced by the derived one. Remove it, or change "
-            f"discretization.optimal.* and re-run: {_run_hint(case_path)}"
+            f"discretization.optimal.* and re-run: {_run_hint(simulation_name)}"
         )
     for axis, name in (("spatial", "cell size"), ("temporal", "time step")):
         if (case["discretization"].get(axis) or {}).get("resolution") is not None:
             raise ValueError(
-                f"case {case_path} derives its {name} from discretization.optimal, so "
+                f"case {simulation_name} derives its {name} from discretization.optimal, so "
                 f"{axis}.resolution (authored, or an override) would be replaced by the "
                 "derived one. Remove it, or change discretization.optimal.* and re-run: "
-                f"{_run_hint(case_path)}"
+                f"{_run_hint(simulation_name)}"
             )
     fingerprint = _optimal_grid_fingerprint(case)
     path = optimal_grid_path(
-        case_path, OmegaConf.select(cfg, "paths.preprocessing_dir")
+        simulation_name, OmegaConf.select(cfg, "paths.preprocessing_dir")
     )
 
     if OmegaConf.select(cfg, "task.name") == "optimize_grid":
@@ -399,13 +399,13 @@ def apply_optimal_grid(cfg: DictConfig) -> None:
 
     marker = OmegaConf.select(cfg, MARKER_KEY)
     if marker is not None:
-        _check_current(marker["fingerprint"], fingerprint, path, case_path)
+        _check_current(marker["fingerprint"], fingerprint, path, simulation_name)
         return
 
     if not path.is_file():
         raise ValueError(
-            f"case {case_path} asks for an optimal grid but {path} does not "
-            f"exist. Run: {_run_hint(case_path)}"
+            f"case {simulation_name} asks for an optimal grid but {path} does not "
+            f"exist. Run: {_run_hint(simulation_name)}"
         )
     with path.open(encoding="utf-8") as handle:
         document = yaml.safe_load(handle)
@@ -413,13 +413,17 @@ def apply_optimal_grid(cfg: DictConfig) -> None:
     if version != SCHEMA_VERSION:
         raise ValueError(
             f"{path}: unsupported schema_version {version}; expected "
-            f"{SCHEMA_VERSION}. Re-run: {_run_hint(case_path)}"
+            f"{SCHEMA_VERSION}. Re-run: {_run_hint(simulation_name)}"
         )
-    _check_current(document["source"]["fingerprint"], fingerprint, path, case_path)
+    _check_current(
+        document["source"]["fingerprint"], fingerprint, path, simulation_name
+    )
 
     derived = document["discretization"]
     temporal = _temporal_axis(
-        case["discretization"].get("temporal") or {}, derived["temporal"], case_path
+        case["discretization"].get("temporal") or {},
+        derived["temporal"],
+        simulation_name,
     )
     units = case["units"]
     units_block = dict(units) if isinstance(units, Mapping) else {"system": units}
@@ -433,7 +437,7 @@ def apply_optimal_grid(cfg: DictConfig) -> None:
         cfg.units = OmegaConf.create(units_block)
         cfg[MARKER_KEY] = {"file": str(path), "fingerprint": fingerprint}
     _log().info(
-        f"optimize_grid: case {case_path} runs on the grid derived in {path} "
+        f"optimize_grid: case {simulation_name} runs on the grid derived in {path} "
         f"(spatial grid {derived['spatial']['grid']}, dx "
         f"{derived['spatial']['resolution']:.6g}, dt "
         f"{derived['temporal']['resolution']:.6g})"

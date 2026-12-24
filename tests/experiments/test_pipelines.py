@@ -167,7 +167,7 @@ def _neural_run(stage: str, case: str) -> NeurdeRunConfig:
     if case == "flow_around_objects/cylinder":
         stage = CYLINDER_STAGES.get(stage, stage)
     config, manifests = _planned(NEURAL)
-    point = next(p for p in manifests[stage].points if p.params["case"] == case)
+    point = next(p for p in manifests[stage].points if p.params["sim"] == case)
     runner = TrialRunner(_stage(config, stage))
     return compose_run_config(runner.hydra_overrides(point.params, trial_id=point.id))
 
@@ -333,12 +333,12 @@ def test_a_rollout_starts_from_the_static_stage_of_its_own_model() -> None:
                 p for p in manifests[before].points if p.id == waited[before].point
             )
             assert waited[before].link == link
-            assert earlier.params["case"] == point.params["case"]
+            assert earlier.params["sim"] == point.params["sim"]
             if (
                 stage == "learned_closure"
             ):  # the shock tubes' own curricula, pinned above
                 continue
-            train = _neural_train(stage, point.params["case"])
+            train = _neural_train(stage, point.params["sim"])
             assert train.optimizer.lr == 1.0e-4
             assert train.loop.curriculum is not None
             curriculum = train.loop.curriculum
@@ -365,8 +365,8 @@ def test_the_polynomial_baseline_is_the_extended_closure_on_the_data_of_the_run(
         if p.simulation_dir
     }
     for point in manifests["numerical"].points:
-        run_cfg = _neural_run("numerical", point.params["case"])
-        closures = run_cfg.case.equilibrium_closure
+        run_cfg = _neural_run("numerical", point.params["sim"])
+        closures = run_cfg.simulation.equilibrium_closure
         assert closures is not None
         assert (closures["F"].type, closures["G"].type) == ("extended", "extended")
         assert _read_by(config, _stage(config, "numerical"), point) in written
@@ -432,7 +432,7 @@ def test_the_forecasts_fit_the_steps_of_the_dataset_they_read() -> None:
         "corbetta_eval",
     ):
         for point in _planned(NEURAL)[1][name].points:
-            steps = NEURAL_STEPS[point.params["case"]]
+            steps = NEURAL_STEPS[point.params["sim"]]
             for forecast in point.params[TIMES]:
                 assert forecast["start"][0] + max(forecast["pred_lengths"]) <= steps - 1
     for point in _planned(NEURAL)[1]["fno_eval"].points:

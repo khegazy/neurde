@@ -1,7 +1,7 @@
 # @package _global_
 # The finite-volume solver Sod shock tube — 1D, gamma=1.4, mu=1e-5.
 #
-# Run: python -m neurde.apps.simulate case=sod/default
+# Run: python -m neurde.apps.simulate sim=sod/default
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids

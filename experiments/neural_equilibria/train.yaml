@@ -2,7 +2,7 @@
 #
 # The closure of G inside the solver on the subsonic Sod shock tube: rollouts of a horizon
 # that grows from 1 to 30 steps, with the total variation term, from the closure the static
-# pretraining trained. It is the point (case=sod/subsonic) of the stage `learned_closure` of
+# pretraining trained. It is the point (sim=sod/subsonic) of the stage `learned_closure` of
 # experiments/neural_equilibria/pipeline.yaml.
 #
 # Every value of the run is written out: composed from presets by the usual app, it is this

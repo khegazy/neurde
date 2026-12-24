@@ -405,7 +405,7 @@ def initializer_for(
 
 
 def load_parameters_calculator(
-    case_path: str,
+    simulation_name: str,
 ) -> Callable[[ParametersHookContext], BaseModel | None] | None:
     """
     Return the ``parameters`` hook of the initializers of a case's group.
@@ -415,12 +415,12 @@ def load_parameters_calculator(
     group module raises an error if the group has no ``initialize.py``.
 
     Args:
-        case_path: The case, as ``<group>/<case>``.
+        simulation_name: The case, as ``<group>/<case>``.
 
     Returns:
         A function from a `ParametersHookContext` to the derived parameters, or `None`.
     """
-    module = load_group_module(case_group(case_path), "initialize")
+    module = load_group_module(case_group(simulation_name), "initialize")
     registered = initializers_of(module)
     if not any(i.parameters_calculator for i in registered.values()):
         return None

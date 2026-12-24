@@ -53,7 +53,7 @@ def test_a_coarse_graining_publishes_its_tier_and_reports_completed(
     assert process.returncode == 0, process.stderr[-2000:]
     assert read_run_result(run_dir).status == "completed"
     run_cfg = compose_run_config(
-        [f"case={CASE}", f"++paths.data_root={tmp_path}", STEPS, "task=coarse_grain"]
+        [f"sim={CASE}", f"++paths.data_root={tmp_path}", STEPS, "task=coarse_grain"]
     )
     assert tier_complete(simulation_dir(run_cfg), tier_key([24, 24]))
 

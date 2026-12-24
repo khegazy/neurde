@@ -18,9 +18,9 @@ from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
 from neurde.api.closures import PolynomialClosure
 from neurde.api.collisions import BGKCollision
 from neurde.api.config import (
-    CaseConfig,
     DiscretizationConfig,
     LatticeConfig,
+    SimulationConfig,
     SolverRunConfig,
     SpatialDiscretizationConfig,
     TemporalDiscretizationConfig,
@@ -57,7 +57,7 @@ def _at_rest(x: torch.Tensor, y: torch.Tensor) -> dict[str, torch.Tensor]:
     }
 
 
-def _case(drive: dict[str, TrackConfig | TrackReference] | None) -> CaseConfig:
+def _case(drive: dict[str, TrackConfig | TrackReference] | None) -> SimulationConfig:
     source = MultipoleSourceConfig(
         type="monopole",
         control_id="source",
@@ -66,7 +66,7 @@ def _case(drive: dict[str, TrackConfig | TrackReference] | None) -> CaseConfig:
         width=2.0,
         drive=drive,
     )
-    return CaseConfig(
+    return SimulationConfig(
         id="python_drive",
         group=None,
         units="lattice",
@@ -93,7 +93,7 @@ def _density_gain(
     control: RuntimeControlConfig | None,
 ) -> float:
     """The mean density that the source adds in ``STEPS`` steps."""
-    run_cfg = SolverRunConfig(case=_case(drive), runtime_control=control)
+    run_cfg = SolverRunConfig(simulation=_case(drive), runtime_control=control)
     solver = neurde.build_solver(
         run_cfg,
         logger=NeurdeProcessLog.null("python_drive"),
@@ -109,7 +109,7 @@ def test_a_source_drive_written_in_python_is_the_track_and_binding_of_a_composed
 ):
     composed = compose_case("testing/control_source_drive")
 
-    python = SolverRunConfig(case=composed.case)
+    python = SolverRunConfig(simulation=composed.simulation)
 
     assert python.runtime_control == present(composed.runtime_control)
 
@@ -119,7 +119,7 @@ def test_an_obstacle_drive_written_in_python_is_the_track_and_binding_of_a_compo
 ):
     composed = compose_case("motion/cylinder_radius_ramp")
 
-    python = SolverRunConfig(case=composed.case)
+    python = SolverRunConfig(simulation=composed.simulation)
 
     assert python.runtime_control == present(composed.runtime_control)
 
@@ -128,7 +128,7 @@ def test_a_run_that_holds_its_folded_drivers_folds_to_itself() -> None:
     composed = compose_case("testing/control_source_drive")
 
     again = SolverRunConfig(
-        case=composed.case, runtime_control=composed.runtime_control
+        simulation=composed.simulation, runtime_control=composed.runtime_control
     )
 
     assert again.runtime_control == present(composed.runtime_control)

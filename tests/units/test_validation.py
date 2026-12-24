@@ -612,10 +612,10 @@ def test_validation_page_contains_every_validator_remediation_verbatim() -> None
 def _validating_solver(mode: str | None = None):
     """The Taylor-Green solver on a small provided grid, in validation *mode*."""
     run_cfg = compose_case(CASE_TGV_RE50K)
-    set_spatial_grid(run_cfg.case.discretization, [16, 16])
-    run_cfg.case.discretization.temporal.set_steps(4)
+    set_spatial_grid(run_cfg.simulation.discretization, [16, 16])
+    run_cfg.simulation.discretization.temporal.set_steps(4)
     if mode is not None:
-        run_cfg.case.units = UnitsConfig(
+        run_cfg.simulation.units = UnitsConfig(
             system="lattice", validation=cast(Literal["strict", "warn", "off"], mode)
         )
     solver, _ = build_solver(run_cfg)

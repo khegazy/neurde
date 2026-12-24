@@ -191,7 +191,7 @@ def _run_dirs(
     base = as_path(
         run_cfg.paths.run_dir
         or Path("outputs")
-        / run_cfg.case_path.replace("/", "_")
+        / run_cfg.simulation_name.replace("/", "_")
         / task_label(run_cfg.task)
     )
     results = base / "results"
@@ -314,10 +314,10 @@ def _build_model(ctx: EvalRunContext, *, logger: NeurdeProcessLog) -> EvalModel:
     defer_compile = compile and precision.mixed
     # What the dataset was written in, which the model's units convert from.
     reload = Reload.from_dataset(
-        case_units=ctx.run_cfg.case.units,
+        case_units=ctx.run_cfg.simulation.units,
         stored_units=datasets.metadata.units,
         characteristic_scales=datasets.metadata.characteristic_scales,
-        dataset_label=ctx.run_cfg.case.id,
+        dataset_label=ctx.run_cfg.simulation.id,
     )
     # Spatial decomposition is never built for train/eval: see
     # docs/notes/issues/train_eval_domain_decomposition_is_never_built.md.
@@ -379,7 +379,7 @@ def _get_data(
     """
     body = dict(dataset_kwargs)
     data = get_data(
-        case_id=ctx.run_cfg.case.id,
+        case_id=ctx.run_cfg.simulation.id,
         model_type=ctx.model_type,
         data_root=ctx.run_cfg.paths.data_root,
         num_workers=ctx.run_cfg.launch.num_data_workers,
@@ -396,7 +396,7 @@ def _get_data(
             collision,
             data.metadata.recorded_observables,
             weights_name="collision",
-            case_id=ctx.run_cfg.case.id,
+            case_id=ctx.run_cfg.simulation.id,
         )
     return data
 
@@ -903,7 +903,7 @@ def _run_forecast_eval(
             requested_record_steps,
             all_record_steps,
             rollout_stats,
-            ctx.run_cfg.case.boundary_conditions,
+            ctx.run_cfg.simulation.boundary_conditions,
         )
         plot_pred_lengths = drawn_horizons(
             plot_horizons.get(entry.start_idx, all_record_steps),
@@ -956,7 +956,7 @@ def _run_forecast_eval(
                 all_record_steps,
                 diagnostic_names,
                 spacing=model_grid.spatial.resolution,
-                non_periodic_axes=ctx.run_cfg.case.boundary_conditions.non_periodic_axes(
+                non_periodic_axes=ctx.run_cfg.simulation.boundary_conditions.non_periodic_axes(
                     len(model_grid.spatial.require_grid())
                 ),
             )

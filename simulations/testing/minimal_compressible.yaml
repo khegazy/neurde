@@ -4,7 +4,7 @@
 # Fast, deterministic CPU regression fixture — not a physics demo. A weak
 # Gaussian density pulse on a rest background; fields must stay finite.
 #
-# Run: python -m neurde.apps.simulate case=testing/minimal_compressible
+# Run: python -m neurde.apps.simulate sim=testing/minimal_compressible
 
 defaults:
   - /physics: compressible_fluids

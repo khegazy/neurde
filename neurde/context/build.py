@@ -121,7 +121,7 @@ def build_context(
         parameters_hook,
     )
 
-    case = run_cfg.case
+    case = run_cfg.simulation
 
     # Stage 1a: numeric policy, and the velocity-set class, whose dimension and
     # reference temperature the stages below read without a set being built.

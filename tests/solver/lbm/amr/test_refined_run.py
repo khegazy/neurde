@@ -172,7 +172,7 @@ def test_both_levels_are_in_the_solvers_units_while_the_run_steps() -> None:
 
 def test_a_coarse_time_step_the_run_does_not_state_is_refused() -> None:
     run_cfg, solver = refined()
-    run_cfg.case.discretization.temporal.resolution = None
+    run_cfg.simulation.discretization.temporal.resolution = None
     assert isinstance(solver.refinement, LbmHierarchy)
     patch = solver.refinement.patch
 
@@ -200,7 +200,7 @@ def test_a_lattice_run_steps_the_patch_in_its_own_lattice() -> None:
 
     fine_run = solver.refined_run(run_cfg, hierarchy.patch)
 
-    assert fine_run.case.discretization.temporal.resolution == 1.0
+    assert fine_run.simulation.discretization.temporal.resolution == 1.0
     coarse_nu = hierarchy.coarse.physics.kinematic_viscosity_lattice
     fine_nu = hierarchy.fine.physics.kinematic_viscosity_lattice
     assert coarse_nu is not None and fine_nu is not None
@@ -388,7 +388,7 @@ def test_a_physical_time_step_is_a_ratio_th_of_the_coarse_one() -> None:
 
     fine_run = solver.refined_run(run_cfg, hierarchy.patch)
 
-    assert fine_run.case.discretization.temporal.resolution == pytest.approx(
+    assert fine_run.simulation.discretization.temporal.resolution == pytest.approx(
         STEP / PATCH.ratio
     )
 

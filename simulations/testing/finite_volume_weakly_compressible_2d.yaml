@@ -7,7 +7,7 @@
 # seeded with the single-mode Taylor-Green shear of `minimal_weakly`: its amplitude decays
 # at the viscous rate, which the step's test reads.
 #
-# Run: python -m neurde.apps.simulate case=testing/finite_volume_weakly_compressible_2d
+# Run: python -m neurde.apps.simulate sim=testing/finite_volume_weakly_compressible_2d
 
 defaults:
   - /solver: finite_volume_dugks

@@ -7,7 +7,7 @@
 # the right state, so the far field passes through the zero-gradient faces unchanged. The box
 # is twice the size of default's: the boost carries disturbances from the faces in faster.
 #
-# Run: python -m neurde.apps.verify case=oblique_riemann/boosted
+# Run: python -m neurde.apps.verify sim=oblique_riemann/boosted
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids

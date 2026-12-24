@@ -28,7 +28,7 @@ def test_entropic_deq_manifest_plans() -> None:
         {
             "name": "deq_test",
             "family": "entropic_deq",
-            "case": "taylor_green_vortex/Re-50k_Ma-1en1",
+            "sim": "taylor_green_vortex/Re-50k_Ma-1en1",
             "model": "entropic_deq",
             "task": "train_collision",
             "population": "",

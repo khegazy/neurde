@@ -6,7 +6,7 @@
 # at 0.9 lattice speeds on D2Q16 (fixed gauge, the nodes carry the K3 reconstruction across
 # each face); fields must stay finite.
 #
-# Run: python -m neurde.apps.simulate case=testing/minimal_compressible_mhd_sl
+# Run: python -m neurde.apps.simulate sim=testing/minimal_compressible_mhd_sl
 defaults:
   - /solver: finite_volume_semi_lagrangian
   - /physics: compressible_mhd

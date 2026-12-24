@@ -5,7 +5,7 @@
 # Zero-gradient faces all round: the waves do not reach a face before t = 0.2, and the
 # corners where the front meets one are left out of the score.
 #
-# Run: python -m neurde.apps.verify case=oblique_riemann/diagonal_3d launch.device=cuda
+# Run: python -m neurde.apps.verify sim=oblique_riemann/diagonal_3d launch.device=cuda
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids

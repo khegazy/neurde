@@ -25,7 +25,6 @@ import pytest
 from neurde.api.boundaries import FACE_CONFIGS, NESTED_FACE_CONFIGS
 from neurde.api.config import (
     AssetSpec,
-    CaseConfig,
     DiscretizationConfig,
     FigureOutputConfig,
     FrontEndConfig,
@@ -38,6 +37,7 @@ from neurde.api.config import (
     PlotVideoConfig,
     PrecisionConfig,
     RolloutPlotsConfig,
+    SimulationConfig,
     SolverRunConfig,
     SpatialDiscretizationConfig,
     Subset,
@@ -66,7 +66,7 @@ BLOCK = re.compile(r"^```python\n(# plugin: track\n.*?)^```", re.DOTALL | re.MUL
 Refused = Callable[[Callable[[], object]], str | None]
 Key = Callable[[SolverRunConfig], str]
 TrackRun = Callable[..., SolverRunConfig]
-SodCase = Callable[..., CaseConfig]
+SodCase = Callable[..., SimulationConfig]
 Step = Callable[..., Any]
 
 
@@ -154,8 +154,8 @@ def test_the_case_of_the_page_is_a_finite_volume_gas_that_survives_a_json_round_
     back = SolverRunConfig.model_validate_json(run_cfg.model_dump_json())
 
     assert back == run_cfg
-    assert run_cfg.case_path == "config_guide"
-    assert run_cfg.case.solver.type == "finite_volume"
+    assert run_cfg.simulation_name == "config_guide"
+    assert run_cfg.simulation.solver.type == "finite_volume"
     assert run_cfg.precision.dtype == "torch.float64"
     assert run_cfg.deploy is False
     assert run_cfg.runtime_control is None
@@ -166,10 +166,10 @@ def test_the_refusals_of_the_page_are_the_ones_it_prints(
 ) -> None:
     refuse = refused(page)
     sod_case = cast(SodCase, page["sod_case"])
-    case = narrow(page["case"], CaseConfig)
+    case = narrow(page["case"], SimulationConfig)
     no_length = narrow(page["no_length"], DiscretizationConfig)
 
-    misspelt = {"case": case, "presision": PrecisionConfig()}
+    misspelt = {"simulation": case, "presision": PrecisionConfig()}
     assert refuse(lambda: SolverRunConfig.model_validate(misspelt)) == (
         "Extra inputs are not permitted"
     )
@@ -254,10 +254,11 @@ def test_a_fluid_name_resolves_to_its_density_in_the_unit_system_of_the_run(
 
 def test_a_float32_run_steps_in_single_precision(page: dict[str, object]) -> None:
     step = cast(Step, page["step"])
-    case = narrow(page["case"], CaseConfig)
-    double = step(SolverRunConfig(case=case), steps=3).observables
+    case = narrow(page["case"], SimulationConfig)
+    double = step(SolverRunConfig(simulation=case), steps=3).observables
     single = step(
-        SolverRunConfig(case=case, precision=PrecisionConfig(dtype="float32")), steps=3
+        SolverRunConfig(simulation=case, precision=PrecisionConfig(dtype="float32")),
+        steps=3,
     ).observables
 
     assert str(double["density"].dtype) == "torch.float64"
@@ -270,21 +271,21 @@ def test_the_grid_the_precision_and_a_track_change_the_key_and_the_units_do_not(
 ) -> None:
     key = cast(Key, page["key"])
     sod_case = cast(SodCase, page["sod_case"])
-    case = narrow(page["case"], CaseConfig)
+    case = narrow(page["case"], SimulationConfig)
     run_cfg = narrow(page["run_cfg"], SolverRunConfig)
     controlled = narrow(page["controlled"], SolverRunConfig)
     explicit = narrow(page["explicit"], SolverRunConfig)
     base = key(run_cfg)
 
     assert len(base) == 8
-    assert key(SolverRunConfig(case=sod_case(units="none"))) == base
-    assert key(SolverRunConfig(case=sod_case(grid=32))) != base
+    assert key(SolverRunConfig(simulation=sod_case(units="none"))) == base
+    assert key(SolverRunConfig(simulation=sod_case(grid=32))) != base
     assert key(
-        SolverRunConfig(case=case, precision=PrecisionConfig(dtype="float32"))
+        SolverRunConfig(simulation=case, precision=PrecisionConfig(dtype="float32"))
     ) != (base)
-    assert key(SolverRunConfig(case=case, runtime_control=RuntimeControlConfig())) == (
-        base
-    )
+    assert key(
+        SolverRunConfig(simulation=case, runtime_control=RuntimeControlConfig())
+    ) == (base)
     assert key(controlled) != base
     assert key(explicit) == key(controlled)
     assert Identity.from_run(run_cfg).control is None
@@ -301,14 +302,14 @@ def test_the_grid_the_precision_and_a_track_change_the_key_and_the_units_do_not(
 def test_a_refined_patch_belongs_to_the_simulate_task_alone(
     page: dict[str, object],
 ) -> None:
-    refined = narrow(page["refined"], CaseConfig)
+    refined = narrow(page["refined"], SimulationConfig)
     app = narrow(page["app"], NeurdeRunConfig)
 
     assert isinstance(app, SolverRunConfig)
     assert getattr(app, "task").name == "simulate"  # noqa: B009
     assert present(refined.refinement).ratio == 2
     with pytest.raises(ValidationError, match="coarse_grain reads no patch"):
-        NeurdeRunConfig(case=refined, task=cast(Any, {"name": "coarse_grain"}))
+        NeurdeRunConfig(simulation=refined, task=cast(Any, {"name": "coarse_grain"}))
 
 
 def test_the_assets_of_the_page_name_the_cached_file(page: dict[str, object]) -> None:
@@ -563,7 +564,7 @@ def test_a_plugin_track_changes_the_key_and_has_no_function_fingerprint(
 
     assert key(run_cfg) != key(narrow(page["run_cfg"], SolverRunConfig))
     assert key(run_cfg) != key(wider)
-    assert group_digests(run_cfg.runtime_control, run_cfg.case_path) == {}
+    assert group_digests(run_cfg.runtime_control, run_cfg.simulation_name) == {}
 
 
 def test_a_changed_plugin_function_keeps_its_key_and_a_new_name_changes_it(

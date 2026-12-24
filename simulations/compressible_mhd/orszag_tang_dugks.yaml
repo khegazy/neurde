@@ -13,7 +13,7 @@
 # 512^2 (0.0065, against 0.0143 at 0.05 and 0.0085 at 0.2), so 0.05 is this grid's; at
 # 256^2 and Mach 3 the face-flux step stops at 0.01 and below, with or without the cleaning.
 #
-# Run: python -m neurde.apps.simulate case=compressible_mhd/orszag_tang_dugks launch.device=cuda
+# Run: python -m neurde.apps.simulate sim=compressible_mhd/orszag_tang_dugks launch.device=cuda
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_mhd

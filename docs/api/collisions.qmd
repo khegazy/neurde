@@ -158,7 +158,7 @@ from neurde.api.collisions import (
     list_collision_types,
 )
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -232,7 +232,7 @@ the run in Python, as the [library tutorial](../tutorials/library.qmd) does.
 ```{python}
 #| label: step
 def lbm_run(collision, steps=20):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="collisions_guide",
         group=None,
         units="lattice",
@@ -249,7 +249,7 @@ def lbm_run(collision, steps=20):
         equilibrium_closure={"F": PolynomialClosure()},
         boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=["x", "y"])),
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def shear_wave(physics, amplitude=0.05):

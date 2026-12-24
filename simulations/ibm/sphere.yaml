@@ -4,7 +4,7 @@
 # Matched twin of ibm/sphere_link_wall — same freestream
 # and radius, enforcement continuum_ibm with Fibonacci surface markers.
 #
-# Run: python -m neurde.apps.simulate case=ibm/sphere
+# Run: python -m neurde.apps.simulate sim=ibm/sphere
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: entropic/numeric/newton

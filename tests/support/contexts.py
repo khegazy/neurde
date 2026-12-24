@@ -119,7 +119,7 @@ def run_grid(
 ) -> SpatialGrid:
     """*discretization* (default: *run_cfg*'s own), resolved."""
     return SpatialGrid.from_config(
-        resolve_discretization(discretization or run_cfg.case.discretization)
+        resolve_discretization(discretization or run_cfg.simulation.discretization)
     )
 
 
@@ -208,7 +208,7 @@ def case_context(
     context, _ = build_context(
         run_cfg,
         discretization=resolve_discretization(
-            discretization or run_cfg.case.discretization
+            discretization or run_cfg.simulation.discretization
         ),
         device=torch.device("cpu"),
         reload=reload,
@@ -272,12 +272,16 @@ def complete_physics_parameters(
     `tests.support.obstacles`), and *logger* receives what the completion says (a silent
     one by default).
     """
-    physics_cls = get_physics_class(str(run_cfg.case.physics.type))
-    grid = SpatialGrid.from_config(resolve_discretization(run_cfg.case.discretization))
+    physics_cls = get_physics_class(str(run_cfg.simulation.physics.type))
+    grid = SpatialGrid.from_config(
+        resolve_discretization(run_cfg.simulation.discretization)
+    )
     case_obstacles = load_case_obstacles(run_cfg, grid, run_numeric(run_cfg))
-    stated = run_cfg.case.physics.parameters if authored is None else authored
+    stated = run_cfg.simulation.physics.parameters if authored is None else authored
     if stated is None:
-        raise ValueError(f"{run_cfg.case.id} states no physics parameters to complete")
+        raise ValueError(
+            f"{run_cfg.simulation.id} states no physics parameters to complete"
+        )
     completed = complete_parameters(
         physics_cls,
         stated,
@@ -285,10 +289,10 @@ def complete_physics_parameters(
         obstacles=case_obstacles
         if obstacles is None
         else replace(case_obstacles, link_walls=tuple(obstacles)),
-        initial_conditions=to_plain_value(run_cfg.case.initial_conditions) or {},
+        initial_conditions=to_plain_value(run_cfg.simulation.initial_conditions) or {},
         case_hook=parameters_hook(run_cfg),
-        case_id=str(run_cfg.case.id),
-        members=int(run_cfg.case.N_simulations),
+        case_id=str(run_cfg.simulation.id),
+        members=int(run_cfg.simulation.N_simulations),
         numeric=run_numeric(run_cfg),
         logger=logger or NeurdeProcessLog.null("tests.support"),
     )

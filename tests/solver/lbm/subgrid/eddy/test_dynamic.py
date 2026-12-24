@@ -487,9 +487,9 @@ def test_the_preset_states_no_constant_and_moves_the_identity_key() -> None:
 
     run_cfg = compose_case(WEAKLY, [f"+subgrid/eddy@subgrid.eddy={NAME}"])
 
-    assert run_cfg.case.subgrid.eddy is not None
-    assert run_cfg.case.subgrid.eddy.type == NAME
-    assert run_cfg.case.subgrid.eddy.constant is None
+    assert run_cfg.simulation.subgrid.eddy is not None
+    assert run_cfg.simulation.subgrid.eddy.type == NAME
+    assert run_cfg.simulation.subgrid.eddy.constant is None
     assert len({key(), key(f"+subgrid/eddy@subgrid.eddy={NAME}")}) == 2
 
 

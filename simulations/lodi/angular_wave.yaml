@@ -14,8 +14,8 @@
 # Ref: [@Klass2024]
 #
 # Run:
-#   python -m neurde.apps.simulate case=lodi/angular_wave
-#   python -m neurde.apps.simulate case=lodi/angular_wave \
+#   python -m neurde.apps.simulate sim=lodi/angular_wave
+#   python -m neurde.apps.simulate sim=lodi/angular_wave \
 #     initial_conditions.angular_wave.angle_deg=25
 defaults:
   - /physics: compressible_fluids

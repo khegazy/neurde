@@ -22,7 +22,7 @@ pytest.importorskip("nevergrad")
 def test_the_instrumentation_has_a_dimension_per_parameter() -> None:
     sweep = SweepConfig(
         name="unit_nevergrad_instrumentation",
-        case="testing/minimal",
+        sim="testing/minimal",
         task="train_solver",
         backend="nevergrad",
         optimizer={"nevergrad": {"budget": 1}},
@@ -41,7 +41,7 @@ def test_a_search_asks_its_whole_budget(
     fake_trial_process(monkeypatch, lambda overrides: float(overrides["optimizer.lr"]))
     sweep = SweepConfig(
         name="unit_nevergrad_search",
-        case="testing/minimal",
+        sim="testing/minimal",
         task="train_solver",
         backend="nevergrad",
         launch="local",

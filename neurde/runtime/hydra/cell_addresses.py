@@ -24,7 +24,7 @@ from collections.abc import Sequence
 
 from omegaconf import DictConfig, ListConfig, OmegaConf, open_dict
 
-from neurde.config.case_models import SIMULATION_KEYS
+from neurde.config.simulation_models import SIMULATION_KEYS
 
 ADDRESS_KEY = "cell"
 

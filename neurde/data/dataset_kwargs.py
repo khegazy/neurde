@@ -85,7 +85,7 @@ def enrich_dataset_kwargs(
     if not synthetic:
         tier = body.get("data_tier")
         if tier is None:
-            tier = getattr(getattr(run_cfg, "case", None), "data_tier", None)
+            tier = getattr(getattr(run_cfg, "simulation", None), "data_tier", None)
         if tier is not None:
             body["data_tier"] = tier
         if run_cfg.paths.dataset_path:
@@ -100,7 +100,7 @@ def enrich_dataset_kwargs(
         body["transform"] = GeometricAugmentation.from_run(
             run_cfg, GeometricAugmentationConfig.model_validate(augmentation)
         )
-    solver = run_cfg.case.solver
+    solver = run_cfg.simulation.solver
     if (
         isinstance(run_cfg.task, TrainSurrogateTaskConfig)
         and isinstance(solver, SurrogateSolverConfig)
@@ -109,8 +109,8 @@ def enrich_dataset_kwargs(
         body["step_spacing"] = solver.model.block_size
     if isinstance(solver, SurrogateSolverConfig):
         body["input_history"] = solver.model.history
-    body["lattice_config"] = to_plain_value(run_cfg.case.lattice)
-    physics = to_plain_value(run_cfg.case.physics)
+    body["lattice_config"] = to_plain_value(run_cfg.simulation.lattice)
+    physics = to_plain_value(run_cfg.simulation.physics)
     body["physics_config"] = physics
 
     if not synthetic:
@@ -118,7 +118,9 @@ def enrich_dataset_kwargs(
         # simulation's own closure was given, so the dataset rebuilds it. A learned
         # closure's is not: its label is left out, and a rollout without it is
         # refused when it is opened.
-        equilibrium_closures = to_plain_value(run_cfg.case.equilibrium_closure) or {}
+        equilibrium_closures = (
+            to_plain_value(run_cfg.simulation.equilibrium_closure) or {}
+        )
         labels = {
             label
             for label in (
@@ -141,7 +143,7 @@ def enrich_dataset_kwargs(
 
             body["equilibrium_reconstruction_observables"] = (
                 get_physics_core_observables(
-                    physics["type"], physics_dimension_from_case(run_cfg.case)
+                    physics["type"], physics_dimension_from_case(run_cfg.simulation)
                 )
             )
 
@@ -161,7 +163,7 @@ def enrich_dataset_kwargs(
             body["population"] = population
         from neurde.context.dimension import physics_dimension_from_case
 
-        dim = physics_dimension_from_case(run_cfg.case)
+        dim = physics_dimension_from_case(run_cfg.simulation)
         body.setdefault("spatial_shape", [1] * dim)
 
     if not synthetic:

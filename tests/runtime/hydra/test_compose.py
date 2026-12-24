@@ -46,7 +46,7 @@ TASK_SMOKE = [
 @pytest.mark.parametrize(("case", "task"), TASK_SMOKE)
 def test_a_case_composes_for_every_task_kind(case: str, task: str) -> None:
     run_cfg = compose_case(case, task=task)
-    assert run_cfg.case_path == case
+    assert run_cfg.simulation_name == case
     assert task_label(run_cfg.task) == task
 
 
@@ -87,7 +87,7 @@ def test_a_collision_task_composes_when_the_dataset_loads_what_the_model_reads(
         pytest.param(
             "simulate",
             ["discretization.temporal.grid=100"],
-            lambda run_cfg: run_cfg.case.discretization.temporal.grid,
+            lambda run_cfg: run_cfg.simulation.discretization.temporal.grid,
             100,
             id="case_discretization",
         ),
@@ -314,7 +314,7 @@ def test_no_augmentation_is_the_default() -> None:
 @pytest.mark.parametrize("tier", [16, 64, 128])
 def test_data_tier_sets_the_dataset_spatial_resolution(tier: int) -> None:
     run_cfg = compose_case(TGV, [f"data_tier={tier}"], task="train_solver")
-    assert run_cfg.case.data_tier == tier
+    assert run_cfg.simulation.data_tier == tier
     assert train_task(run_cfg).train.dataset.spatial_resolution == [tier, tier]
     assert train_task(run_cfg).train.dataset.data_tier == tier
     assert train_task(run_cfg).train.dataset.file_name is None
@@ -336,7 +336,7 @@ def test_a_save_results_false_survives_the_case_io_merge(spelling: str) -> None:
     Composed without the suite's own
     ``io.save_results=false``, which would hide a clobber.
     """
-    run_cfg = compose_run_config(["case=sod/default", "task=simulate", spelling])
+    run_cfg = compose_run_config(["sim=sod/default", "task=simulate", spelling])
     assert run_cfg.io.save_results is False
 
 

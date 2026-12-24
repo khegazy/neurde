@@ -288,7 +288,7 @@ def run(
     """
     run_config = compose_run_config(
         [
-            f"case={case}",
+            f"sim={case}",
             "task=simulate",
             "launch=local",
             f"launch.device={device}",
@@ -300,7 +300,7 @@ def run(
             f"runtime_logging.every_n={every_n}",
         ]
     )
-    discretization = resolve_discretization(run_config.case.discretization)
+    discretization = resolve_discretization(run_config.simulation.discretization)
     process_config = make_process_config(
         device=torch.device(device), rank=0, world_size=1, is_distributed=False
     )
@@ -401,7 +401,7 @@ def _against_exact(
         The L1 error over the mean (``l1_over_mean``) and the max error (``max``) of
         each field. The map is empty when the group has no reference.
     """
-    gamma = float(run_config.case.physics.parameters.specific_heat_ratio)
+    gamma = float(run_config.simulation.physics.parameters.specific_heat_ratio)
     grid = solver.context.grid
     physics = solver.context.physics_parameters_as(
         CompressibleFluidsPhysicsParameters, reader="a probe"
@@ -420,7 +420,7 @@ def _against_exact(
     )
     if reference is not None:
         return _mesh_errors(final, reference, grid.D, float(physics.R_specific))
-    length = float(run_config.case.discretization.spatial.length[0])
+    length = float(run_config.simulation.discretization.spatial.length[0])
     group, case_id = case.split("/")
     density = final.observables["density"]
     n = int(density.shape[-1])

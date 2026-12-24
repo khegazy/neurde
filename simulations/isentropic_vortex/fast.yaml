@@ -4,7 +4,7 @@
 # initial state again. The flow outruns the sound, which the fixed gauge does not resolve
 # (docs/notes/issues/finite_volume_cases_that_need_a_moving_frame.md).
 #
-# Run: python -m neurde.apps.simulate case=isentropic_vortex/fast
+# Run: python -m neurde.apps.simulate sim=isentropic_vortex/fast
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids

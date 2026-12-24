@@ -456,7 +456,7 @@ def build_scale_points_from_campaign(campaign: CampaignSpec) -> list[ScalePoint]
 def hydra_overrides_for_point(
     point: ScalePoint,
     *,
-    case: str = "flow_around_objects/cylinder",
+    sim: str = "flow_around_objects/cylinder",
     model: str = "learned_closure_mlp_g",
     task: str = "train_component",
     population: str = "G",
@@ -474,7 +474,7 @@ def hydra_overrides_for_point(
 
     Args:
         point: The point.
-        case: The case, as ``<group>/<case>``.
+        sim: The case, as ``<group>/<case>``.
         model: The model file.
         task: The training task.
         population: The equilibrium closure that the task trains.
@@ -485,7 +485,7 @@ def hydra_overrides_for_point(
         The overrides.
     """
     overrides = [
-        f"case={case}",
+        f"sim={sim}",
         f"model={model}",
         f"task={task}",
         f"task.population={population}",

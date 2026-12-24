@@ -10,7 +10,7 @@
 # 0.1 (the best is 0.05 there and at 512^2 above 0.05, at 128^2 near 0.01 to 0.02), so 0.05 is
 # this grid's.
 #
-# Run: python -m neurde.apps.simulate case=compressible_mhd/orszag_tang_sl launch.device=cuda
+# Run: python -m neurde.apps.simulate sim=compressible_mhd/orszag_tang_sl launch.device=cuda
 defaults:
   - /solver: finite_volume_semi_lagrangian
   - /physics: compressible_mhd

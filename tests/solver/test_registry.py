@@ -146,7 +146,7 @@ class ScaledSolver(SurrogateSolver):
     @classmethod
     @override
     def model_config_of(cls, run_cfg: SolverRunConfig) -> dict[str, Any]:
-        config = narrow(run_cfg.case.solver, ScaledSolverConfig)
+        config = narrow(run_cfg.simulation.solver, ScaledSolverConfig)
         return {"factor": config.factor, "observables": ["density"]}
 
     @override
@@ -171,10 +171,10 @@ def test_a_solver_that_a_project_registers_is_what_a_case_names() -> None:
         ["++solver={type: scaled_for_test, factor: 2.0}"],
     )
 
-    solver = narrow(run_cfg.case.solver, ScaledSolverConfig)
+    solver = narrow(run_cfg.simulation.solver, ScaledSolverConfig)
     assert solver.factor == 2.0
     assert get_solver_class(solver) is ScaledSolver
-    assert '"factor":2.0' in run_cfg.case.model_dump_json()
+    assert '"factor":2.0' in run_cfg.simulation.model_dump_json()
 
 
 @pytest.mark.usefixtures("scaled_solver")
@@ -188,7 +188,7 @@ def test_a_solver_that_a_project_registers_is_built_for_the_case() -> None:
         run_cfg,
         process_config=single_process_config(device=CPU),
         logger=NeurdeProcessLog.null("tests.solver.registry"),
-        discretization=run_cfg.case.discretization,
+        discretization=run_cfg.simulation.discretization,
     )
 
     assert isinstance(solver, ScaledSolver)

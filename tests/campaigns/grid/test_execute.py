@@ -29,7 +29,7 @@ def _spec(tmp_path: Path, launch: str = "local") -> dict[str, Any]:
     (the three counts in a row, each started from the one before)."""
     return {
         "name": "pipe",
-        "case": "testing/minimal",
+        "sim": "testing/minimal",
         "launch": launch,
         "run_root": str(tmp_path),
         "fixed_overrides": ["io.save_results=false"],

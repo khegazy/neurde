@@ -13,10 +13,10 @@
 # BC gate; unseeded Table 2 spin-up is O(H² Pr/ν) steps.
 #
 # Run:
-#   python -m neurde.apps.simulate case=ibm/thermal_couette
-#   python -m neurde.apps.verify case=ibm/thermal_couette \
+#   python -m neurde.apps.simulate sim=ibm/thermal_couette
+#   python -m neurde.apps.verify sim=ibm/thermal_couette \
 #     task.protocol=hold_analytic task.steps=1000 launch.device=cuda
-# Link-wall twin (sharp soft T): case=ibm/thermal_couette_link_wall
+# Link-wall twin (sharp soft T): sim=ibm/thermal_couette_link_wall
 defaults:
   - /physics: compressible_fluids
   # Positivity clamp on F injects mass under high-Ma IBM (Λ∝ρ then runs away).

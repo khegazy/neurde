@@ -2,7 +2,7 @@
 # An inertial oscillation: a uniform current on a rotating plane, turning at f, lattice Boltzmann: the same physics as `finite_volume_inertial` on the shifted-equilibrium
 # D2Q9 [@Hosseini2025], so that the two solvers are compared on one case.
 #
-# Run: python -m neurde.apps.simulate case=shallow_water/lbm_inertial
+# Run: python -m neurde.apps.simulate sim=shallow_water/lbm_inertial
 
 defaults:
   - /physics: shallow_water

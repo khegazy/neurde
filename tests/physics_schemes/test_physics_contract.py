@@ -388,7 +388,7 @@ def test_a_tiny_positive_authored_viscosity_is_legal(
         CASE_OF[physics_type], authored_viscosity(physics_type, field, 1e-30)
     )
 
-    assert run_cfg.case.physics.type == physics_type
+    assert run_cfg.simulation.physics.type == physics_type
 
 
 VISCOUS_LEAVES = {

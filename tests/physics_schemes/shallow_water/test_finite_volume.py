@@ -44,7 +44,7 @@ def rollout(
     solver = build_finite_volume(run_cfg)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            finite_volume_solver(solver), run_cfg, run_cfg.case.discretization
+            finite_volume_solver(solver), run_cfg, run_cfg.simulation.discretization
         )
         fields = solver(
             initial.fields,
@@ -274,7 +274,7 @@ def bump_rollout(
     solver = build_finite_volume(run_cfg)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            finite_volume_solver(solver), run_cfg, run_cfg.case.discretization
+            finite_volume_solver(solver), run_cfg, run_cfg.simulation.discretization
         )
         bed = initial.fields.observables["bed_height"].clone()
         fields = solver(

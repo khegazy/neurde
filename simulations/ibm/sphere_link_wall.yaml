@@ -4,7 +4,7 @@
 # Same grid / freestream / radius as continuum-IBM ibm/sphere — only enforcement
 # differs (halfway or Bouzidi solid wall vs Peskin IBM).
 #
-# Run: python -m neurde.apps.simulate case=ibm/sphere_link_wall
+# Run: python -m neurde.apps.simulate sim=ibm/sphere_link_wall
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: entropic/numeric/newton

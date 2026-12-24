@@ -49,7 +49,7 @@ class Manifest(BaseModel):
     # The version of the manifest format.
     version: int = MANIFEST_VERSION
     # The ``<group>/<case>`` path of the case that ran.
-    case_path: str | None = None
+    simulation_name: str | None = None
     # The ``<group>/<case>/<identity key>`` path of the data of the run.
     simulation_subdir: str | None = None
     # The identity key that names the simulation directory.
@@ -109,7 +109,7 @@ def publish_slot(
     tier_key_name: str,
     *,
     relative_path: str | None = None,
-    case_path: str | None = None,
+    simulation_name: str | None = None,
     simulation_subdir: str | None = None,
     identity_key: str | None = None,
 ) -> Path:
@@ -117,7 +117,7 @@ def publish_slot(
     Record a rollout file as the active file of a tier.
 
     The function creates the manifest when it is missing. It keeps each of
-    ``case_path``, ``simulation_subdir`` and ``identity_key`` that the call leaves
+    ``simulation_name``, ``simulation_subdir`` and ``identity_key`` that the call leaves
     ``None``. It sets the version and stamps ``updated_at`` with the current UTC time.
 
     Args:
@@ -125,7 +125,7 @@ def publish_slot(
         tier_key_name: The key of the tier. ``full`` selects the full tier.
         relative_path: The file, relative to *simulation_dir*. ``None`` selects the
             default slot path of the tier.
-        case_path: The ``<group>/<case>`` path of the case that ran.
+        simulation_name: The ``<group>/<case>`` path of the case that ran.
         simulation_subdir: The ``<group>/<case>/<identity key>`` path of the run's data.
         identity_key: The identity key of the run.
 
@@ -138,7 +138,9 @@ def publish_slot(
         manifest.active.full = rel
     else:
         manifest.active.tiers[tier_key_name] = rel
-    manifest.case_path = case_path if case_path is not None else manifest.case_path
+    manifest.simulation_name = (
+        simulation_name if simulation_name is not None else manifest.simulation_name
+    )
     manifest.simulation_subdir = (
         simulation_subdir
         if simulation_subdir is not None

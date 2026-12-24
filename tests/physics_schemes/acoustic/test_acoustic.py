@@ -253,7 +253,7 @@ def test_supercardioid_paper_parameters_stay_finite_over_a_short_rollout() -> No
     )
     solver, _ = build_solver(run_cfg)
     _, observables = rollout_from_case_initialize(
-        solver, run_cfg, run_cfg.case.discretization, steps=150
+        solver, run_cfg, run_cfg.simulation.discretization, steps=150
     )
 
     density = observables["density"]

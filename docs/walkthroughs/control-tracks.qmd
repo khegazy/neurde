@@ -48,7 +48,7 @@ from plotly.subplots import make_subplots
 import neurde
 from neurde.api.boundaries import BoundaryConditions
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -286,7 +286,7 @@ CELLS = 16
 
 
 def shear_config(track=None, cfl=0.9, end=END):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="control_tracks_walkthrough",
         group=None,
         units="lattice",
@@ -303,11 +303,11 @@ def shear_config(track=None, cfl=0.9, end=END):
         boundary_conditions=BoundaryConditions(Periodic={"axes": ["x", "y"]}),
     )
     if track is None:
-        return SolverRunConfig(case=case)
+        return SolverRunConfig(simulation=case)
     control = RuntimeControlConfig(
         tracks={"rate": track}, bindings=[BindingConfig(target="forcing.params.rate", track="rate")]
     )
-    return SolverRunConfig(case=case, runtime_control=control)
+    return SolverRunConfig(simulation=case, runtime_control=control)
 
 
 def wave(x, y):

@@ -51,7 +51,7 @@ from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
 from neurde.api.closures import PolynomialClosure
 from neurde.api.collisions import BGKCollision
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     OptimalDerivationConfig,
@@ -391,7 +391,7 @@ The `bgk_stability` row runs the same scan of BGK stability as the optimizer, so
 ```{python}
 #| label: validation
 def run_of(cells, dx, dt, mach, validation="warn"):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="grid_and_units_walkthrough",
         group=None,
         units=UnitsConfig(system="SI", validation=validation),
@@ -411,7 +411,7 @@ def run_of(cells, dx, dt, mach, validation="warn"):
         equilibrium_closure={"F": PolynomialClosure()},
         boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=["x", "y"])),
     )  # fmt: skip
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def startup(cells, mach, dx=None, dt=None, validation="warn"):

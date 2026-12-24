@@ -7,7 +7,7 @@
 #
 # Phase 1 — synthetic pretrain:
 #   python -m neurde.apps.train \
-#     case=flow_around_objects/cylinder_synthetic_pretrain model=learned_closure_mlp_g \
+#     sim=flow_around_objects/cylinder_synthetic_pretrain model=learned_closure_mlp_g \
 #     task=train_component recipe=synthetic task.population=G launch.device=cuda
 #
 # Randomized gamma (optional):

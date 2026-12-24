@@ -28,8 +28,8 @@ DUAL_LATTICE = (
 
 def test_a_finite_volume_case_builds_the_finite_volume_solver() -> None:
     run_cfg = compose_case("sod/default")
-    assert run_cfg.case.solver.type == "finite_volume"
-    assert run_cfg.case.physics.type == "compressible_fluids"
+    assert run_cfg.simulation.solver.type == "finite_volume"
+    assert run_cfg.simulation.physics.type == "compressible_fluids"
 
     solver = finite_volume_solver(solver_for("sod/default"))
 

@@ -192,16 +192,16 @@ import public names only.
 
 `compose_run_config` is the one name of the module that needs a project. The project is the directory in
 `$NEURDE_PROJECT`, or else the nearest directory at or above the working directory that holds
-`configs/config.yaml`. A run needs a `case=` and a `task=`.
+`configs/config.yaml`. A run needs a `sim=` and a `task=`.
 
 ```python
 # compose: testing/minimal
 from neurde.api.runtime import compose_run_config
 
 run_cfg = compose_run_config(
-    ["case=testing/minimal", "task=simulate", "io.save_every_n=5", "launch.device=cpu"]
+    ["sim=testing/minimal", "task=simulate", "io.save_every_n=5", "launch.device=cpu"]
 )
-print(run_cfg.case.id, run_cfg.task.name, run_cfg.io.save_every_n, run_cfg.launch.device)
+print(run_cfg.simulation.id, run_cfg.task.name, run_cfg.io.save_every_n, run_cfg.launch.device)
 ```
 
 The block prints `minimal simulate 5 cpu`. It is not a cell, because it needs the Hydra presets of a
@@ -218,7 +218,7 @@ import neurde
 import torch
 from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -377,7 +377,7 @@ unwritten slot read as NaN. The reader then lists the slots that hold a frame.
 
 ```{python}
 #| label: rollout
-case = CaseConfig(
+case = SimulationConfig(
     id="runtime_sod",
     group=None,
     units="lattice",
@@ -398,7 +398,7 @@ case = CaseConfig(
         x=AxisFaces(low=NeumanFace(), high=NeumanFace())
     ),
 )
-run_cfg = SolverRunConfig(case=case, io=IOConfig(save_every_n=5, use_fill_value=True))
+run_cfg = SolverRunConfig(simulation=case, io=IOConfig(save_every_n=5, use_fill_value=True))
 solver = neurde.build_solver(
     run_cfg,
     logger=NeurdeProcessLog.null("example"),
@@ -529,7 +529,7 @@ with tempfile.TemporaryDirectory() as directory:
         for index, viscosity in enumerate((1e-4, 1e-3))
     ]
     manifest = GridManifest(
-        name="viscosity", case="sod/default", task="simulate", launch="cuda", points=points
+        name="viscosity", sim="sod/default", task="simulate", launch="cuda", points=points
     )
     written = manifest.write_json(root / "viscosity" / MANIFEST_FILENAME)
     loaded = GridManifest.load(written)

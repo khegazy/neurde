@@ -52,7 +52,9 @@ def rest_lattice_slots(solver: FiniteVolumeSolver, t_end: float) -> int:
 def time_of(case: str, *overrides: str) -> TimeAxis:
     """The time axis a rollout reads its bound from: the run's own."""
     run_cfg = compose_case(case, overrides)
-    return TimeAxis.from_config(resolve_discretization(run_cfg.case.discretization))
+    return TimeAxis.from_config(
+        resolve_discretization(run_cfg.simulation.discretization)
+    )
 
 
 def test_the_estimate_for_a_short_sod_run_stays_under_the_yaml_step_cap() -> None:
@@ -66,7 +68,7 @@ def test_the_estimate_for_a_short_sod_run_stays_under_the_yaml_step_cap() -> Non
 
     estimate = estimate_io_time_slots(solver, time)
 
-    assert 2 <= estimate < present(run_cfg.case.discretization.temporal.grid)
+    assert 2 <= estimate < present(run_cfg.simulation.discretization.temporal.grid)
 
 
 def test_the_sod_rest_bound_dominates_the_initial_condition() -> None:

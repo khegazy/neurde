@@ -525,8 +525,8 @@ def sod_overrides(system: str, *, inlet: bool = False) -> tuple[str, ...]:
     factors = anchor_factors("SI", 1, temperature_scale=SOD_EOS_TEMPERATURE_SCALE)
     if system == "SI":
         base = compose_case("sod/default")
-        initial = base.case.initial_conditions
-        parameters = base.case.physics.parameters
+        initial = base.simulation.initial_conditions
+        parameters = base.simulation.physics.parameters
         assert initial is not None and initial.model_extra is not None
         assert isinstance(parameters, CompressibleFluidsParameters)
         assert parameters.dynamic_viscosity is not None

@@ -299,7 +299,7 @@ def test_a_carriers_partitions_are_sliced_to_the_ranks_window_and_tile_the_grid(
     run came back from it whole."""
     run_cfg = compose_case("testing/finite_volume_2d_uniform")
     fields = initial_fields(run_cfg, solver_for("testing/finite_volume_2d_uniform"))
-    grid = tuple(run_cfg.case.discretization.spatial.grid or ())
+    grid = tuple(run_cfg.simulation.discretization.spatial.grid or ())
     density = fields.observables["density"]
     label = next(iter(fields.dists))
     populations = fields.dists[label]

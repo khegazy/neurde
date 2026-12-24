@@ -36,1329 +36,6 @@
    "type": "object"
   }
  },
- "CaseConfig": {
-  "kind": "model",
-  "schema": {
-   "$defs": {
-    "AbsorbingSponge": {
-     "additionalProperties": false,
-     "properties": {
-      "sigma_max": {
-       "type": "number"
-      },
-      "width": {
-       "exclusiveMinimum": 0,
-       "type": "integer"
-      }
-     },
-     "required": [
-      "width",
-      "sigma_max"
-     ],
-     "type": "object"
-    },
-    "AssetSpec": {
-     "additionalProperties": false,
-     "properties": {
-      "citation": {
-       "minLength": 1,
-       "type": "string"
-      },
-      "compression": {
-       "anyOf": [
-        {
-         "const": "gzip",
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "sha256": {
-       "pattern": "^[0-9a-f]{64}$",
-       "type": "string"
-      },
-      "url": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "url",
-      "sha256",
-      "citation"
-     ],
-     "type": "object"
-    },
-    "AxisFaces": {
-     "additionalProperties": false,
-     "properties": {
-      "high": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/BoundaryFace"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "low": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/BoundaryFace"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      }
-     },
-     "type": "object"
-    },
-    "AxisName": {
-     "enum": [
-      "x",
-      "y",
-      "z"
-     ],
-     "type": "string"
-    },
-    "BaseParameters": {
-     "properties": {
-      "convection_velocity": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "dimension": {
-       "anyOf": [
-        {
-         "enum": [
-          1,
-          2,
-          3
-         ],
-         "type": "integer"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      }
-     },
-     "type": "object"
-    },
-    "BoundaryConditions": {
-     "additionalProperties": false,
-     "properties": {
-      "Periodic": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/PeriodicAxes"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "x": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/AxisFaces"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "y": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/AxisFaces"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "z": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/AxisFaces"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      }
-     },
-     "type": "object"
-    },
-    "BoundaryFace": {
-     "additionalProperties": false,
-     "properties": {
-      "absorbing": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/AbsorbingSponge"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    },
-    "CalculatorConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    },
-    "CaseInitialConditions": {
-     "additionalProperties": true,
-     "properties": {},
-     "type": "object"
-    },
-    "CharacteristicScalesConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "density": {
-       "anyOf": [
-        {
-         "exclusiveMinimum": 0,
-         "type": "number"
-        },
-        {
-         "type": "string"
-        }
-       ],
-       "default": 1.0
-      },
-      "length": {
-       "anyOf": [
-        {
-         "exclusiveMinimum": 0,
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "temperature": {
-       "default": 1.0,
-       "exclusiveMinimum": 0,
-       "type": "number"
-      },
-      "time": {
-       "anyOf": [
-        {
-         "exclusiveMinimum": 0,
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      }
-     },
-     "type": "object"
-    },
-    "ClosureConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "input_dists": {
-       "anyOf": [
-        {
-         "items": {
-          "$ref": "#/$defs/DistRef"
-         },
-         "type": "array"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "input_observables": {
-       "anyOf": [
-        {
-         "items": {
-          "$ref": "#/$defs/DistRef"
-         },
-         "type": "array"
-        },
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "output_dists": {
-       "anyOf": [
-        {
-         "items": {
-          "$ref": "#/$defs/DistRef"
-         },
-         "type": "array"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    },
-    "CollisionConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "method": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    },
-    "ConservationMonitorConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "action": {
-       "default": "warn",
-       "enum": [
-        "log_only",
-        "warn",
-        "fail"
-       ],
-       "type": "string"
-      },
-      "check_at_end": {
-       "default": true,
-       "type": "boolean"
-      },
-      "enabled": {
-       "default": false,
-       "type": "boolean"
-      },
-      "energy_rel": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "expect": {
-       "default": "closed",
-       "enum": [
-        "closed",
-        "open",
-        "source"
-       ],
-       "type": "string"
-      },
-      "mass_rel": {
-       "default": 1e-08,
-       "type": "number"
-      },
-      "momentum_rel": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "tracker_prefix": {
-       "default": "conservation",
-       "type": "string"
-      }
-     },
-     "type": "object"
-    },
-    "DiscretizationConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "optimal": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/OptimalDerivationConfig"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "spatial": {
-       "$ref": "#/$defs/SpatialDiscretizationConfig"
-      },
-      "temporal": {
-       "$ref": "#/$defs/TemporalDiscretizationConfig"
-      }
-     },
-     "required": [
-      "spatial",
-      "temporal"
-     ],
-     "type": "object"
-    },
-    "DistRef": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "$ref": "#/$defs/CalculatorConfig"
-      }
-     ]
-    },
-    "EddyConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "constant": {
-       "anyOf": [
-        {
-         "exclusiveMinimum": 0.0,
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    },
-    "EffectiveViscosityConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    },
-    "ForcingTermConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    },
-    "FundamentalUnitsConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "energy": {
-       "type": "string"
-      },
-      "length": {
-       "type": "string"
-      },
-      "mass": {
-       "type": "string"
-      },
-      "pressure": {
-       "type": "string"
-      },
-      "temperature": {
-       "type": "string"
-      },
-      "time": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "length",
-      "time",
-      "mass",
-      "temperature",
-      "pressure",
-      "energy"
-     ],
-     "type": "object"
-    },
-    "LatticeConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "reference_temperature": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "shifts": {
-       "anyOf": [
-        {
-         "items": {
-          "type": "number"
-         },
-         "type": "array"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "type": {
-       "type": "string"
-      },
-      "use_static_weights": {
-       "default": false,
-       "type": "boolean"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    },
-    "OptimalDerivationConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "cell_reynolds_max": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "feature_length": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "kolmogorov_spacing": {
-       "default": 1.0,
-       "type": "number"
-      },
-      "max_grid": {
-       "anyOf": [
-        {
-         "type": "integer"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "n_boundary_layer_points": {
-       "default": 5,
-       "type": "integer"
-      },
-      "obstacle_mach": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "points_per_feature": {
-       "anyOf": [
-        {
-         "type": "integer"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "points_per_reference_length": {
-       "anyOf": [
-        {
-         "type": "integer"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "resolve_boundary_layer": {
-       "default": false,
-       "type": "boolean"
-      },
-      "resolve_kolmogorov": {
-       "default": false,
-       "type": "boolean"
-      },
-      "scaling": {
-       "default": "acoustic",
-       "enum": [
-        "acoustic",
-        "diffusive"
-       ],
-       "type": "string"
-      },
-      "slip_tolerance": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "sound_speed": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "tau_target": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "u_lattice": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      }
-     },
-     "type": "object"
-    },
-    "PatchConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "hi": {
-       "items": {
-        "type": "integer"
-       },
-       "type": "array"
-      },
-      "lo": {
-       "items": {
-        "type": "integer"
-       },
-       "type": "array"
-      },
-      "ratio": {
-       "type": "integer"
-      }
-     },
-     "required": [
-      "lo",
-      "hi",
-      "ratio"
-     ],
-     "type": "object"
-    },
-    "PeriodicAxes": {
-     "additionalProperties": false,
-     "properties": {
-      "axes": {
-       "items": {
-        "$ref": "#/$defs/AxisName"
-       },
-       "minItems": 1,
-       "type": "array"
-      }
-     },
-     "required": [
-      "axes"
-     ],
-     "type": "object"
-    },
-    "PhysicsBlockConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "forcing_term": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/ForcingTermConfigBase"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "output_variables": {
-       "anyOf": [
-        {
-         "items": {
-          "type": "string"
-         },
-         "type": "array"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "parameters": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/BaseParameters"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    },
-    "PorousMediumConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "observable": {
-       "default": "porosity",
-       "type": "string"
-      },
-      "path": {
-       "anyOf": [
-        {
-         "format": "path",
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "value": {
-       "anyOf": [
-        {
-         "exclusiveMinimum": 0.0,
-         "maximum": 1.0,
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      }
-     },
-     "type": "object"
-    },
-    "ShockViscosityConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    },
-    "SolverConfigBase": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    },
-    "SpatialDiscretizationConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "grid": {
-       "anyOf": [
-        {
-         "items": {
-          "type": "integer"
-         },
-         "type": "array"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "length": {
-       "anyOf": [
-        {
-         "items": {
-          "type": "number"
-         },
-         "type": "array"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "resolution": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "type": {
-       "default": "provided",
-       "enum": [
-        "data",
-        "provided"
-       ],
-       "type": "string"
-      },
-      "unit": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      }
-     },
-     "type": "object"
-    },
-    "SubgridConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "eddy": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/EddyConfig"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "effective": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/EffectiveViscosityConfigBase"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "shock": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/ShockViscosityConfigBase"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      }
-     },
-     "type": "object"
-    },
-    "TemporalDiscretizationConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "grid": {
-       "anyOf": [
-        {
-         "type": "integer"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "length": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "resolution": {
-       "anyOf": [
-        {
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "type": {
-       "default": "provided",
-       "enum": [
-        "data",
-        "provided",
-        "adaptive"
-       ],
-       "type": "string"
-      },
-      "unit": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      }
-     },
-     "type": "object"
-    },
-    "ToleranceConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "compressibility": {
-       "default": 0.005,
-       "exclusiveMaximum": 1.0,
-       "exclusiveMinimum": 0.0,
-       "type": "number"
-      },
-      "stability_margin": {
-       "default": 0.5,
-       "exclusiveMinimum": 0.0,
-       "maximum": 1.0,
-       "type": "number"
-      }
-     },
-     "type": "object"
-    },
-    "UnitsConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "characteristic_scales": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/CharacteristicScalesConfig"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "conversion_to_SI": {
-       "anyOf": [
-        {
-         "additionalProperties": true,
-         "type": "object"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "fundamental_units": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/FundamentalUnitsConfig"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "system": {
-       "type": "string"
-      },
-      "tolerances": {
-       "$ref": "#/$defs/ToleranceConfig",
-       "default": {
-        "compressibility": 0.005,
-        "stability_margin": 0.5
-       }
-      },
-      "unit_labels": {
-       "anyOf": [
-        {
-         "additionalProperties": {
-          "type": "string"
-         },
-         "type": "object"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "validation": {
-       "anyOf": [
-        {
-         "enum": [
-          "strict",
-          "warn",
-          "off"
-         ],
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      }
-     },
-     "required": [
-      "system"
-     ],
-     "type": "object"
-    }
-   },
-   "additionalProperties": false,
-   "properties": {
-    "N_simulations": {
-     "default": 1,
-     "type": "integer"
-    },
-    "assets": {
-     "additionalProperties": {
-      "$ref": "#/$defs/AssetSpec"
-     },
-     "type": "object"
-    },
-    "boundary_conditions": {
-     "$ref": "#/$defs/BoundaryConditions"
-    },
-    "coarse_grain": {
-     "anyOf": [
-      {
-       "additionalProperties": true,
-       "type": "object"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "collision": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/CollisionConfigBase"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "conservation_monitor": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/ConservationMonitorConfig"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "data_tier": {
-     "anyOf": [
-      {
-       "type": "integer"
-      },
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "discretization": {
-     "$ref": "#/$defs/DiscretizationConfig"
-    },
-    "equilibrium_closure": {
-     "anyOf": [
-      {
-       "additionalProperties": {
-        "$ref": "#/$defs/ClosureConfigBase"
-       },
-       "type": "object"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "features": {
-     "anyOf": [
-      {
-       "items": {
-        "enum": [
-         "shocks",
-         "turbulence",
-         "wake",
-         "magnetic_divergence"
-        ],
-        "type": "string"
-       },
-       "type": "array"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "group": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "id": {
-     "type": "string"
-    },
-    "initial_conditions": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/CaseInitialConditions"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "lattice": {
-     "$ref": "#/$defs/LatticeConfig"
-    },
-    "obstacles": {
-     "anyOf": [
-      {
-       "items": {
-        "additionalProperties": true,
-        "type": "object"
-       },
-       "type": "array"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "physics": {
-     "$ref": "#/$defs/PhysicsBlockConfig"
-    },
-    "porous_medium": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/PorousMediumConfig"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "refinement": {
-     "anyOf": [
-      {
-       "$ref": "#/$defs/PatchConfig"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "simulation_subdir": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "solver": {
-     "$ref": "#/$defs/SolverConfigBase"
-    },
-    "subgrid": {
-     "$ref": "#/$defs/SubgridConfig"
-    },
-    "units": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "$ref": "#/$defs/UnitsConfig"
-      }
-     ]
-    }
-   },
-   "required": [
-    "id",
-    "units",
-    "discretization",
-    "physics",
-    "lattice",
-    "boundary_conditions"
-   ],
-   "type": "object"
-  }
- },
  "CharacteristicScalesConfig": {
   "kind": "model",
   "schema": {
@@ -2543,213 +1220,6 @@
      },
      "required": [
       "type"
-     ],
-     "type": "object"
-    },
-    "CaseConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "N_simulations": {
-       "default": 1,
-       "type": "integer"
-      },
-      "assets": {
-       "additionalProperties": {
-        "$ref": "#/$defs/AssetSpec"
-       },
-       "type": "object"
-      },
-      "boundary_conditions": {
-       "$ref": "#/$defs/BoundaryConditions"
-      },
-      "coarse_grain": {
-       "anyOf": [
-        {
-         "additionalProperties": true,
-         "type": "object"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "collision": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/CollisionConfigBase"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "conservation_monitor": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/ConservationMonitorConfig"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "data_tier": {
-       "anyOf": [
-        {
-         "type": "integer"
-        },
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "discretization": {
-       "$ref": "#/$defs/DiscretizationConfig"
-      },
-      "equilibrium_closure": {
-       "anyOf": [
-        {
-         "additionalProperties": {
-          "$ref": "#/$defs/ClosureConfigBase"
-         },
-         "type": "object"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "features": {
-       "anyOf": [
-        {
-         "items": {
-          "enum": [
-           "shocks",
-           "turbulence",
-           "wake",
-           "magnetic_divergence"
-          ],
-          "type": "string"
-         },
-         "type": "array"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "group": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "id": {
-       "type": "string"
-      },
-      "initial_conditions": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/CaseInitialConditions"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "lattice": {
-       "$ref": "#/$defs/LatticeConfig"
-      },
-      "obstacles": {
-       "anyOf": [
-        {
-         "items": {
-          "additionalProperties": true,
-          "type": "object"
-         },
-         "type": "array"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "physics": {
-       "$ref": "#/$defs/PhysicsBlockConfig"
-      },
-      "porous_medium": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/PorousMediumConfig"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "refinement": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/PatchConfig"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "simulation_subdir": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "solver": {
-       "$ref": "#/$defs/SolverConfigBase"
-      },
-      "subgrid": {
-       "$ref": "#/$defs/SubgridConfig"
-      },
-      "units": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "$ref": "#/$defs/UnitsConfig"
-        }
-       ]
-      }
-     },
-     "required": [
-      "id",
-      "units",
-      "discretization",
-      "physics",
-      "lattice",
-      "boundary_conditions"
      ],
      "type": "object"
     },
@@ -6219,6 +4689,213 @@
      },
      "type": "object"
     },
+    "SimulationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "N_simulations": {
+       "default": 1,
+       "type": "integer"
+      },
+      "assets": {
+       "additionalProperties": {
+        "$ref": "#/$defs/AssetSpec"
+       },
+       "type": "object"
+      },
+      "boundary_conditions": {
+       "$ref": "#/$defs/BoundaryConditions"
+      },
+      "coarse_grain": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "collision": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/CollisionConfigBase"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "conservation_monitor": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/ConservationMonitorConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "data_tier": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "discretization": {
+       "$ref": "#/$defs/DiscretizationConfig"
+      },
+      "equilibrium_closure": {
+       "anyOf": [
+        {
+         "additionalProperties": {
+          "$ref": "#/$defs/ClosureConfigBase"
+         },
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "features": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "shocks",
+           "turbulence",
+           "wake",
+           "magnetic_divergence"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "group": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "id": {
+       "type": "string"
+      },
+      "initial_conditions": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/CaseInitialConditions"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "lattice": {
+       "$ref": "#/$defs/LatticeConfig"
+      },
+      "obstacles": {
+       "anyOf": [
+        {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "physics": {
+       "$ref": "#/$defs/PhysicsBlockConfig"
+      },
+      "porous_medium": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/PorousMediumConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "refinement": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/PatchConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "simulation_subdir": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "solver": {
+       "$ref": "#/$defs/SolverConfigBase"
+      },
+      "subgrid": {
+       "$ref": "#/$defs/SubgridConfig"
+      },
+      "units": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "$ref": "#/$defs/UnitsConfig"
+        }
+       ]
+      }
+     },
+     "required": [
+      "id",
+      "units",
+      "discretization",
+      "physics",
+      "lattice",
+      "boundary_conditions"
+     ],
+     "type": "object"
+    },
     "SlurmLaunchConfig": {
      "additionalProperties": false,
      "properties": {
@@ -7137,9 +5814,6 @@
    },
    "additionalProperties": false,
    "properties": {
-    "case": {
-     "$ref": "#/$defs/CaseConfig"
-    },
     "data": {
      "items": {
       "type": "string"
@@ -7179,7 +5853,7 @@
     },
     "other_simulations": {
      "items": {
-      "$ref": "#/$defs/CaseConfig"
+      "$ref": "#/$defs/SimulationConfig"
      },
      "type": "array"
     },
@@ -7205,6 +5879,9 @@
     },
     "runtime_logging": {
      "$ref": "#/$defs/RuntimeLoggingConfig"
+    },
+    "simulation": {
+     "$ref": "#/$defs/SimulationConfig"
     },
     "task": {
      "discriminator": {
@@ -7264,7 +5941,7 @@
     }
    },
    "required": [
-    "case",
+    "simulation",
     "task"
    ],
    "type": "object"
@@ -8715,6 +7392,1329 @@
    "type": "object"
   }
  },
+ "SimulationConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "AbsorbingSponge": {
+     "additionalProperties": false,
+     "properties": {
+      "sigma_max": {
+       "type": "number"
+      },
+      "width": {
+       "exclusiveMinimum": 0,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "width",
+      "sigma_max"
+     ],
+     "type": "object"
+    },
+    "AssetSpec": {
+     "additionalProperties": false,
+     "properties": {
+      "citation": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "compression": {
+       "anyOf": [
+        {
+         "const": "gzip",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "sha256": {
+       "pattern": "^[0-9a-f]{64}$",
+       "type": "string"
+      },
+      "url": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "url",
+      "sha256",
+      "citation"
+     ],
+     "type": "object"
+    },
+    "AxisFaces": {
+     "additionalProperties": false,
+     "properties": {
+      "high": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/BoundaryFace"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "low": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/BoundaryFace"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "AxisName": {
+     "enum": [
+      "x",
+      "y",
+      "z"
+     ],
+     "type": "string"
+    },
+    "BaseParameters": {
+     "properties": {
+      "convection_velocity": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "dimension": {
+       "anyOf": [
+        {
+         "enum": [
+          1,
+          2,
+          3
+         ],
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "BoundaryConditions": {
+     "additionalProperties": false,
+     "properties": {
+      "Periodic": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/PeriodicAxes"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "x": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/AxisFaces"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "y": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/AxisFaces"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "z": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/AxisFaces"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "BoundaryFace": {
+     "additionalProperties": false,
+     "properties": {
+      "absorbing": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/AbsorbingSponge"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "CaseInitialConditions": {
+     "additionalProperties": true,
+     "properties": {},
+     "type": "object"
+    },
+    "CharacteristicScalesConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "density": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "string"
+        }
+       ],
+       "default": 1.0
+      },
+      "length": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "temperature": {
+       "default": 1.0,
+       "exclusiveMinimum": 0,
+       "type": "number"
+      },
+      "time": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "ClosureConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "input_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "$ref": "#/$defs/DistRef"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "input_observables": {
+       "anyOf": [
+        {
+         "items": {
+          "$ref": "#/$defs/DistRef"
+         },
+         "type": "array"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "output_dists": {
+       "anyOf": [
+        {
+         "items": {
+          "$ref": "#/$defs/DistRef"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "CollisionConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "method": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "ConservationMonitorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "action": {
+       "default": "warn",
+       "enum": [
+        "log_only",
+        "warn",
+        "fail"
+       ],
+       "type": "string"
+      },
+      "check_at_end": {
+       "default": true,
+       "type": "boolean"
+      },
+      "enabled": {
+       "default": false,
+       "type": "boolean"
+      },
+      "energy_rel": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "expect": {
+       "default": "closed",
+       "enum": [
+        "closed",
+        "open",
+        "source"
+       ],
+       "type": "string"
+      },
+      "mass_rel": {
+       "default": 1e-08,
+       "type": "number"
+      },
+      "momentum_rel": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "tracker_prefix": {
+       "default": "conservation",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    },
+    "DiscretizationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "optimal": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/OptimalDerivationConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "spatial": {
+       "$ref": "#/$defs/SpatialDiscretizationConfig"
+      },
+      "temporal": {
+       "$ref": "#/$defs/TemporalDiscretizationConfig"
+      }
+     },
+     "required": [
+      "spatial",
+      "temporal"
+     ],
+     "type": "object"
+    },
+    "DistRef": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      }
+     ]
+    },
+    "EddyConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "constant": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "EffectiveViscosityConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "ForcingTermConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "FundamentalUnitsConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "energy": {
+       "type": "string"
+      },
+      "length": {
+       "type": "string"
+      },
+      "mass": {
+       "type": "string"
+      },
+      "pressure": {
+       "type": "string"
+      },
+      "temperature": {
+       "type": "string"
+      },
+      "time": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "length",
+      "time",
+      "mass",
+      "temperature",
+      "pressure",
+      "energy"
+     ],
+     "type": "object"
+    },
+    "LatticeConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "reference_temperature": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "shifts": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      },
+      "use_static_weights": {
+       "default": false,
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "OptimalDerivationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "cell_reynolds_max": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "feature_length": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "kolmogorov_spacing": {
+       "default": 1.0,
+       "type": "number"
+      },
+      "max_grid": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "n_boundary_layer_points": {
+       "default": 5,
+       "type": "integer"
+      },
+      "obstacle_mach": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "points_per_feature": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "points_per_reference_length": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "resolve_boundary_layer": {
+       "default": false,
+       "type": "boolean"
+      },
+      "resolve_kolmogorov": {
+       "default": false,
+       "type": "boolean"
+      },
+      "scaling": {
+       "default": "acoustic",
+       "enum": [
+        "acoustic",
+        "diffusive"
+       ],
+       "type": "string"
+      },
+      "slip_tolerance": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "sound_speed": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "tau_target": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "u_lattice": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "PatchConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "hi": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      "lo": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      "ratio": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "lo",
+      "hi",
+      "ratio"
+     ],
+     "type": "object"
+    },
+    "PeriodicAxes": {
+     "additionalProperties": false,
+     "properties": {
+      "axes": {
+       "items": {
+        "$ref": "#/$defs/AxisName"
+       },
+       "minItems": 1,
+       "type": "array"
+      }
+     },
+     "required": [
+      "axes"
+     ],
+     "type": "object"
+    },
+    "PhysicsBlockConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "forcing_term": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/ForcingTermConfigBase"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "output_variables": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "parameters": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/BaseParameters"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "PorousMediumConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "observable": {
+       "default": "porosity",
+       "type": "string"
+      },
+      "path": {
+       "anyOf": [
+        {
+         "format": "path",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "value": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0.0,
+         "maximum": 1.0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "ShockViscosityConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "SolverConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
+    "SpatialDiscretizationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "grid": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "length": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "resolution": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "default": "provided",
+       "enum": [
+        "data",
+        "provided"
+       ],
+       "type": "string"
+      },
+      "unit": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "SubgridConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "eddy": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/EddyConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "effective": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/EffectiveViscosityConfigBase"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "shock": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/ShockViscosityConfigBase"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "TemporalDiscretizationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "grid": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "length": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "resolution": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "type": {
+       "default": "provided",
+       "enum": [
+        "data",
+        "provided",
+        "adaptive"
+       ],
+       "type": "string"
+      },
+      "unit": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "type": "object"
+    },
+    "ToleranceConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "compressibility": {
+       "default": 0.005,
+       "exclusiveMaximum": 1.0,
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      "stability_margin": {
+       "default": 0.5,
+       "exclusiveMinimum": 0.0,
+       "maximum": 1.0,
+       "type": "number"
+      }
+     },
+     "type": "object"
+    },
+    "UnitsConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "characteristic_scales": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/CharacteristicScalesConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "conversion_to_SI": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "fundamental_units": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/FundamentalUnitsConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "system": {
+       "type": "string"
+      },
+      "tolerances": {
+       "$ref": "#/$defs/ToleranceConfig",
+       "default": {
+        "compressibility": 0.005,
+        "stability_margin": 0.5
+       }
+      },
+      "unit_labels": {
+       "anyOf": [
+        {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "validation": {
+       "anyOf": [
+        {
+         "enum": [
+          "strict",
+          "warn",
+          "off"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      }
+     },
+     "required": [
+      "system"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "N_simulations": {
+     "default": 1,
+     "type": "integer"
+    },
+    "assets": {
+     "additionalProperties": {
+      "$ref": "#/$defs/AssetSpec"
+     },
+     "type": "object"
+    },
+    "boundary_conditions": {
+     "$ref": "#/$defs/BoundaryConditions"
+    },
+    "coarse_grain": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "collision": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/CollisionConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "conservation_monitor": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ConservationMonitorConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "data_tier": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "discretization": {
+     "$ref": "#/$defs/DiscretizationConfig"
+    },
+    "equilibrium_closure": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "$ref": "#/$defs/ClosureConfigBase"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "features": {
+     "anyOf": [
+      {
+       "items": {
+        "enum": [
+         "shocks",
+         "turbulence",
+         "wake",
+         "magnetic_divergence"
+        ],
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "group": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "id": {
+     "type": "string"
+    },
+    "initial_conditions": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/CaseInitialConditions"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "lattice": {
+     "$ref": "#/$defs/LatticeConfig"
+    },
+    "obstacles": {
+     "anyOf": [
+      {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "physics": {
+     "$ref": "#/$defs/PhysicsBlockConfig"
+    },
+    "porous_medium": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/PorousMediumConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "refinement": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/PatchConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "simulation_subdir": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "solver": {
+     "$ref": "#/$defs/SolverConfigBase"
+    },
+    "subgrid": {
+     "$ref": "#/$defs/SubgridConfig"
+    },
+    "units": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "$ref": "#/$defs/UnitsConfig"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "units",
+    "discretization",
+    "physics",
+    "lattice",
+    "boundary_conditions"
+   ],
+   "type": "object"
+  }
+ },
  "SolverRunConfig": {
   "kind": "model",
   "schema": {
@@ -9227,213 +9227,6 @@
      },
      "required": [
       "type"
-     ],
-     "type": "object"
-    },
-    "CaseConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "N_simulations": {
-       "default": 1,
-       "type": "integer"
-      },
-      "assets": {
-       "additionalProperties": {
-        "$ref": "#/$defs/AssetSpec"
-       },
-       "type": "object"
-      },
-      "boundary_conditions": {
-       "$ref": "#/$defs/BoundaryConditions"
-      },
-      "coarse_grain": {
-       "anyOf": [
-        {
-         "additionalProperties": true,
-         "type": "object"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "collision": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/CollisionConfigBase"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "conservation_monitor": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/ConservationMonitorConfig"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "data_tier": {
-       "anyOf": [
-        {
-         "type": "integer"
-        },
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "discretization": {
-       "$ref": "#/$defs/DiscretizationConfig"
-      },
-      "equilibrium_closure": {
-       "anyOf": [
-        {
-         "additionalProperties": {
-          "$ref": "#/$defs/ClosureConfigBase"
-         },
-         "type": "object"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "features": {
-       "anyOf": [
-        {
-         "items": {
-          "enum": [
-           "shocks",
-           "turbulence",
-           "wake",
-           "magnetic_divergence"
-          ],
-          "type": "string"
-         },
-         "type": "array"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "group": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "id": {
-       "type": "string"
-      },
-      "initial_conditions": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/CaseInitialConditions"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "lattice": {
-       "$ref": "#/$defs/LatticeConfig"
-      },
-      "obstacles": {
-       "anyOf": [
-        {
-         "items": {
-          "additionalProperties": true,
-          "type": "object"
-         },
-         "type": "array"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "physics": {
-       "$ref": "#/$defs/PhysicsBlockConfig"
-      },
-      "porous_medium": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/PorousMediumConfig"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "refinement": {
-       "anyOf": [
-        {
-         "$ref": "#/$defs/PatchConfig"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "simulation_subdir": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null
-      },
-      "solver": {
-       "$ref": "#/$defs/SolverConfigBase"
-      },
-      "subgrid": {
-       "$ref": "#/$defs/SubgridConfig"
-      },
-      "units": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "$ref": "#/$defs/UnitsConfig"
-        }
-       ]
-      }
-     },
-     "required": [
-      "id",
-      "units",
-      "discretization",
-      "physics",
-      "lattice",
-      "boundary_conditions"
      ],
      "type": "object"
     },
@@ -10475,6 +10268,213 @@
      ],
      "type": "object"
     },
+    "SimulationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "N_simulations": {
+       "default": 1,
+       "type": "integer"
+      },
+      "assets": {
+       "additionalProperties": {
+        "$ref": "#/$defs/AssetSpec"
+       },
+       "type": "object"
+      },
+      "boundary_conditions": {
+       "$ref": "#/$defs/BoundaryConditions"
+      },
+      "coarse_grain": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "collision": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/CollisionConfigBase"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "conservation_monitor": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/ConservationMonitorConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "data_tier": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "discretization": {
+       "$ref": "#/$defs/DiscretizationConfig"
+      },
+      "equilibrium_closure": {
+       "anyOf": [
+        {
+         "additionalProperties": {
+          "$ref": "#/$defs/ClosureConfigBase"
+         },
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "features": {
+       "anyOf": [
+        {
+         "items": {
+          "enum": [
+           "shocks",
+           "turbulence",
+           "wake",
+           "magnetic_divergence"
+          ],
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "group": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "id": {
+       "type": "string"
+      },
+      "initial_conditions": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/CaseInitialConditions"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "lattice": {
+       "$ref": "#/$defs/LatticeConfig"
+      },
+      "obstacles": {
+       "anyOf": [
+        {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "physics": {
+       "$ref": "#/$defs/PhysicsBlockConfig"
+      },
+      "porous_medium": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/PorousMediumConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "refinement": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/PatchConfig"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "simulation_subdir": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
+      "solver": {
+       "$ref": "#/$defs/SolverConfigBase"
+      },
+      "subgrid": {
+       "$ref": "#/$defs/SubgridConfig"
+      },
+      "units": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "$ref": "#/$defs/UnitsConfig"
+        }
+       ]
+      }
+     },
+     "required": [
+      "id",
+      "units",
+      "discretization",
+      "physics",
+      "lattice",
+      "boundary_conditions"
+     ],
+     "type": "object"
+    },
     "SolverConfigBase": {
      "additionalProperties": false,
      "properties": {
@@ -10811,9 +10811,6 @@
    },
    "additionalProperties": false,
    "properties": {
-    "case": {
-     "$ref": "#/$defs/CaseConfig"
-    },
     "domain_decomposition": {
      "$ref": "#/$defs/DomainDecompositionConfig"
     },
@@ -10841,7 +10838,7 @@
     },
     "other_simulations": {
      "items": {
-      "$ref": "#/$defs/CaseConfig"
+      "$ref": "#/$defs/SimulationConfig"
      },
      "type": "array"
     },
@@ -10862,6 +10859,9 @@
     "runtime_logging": {
      "$ref": "#/$defs/RuntimeLoggingConfig"
     },
+    "simulation": {
+     "$ref": "#/$defs/SimulationConfig"
+    },
     "weights": {
      "additionalProperties": {
       "format": "path",
@@ -10871,7 +10871,7 @@
     }
    },
    "required": [
-    "case"
+    "simulation"
    ],
    "type": "object"
   }

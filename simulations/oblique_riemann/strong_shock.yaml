@@ -4,7 +4,7 @@
 # signal is 53 (the shock goes at 23), so at t = 0.012 the faces would reach the whole box and
 # there would be no cell the exact solution is the target of.
 #
-# Run: python -m neurde.apps.verify case=oblique_riemann/strong_shock
+# Run: python -m neurde.apps.verify sim=oblique_riemann/strong_shock
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids

@@ -33,13 +33,13 @@ def refined(*extra: str) -> NeurdeRunConfig:
 
 
 def test_a_refined_run_the_patch_can_carry_is_accepted() -> None:
-    assert refined().case.refinement is not None
+    assert refined().simulation.refinement is not None
 
 
 def test_a_run_without_a_patch_may_be_decomposed_if_its_solver_allows() -> None:
     run_cfg = compose_case(CASE, ["domain_decomposition.enabled=true"])
 
-    assert run_cfg.case.refinement is None
+    assert run_cfg.simulation.refinement is None
 
 
 def test_a_decomposed_domain_is_refused() -> None:
@@ -75,7 +75,7 @@ def test_runtime_control_is_refused() -> None:
 
 
 def test_an_empty_runtime_control_is_not_control() -> None:
-    assert refined("++runtime_control={}").case.refinement is not None
+    assert refined("++runtime_control={}").simulation.refinement is not None
 
 
 @pytest.mark.parametrize(

@@ -185,15 +185,17 @@ def anchor_factors(
 
 def _with_initial_conditions(run_cfg: NeurdeRunConfig, **values: float) -> None:
     """Add *values* to the case's initial-conditions block."""
-    stated = run_cfg.case.initial_conditions
+    stated = run_cfg.simulation.initial_conditions
     if stated is None:
-        run_cfg.case.initial_conditions = CaseInitialConditions.model_validate(values)
+        run_cfg.simulation.initial_conditions = CaseInitialConditions.model_validate(
+            values
+        )
     elif isinstance(stated, dict):
-        run_cfg.case.initial_conditions = CaseInitialConditions.model_validate(
+        run_cfg.simulation.initial_conditions = CaseInitialConditions.model_validate(
             {**stated, **values}
         )
     else:
-        run_cfg.case.initial_conditions = stated.model_copy(update=values)
+        run_cfg.simulation.initial_conditions = stated.model_copy(update=values)
 
 
 def convert_sod(
@@ -211,8 +213,8 @@ def convert_sod(
         return
     factors = anchor_factors(system, dim, temperature_scale=SOD_EOS_TEMPERATURE_SCALE)
     parameters = parameters_of(run_cfg, CompressibleFluidsParameters)
-    run_cfg.case.initial_conditions = riemann_in_units(
-        run_cfg.case.initial_conditions, factors
+    run_cfg.simulation.initial_conditions = riemann_in_units(
+        run_cfg.simulation.initial_conditions, factors
     )
     parameters.dynamic_viscosity = (
         present(parameters.dynamic_viscosity) * factors["dynamic_viscosity"]
@@ -267,7 +269,7 @@ def convert_swe(
     factors = anchor_factors(system, dim)
     parameters = parameters_of(run_cfg, ShallowWaterParameters)
     parameters.reference.height = parameters.reference.height * factors["height"]
-    initial = present(run_cfg.case.initial_conditions)
+    initial = present(run_cfg.simulation.initial_conditions)
     setattr(
         initial,
         "perturbation_amplitude",
@@ -352,7 +354,7 @@ def tweak_acoustic(run_cfg: NeurdeRunConfig, grid: tuple[int, ...]) -> None:
     """Put the otherwise off-grid source at the centre and close the box
     periodically."""
     multipole_sources(run_cfg)[0].position = [grid[0] // 2, grid[1] // 2]
-    run_cfg.case.boundary_conditions = periodic_everywhere(2)
+    run_cfg.simulation.boundary_conditions = periodic_everywhere(2)
 
 
 def tweak_acoustic_medium(run_cfg: NeurdeRunConfig, grid: tuple[int, ...]) -> None:
@@ -381,9 +383,9 @@ def tweak_acoustic_medium(run_cfg: NeurdeRunConfig, grid: tuple[int, ...]) -> No
 
 def tweak_tgv3d(run_cfg: NeurdeRunConfig, grid: tuple[int, ...]) -> None:
     """Swap the D2Q9 lattice for D3Q27 and reset its shifts and periodic axes."""
-    run_cfg.case.lattice.type = "D3Q27"
-    run_cfg.case.lattice.shifts = [0.0] * len(grid)
-    run_cfg.case.boundary_conditions = periodic_everywhere(len(grid))
+    run_cfg.simulation.lattice.type = "D3Q27"
+    run_cfg.simulation.lattice.shifts = [0.0] * len(grid)
+    run_cfg.simulation.boundary_conditions = periodic_everywhere(len(grid))
 
 
 Convert = Callable[[NeurdeRunConfig, str, float | None], None]
@@ -432,7 +434,7 @@ class UnitCase:
     @property
     def lattice_variance(self) -> bool:
         """Whether the case's physics states its temperature as the lattice variance."""
-        physics_type = compose_case(self.case).case.physics.type
+        physics_type = compose_case(self.case).simulation.physics.type
         return get_physics_class(physics_type).PhysicsParameters.lattice_variance
 
     def temperature_scale(self, length: float, time: float) -> float:
@@ -591,18 +593,18 @@ GAUGE_CASES = tuple(case.id for case in UNIT_CASES.values() if case.gauge is not
 def _base_run(spec: UnitCase, steps: int) -> NeurdeRunConfig:
     """*spec*'s case on its shrunk grid, with its tweak and closed-form swap applied."""
     run_cfg = compose_case(spec.case)
-    set_spatial_grid(run_cfg.case.discretization, spec.grid)
-    run_cfg.case.discretization.temporal.set_steps(steps)
+    set_spatial_grid(run_cfg.simulation.discretization, spec.grid)
+    run_cfg.simulation.discretization.temporal.set_steps(steps)
     if spec.tweak is not None:
         spec.tweak(run_cfg, spec.grid)
     return run_cfg
 
 
 def close_form(run_cfg: NeurdeRunConfig) -> None:
-    present(run_cfg.case.equilibrium_closure)["F"] = PolynomialClosure(
+    present(run_cfg.simulation.equilibrium_closure)["F"] = PolynomialClosure(
         type="polynomial"
     )
-    run_cfg.case.collision = BGKCollision()
+    run_cfg.simulation.collision = BGKCollision()
 
 
 def unit_case_run(
@@ -626,8 +628,8 @@ def unit_case_run(
             "SI": (SI_LENGTH, SI_TIME, SI_DENSITY),
             "CGS": (CGS_LENGTH, CGS_TIME, cgs_density(spec.dim)),
         }[system]
-        run_cfg.case.discretization.spatial.set_resolution(length)
-        run_cfg.case.discretization.temporal.set_resolution(time)
+        run_cfg.simulation.discretization.spatial.set_resolution(length)
+        run_cfg.simulation.discretization.temporal.set_resolution(time)
         apply_unit_system(run_cfg, system=system, density=density)
     return run_cfg
 
@@ -853,7 +855,7 @@ def sod_run_with_gas_constant(
         "SI": (SI_LENGTH, SI_TIME, SI_DENSITY),
         "CGS": (CGS_LENGTH, CGS_TIME, cgs_density(spec.dim)),
     }[system]
-    run_cfg.case.discretization.spatial.set_resolution(length)
-    run_cfg.case.discretization.temporal.set_resolution(time)
+    run_cfg.simulation.discretization.spatial.set_resolution(length)
+    run_cfg.simulation.discretization.temporal.set_resolution(time)
     apply_unit_system(run_cfg, system=system, density=density)
     return run_cfg

@@ -197,7 +197,6 @@ PUBLIC_API: Final[Mapping[str, tuple[str, ...]]] = {
     ),
     "neurde.api.config": (
         "AssetSpec",
-        "CaseConfig",
         "CharacteristicScalesConfig",
         "DiscretizationConfig",
         "FigureOutputConfig",
@@ -220,6 +219,7 @@ PUBLIC_API: Final[Mapping[str, tuple[str, ...]]] = {
         "PrecisionConfig",
         "Project",
         "RolloutPlotsConfig",
+        "SimulationConfig",
         "SolverRunConfig",
         "SpatialDiscretizationConfig",
         "Subset",

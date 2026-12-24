@@ -8,7 +8,7 @@
 # Soft L2 gates match Case 2; SPRINT is N/A (always pass).
 #
 # Run:
-#   python -m neurde.apps.verify case=ibm/thermal_couette_link_wall \
+#   python -m neurde.apps.verify sim=ibm/thermal_couette_link_wall \
 #     task.protocol=hold_analytic task.steps=1000 launch.device=cuda
 defaults:
   - /physics: compressible_fluids

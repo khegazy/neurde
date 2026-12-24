@@ -30,7 +30,7 @@
 # holding the velocity, its mass flux is the inlet density's: 4 % high at mach 0.007.
 #
 # Run (one trajectory; the file sets both the geometry and the first frame):
-#   python -m neurde.apps.simulate case=porosity/packed_channel \
+#   python -m neurde.apps.simulate sim=porosity/packed_channel \
 #       ++initial_conditions.path=<trajectory file>.h5
 defaults:
   - /physics: weakly_compressible_isothermal_fluids

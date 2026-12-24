@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     import trimesh
 
 
-def group_dir_from_case_path(case_path: str | None) -> Path | None:
+def group_dir_from_case_path(simulation_name: str | None) -> Path | None:
     """
     Return the directory of the group of a case.
 
@@ -30,16 +30,16 @@ def group_dir_from_case_path(case_path: str | None) -> Path | None:
     nested directory.
 
     Args:
-        case_path: The case path, ``group/case``. ``None`` or an empty string means no
+        simulation_name: The case path, ``group/case``. ``None`` or an empty string means no
             case.
 
     Returns:
         The directory of the group under the simulations of the current project, or
         ``None`` if the path is empty or has no group part.
     """
-    if not case_path:
+    if not simulation_name:
         return None
-    parts = case_path.split("/")
+    parts = simulation_name.split("/")
     if len(parts) < 2:
         return None
     return Project.current().simulations.joinpath(*parts[:-1])

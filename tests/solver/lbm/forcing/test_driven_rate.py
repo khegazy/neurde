@@ -38,7 +38,7 @@ def _amplitude_after_steps(swing: float) -> float:
     solver = fresh_solver_for(CASE, *overrides)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            kinetic_solver_of(solver), run_cfg, run_cfg.case.discretization
+            kinetic_solver_of(solver), run_cfg, run_cfg.simulation.discretization
         )
         start = initial.fields.observables["velocity"].clone()
         _, variables = forecast_on(

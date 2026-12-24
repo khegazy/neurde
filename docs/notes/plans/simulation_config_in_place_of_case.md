@@ -7,7 +7,7 @@ opened: 2026-12-23
 
 # Replace the `case` slot with simulations
 
-**Status:** step 1 built. Steps 2 and 3 are not built.
+**Status:** all three steps built.
 
 ## Goal
 
@@ -27,18 +27,22 @@ is the run that holds several: it keeps the first in the `case` slot and the oth
 1. **The run holds the other simulations as typed configs. Built.** `NeurdeRunConfig.other_simulations`
    replaces the raw `case_config` block of each `MixtureMember`. Closure and solver training build each
    model from a whole simulation.
-2. **Move the blocks to the root.** `physics`, `lattice`, `discretization` and the rest sit at the root of a
-   simulation file and of the composed config. This removes the `case.` prefix rewriting in
-   `runtime/hydra/overrides.py`, the merge of `case.io` into `io`, and the `no_case_file` marker. In code,
-   `SolverRunConfig.simulation` holds the one simulation of a builder, and a training run holds a list.
-3. **Rename what is left.** `CaseConfig` becomes `SimulationConfig`. The app takes `sim=<group>/<id>`. The
-   `case` key of a dataset's `config.yaml` becomes `simulation`, and a script rewrites existing datasets.
-   The code does not read both keys.
+2. **Move the blocks to the root. Built.** `physics`, `lattice`, `discretization` and the rest sit at the root
+   of a simulation file and of the composed config. The `case.` prefix rewriting and the merge of `case.io`
+   are gone. Compose still marks a run without a simulation file with `no_case_file`.
+3. **Rename what is left. Built.** `CaseConfig` becomes `SimulationConfig`, and the run's field is
+   `simulation`. The app takes `sim=<group>/<id>`, as do campaign specs. The `case` key of a dataset's
+   `config.yaml` becomes `simulation`, and `scripts/rename_case_in_records.py` rewrites existing datasets and
+   run directories. The code does not read both keys. Internal names such as `case_id`, `case_physics` and
+   `CaseObstacles` keep the old word.
 
-Dataset identity keys digest the values and not the word `case`, so no step should change them.
+Dataset identity keys digest the values and not the word `case`, so no step changed them.
 
 ## Open points
 
+- The typed run holds `simulation`, that of the first entry, and `other_simulations`. One list would drop
+  the special first entry. `SolverRunConfig.simulation` is what a builder reads, so the list needs a second
+  type for the run.
 - `MixtureMember` still carries `physics_config` and `lattice_config`, which the data loader reads. A
   dataset of a surrogate can list members by hand to train on several jump lengths.
 - `compose_mixture` composes the whole run once for each further dataset. Step 2 can compose the

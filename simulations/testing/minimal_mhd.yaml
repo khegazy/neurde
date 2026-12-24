@@ -4,7 +4,7 @@
 # Fast, deterministic CPU regression fixture — not a physics demo. An
 # Orszag-Tang-style smooth velocity / magnetic field; fields must stay finite.
 #
-# Run: python -m neurde.apps.simulate case=testing/minimal_mhd
+# Run: python -m neurde.apps.simulate sim=testing/minimal_mhd
 
 defaults:
   - /physics: mhd

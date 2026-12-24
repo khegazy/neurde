@@ -32,7 +32,7 @@ from tests.support.datasets import synthetic_dataset
 
 RUN = compose_synthetic_learned_closure()
 LEARNED = learned_closure(RUN, "F")
-FIXED_NUMERIC = present(RUN.case.equilibrium_closure)["F"]
+FIXED_NUMERIC = present(RUN.simulation.equilibrium_closure)["F"]
 POLYNOMIAL = compose_synthetic(
     "testing/minimal",
     "acoustic_macroscopic",
@@ -86,7 +86,7 @@ def test_the_polynomial_target_is_the_polynomial_equilibrium_of_the_sampled_stat
 ):
     sample = synthetic_dataset(POLYNOMIAL)[5]
     lattice = get_lattice(
-        POLYNOMIAL.case.lattice,
+        POLYNOMIAL.simulation.lattice,
         CPU64,
         logger=NeurdeProcessLog.null("neurde.tests"),
     )

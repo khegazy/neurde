@@ -48,7 +48,7 @@ from neurde.api.boundaries import BoundaryConditions
 from neurde.api.closures import CLOSURE_CONFIGS, EQUILIBRIUM_REGISTRY
 from neurde.api.collisions import BGKCollision
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -95,7 +95,7 @@ import math
 
 
 def lbm_run(closure):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="equilibria_walkthrough",
         group=None,
         units="lattice",
@@ -112,7 +112,7 @@ def lbm_run(closure):
         equilibrium_closure={"F": closure},
         boundary_conditions=BoundaryConditions(Periodic={"axes": ["x", "y"]}),
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def build(block):

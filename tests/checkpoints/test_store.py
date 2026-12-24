@@ -127,7 +127,7 @@ def test_each_config_file_is_written_only_when_its_config_is_given(
         tmp_path,
         "tag",
         model_config=present(run_cfg.equilibrium_closures)["F"] if with_model else None,
-        lattice_config=run_cfg.case.lattice if with_lattice else None,
+        lattice_config=run_cfg.simulation.lattice if with_lattice else None,
         train_config=train_task(run_cfg).train if with_train else None,
     )
 

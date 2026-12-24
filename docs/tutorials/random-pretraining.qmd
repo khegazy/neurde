@@ -60,7 +60,7 @@ The repository ships two synthetic cases. Each composes `neurde.apps.train` with
 ### 1. Pretrain on synthetic data
 
 ```bash
-python -m neurde.apps.train case=mhd/orszag_tang_vortex_synthetic_pretrain model=learned_closure_mlp_mhd \
+python -m neurde.apps.train sim=mhd/orszag_tang_vortex_synthetic_pretrain model=learned_closure_mlp_mhd \
   task=train_component recipe=synthetic task.population=F launch.device=cuda
 ```
 
@@ -72,7 +72,7 @@ Choose the case, the model and the preset for your population and mode:
 
 - OTV F, macroscopic: the command above. The case default is `sampling=mhd_macroscopic`.
 - OTV F, mesoscopic: the same command with `sampling=mhd_meso`.
-- Cylinder G: `case=flow_around_objects/cylinder_synthetic_pretrain model=learned_closure_mlp_g task.population=G`. See [Examples in the repo](#examples-in-the-repo).
+- Cylinder G: `sim=flow_around_objects/cylinder_synthetic_pretrain model=learned_closure_mlp_g task.population=G`. See [Examples in the repo](#examples-in-the-repo).
 
 The step budget is `task.train.loop.max_steps`, which `recipe=synthetic` sets to 625000. A resume continues the sample sequence where the checkpoint stopped.
 
@@ -86,7 +86,7 @@ python -m neurde.apps.train 'data=[mhd/orszag_tang_vortex]' model=learned_closur
   weights.F=outputs/mhd/orszag_tang_vortex_synthetic_pretrain/train_component/<pretrain job>
 ```
 
-The finetune reads the rollout of `mhd/orszag_tang_vortex`. Simulate it first with `python -m neurde.apps.simulate case=mhd/orszag_tang_vortex`.
+The finetune reads the rollout of `mhd/orszag_tang_vortex`. Simulate it first with `python -m neurde.apps.simulate sim=mhd/orszag_tang_vortex`.
 
 A run reference loads the newest `*_save-optimal_step-*.pt` that the run holds for that component (see [Weights](../config/training.qmd#component-pretrain)). A checkpoint file also works.
 
@@ -119,7 +119,7 @@ A synthetic run needs `loop.max_steps` and a scheduler with step fields. The def
 For example, a smaller sample and a larger batch:
 
 ```bash
-python -m neurde.apps.train case=mhd/orszag_tang_vortex_synthetic_pretrain model=learned_closure_mlp_mhd \
+python -m neurde.apps.train sim=mhd/orszag_tang_vortex_synthetic_pretrain model=learned_closure_mlp_mhd \
   task=train_component recipe=synthetic task.population=F \
   task.train.dataset.batch_size=16 'task.train.dataset.spatial_shape=[64,64]'
 ```
@@ -127,7 +127,7 @@ python -m neurde.apps.train case=mhd/orszag_tang_vortex_synthetic_pretrain model
 **Mesoscopic-only** extras. The recipe sets `input_dists` to every population of the physics. The preset sets the coefficient range, and the command line overrides it:
 
 ```bash
-python -m neurde.apps.train case=mhd/orszag_tang_vortex_synthetic_pretrain model=learned_closure_mlp_mhd \
+python -m neurde.apps.train sim=mhd/orszag_tang_vortex_synthetic_pretrain model=learned_closure_mlp_mhd \
   task=train_component recipe=synthetic sampling=mhd_meso task.population=F \
   'task.train.dataset.sampling.mesoscopic.coeff_range=[-0.05,0.05]'
 ```
@@ -281,7 +281,7 @@ parameters:
 In a preset file, the `parameters` block sits beside the field blocks. On the command line, add one parameter:
 
 ```bash
-python -m neurde.apps.train case=mhd/orszag_tang_vortex_synthetic_pretrain model=learned_closure_mlp_mhd \
+python -m neurde.apps.train sim=mhd/orszag_tang_vortex_synthetic_pretrain model=learned_closure_mlp_mhd \
   task=train_component recipe=synthetic task.population=F \
   '++sampling.parameters.reynolds={distribution:log_uniform,low:100,high:1000}' \
   '+model.equilibrium_closure.F.input_observables=[density,velocity,magnetic_field,reynolds]'
@@ -336,10 +336,10 @@ The MLP preset sets `coeff_layers[0]` to -1, and the input width follows from `i
 For example, use the same closure input list for synthetic pretraining and downstream finetuning. `testing/minimal_compressible` is the 48×48 smoke case of the test suite:
 
 ```bash
-python -m neurde.apps.simulate case=testing/minimal_compressible
+python -m neurde.apps.simulate sim=testing/minimal_compressible
 
 python -m neurde.apps.train \
-  case=testing/minimal_compressible model=learned_closure_mlp_g \
+  sim=testing/minimal_compressible model=learned_closure_mlp_g \
   task=train_component recipe=synthetic task.population=G \
   sampling=compressible_macroscopic_random_gamma \
   '+model.equilibrium_closure.G.input_observables=[density,velocity,temperature,specific_heat_ratio]'
@@ -392,7 +392,7 @@ See [Randomizing system parameters](#randomizing-system-parameters) for the rand
 When you give it a path, `neurde.apps.check` writes the fixed panel that a synthetic run validates on (`task.train.dataset.valid_num_samples` samples, cut to whole batches):
 
 ```bash
-python -m neurde.apps.check case=mhd/orszag_tang_vortex model=learned_closure_mlp_mhd \
+python -m neurde.apps.check sim=mhd/orszag_tang_vortex model=learned_closure_mlp_mhd \
   task=train_component recipe=synthetic sampling=mhd_macroscopic task.population=F \
   task.train.dataset.valid_num_samples=32 check_synthetic=/tmp/synthetic.h5 check_yes=true
 ```

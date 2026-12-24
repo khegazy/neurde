@@ -252,7 +252,7 @@ def _dataset_context(
     path = dataset.file_path if isinstance(dataset, RolloutFileDataset) else None
     return (
         f"split={name} range={_format_split_range(data_range)} "
-        f"case={case_id} "
+        f"sim={case_id} "
         f"pred_length={dataset.pred_length} "
         f"temporal={dataset.is_temporal} "
         f"path={path}"

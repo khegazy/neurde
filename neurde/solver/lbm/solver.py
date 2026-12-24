@@ -212,7 +212,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         logger: NeurdeProcessLog,
         site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
-        case = run_cfg.case
+        case = run_cfg.simulation
         transport_config = case.solver
         if not isinstance(transport_config, LBMSolverConfig):
             raise TypeError(
@@ -1666,7 +1666,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
                 ``discretization.temporal.resolution``.
         """
         fine = refined_run(run_cfg, patch, counted_in_cells=uses_lattice_units(run_cfg))
-        temporal = fine.case.discretization.temporal
+        temporal = fine.simulation.discretization.temporal
         if not isinstance(temporal.resolution, float):
             raise ValueError(
                 "a refined lattice Boltzmann run needs the coarse time step stated: "

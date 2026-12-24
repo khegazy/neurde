@@ -23,7 +23,7 @@ from tests.support.lbm_amr import BOX, CASE, CELL, LENGTH, PATCH, overrides
 
 
 def reynolds_length(run_cfg: NeurdeRunConfig) -> float | None:
-    parameters = run_cfg.case.physics.parameters
+    parameters = run_cfg.simulation.physics.parameters
     assert isinstance(parameters, WeaklyCompressibleParameters)
     return parameters.reference.length
 
@@ -46,8 +46,11 @@ def test_the_fine_run_is_the_coarse_one_on_the_padded_patch() -> None:
 
     fine = refined_run(coarse, PATCH, counted_in_cells=False)
 
-    assert fine.case.discretization.spatial == by_hand.case.discretization.spatial
-    assert fine.case.physics == by_hand.case.physics
+    assert (
+        fine.simulation.discretization.spatial
+        == by_hand.simulation.discretization.spatial
+    )
+    assert fine.simulation.physics == by_hand.simulation.physics
     assert reynolds_length(fine) == pytest.approx(LENGTH)
 
 
@@ -74,8 +77,10 @@ def test_the_fine_run_is_not_refined_itself() -> None:
         (*COARSE, "++refinement={lo: [8, 0], hi: [24, 32], ratio: 2}"),
     )
 
-    assert coarse.case.refinement is not None
-    assert refined_run(coarse, PATCH, counted_in_cells=False).case.refinement is None
+    assert coarse.simulation.refinement is not None
+    assert (
+        refined_run(coarse, PATCH, counted_in_cells=False).simulation.refinement is None
+    )
 
 
 def test_a_patch_of_another_dimension_is_refused() -> None:
@@ -103,7 +108,7 @@ def test_under_lattice_units_the_patch_is_counted_in_its_own_cells() -> None:
 
     fine = refined_run(coarse, PATCH, counted_in_cells=True)
 
-    spatial = fine.case.discretization.spatial
+    spatial = fine.simulation.discretization.spatial
     assert uses_lattice_units(coarse)
     assert spatial.grid == list(PATCH.shape)
     assert spatial.resolution == 1.0
@@ -141,5 +146,5 @@ def test_a_physical_cell_is_not_counted_in_cells_even_in_a_lattice_run() -> None
 
     fine = refined_run(coarse, PATCH, counted_in_cells=False)
 
-    assert fine.case.discretization.spatial.resolution == 1.0
+    assert fine.simulation.discretization.spatial.resolution == 1.0
     assert reynolds_length(fine) == 64.0

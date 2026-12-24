@@ -10,13 +10,13 @@ from tests.support.cases import compose_case
 
 def test_mvp_periodic_only() -> None:
     """The periodic-only case states ``Periodic`` and no per-axis face."""
-    bc = compose_case("acoustic/mvp").case.boundary_conditions
+    bc = compose_case("acoustic/mvp").simulation.boundary_conditions
     assert bc.Periodic is not None
     assert bc.x is None
 
 
 def test_mhd_compose_uses_explicit_periodic() -> None:
-    bc = compose_case("mhd/coalescence_instability").case.boundary_conditions
+    bc = compose_case("mhd/coalescence_instability").simulation.boundary_conditions
     assert bc.Periodic is not None
     assert bc.periodic_axes == (0, 1)
 

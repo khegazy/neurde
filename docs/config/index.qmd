@@ -21,23 +21,23 @@ author:
 ## Quick start
 
 All entry points live in `neurde/apps/`. Run one as `python -m neurde.apps.<app> [overrides...]`. An app that
-makes or scores a rollout takes `case=<group>/<case>`. A training task takes the datasets it reads instead
+makes or scores a rollout takes `sim=<group>/<case>`. A training task takes the datasets it reads instead
 ([Training from datasets](#training-from-datasets)).
 
 ```bash
 # Generate simulation data (defaults to task=simulate)
-python -m neurde.apps.simulate case=acoustic/mvp
+python -m neurde.apps.simulate sim=acoustic/mvp
 
 # Train a model on a simulated dataset (task is required for train)
 python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' model=entropic_deq_fneq \
     task=train_solver
 
 # Evaluate a trained solver (an eval names the weights it scores)
-python -m neurde.apps.eval case=doubly_periodic/shear_layer \
+python -m neurde.apps.eval sim=doubly_periodic/shear_layer \
     weights.solver=outputs/doubly_periodic/shear_layer/train_solver/<job>
 
 # Build a lower-resolution tier from an existing rollout
-python -m neurde.apps.coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
+python -m neurde.apps.coarse_grain sim=taylor_green_vortex/Re-50k_Ma-1en1 \
     task=coarse_grain task.targets_spatial=[64,64]
 
 # Pre-flight sanity check before submitting to SLURM
@@ -45,12 +45,12 @@ python -m neurde.apps.check 'data=[flow_around_objects/cylinder]' model=learned_
 python -m neurde.apps.check ... check_yes=true   # non-interactive
 ```
 
-The `case=` argument is `<group>/<case>`, as in `acoustic/mvp`, `doubly_periodic/shear_layer` and `sod/default`. Physics YAMLs live under `simulations/<group>/`.
+The `sim=` argument is `<group>/<case>`, as in `acoustic/mvp`, `doubly_periodic/shear_layer` and `sod/default`. Physics YAMLs live under `simulations/<group>/`.
 
 ### Training from datasets {#training-from-datasets}
 
 A training task (`train_component`, `train_solver`, `train_surrogate`), and a `check` of one, takes
-`data=[<entry>, ...]` and no `case=`. Each entry names a simulated dataset under `paths.data_root`, and the
+`data=[<entry>, ...]` and no `sim=`. Each entry names a simulated dataset under `paths.data_root`, and the
 run reads the case that the dataset recorded (`config.yaml`): physics, lattice, collision, boundary
 conditions and grid. The case files under `simulations/` are not read again, so training cannot drift from
 the data. Simulate first.
@@ -61,7 +61,7 @@ the data. Simulate first.
   entry names the output directory.
 - A `case.<key>=<value>` override, a preset (`collision=...`) or a deletion (`~case.<key>`)
   goes on top of the record.
-- A [synthetic pretraining run](../tutorials/random-pretraining.qmd) has no dataset, so it takes `case=`.
+- A [synthetic pretraining run](../tutorials/random-pretraining.qmd) has no dataset, so it takes `sim=`.
 
 Some apps set a default task, so you can omit it. `train` and `check` always require an explicit `task=`.
 
@@ -83,7 +83,7 @@ Machine-specific bash wrappers live in `slurm_scripts/`. A wrapper forwards ever
 bash slurm_scripts/submit_perlmutter.sh train --nodes 1 --time 12:00:00 --qos regular -- \
     'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=entropic_deq task=train_solver
 bash slurm_scripts/submit_perlmutter.sh simulate --nodes 1 --time 06:00:00 --qos regular -- \
-    case=taylor_green_vortex/Re-50k_Ma-1en1
+    sim=taylor_green_vortex/Re-50k_Ma-1en1
 ```
 
 ## The config tree
@@ -126,7 +126,7 @@ simulations/
 
 ### Case file resolution
 
-`case=acoustic/mvp` resolves to `simulations/acoustic/mvp.yaml`. The `simulations/` prefix is implicit. The main finite-volume case of a benchmark is `case=<benchmark>/default`, which resolves to `simulations/<benchmark>/default.yaml`. Other finite-volume cases have names of their own, such as `sod/finite_volume_3d`.
+`sim=acoustic/mvp` resolves to `simulations/acoustic/mvp.yaml`. The `simulations/` prefix is implicit. The main finite-volume case of a benchmark is `sim=<benchmark>/default`, which resolves to `simulations/<benchmark>/default.yaml`. Other finite-volume cases have names of their own, such as `sod/finite_volume_3d`.
 
 A case YAML names what it runs on. Its `defaults:` list selects the physics, lattice, collision, boundary conditions, I/O and forecast presets, and the case states its own identity, grid and initial conditions. The recipe of the task (`configs/task/<task>/`) sets what the task trains with (loop, loss, dataloader). The model (`models/`) is the learned part. A case with no `defaults:` and every value written out is equally valid (see [Authoring configs](../tutorials/authoring-configs.qmd)).
 
@@ -161,7 +161,6 @@ precision: # the one home of the precision of a run
   amp_enabled: false
   amp_dtype: bf16
 
-case: {} # populated by the selected case YAML
 check_yes: false
 check_synthetic: null
 
@@ -282,7 +281,7 @@ initial_conditions:
 ```
 
 ```bash
-python -m neurde.apps.simulate case=sod/default
+python -m neurde.apps.simulate sim=sod/default
 ```
 
 Finite-volume cases differ from LBM cases in several ways (see [finite-volume specifics](finite-volume.qmd#finite-volume-specifics) for the full picture). They have no `collision`/`closure`/`loop`/`loss`/`dataset`/`dists`/`forecast` groups (simulate-only for now). They use physical lengths and adaptive timestepping in `discretization`. They use the same **face-first** `boundary_conditions` layout as LBM (`Periodic` + `x`/`y`/`z` with `type` per `low`/`high` slot), and a `defaults: [/boundary_conditions: …]` preset can supply it.
@@ -318,7 +317,7 @@ For `eval` with `target=collision`, compose uses the deploy stack (the model lai
 
 ```bash
 python -m neurde.apps.eval \
-    case=doubly_periodic/shear_layer task=eval task.target=collision \
+    sim=doubly_periodic/shear_layer task=eval task.target=collision \
     weights.collision=outputs/doubly_periodic/shear_layer/train_component/<job> \
     task.eval.evaluate.times=[500,1000]
 ```
@@ -327,7 +326,7 @@ Coarse graining builds the tiers that `data_tier` selects. Its knobs and the SLU
 
 ## How a run config is assembled
 
-The compose pipeline lives in `neurde/runtime/hydra/compose.py`. It is intentionally thin. The `defaults:` mechanism of Hydra loads the composable groups. `compose.py` settles a few things on the case and assembles `task.train` and `task.eval`. It also promotes the optimizer and the scheduler, and it resolves the paths and the boundary conditions. The case (`run_cfg.case`) is the one home of the physics of a run, and nothing copies it into another block.
+The compose pipeline lives in `neurde/runtime/hydra/compose.py`. It is intentionally thin. The `defaults:` mechanism of Hydra loads the composable groups. `compose.py` settles a few things on the case and assembles `task.train` and `task.eval`. It also promotes the optimizer and the scheduler, and it resolves the paths and the boundary conditions. The case (`run_cfg.simulation`) is the one home of the physics of a run, and nothing copies it into another block.
 
 ```{mermaid}
 flowchart TD
@@ -364,12 +363,12 @@ no rollout, so the function leaves it unset.
 
 ### The case is the one config block
 
-Each fact of the physics of a run has one home on `run_cfg.case`. Readers ask the case, or
+Each fact of the physics of a run has one home on `run_cfg.simulation`. Readers ask the case, or
 one of the accessors of the run. Nothing builds a second copy:
 
 - **Solver**: `solver`. The `/solver:` selection of the case sets it (`configs/solver/*.yaml`),
   and a `solver=<name>` choice on the command line lands there. A case without a selection gets
-  the lattice Boltzmann solver (`CaseConfig.solver` in `neurde/config/case_models.py`). The finite-volume knobs live in the same block ([the solver block](#the-solver-block)).
+  the lattice Boltzmann solver (`SimulationConfig.solver` in `neurde/config/simulation_models.py`). The finite-volume knobs live in the same block ([the solver block](#the-solver-block)).
 - **Convection selector**: `apply_case_physics` resolves it on `physics.parameters.convection_velocity`
   at compose, so the identity hashes the resolved value.
 - **Closures and collision are task-dependent.** Readers go through
@@ -483,7 +482,7 @@ Compose lays what the command line put on `task.train` / `task.eval` over the ge
 For ad-hoc smoke runs, app entrypoints accept natural nested case overrides:
 
 ```bash
-python -m neurde.apps.simulate case=sod/subsonic \
+python -m neurde.apps.simulate sim=sod/subsonic \
     discretization.temporal.grid=100 \
     paths.data_root=./datasets_smoke
 ```
@@ -531,10 +530,10 @@ It checks directory and file existence and basic grid consistency, and it prompt
 
 ```bash
 # 1. Generate full-resolution rollout
-python -m neurde.apps.simulate case=taylor_green_vortex/Re-50k_Ma-1en1
+python -m neurde.apps.simulate sim=taylor_green_vortex/Re-50k_Ma-1en1
 
 # 2. (Optional) Build a coarse tier for faster training
-python -m neurde.apps.coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
+python -m neurde.apps.coarse_grain sim=taylor_green_vortex/Re-50k_Ma-1en1 \
     task=coarse_grain task.targets_spatial=[64,64]
 # SLURM: --single-rank 1; see config-run.qmd#coarse-graining
 
@@ -543,7 +542,7 @@ python -m neurde.apps.train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=en
     task=train_solver data_tier=64
 
 # 4. Evaluate (names the weights that it scores)
-python -m neurde.apps.eval case=taylor_green_vortex/Re-50k_Ma-1en1 \
+python -m neurde.apps.eval sim=taylor_green_vortex/Re-50k_Ma-1en1 \
     weights.solver=outputs/taylor_green_vortex/Re-50k_Ma-1en1/train_solver/<job>
 ```
 
@@ -559,7 +558,7 @@ You train the components separately and compose them:
 
 ```bash
 # Change grid resolution for a smoke test
-python -m neurde.apps.simulate case=acoustic/mvp \
+python -m neurde.apps.simulate sim=acoustic/mvp \
     discretization.spatial.grid=[64,64] \
     discretization.temporal.grid=200
 

@@ -30,7 +30,7 @@ python -m neurde.apps.train 'data=[sod/subsonic]' model=learned_closure_mlp_g ta
 
 | Piece                | File                                  | Chosen by                      |
 | -------------------- | ------------------------------------- | ------------------------------ |
-| The case             | `simulations/sod/subsonic.yaml`, as the dataset recorded it | `case=<group>/<id>` to simulate, `data=[<group>/<id>]` to train |
+| The case             | `simulations/sod/subsonic.yaml`, as the dataset recorded it | `sim=<group>/<id>` to simulate, `data=[<group>/<id>]` to train |
 | The learned part     | `models/learned_closure_mlp_g.yaml`            | `model=<name>`                 |
 | The job and its loop | `configs/task/train_solver.yaml` and `configs/task/train_solver/<recipe>.yaml` | `task=`, `recipe=` |
 | Training presets     | `configs/optimizer/`, `scheduler/`, `gradient_clipping/` | `optimizer=…`        |
@@ -127,7 +127,7 @@ A case is `simulations/<group>/<id>.yaml` beside the group's `initialize.py`, wh
 initial state ([simulations/README.md](https://github.com/khegazy/neurde/blob/main/simulations/README.md)).
 Copy the nearest case and change its `id`. A case names its physics, lattice, boundary conditions
 and I/O as presets in its `defaults:` list, and it states only what is its own.
-The group's `initialize.py` must also list the new `id` in an `@initializer("<id>")`. A run of an unlisted `id` fails with `registers no initializer for case`, and so does `neurde.apps.check case=<group>/<id> task=simulate`, which asks the loader for the initializer before it builds anything.
+The group's `initialize.py` must also list the new `id` in an `@initializer("<id>")`. A run of an unlisted `id` fails with `registers no initializer for case`, and so does `neurde.apps.check sim=<group>/<id> task=simulate`, which asks the loader for the initializer before it builds anything.
 
 ## Composed or flat
 
@@ -136,13 +136,13 @@ no `defaults:` list and every value written out composes to the same run. A flat
 supported as a composed one. To start a flat case, print a composed case and keep its `case:` block:
 
 ```bash
-python -m neurde.apps.simulate case=sod/default --cfg job
+python -m neurde.apps.simulate sim=sod/default --cfg job
 ```
 
 Save that block, dedented, as `simulations/sod/<new_id>.yaml` with a new `id`. Add the `id` to the `@initializer` of `simulations/sod/initialize.py`, and check that it composes:
 
 ```bash
-python -m neurde.apps.check case=sod/<new_id> task=simulate check_yes=true
+python -m neurde.apps.check sim=sod/<new_id> task=simulate check_yes=true
 ```
 
 A paper's run is kept flat in `experiments/<paper>/train.yaml` in the same way, but for the whole

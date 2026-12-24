@@ -225,7 +225,7 @@ def _split_argv(argv: list[str]) -> tuple[list[str], list[str]]:
     if "--" not in argv:
         raise ValueError(
             "expected `--` before stage Hydra overrides "
-            "(app=… plus case=… / task=…; pipeline stages separated by ---)"
+            "(app=… plus sim=… / task=…; pipeline stages separated by ---)"
         )
     sep = argv.index("--")
     slurm_argv = argv[:sep]

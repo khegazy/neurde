@@ -226,22 +226,24 @@ def init_project(directory: Path | str) -> Project:
     return Project.at(directory)
 
 
-def case_group(case_path: str) -> str:
+def case_group(simulation_name: str) -> str:
     """
     Return the group of a case.
 
     Args:
-        case_path: The case, as ``<group>/<case>``. The group may nest.
+        simulation_name: The case, as ``<group>/<case>``. The group may nest.
 
     Returns:
         Everything before the last ``/``.
 
     Raises:
-        ValueError: If ``case_path`` has no ``/``.
+        ValueError: If ``simulation_name`` has no ``/``.
     """
-    group, separator, _ = case_path.rpartition("/")
+    group, separator, _ = simulation_name.rpartition("/")
     if not separator:
-        raise ValueError(f"case_path must have at least group/case, got {case_path!r}")
+        raise ValueError(
+            f"simulation_name must have at least group/case, got {simulation_name!r}"
+        )
     return group
 
 

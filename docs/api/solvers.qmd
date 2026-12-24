@@ -392,7 +392,7 @@ transport. A `ConservationMonitor` reads the mass before and after the steps.
 import neurde
 from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -421,7 +421,7 @@ from neurde.api.solvers import (
 
 
 def pulse_run(solver):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="solvers_guide",
         group=None,
         units="lattice",
@@ -440,7 +440,7 @@ def pulse_run(solver):
         solver=solver,
         boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=["x"])),
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def bump(x):

@@ -22,7 +22,7 @@ from typing import Any
 
 from omegaconf import DictConfig, OmegaConf, open_dict
 
-from neurde.config.case_models import SIMULATION_KEYS
+from neurde.config.simulation_models import SIMULATION_KEYS
 from neurde.config.task_models import TRAIN_TASKS
 from neurde.io.dataset.index import CONFIG_FILENAME
 from neurde.io.dataset.manifest import simulation_complete
@@ -155,11 +155,11 @@ def apply_recorded_case(cfg: DictConfig) -> None:
     dataset = OmegaConf.select(cfg, "task.train.dataset")
     if dataset is not None and dataset.get("data_type") == "synthetic_equilibrium":
         if no_case_file:
-            raise ValueError("a synthetic stream has no dataset: it takes case=")
+            raise ValueError("a synthetic stream has no dataset: it takes sim=")
         return
     if typed.keys() - {"data_tier"} and not no_case_file:
         raise ValueError(
-            f"{cfg.task.name} takes no case=: name its datasets (data=[group/case]), "
+            f"{cfg.task.name} takes no sim=: name its datasets (data=[group/case]), "
             "which record their case. To change one value, set <key>=<value>"
         )
     data = cfg.get("data")
@@ -169,9 +169,9 @@ def apply_recorded_case(cfg: DictConfig) -> None:
     directory = recorded_directory(data_root, str(data[0]))
     planned = _PLANNED.get().get(directory.relative_to(data_root).as_posix())
     if planned is None:
-        recorded = OmegaConf.load(directory / CONFIG_FILENAME).case
+        recorded = OmegaConf.load(directory / CONFIG_FILENAME).simulation
     else:
-        recorded = OmegaConf.create(planned["case"])
+        recorded = OmegaConf.create(planned["simulation"])
     # The group and id that name the run come from the entry, not from the command line.
     typed.pop("group", None)
     typed.pop("id", None)

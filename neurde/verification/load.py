@@ -78,7 +78,7 @@ class VerifyCaseFn(Protocol):
 type VerifyFn = VerifyCaseFn
 
 
-def load_verify(case_path: str) -> tuple[VerifyFn, types.ModuleType]:
+def load_verify(simulation_name: str) -> tuple[VerifyFn, types.ModuleType]:
     """
     Load the verify entry point of a case.
 
@@ -87,7 +87,7 @@ def load_verify(case_path: str) -> tuple[VerifyFn, types.ModuleType]:
     (:func:`~neurde.initialization.hooks.verifier`).
 
     Args:
-        case_path: The case as ``<group>/<case_id>``.
+        simulation_name: The case as ``<group>/<case_id>``.
 
     Returns:
         The verify function and the module it came from.
@@ -95,7 +95,7 @@ def load_verify(case_path: str) -> tuple[VerifyFn, types.ModuleType]:
     Raises:
         AttributeError: If the module defines no ``verify`` and registers no verifier.
     """
-    module = load_group_module(case_group(case_path), "verify")
+    module = load_group_module(case_group(simulation_name), "verify")
     custom = getattr(module, "verify", None)
     if callable(custom):
         return custom, module
@@ -105,7 +105,7 @@ def load_verify(case_path: str) -> tuple[VerifyFn, types.ModuleType]:
             f"Module '{module.__name__}' does not define function 'verify' "
             "or register any verifier."
         )
-    case_id = case_path.rsplit("/", 1)[-1]
+    case_id = simulation_name.rsplit("/", 1)[-1]
 
     def verify(
         solver: KineticSolver,
@@ -125,7 +125,7 @@ def load_verify(case_path: str) -> tuple[VerifyFn, types.ModuleType]:
 
 
 def run_case_verify(
-    case_path: str,
+    simulation_name: str,
     solver: KineticSolver,
     cfg: VerifyCfg,
     *,
@@ -133,13 +133,13 @@ def run_case_verify(
     artifacts: VerifyArtifacts,
 ) -> VerificationReport:
     """
-    Load the hooks of *case_path*, run the verify function and return a report.
+    Load the hooks of *simulation_name*, run the verify function and return a report.
 
     A hook that returns a mapping gets normalized to a :class:`VerificationReport`. The function
-    fills in ``case`` and ``group`` from *case_path* when the report leaves them empty.
+    fills in ``case`` and ``group`` from *simulation_name* when the report leaves them empty.
 
     Args:
-        case_path: The case as ``<group>/<case_id>``.
+        simulation_name: The case as ``<group>/<case_id>``.
         solver: The solver that holds the rolled-out state.
         cfg: The settings of the hook, such as ``gates``.
         dim: The number of spatial dimensions of the physics.
@@ -151,18 +151,18 @@ def run_case_verify(
     Raises:
         TypeError: If the hook returns neither a mapping nor a ``VerificationReport``.
     """
-    verify_fn, _module = load_verify(case_path)
+    verify_fn, _module = load_verify(simulation_name)
     raw = verify_fn(solver, cfg, dim=dim, artifacts=artifacts)
     if isinstance(raw, VerificationReport):
         return raw
     if not isinstance(raw, Mapping):
         raise TypeError(
-            f"verify hook for {case_path!r} must return a mapping or "
+            f"verify hook for {simulation_name!r} must return a mapping or "
             f"VerificationReport, got {type(raw)!r}"
         )
     report = VerificationReport.from_mapping(dict(raw))
     if not report.case:
-        report.case = case_path.rsplit("/", 1)[-1]
-    if report.group is None and "/" in case_path:
-        report.group = case_path.split("/", 1)[0]
+        report.case = simulation_name.rsplit("/", 1)[-1]
+    if report.group is None and "/" in simulation_name:
+        report.group = simulation_name.split("/", 1)[0]
     return report

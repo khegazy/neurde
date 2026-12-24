@@ -55,7 +55,7 @@ class ScalingFamily[PointT](ABC):
         self,
         point: PointT,
         *,
-        case: str,
+        sim: str,
         model: str,
         task: str,
         population: str,
@@ -69,7 +69,7 @@ class ScalingFamily[PointT](ABC):
 
         Args:
             point: The capacity point.
-            case: The case, as ``<group>/<case>``.
+            sim: The case, as ``<group>/<case>``.
             model: The model file.
             task: The training task.
             population: The equilibrium closure that the task trains.

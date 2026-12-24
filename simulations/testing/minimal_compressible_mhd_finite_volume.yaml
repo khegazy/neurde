@@ -5,7 +5,7 @@
 # at 0.9 lattice speeds on D2Q16 (face-flux transport, fixed gauge); fields must stay
 # finite.
 #
-# Run: python -m neurde.apps.simulate case=testing/minimal_compressible_mhd_finite_volume
+# Run: python -m neurde.apps.simulate sim=testing/minimal_compressible_mhd_finite_volume
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_mhd

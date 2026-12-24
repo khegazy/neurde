@@ -96,7 +96,7 @@ def _build_run_context(
     context, obstacles = build_context(
         run_cfg,
         discretization=resolve_discretization(
-            discretization or run_cfg.case.discretization
+            discretization or run_cfg.simulation.discretization
         ),
         device=process_config.device,
         domain_decomposition=(
@@ -162,7 +162,7 @@ def build_solver(
         discretization=discretization,
         reload=reload,
     )
-    solver = get_solver_class(run_cfg.case.solver).from_run(
+    solver = get_solver_class(run_cfg.simulation.solver).from_run(
         run_cfg,
         context=context,
         obstacles=obstacles,
@@ -171,12 +171,12 @@ def build_solver(
         site=site,
         plots_config=plots_config,
     )
-    if run_cfg.case.refinement is not None:
+    if run_cfg.simulation.refinement is not None:
         # The patch is stepped by a solver of the same family on the run refined; it is
         # built the way any run is, and never rolled out by itself.
         patch = solver.refinement_patch(
-            run_cfg.case.refinement,
-            periodic_axes=run_cfg.case.boundary_conditions.periodic_axes,
+            run_cfg.simulation.refinement,
+            periodic_axes=run_cfg.simulation.boundary_conditions.periodic_axes,
         )
         fine = build_solver(
             solver.refined_run(run_cfg, patch),
@@ -298,7 +298,7 @@ def get_model(
     from neurde.solver.compile import apply_model_compile
     from neurde.utils.device import get_device
 
-    case = run_cfg.case
+    case = run_cfg.simulation
     process_config = process_config or single_process_config(device=get_device())
     context, _ = _build_run_context(
         run_cfg,

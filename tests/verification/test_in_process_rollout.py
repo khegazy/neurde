@@ -54,7 +54,7 @@ def test_a_case_that_does_not_monitor_conservation_hands_none() -> None:
 @pytest.mark.usefixtures("default_dtype")
 def test_a_case_that_states_a_step_size_but_no_step_count_is_refused() -> None:
     run_cfg = compose_case("ibm/thermal_conduction", ["task.quiet=true"], task="verify")
-    temporal = run_cfg.case.discretization.temporal
+    temporal = run_cfg.simulation.discretization.temporal
     temporal.grid = None
     temporal.length = None
 

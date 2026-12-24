@@ -9,7 +9,7 @@
 # pumping that an open Inlet causes in a closed compressible cavity.
 #
 # Run:
-#   python -m neurde.apps.simulate case=li/adiabatic_cavity
+#   python -m neurde.apps.simulate sim=li/adiabatic_cavity
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise

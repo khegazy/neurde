@@ -140,7 +140,7 @@ def build(
     """
     n = args.grid
     overrides = [
-        "case=homogeneous_isotropic_turbulence/Re-50k_Ma-1en1_3d",
+        "sim=homogeneous_isotropic_turbulence/Re-50k_Ma-1en1_3d",
         "task=simulate",
         f"discretization.spatial.grid=[{n},{n},{n}]",
         f"discretization.temporal.grid={args.steps}",
@@ -187,7 +187,7 @@ def build(
             f"+physics.forcing_term.maximum_mode={args.maximum_mode}",
         ]
     run_cfg = compose_run_config(overrides)
-    disc = run_cfg.case.discretization
+    disc = run_cfg.simulation.discretization
     process = make_process_config(rank=0, world_size=1, device=device)
     process.domain_decomposition = build_domain_decomposition(
         [n] * 3, process, periodic=True

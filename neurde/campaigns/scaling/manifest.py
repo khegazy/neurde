@@ -152,7 +152,7 @@ class CampaignManifest(BaseModel):
     Args:
         campaign: The name of the campaign.
         family: The name of the scaling family.
-        case: The case, as ``<group>/<case>``.
+        sim: The case, as ``<group>/<case>``.
         model: The model file that the campaign trains.
         task: The training task.
         population: The equilibrium closure that the task trains.
@@ -169,7 +169,7 @@ class CampaignManifest(BaseModel):
 
     campaign: str
     family: str
-    case: str
+    sim: str
     model: str
     task: str
     population: str
@@ -287,7 +287,7 @@ def _seed_hydra_overrides(
     ]
     return family.hydra_overrides_for_point(
         point,
-        case=campaign.case,
+        sim=campaign.sim,
         model=campaign.model,
         task=campaign.task,
         population=campaign.population,
@@ -316,7 +316,7 @@ def _cooldown_hydra_overrides(
     ]
     return family.hydra_overrides_for_point(
         point,
-        case=campaign.case,
+        sim=campaign.sim,
         model=campaign.model,
         task=campaign.task,
         population=campaign.population,
@@ -348,7 +348,7 @@ def build_manifest(campaign: CampaignSpec) -> CampaignManifest:
     manifest = CampaignManifest(
         campaign=campaign.name,
         family=campaign.family,
-        case=campaign.case,
+        sim=campaign.sim,
         model=campaign.model,
         task=campaign.task,
         population=campaign.population,
@@ -470,7 +470,7 @@ def print_manifest_summary(manifest: CampaignManifest) -> None:
     """
     print(f"Campaign: {manifest.campaign}")
     print(
-        f"  family={manifest.family}  case={manifest.case}  model={manifest.model}"
+        f"  family={manifest.family}  sim={manifest.sim}  model={manifest.model}"
         f"  task={manifest.task}"
     )
     scaling_mode = manifest.reference.scaling_mode

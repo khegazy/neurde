@@ -98,7 +98,7 @@ def measure(
     started = time.perf_counter()
     run_cfg = compose_run_config(
         [
-            f"case={case}",
+            f"sim={case}",
             "task=simulate",
             "launch.device=cuda",
             f"launch.compile={str(compile_mode).lower()}",
@@ -107,7 +107,7 @@ def measure(
             *overrides,
         ]
     )
-    discretization = resolve_discretization(run_cfg.case.discretization)
+    discretization = resolve_discretization(run_cfg.simulation.discretization)
     solver = build_solver(
         run_cfg,
         discretization=discretization,

@@ -224,7 +224,7 @@ class GridManifest(BaseModel):
 
     Args:
         name: The name of the grid.
-        case: The case of every point. ``None`` when the points name their own case.
+        sim: The case of every point. ``None`` when the points name their own case.
         task: The task of every point.
         launch: The name of the launch preset.
         points: The points of the grid, in the order of its design.
@@ -233,7 +233,7 @@ class GridManifest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str
-    case: str | None
+    sim: str | None
     task: str
     launch: str
     points: list[PlannedPoint]

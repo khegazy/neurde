@@ -54,14 +54,14 @@ definitions:
 stages:
   - name: reference_shear
     task: simulate
-    case: doubly_periodic/shear_layer
+    sim: doubly_periodic/shear_layer
     axes:
       - *reynolds
       - *steepness
 
   - name: reference_hit
     task: simulate
-    case: homogeneous_isotropic_turbulence/Re-50k_Ma-1en1
+    sim: homogeneous_isotropic_turbulence/Re-50k_Ma-1en1
     axes:
       - *reynolds
       - *peak_wavenumber
@@ -69,7 +69,7 @@ stages:
 
   - name: coarse_shear
     task: coarse_grain
-    case: doubly_periodic/shear_layer
+    sim: doubly_periodic/shear_layer
     fixed_overrides: *coarse
     axes:
       - *reynolds
@@ -79,7 +79,7 @@ stages:
 
   - name: coarse_hit
     task: coarse_grain
-    case: homogeneous_isotropic_turbulence/Re-50k_Ma-1en1
+    sim: homogeneous_isotropic_turbulence/Re-50k_Ma-1en1
     fixed_overrides: *coarse
     axes:
       - *reynolds

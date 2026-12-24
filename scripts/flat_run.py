@@ -41,8 +41,8 @@ from neurde.campaigns.common.launchers import TrialRunner
 from neurde.campaigns.grid.manifest import GridManifest
 from neurde.campaigns.grid.plan import plan_pipeline
 from neurde.campaigns.grid.schema import PipelineConfig, load_pipeline
-from neurde.config.case_models import SIMULATION_KEYS
 from neurde.config.project import Project
+from neurde.config.simulation_models import SIMULATION_KEYS
 from neurde.runtime.hydra.compose import (
     compose_hydra,
     finalize_composed_cfg,
@@ -79,7 +79,7 @@ class FlatRun:
 RUNS: dict[str, FlatRun] = {
     "neural_equilibria": FlatRun(
         stage="learned_closure",
-        point={"case": "sod/subsonic"},
+        point={"sim": "sod/subsonic"},
         what=(
             "The closure of G inside the solver on the subsonic Sod shock tube: rollouts "
             "of a horizon that grows from 1 to 30 steps, with the total variation term, "

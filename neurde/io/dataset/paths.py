@@ -45,12 +45,12 @@ def simulation_subdir_from_run(run_cfg: NeurdeRunConfig) -> str:
     Raises:
         ValueError: If ``group`` or ``id`` is empty.
     """
-    group = run_cfg.case.group or ""
+    group = run_cfg.simulation.group or ""
     if not group:
         raise ValueError("group is required for simulation_subdir")
-    if not run_cfg.case.id:
+    if not run_cfg.simulation.id:
         raise ValueError("id is required for simulation_subdir")
-    return str(Path(group) / run_cfg.case.id / Identity.from_run(run_cfg).key)
+    return str(Path(group) / run_cfg.simulation.id / Identity.from_run(run_cfg).key)
 
 
 def require_simulation_dir_of_run(run_cfg: NeurdeRunConfig) -> None:
@@ -90,7 +90,7 @@ def simulation_dir(run_cfg: NeurdeRunConfig) -> Path:
     Returns:
         The resolved simulation directory, which holds the rollouts of the run.
     """
-    subdir = run_cfg.case.simulation_subdir or simulation_subdir_from_run(run_cfg)
+    subdir = run_cfg.simulation.simulation_subdir or simulation_subdir_from_run(run_cfg)
     return (as_path(run_cfg.paths.data_root) / subdir).resolve()
 
 
@@ -123,10 +123,10 @@ def apply_simulation_paths(run_cfg: NeurdeRunConfig) -> NeurdeRunConfig:
         The filed copy.
     """
     # A run that names its datasets was given the directory it reads.
-    given = run_cfg.case.simulation_subdir if run_cfg.data else None
+    given = run_cfg.simulation.simulation_subdir if run_cfg.data else None
     subdir = given or simulation_subdir_from_run(run_cfg)
     run_cfg = run_cfg.model_copy(deep=True)
-    run_cfg.case.simulation_subdir = subdir
+    run_cfg.simulation.simulation_subdir = subdir
     dataset = rollout_dataset(run_cfg.task)
     if dataset is not None and dataset.data_type != SYNTHETIC_DATA_TYPE:
         dataset.simulation = subdir

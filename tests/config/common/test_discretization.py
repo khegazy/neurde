@@ -9,13 +9,13 @@ from typing import Any
 
 import pytest
 from hypothesis import given
-from neurde.config.case_models import CaseConfig
 from neurde.config.common.discretization import (
     DiscretizationConfig,
     SpatialDiscretizationConfig,
     TemporalDiscretizationConfig,
     resolve_discretization,
 )
+from neurde.config.simulation_models import SimulationConfig
 from pydantic import ValidationError
 from tests.support import strategies as st_k
 from tests.support.cases import UNIT_VARIANTS, compose_case
@@ -321,7 +321,7 @@ def test_resolve_inherits_the_unit_from_the_data_axis(axis, data, unit) -> None:
 
 def test_the_parser_refuses_a_spatial_block_with_no_length() -> None:
     """A case whose domain length cannot be known before a grid exists is refused."""
-    case = compose_case("testing/minimal", UNIT_VARIANTS["lattice"]).case
+    case = compose_case("testing/minimal", UNIT_VARIANTS["lattice"]).simulation
     discretization = DiscretizationConfig(
         spatial=SpatialDiscretizationConfig(grid=[10, 20]),
         temporal=case.discretization.temporal,
@@ -330,7 +330,7 @@ def test_the_parser_refuses_a_spatial_block_with_no_length() -> None:
     fields: dict[str, Any] = {**dict(case), "discretization": discretization}
 
     with pytest.raises(ValidationError, match="length"):
-        CaseConfig(**fields)
+        SimulationConfig(**fields)
 
 
 @pytest.mark.property

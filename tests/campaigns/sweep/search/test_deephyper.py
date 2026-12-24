@@ -24,7 +24,7 @@ def test_the_run_function_returns_the_negated_trial_objective(
     fake_trial_process(monkeypatch, lambda overrides: 0.125)
     sweep = SweepConfig(
         name="unit_deephyper",
-        case="testing/minimal",
+        sim="testing/minimal",
         task="train_solver",
         parameters={"optimizer.lr": {"values": [1.0e-4]}},
         launch="local",
@@ -41,7 +41,7 @@ def test_the_problem_has_a_dimension_per_parameter() -> None:
     pytest.importorskip("deephyper")
     sweep = SweepConfig(
         name="unit_deephyper_problem",
-        case="testing/minimal",
+        sim="testing/minimal",
         task="train_solver",
         parameters={
             "optimizer.lr": {"range": (1.0e-5, 1.0e-3)},

@@ -334,7 +334,7 @@ def _dipole_run(
             f"discretization.temporal.grid={steps}",
         ],
     )
-    run_cfg.case.units = UnitsConfig(system="lattice", validation=mode)
+    run_cfg.simulation.units = UnitsConfig(system="lattice", validation=mode)
     return run_cfg
 
 

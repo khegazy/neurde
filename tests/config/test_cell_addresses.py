@@ -62,7 +62,7 @@ def test_a_cell_address_with_no_cell_size_is_refused() -> None:
 def test_a_composed_case_holds_the_middle_of_the_cell_it_names() -> None:
     run_cfg = compose_case("testing/minimal")
 
-    forcing = run_cfg.case.physics.forcing_term
+    forcing = run_cfg.simulation.physics.forcing_term
 
     assert isinstance(forcing, MultipoleSourcesForcingTermConfig)
     assert list(forcing.sources[0].position) == [24.5, 24.5]

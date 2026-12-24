@@ -5,7 +5,7 @@
 # At t = 10 the flow has gone once round x and y and twice round z (the box is 2.5 deep: the
 # cells must be cubes), so the exact solution is the initial state again.
 #
-# Run: python -m neurde.apps.simulate case=isentropic_vortex/finite_volume_3d launch.device=cuda
+# Run: python -m neurde.apps.simulate sim=isentropic_vortex/finite_volume_3d launch.device=cuda
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids

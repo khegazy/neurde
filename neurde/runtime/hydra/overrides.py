@@ -23,7 +23,7 @@ natively. The rules are about where a key lives:
   ``train_closure``, ``train_collision``, ``eval_solver`` or ``eval_collision``.
 * ``recipe=smoke`` is the recipe of the task being run
   (``task/train_solver@task.train``).
-* ``data=[a,b]`` lists the datasets a run trains on. Without a ``case=``, no case file
+* ``data=[a,b]`` lists the datasets a run trains on. Without a ``sim=``, no case file
   is composed: a training run reads the case that each dataset records
   (``recorded_case.py``).
 * Hydra spells a group choice for a case-owned group ``group@key=choice``. So
@@ -49,8 +49,8 @@ from functools import cache
 
 import yaml
 
-from neurde.config.case_models import SIMULATION_KEYS
 from neurde.config.project import Project
+from neurde.config.simulation_models import SIMULATION_KEYS
 from neurde.runtime.hydra.recorded_case import NO_CASE_FILE, case_of_entry
 
 CASE_OWNED_GROUPS = frozenset(
@@ -149,7 +149,7 @@ def _task_option(task: str, items: Sequence[str]) -> str:
 def _config_groups(project: Project) -> frozenset[str]:
     """The config group names: the ``configs/`` directories, ``case`` and ``model``."""
     return frozenset(
-        {p.name for p in project.configs.iterdir() if p.is_dir()} | {"case", "model"}
+        {p.name for p in project.configs.iterdir() if p.is_dir()} | {"sim", "model"}
     )
 
 
@@ -263,7 +263,7 @@ def rewrite_overrides(overrides: Sequence[str] | None) -> list[str]:
         listed
         and not flat
         and not any(
-            item == "~case" or item.lstrip("+").startswith("case=") for item in items
+            item == "~sim" or item.lstrip("+").startswith("sim=") for item in items
         )
     ):
         first = listed.partition("[")[2].rstrip("]").split(",")[0].strip()
@@ -271,7 +271,7 @@ def rewrite_overrides(overrides: Sequence[str] | None) -> list[str]:
         # the output directory.
         group, _, case_id = case_of_entry(first).rpartition("/")
         items[:0] = [
-            "~case",
+            "~sim",
             f"group={group}",
             f"id={case_id}",
         ]
@@ -281,7 +281,7 @@ def rewrite_overrides(overrides: Sequence[str] | None) -> list[str]:
         (
             value
             for key, _, value in (item.partition("=") for item in items)
-            if key.lstrip("+") == "case"
+            if key.lstrip("+") == "sim"
         ),
         None,
     )

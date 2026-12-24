@@ -49,10 +49,10 @@ def sod_strip(
     """
     run_cfg = compose_case(CASE_SOD_SUBSONIC)
     run_cfg.normalization = normalization_type
-    set_spatial_grid(run_cfg.case.discretization, list(STRIP_GRID))
-    run_cfg.case.discretization.spatial.set_resolution(1.0)
-    run_cfg.case.discretization.temporal.set_steps(steps)
-    run_cfg.case.discretization.temporal.set_resolution(1.0)
+    set_spatial_grid(run_cfg.simulation.discretization, list(STRIP_GRID))
+    run_cfg.simulation.discretization.spatial.set_resolution(1.0)
+    run_cfg.simulation.discretization.temporal.set_steps(steps)
+    run_cfg.simulation.discretization.temporal.set_resolution(1.0)
     if unit_system is not None:
         apply_unit_system(run_cfg, system=unit_system, density=density)
         parameters = parameters_of(run_cfg, CompressibleFluidsParameters)
@@ -72,7 +72,9 @@ def sod_strip_observables(solver: BaseSolver) -> dict[str, torch.Tensor]:
     test but a meaningless one.
     """
     problem = RiemannIC.model_validate(
-        present(compose_case(CASE_SOD_SUBSONIC).case.initial_conditions).model_extra
+        present(
+            compose_case(CASE_SOD_SUBSONIC).simulation.initial_conditions
+        ).model_extra
     )
     device, dtype = solver.numeric.device, solver.numeric.dtype
     shape = (1, 1, *STRIP_GRID)

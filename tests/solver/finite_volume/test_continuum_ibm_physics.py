@@ -133,7 +133,7 @@ def test_a_blanked_shallow_water_reservoir_holds_the_reference_depth() -> None:
         f"++physics.parameters.reference.height={depth}",
         steps=10,
     )
-    parameters = compose_case(PHYSICS["shallow_water"][0]).case.physics.parameters
+    parameters = compose_case(PHYSICS["shallow_water"][0]).simulation.physics.parameters
     assert isinstance(parameters, ShallowWaterParameters)
 
     (held,) = ibm_manager(solver).obstacles

@@ -109,10 +109,10 @@ def test_magnetic_decay_recovers_the_physical_resistivity() -> None:
     k_physical = k_lattice / dx_p  # 1/m
 
     run_cfg = compose_case(CASE_MHD_ORSZAG)
-    set_spatial_grid(run_cfg.case.discretization, [n_x, n_y])
-    run_cfg.case.discretization.spatial.set_resolution(dx_p)
-    run_cfg.case.discretization.temporal.set_steps(n_steps)
-    run_cfg.case.discretization.temporal.set_resolution(dt_p)
+    set_spatial_grid(run_cfg.simulation.discretization, [n_x, n_y])
+    run_cfg.simulation.discretization.spatial.set_resolution(dx_p)
+    run_cfg.simulation.discretization.temporal.set_steps(n_steps)
+    run_cfg.simulation.discretization.temporal.set_resolution(dt_p)
     parameters = parameters_of(run_cfg, MhdParameters)
     parameters.reynolds = None
     parameters.prandtl_m = None
@@ -217,10 +217,10 @@ def test_acoustic_wavefront_arrives_at_r_over_c0_seconds() -> None:
     n_steps = 90
 
     run_cfg = compose_case(CASE_ACOUSTIC_MONOPOLE)
-    set_spatial_grid(run_cfg.case.discretization, [n, n])
-    run_cfg.case.discretization.spatial.set_resolution(dx_p)
-    run_cfg.case.discretization.temporal.set_steps(n_steps)
-    run_cfg.case.discretization.temporal.set_resolution(dt_p)
+    set_spatial_grid(run_cfg.simulation.discretization, [n, n])
+    run_cfg.simulation.discretization.spatial.set_resolution(dx_p)
+    run_cfg.simulation.discretization.temporal.set_steps(n_steps)
+    run_cfg.simulation.discretization.temporal.set_resolution(dt_p)
     parameters = parameters_of(run_cfg, AcousticParameters)
     parameters.reference = parameters.reference.model_copy(
         update={"density": 1.2, "fluid_sound_speed": c0_physical}
@@ -341,17 +341,17 @@ def test_si_sod_shock_position_matches_the_exact_riemann_solution() -> None:
     dx_p, dt_p = 1.0e-3, 1.0e-6  # m, s
 
     run_cfg = compose_case(CASE_SOD_SUBSONIC)
-    set_spatial_grid(run_cfg.case.discretization, [n_x, n_y])
-    run_cfg.case.discretization.spatial.set_resolution(dx_p)
-    run_cfg.case.discretization.temporal.set_steps(n_steps)
-    run_cfg.case.discretization.temporal.set_resolution(dt_p)
+    set_spatial_grid(run_cfg.simulation.discretization, [n_x, n_y])
+    run_cfg.simulation.discretization.spatial.set_resolution(dx_p)
+    run_cfg.simulation.discretization.temporal.set_steps(n_steps)
+    run_cfg.simulation.discretization.temporal.set_resolution(dt_p)
 
     # The physical equivalent of the case's lattice states: scale each IC by its
     # own factor so the LATTICE state is unchanged and the run is the same
     # physics, now carrying SI units (mirrors ``_convert_sod`` in
     # tests/normalization/test_unit_system_conversion.py).
     parameters = parameters_of(run_cfg, CompressibleFluidsParameters)
-    ic = run_cfg.case.initial_conditions
+    ic = run_cfg.simulation.initial_conditions
     gamma = float(parameters.specific_heat_ratio)
     r_specific = 287.0  # J/(kg K), pinned so the anchor below is reproducible
     c_x, c_t = dx_p, dt_p
@@ -360,7 +360,7 @@ def test_si_sod_shock_position_matches_the_exact_riemann_solution() -> None:
     c_temperature = c_x**2 / (r_specific * c_t**2)
     c_density = 1.0
     lattice = RiemannIC.model_validate(present(ic).model_extra)
-    run_cfg.case.initial_conditions = riemann_in_units(
+    run_cfg.simulation.initial_conditions = riemann_in_units(
         ic, {"density": c_density, "temperature": c_temperature}
     )
     # dynamic viscosity mu_p: m*L^(2-D)/t with m = C_rho*C_x^D, so the factor
@@ -474,10 +474,10 @@ def test_si_tgv_matches_analytic_decay() -> None:
     n, n_steps, reynolds, k_mode = 32, 220, 100.0, 1
 
     run_cfg = compose_case(CASE_TGV_RE50K)
-    set_spatial_grid(run_cfg.case.discretization, [n, n])
-    run_cfg.case.discretization.spatial.set_resolution(dx_p)
-    run_cfg.case.discretization.temporal.set_steps(n_steps)
-    run_cfg.case.discretization.temporal.set_resolution(dt_p)
+    set_spatial_grid(run_cfg.simulation.discretization, [n, n])
+    run_cfg.simulation.discretization.spatial.set_resolution(dx_p)
+    run_cfg.simulation.discretization.temporal.set_steps(n_steps)
+    run_cfg.simulation.discretization.temporal.set_resolution(dt_p)
     parameters = parameters_of(run_cfg, WeaklyCompressibleParameters)
     parameters.reynolds = reynolds
     # Closed-form equilibrium + BGK: no iterative-solver tolerance floor in the analytic
@@ -487,8 +487,8 @@ def test_si_tgv_matches_analytic_decay() -> None:
     # u_l = mach * cs (gamma = R = 1, theta = 1/3), U0_p = u_l * C_u.
     u_l = float(parameters.mach) * math.sqrt(1.0 / 3.0)
     u0_p = u_l * (dx_p / dt_p)
-    run_cfg.case.initial_conditions = present(
-        run_cfg.case.initial_conditions
+    run_cfg.simulation.initial_conditions = present(
+        run_cfg.simulation.initial_conditions
     ).model_copy(update={"velocity": u0_p, "density": rho0_p})
     apply_unit_system(run_cfg, system="SI", density=rho0_p)
     solver, discretization = build_solver(run_cfg)

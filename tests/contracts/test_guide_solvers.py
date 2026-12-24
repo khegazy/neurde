@@ -29,9 +29,9 @@ from neurde.api.boundaries import (
     PeriodicAxes,
 )
 from neurde.api.config import (
-    CaseConfig,
     DiscretizationConfig,
     LatticeConfig,
+    SimulationConfig,
     SolverRunConfig,
     SpatialDiscretizationConfig,
     TemporalDiscretizationConfig,
@@ -574,7 +574,7 @@ def test_the_tableau_block_leaves_no_trace_once_it_is_taken_away() -> None:
 
 def persistence_run(network: dict[str, object]) -> SolverRunConfig:
     """A periodic 8 by 8 compressible case whose solver is the surrogate *network*."""
-    case = CaseConfig(
+    case = SimulationConfig(
         id="solvers_guide_surrogate",
         group=None,
         units="lattice",
@@ -595,7 +595,7 @@ def persistence_run(network: dict[str, object]) -> SolverRunConfig:
         solver=SurrogateSolverConfig.model_validate({"model": network}),
         boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=["x", "y"])),
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def test_the_surrogate_block_registers_one_tag_in_both_registries(

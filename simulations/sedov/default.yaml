@@ -5,7 +5,7 @@
 # FINITE_VOLUME_FACE_PREDICTOR_TEMPERATURE_AVERAGE_DEFAULTS[1]; 2D was linear).
 # [@Kallikounis2022, Fig. 8] / paper-closer IC: ``sedov/kallikounis_2022``.
 #
-# Run: python -m neurde.apps.simulate case=sedov/default
+# Run: python -m neurde.apps.simulate sim=sedov/default
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids

@@ -105,7 +105,7 @@ def rolled_depth(
         "velocity": velocity[None],
         "temperature": 0.5 * GRAVITY[family] * depth[None, None],
     }
-    steps = run_cfg.case.discretization.temporal.grid
+    steps = run_cfg.simulation.discretization.temporal.grid
     with torch.no_grad(), solver_default_dtype(solver):
         fields = solver.make_fields(
             observables=solver.to_solver_units(state), units="lattice"

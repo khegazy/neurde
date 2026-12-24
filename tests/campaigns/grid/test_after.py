@@ -20,7 +20,7 @@ def _planned(tmp_path: Path, stages: list[dict[str, Any]]) -> dict[str, GridMani
     config = PipelineConfig.from_mapping(
         {
             "name": "pipe",
-            "case": "testing/minimal",
+            "sim": "testing/minimal",
             "run_root": str(tmp_path),
             "fixed_overrides": ["io.save_results=false"],
             "stages": [{"task": "simulate", **stage} for stage in stages],
@@ -254,7 +254,7 @@ def test_a_relative_run_root_gives_absolute_run_directories_to_link(
     config = PipelineConfig.from_mapping(
         {
             "name": "pipe",
-            "case": "testing/minimal",
+            "sim": "testing/minimal",
             "run_root": "runs",
             "fixed_overrides": ["io.save_results=false"],
             "stages": [
@@ -281,7 +281,7 @@ def _planned_with_data(
     config = PipelineConfig.from_mapping(
         {
             "name": "pipe",
-            "case": "testing/minimal",
+            "sim": "testing/minimal",
             "run_root": str(tmp_path / "runs"),
             "fixed_overrides": [
                 f"paths.data_root={tmp_path / 'data'}",

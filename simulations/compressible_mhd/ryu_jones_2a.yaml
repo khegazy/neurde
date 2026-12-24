@@ -13,7 +13,7 @@
 # of [@Torrilhon2002] at each interface.
 #
 # Run:
-#   python -m neurde.apps.simulate case=compressible_mhd/ryu_jones_2a launch.device=cuda
+#   python -m neurde.apps.simulate sim=compressible_mhd/ryu_jones_2a launch.device=cuda
 defaults:
   - /physics: compressible_mhd
   - /collision: mrt/regularized

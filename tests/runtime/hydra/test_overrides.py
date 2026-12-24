@@ -12,7 +12,7 @@ from omegaconf import OmegaConf
 from tests.support import strategies as st_k
 from tests.support.cases import training_data
 
-_BASE = ["case=testing/minimal", "task=train_solver", "launch=local"]
+_BASE = ["sim=testing/minimal", "task=train_solver", "launch=local"]
 
 
 @pytest.mark.parametrize(
@@ -71,24 +71,24 @@ def test_a_recipe_is_the_recipe_of_the_task_being_run() -> None:
 
 
 def test_a_group_the_case_selects_is_overridden_at_the_case() -> None:
-    selected = rewrite_overrides(["case=testing/minimal", "collision=bgk/bgk"])
+    selected = rewrite_overrides(["sim=testing/minimal", "collision=bgk/bgk"])
     assert selected[-1] == "collision=bgk/bgk"
 
 
 def test_the_finite_volume_transport_a_case_selects_is_overridden_at_the_case() -> None:
     selected = rewrite_overrides(
-        ["case=sod/default", "solver=finite_volume_semi_lagrangian"]
+        ["sim=sod/default", "solver=finite_volume_semi_lagrangian"]
     )
     assert selected[-1] == "solver=finite_volume_semi_lagrangian"
 
 
 def test_a_finite_volume_solver_is_added_at_a_case_that_selects_no_solver() -> None:
-    added = rewrite_overrides(["case=testing/minimal", "solver=finite_volume_dugks"])
+    added = rewrite_overrides(["sim=testing/minimal", "solver=finite_volume_dugks"])
     assert added[-1] == "+solver=finite_volume_dugks"
 
 
 def test_a_group_the_case_does_not_select_is_added_at_the_case() -> None:
-    added = rewrite_overrides(["case=testing/minimal", "conservation_monitor=open"])
+    added = rewrite_overrides(["sim=testing/minimal", "conservation_monitor=open"])
     assert added[-1] == "+conservation_monitor=open"
 
 

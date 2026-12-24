@@ -88,9 +88,9 @@ def test_the_patch_is_open_on_every_side() -> None:
 
     fine = solver.refined_run(run_cfg, hierarchy_of(solver).patch)
 
-    assert fine.case.boundary_conditions.periodic_axes == ()
-    assert fine.case.boundary_conditions.x is not None
-    assert fine.case.boundary_conditions.y is not None
+    assert fine.simulation.boundary_conditions.periodic_axes == ()
+    assert fine.simulation.boundary_conditions.x is not None
+    assert fine.simulation.boundary_conditions.y is not None
 
 
 @pytest.mark.parametrize(
@@ -275,10 +275,13 @@ def test_the_derived_patch_run_is_the_one_composed_by_hand() -> None:
 
     fine = solver.refined_run(run_cfg, PATCH)
 
-    assert fine.case.discretization.spatial == by_hand.case.discretization.spatial
-    assert fine.case.boundary_conditions == by_hand.case.boundary_conditions
-    assert fine.case.physics == by_hand.case.physics
-    assert fine.case.solver == by_hand.case.solver
+    assert (
+        fine.simulation.discretization.spatial
+        == by_hand.simulation.discretization.spatial
+    )
+    assert fine.simulation.boundary_conditions == by_hand.simulation.boundary_conditions
+    assert fine.simulation.physics == by_hand.simulation.physics
+    assert fine.simulation.solver == by_hand.simulation.solver
 
 
 def test_either_levels_policy_ends_the_run_and_both_say_why_a_step_was_refused() -> (

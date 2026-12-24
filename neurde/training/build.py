@@ -76,7 +76,7 @@ def _require_recorded_derivatives(
         component,
         recorded,
         weights_name=ctx.weights_name,
-        case_id=ctx.run_cfg.case.id,
+        case_id=ctx.run_cfg.simulation.id,
     )
 
 
@@ -121,7 +121,7 @@ def _case_models(
     assert isinstance(train_dataset, MixtureDataset)
     others = []
     for simulation, data in zip(simulations, train_dataset.members[1:], strict=True):
-        run_cfg = ctx.run_cfg.model_copy(update={"case": simulation})
+        run_cfg = ctx.run_cfg.model_copy(update={"simulation": simulation})
         if ctx.model_type == "solver":
             built = build_solver(
                 run_cfg,
@@ -182,7 +182,7 @@ def build_trainer(
     train_logger = logger if logger is not None else process_log
 
     all_data = get_data(
-        case_id=ctx.run_cfg.case.id,
+        case_id=ctx.run_cfg.simulation.id,
         model_type=ctx.model_type,
         data_root=ctx.run_cfg.paths.data_root,
         num_workers=ctx.run_cfg.launch.num_data_workers,
@@ -207,10 +207,10 @@ def build_trainer(
     discretization = all_data.metadata.model_discretization
     # What the dataset was written in, which the model's units convert from.
     reload = Reload.from_dataset(
-        case_units=ctx.run_cfg.case.units,
+        case_units=ctx.run_cfg.simulation.units,
         stored_units=all_data.metadata.units,
         characteristic_scales=all_data.metadata.characteristic_scales,
-        dataset_label=ctx.run_cfg.case.id,
+        dataset_label=ctx.run_cfg.simulation.id,
     )
     site = CheckpointSite(ctx.chkpt_dir, train_config=ctx.train_config)
     # Spatial decomposition is never built for train/eval: see
@@ -218,11 +218,11 @@ def build_trainer(
     if ctx.model_type in ("solver", "surrogate"):
         if (
             ctx.model_type == "surrogate"
-            and ctx.run_cfg.case.solver.type != "surrogate"
+            and ctx.run_cfg.simulation.solver.type != "surrogate"
         ):
             raise ValueError(
                 f"{ctx.run_cfg.task.name} trains a surrogate: set solver=surrogate "
-                f"(the case has solver.type={ctx.run_cfg.case.solver.type!r})"
+                f"(the case has solver.type={ctx.run_cfg.simulation.solver.type!r})"
             )
         built = build_solver(
             ctx.run_cfg,

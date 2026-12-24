@@ -174,7 +174,7 @@ def test_a_new_domain_makes_the_derived_grid_stale(tmp_path: Path) -> None:
         "+discretization.spatial={length: [320.0, 150.0]}",
     )
 
-    assert same.case.discretization.spatial.grid == [319, 150]
+    assert same.simulation.discretization.spatial.grid == [319, 150]
     with pytest.raises(ValueError, match="fingerprint"):
         compose_after_optimal_derived(
             "acoustic/xia-homogeneous",

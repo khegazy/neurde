@@ -136,8 +136,8 @@ def _mhd_solver_stating(system: str, viscosity: float) -> BaseSolver:
         ],
     )
     if system != "lattice":
-        run_cfg.case.discretization.spatial.set_resolution(SI_LENGTH)
-        run_cfg.case.discretization.temporal.set_resolution(SI_TIME)
+        run_cfg.simulation.discretization.spatial.set_resolution(SI_LENGTH)
+        run_cfg.simulation.discretization.temporal.set_resolution(SI_TIME)
         apply_unit_system(run_cfg, system=system, density=SI_DENSITY)
     return build_solver(run_cfg)[0]
 
@@ -323,7 +323,7 @@ def test_the_three_dimensional_vortex_conserves_mass_and_the_mean_field() -> Non
     grid = "discretization.spatial.grid=[12,12,12]"
     run_cfg = compose_case("mhd/vortex_3d", [grid])
     solver = fresh_solver_for("mhd/vortex_3d", grid)
-    discretization = resolve_discretization(run_cfg.case.discretization)
+    discretization = resolve_discretization(run_cfg.simulation.discretization)
 
     _, observed = rollout_from_case_initialize(
         solver, run_cfg, discretization, steps=20

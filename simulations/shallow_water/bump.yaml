@@ -6,7 +6,7 @@
 # "Bed topography"). A surface_amplitude above 0 adds a Gaussian hump on the surface that
 # scatters off the bump.
 #
-# Run: python -m neurde.apps.simulate case=shallow_water/bump
+# Run: python -m neurde.apps.simulate sim=shallow_water/bump
 
 defaults:
   - /physics: shallow_water

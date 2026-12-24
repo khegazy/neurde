@@ -103,11 +103,13 @@ def test_the_horizon_of_the_case_is_the_time_the_comments_state() -> None:
     ``0.2 * cells * max(|u| + c_f) / cfl`` steps, which is what the case authors.
     """
     run_cfg = compose_case("compressible_mhd/blast_wave")
-    ic = BlastWaveIC(cfl=extra(present(run_cfg.case.initial_conditions), "cfl"))
+    ic = BlastWaveIC(cfl=extra(present(run_cfg.simulation.initial_conditions), "cfl"))
     cells = 256
     _, _, _, field = blast_wave_primitives((cells, cells), GAMMA, ic, NUMERIC)
     scale = float(field.norm(dim=0).max()) / ic.field_strength
 
     steps = 0.2 * cells * (ic.cfl / scale) / ic.cfl
 
-    assert run_cfg.case.discretization.temporal.grid == pytest.approx(steps, rel=0.01)
+    assert run_cfg.simulation.discretization.temporal.grid == pytest.approx(
+        steps, rel=0.01
+    )

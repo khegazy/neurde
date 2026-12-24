@@ -20,14 +20,17 @@ from tests.support.solvers import build_finite_volume, solver_for
 
 
 def test_sod_finite_volume_3d_is_a_three_dimensional_case() -> None:
-    assert physics_dimension_from_case(compose_case("sod/finite_volume_3d").case) == 3
+    assert (
+        physics_dimension_from_case(compose_case("sod/finite_volume_3d").simulation)
+        == 3
+    )
 
 
 def test_sod_finite_volume_3d_is_open_along_x_and_periodic_across() -> None:
     run_cfg = compose_case("sod/finite_volume_3d")
 
     faces = resolve_finite_volume_axis_map(
-        run_cfg.case.boundary_conditions, spatial_dim=3
+        run_cfg.simulation.boundary_conditions, spatial_dim=3
     )
 
     open_x = OutflowFace(type="outflow")
@@ -51,8 +54,8 @@ def test_sod_finite_volume_3d_starts_with_the_dense_gas_on_the_low_x_side() -> N
 def test_the_3d_uniform_case_is_a_d3q64_finite_volume_case() -> None:
     run_cfg = compose_case("testing/finite_volume_3d_uniform")
 
-    assert physics_dimension_from_case(run_cfg.case) == 3
-    assert run_cfg.case.lattice.type == "D3Q64"
+    assert physics_dimension_from_case(run_cfg.simulation) == 3
+    assert run_cfg.simulation.lattice.type == "D3Q64"
     assert solver_config_of(run_cfg, FiniteVolumeSolverConfig).cfl == 0.15
 
 

@@ -9,7 +9,7 @@
 # Soft gates: ε_U ≤ 1e-2 (u_rms/c_s), ε_T ≤ 5e-3.
 #
 # Run:
-#   python -m neurde.apps.verify case=ibm/thermal_conduction \
+#   python -m neurde.apps.verify sim=ibm/thermal_conduction \
 #     task.protocol=hold_analytic task.steps=1000 launch.device=cuda
 defaults:
   - /physics: compressible_fluids

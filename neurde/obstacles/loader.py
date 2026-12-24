@@ -80,7 +80,7 @@ def load_case_obstacles(
     Returns:
         The obstacles, or `NO_OBSTACLES` when ``obstacles`` is unset.
     """
-    case = run_cfg.case
+    case = run_cfg.simulation
     if case.obstacles is None:
         return NO_OBSTACLES
     obstacles = load_obstacles(
@@ -88,7 +88,7 @@ def load_case_obstacles(
         spatial_grid=list(grid.counts),
         cell_size=grid.dx,
         numeric=numeric,
-        exp_dir=group_dir_from_case_path(run_cfg.case_path),
+        exp_dir=group_dir_from_case_path(run_cfg.simulation_name),
     )
     if case.porous_medium is not None:
         refuse_in_a_medium(run_cfg, obstacles)

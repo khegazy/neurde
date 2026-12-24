@@ -115,7 +115,7 @@ def test_a_run_that_names_no_time_scheme_holds_the_trapezoid_and_its_key_has_no_
     solver = finite_volume_solver(build_finite_volume(run_cfg))
 
     assert isinstance(solver.time_scheme, TrapezoidScheme)
-    assert "time_scheme" not in to_plain_value(run_cfg.case.solver)
+    assert "time_scheme" not in to_plain_value(run_cfg.simulation.solver)
 
 
 @pytest.mark.parametrize("tableau", TABLEAUX)

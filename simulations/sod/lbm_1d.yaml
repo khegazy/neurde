@@ -6,7 +6,7 @@
 # shock capturing than shifted D2Q9; useful for exercising 1D streaming / BCs.
 #
 #
-# Run: python -m neurde.apps.simulate case=sod/lbm_1d launch.device=cpu
+# Run: python -m neurde.apps.simulate sim=sod/lbm_1d launch.device=cpu
 
 defaults:
   - /physics: compressible_fluids

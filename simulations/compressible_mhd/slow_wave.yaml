@@ -5,7 +5,7 @@
 # time of the rollout. BGK.
 #
 # Run:
-#   python -m neurde.apps.simulate case=compressible_mhd/slow_wave launch.device=cuda
+#   python -m neurde.apps.simulate sim=compressible_mhd/slow_wave launch.device=cuda
 defaults:
   - /physics: compressible_mhd
   - /collision: bgk/bgk

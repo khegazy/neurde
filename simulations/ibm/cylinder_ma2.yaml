@@ -15,7 +15,7 @@
 #   ++obstacles.0.ibm.target_reconstruction=true
 #
 # Run:
-#   python -m neurde.apps.verify case=ibm/cylinder_ma2 task.protocol=spinup \
+#   python -m neurde.apps.verify sim=ibm/cylinder_ma2 task.protocol=spinup \
 #     launch.device=cuda
 #
 # What runs (Ma 2 / Re 300; Cd from the box momentum balance, Δshock/D from the

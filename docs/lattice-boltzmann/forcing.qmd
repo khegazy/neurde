@@ -331,7 +331,7 @@ turbulence conclusions.
 
 ```bash
 python -m neurde.apps.simulate \
-  case=homogeneous_isotropic_turbulence/Re-1k_Ma-1en1_linear_forced_3d
+  sim=homogeneous_isotropic_turbulence/Re-1k_Ma-1en1_linear_forced_3d
 ```
 
 ## Recording the turbulence scales

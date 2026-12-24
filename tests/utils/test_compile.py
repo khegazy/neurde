@@ -132,7 +132,7 @@ def test_a_stepped_lbm_solver_compiles_its_kernels_when_the_run_does(
 ) -> None:
     case = "testing/minimal_compressible"
     run_cfg = compose_case(case)
-    discretization = resolve_discretization(run_cfg.case.discretization)
+    discretization = resolve_discretization(run_cfg.simulation.discretization)
     solver = fresh_solver_for(case)
     kinetic_solver_of(solver).compile_active = compiled
 

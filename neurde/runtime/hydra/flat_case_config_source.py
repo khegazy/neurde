@@ -180,7 +180,7 @@ class FlatGroupConfigSource(ConfigSource):
 class FlatCaseConfigSource(FlatGroupConfigSource):
     """The ``case`` group against a flat ``simulations/`` tree."""
 
-    group = "case"
+    group = "sim"
     scheme_name = "neurde-simulations"
 
 

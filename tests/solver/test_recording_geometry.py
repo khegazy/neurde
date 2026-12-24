@@ -72,7 +72,9 @@ def test_a_finite_volume_run_draws_its_domain_faces_once_the_initializer_resolve
     solver = finite_volume_solver(solver)
 
     before = solver.recording_geometry()
-    run_initialize(solver, run_cfg, resolve_discretization(run_cfg.case.discretization))
+    run_initialize(
+        solver, run_cfg, resolve_discretization(run_cfg.simulation.discretization)
+    )
     after = solver.recording_geometry()
 
     assert not [layer for layer in before.overlays if layer.kind == "surface"]

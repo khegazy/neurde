@@ -56,7 +56,7 @@ from neurde.api.collisions import (
     MRTCollision,
 )
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -109,7 +109,7 @@ STEPS = 300
 
 def case(collision, reynolds=REYNOLDS, cells=CELLS, steps=STEPS):
     return SolverRunConfig(
-        case=CaseConfig(
+        simulation=SimulationConfig(
             id="taylor_green_walkthrough",
             group=None,
             units="lattice",

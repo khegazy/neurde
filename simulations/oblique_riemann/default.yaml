@@ -6,7 +6,7 @@
 # the lattice. The waves do not reach a face before t = 0.2, but the zero-gradient faces
 # disturb the corners where the front meets them; verify.py scores the interior.
 #
-# Run: python -m neurde.apps.verify case=oblique_riemann/default
+# Run: python -m neurde.apps.verify sim=oblique_riemann/default
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids

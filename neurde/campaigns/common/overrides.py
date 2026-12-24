@@ -55,14 +55,14 @@ def name_datasets_of_training(overrides: Sequence[str]) -> list[str]:
     """
     Spell the case of a training trial as the dataset it reads (``data=[...]``).
 
-    A campaign names each problem by its case. A training run takes no ``case=``, except
+    A campaign names each problem by its case. A training run takes no ``sim=``, except
     a synthetic stream, which has no dataset.
 
     Args:
         overrides: The overrides of one trial.
 
     Returns:
-        The overrides, with ``case=X`` as ``data=[X]`` for a training task.
+        The overrides, with ``sim=X`` as ``data=[X]`` for a training task.
     """
     trains = any(item.lstrip("+").startswith("task=train") for item in overrides)
     if not trains or any("synthetic" in item for item in overrides):
@@ -71,7 +71,7 @@ def name_datasets_of_training(overrides: Sequence[str]) -> list[str]:
     named = any(item.lstrip("+").startswith("data=") for item in overrides)
     spelled = []
     for item in overrides:
-        if not item.lstrip("+").startswith("case="):
+        if not item.lstrip("+").startswith("sim="):
             spelled.append(item)
         elif not named:
             spelled.append(f"data=[{item.partition('=')[2]}]")

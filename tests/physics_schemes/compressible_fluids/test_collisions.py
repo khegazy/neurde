@@ -85,7 +85,7 @@ def periodic_solver(
         ],
     )
     apply_periodic_box(run_cfg, (N_X, N_Y), steps=steps)
-    parameters = run_cfg.case.physics.parameters
+    parameters = run_cfg.simulation.physics.parameters
     assert isinstance(parameters, CompressibleFluidsParameters)
     parameters.dynamic_viscosity = (TAU - 0.5) * temperature
     if prandtl is not None:
@@ -464,7 +464,7 @@ def test_the_heat_flux_correction_adds_no_energy_on_a_shifted_lattice() -> None:
         ],
     )
     apply_periodic_box(run_cfg, (N_X, N_Y), steps=2)
-    run_cfg.case.lattice.shifts = [0.3, 0.1]
+    run_cfg.simulation.lattice.shifts = [0.3, 0.1]
     solver, _ = build_solver(run_cfg)
     solver = kinetic_solver_of(solver)
     generator = torch.Generator().manual_seed(3)

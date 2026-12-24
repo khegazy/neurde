@@ -21,9 +21,9 @@ from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
 from neurde.api.closures import PolynomialClosure
 from neurde.api.collisions import BGKCollision
 from neurde.api.config import (
-    CaseConfig,
     DiscretizationConfig,
     LatticeConfig,
+    SimulationConfig,
     SolverRunConfig,
     SpatialDiscretizationConfig,
     TemporalDiscretizationConfig,
@@ -45,7 +45,7 @@ def omitting(**without: Any) -> SolverRunConfig:
         "equilibrium_closure": {"F": PolynomialClosure()},
     }
     blocks.update(without)
-    case = CaseConfig(
+    case = SimulationConfig(
         id="required_blocks",
         group=None,
         units="lattice",
@@ -61,7 +61,7 @@ def omitting(**without: Any) -> SolverRunConfig:
         boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=("x", "y"))),
         **{name: value for name, value in blocks.items() if value is not ...},
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def _build(**without: Any) -> object:

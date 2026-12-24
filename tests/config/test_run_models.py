@@ -97,7 +97,7 @@ def test_the_solver_the_case_runs_is_recorded_on_the_case(
     """A case with no solver runs the root default; its own `/solver:` default or the
     command line beats it."""
     run_cfg = compose_case(case, overrides, task=task)
-    assert run_cfg.case.solver.type == solver
+    assert run_cfg.simulation.solver.type == solver
     if solver == "surrogate":
         assert solver_config_of(run_cfg, SurrogateSolverConfig).model is not None
 
@@ -112,7 +112,7 @@ CYLINDER = "flow_around_objects/cylinder"
 def test_a_simulate_run_uses_the_simulate_equilibrium_closure() -> None:
     run_cfg = compose_case(CYLINDER)
     assert not run_cfg.deploy
-    assert run_cfg.equilibrium_closures == run_cfg.case.equilibrium_closure
+    assert run_cfg.equilibrium_closures == run_cfg.simulation.equilibrium_closure
 
 
 @pytest.mark.parametrize("task", ["train_solver", "eval_solver"])
@@ -123,11 +123,15 @@ def test_a_deploy_run_lays_the_train_closure_over_the_simulate_one(task: str) ->
     assert present(run_cfg.equilibrium_closures)["G"] == present(
         present(run_cfg.model).equilibrium_closure
     )["G"].model_copy(
-        update={"reference_equilibrium": present(run_cfg.case.equilibrium_closure)["G"]}
+        update={
+            "reference_equilibrium": present(run_cfg.simulation.equilibrium_closure)[
+                "G"
+            ]
+        }
     )
     assert (
         present(run_cfg.equilibrium_closures)["F"]
-        == present(run_cfg.case.equilibrium_closure)["F"]
+        == present(run_cfg.simulation.equilibrium_closure)["F"]
     )
 
 
@@ -136,7 +140,7 @@ def test_a_learned_closure_takes_the_numeric_one_as_its_reference() -> None:
     run_cfg = compose_case(CYLINDER, task="train_solver")
     assert (
         learned_closure(run_cfg, "G").reference_equilibrium
-        == present(run_cfg.case.equilibrium_closure)["G"]
+        == present(run_cfg.simulation.equilibrium_closure)["G"]
     )
 
 
@@ -164,7 +168,7 @@ def test_a_model_without_a_collision_leaves_the_cases_in_place() -> None:
         CYLINDER, ["model=learned_closure_mlp_g"], task="eval_solver"
     )
     assert present(run_cfg.model).collision is None
-    assert run_cfg.collision == run_cfg.case.collision
+    assert run_cfg.collision == run_cfg.simulation.collision
 
 
 @pytest.mark.parametrize("task", ["train_collision", "eval_collision"])
@@ -212,7 +216,7 @@ def test_a_convection_selector_is_resolved_on_the_case() -> None:
     """`convection_velocity: mach` is a number once composed, on `physics`."""
     run_cfg = compose_case("motion/cylinder_radius_ramp")
     assert isinstance(
-        present(run_cfg.case.physics.parameters).convection_velocity, float
+        present(run_cfg.simulation.physics.parameters).convection_velocity, float
     )
 
 
@@ -236,5 +240,6 @@ def test_a_finite_volume_case_has_nothing_to_train(task: str, extra: list[str]) 
 def test_a_finite_volume_case_still_simulates_and_evaluates() -> None:
     for task in ("simulate", "eval_solver", "eval_solver"):
         assert (
-            compose_case("sod/default", task=task).case.solver.type == "finite_volume"
+            compose_case("sod/default", task=task).simulation.solver.type
+            == "finite_volume"
         )

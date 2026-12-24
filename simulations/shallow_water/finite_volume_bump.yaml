@@ -4,7 +4,7 @@
 # bed force g h grad(z_b) not balancing the pressure gradient in the discrete step. The bed is
 # the physics' own source (`MomentumSource`); the step differences it with its central gradient.
 #
-# Run: python -m neurde.apps.simulate case=shallow_water/finite_volume_bump
+# Run: python -m neurde.apps.simulate sim=shallow_water/finite_volume_bump
 
 defaults:
   - /solver: finite_volume_dugks

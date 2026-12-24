@@ -4,7 +4,7 @@ Hydra **`case`** configs for simulate / train / eval. Each YAML describes one
 problem (grid, physics deltas, boundary conditions, obstacles, solver
 defaults). IC code lives in group-level `initialize.py` modules.
 
-**Run a case:** see [docs/tutorials/quickstart.qmd](../docs/tutorials/quickstart.qmd) (`case=<group>/<case_id>`).
+**Run a case:** see [docs/tutorials/quickstart.qmd](../docs/tutorials/quickstart.qmd) (`sim=<group>/<case_id>`).
 
 **Simulate entry point** (`python -m neurde.apps.simulate`): one driver,
 [`neurde/simulation/run_from_config.py`](../neurde/simulation/run_from_config.py), for
@@ -53,8 +53,8 @@ holds the recipe that a test runs. The model of the decorator declares the `init
 case may state, and a contract test checks every case file against it. Thin engines live in `neurde.reference`.
 The group module keeps the case binding and the Sedov ExactPack wrap.
 
-**CLI:** `case=<group>/<case_id>` — e.g. `case=acoustic/mvp`,
-`case=sod/subsonic`, `case=sod/default`.
+**CLI:** `sim=<group>/<case_id>` — e.g. `sim=acoustic/mvp`,
+`sim=sod/subsonic`, `sim=sod/default`.
 
 A `parameters` hook that sets a velocity on a plate states it in the case's units
 (`ContinuumIBMObstacle.stated_wall_velocity`, see `docs/config/case-blocks.qmd`).

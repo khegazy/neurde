@@ -4562,16 +4562,6 @@
    },
    "additionalProperties": false,
    "properties": {
-    "case": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
     "launch": {
      "type": "string"
     },
@@ -4584,13 +4574,23 @@
      },
      "type": "array"
     },
+    "sim": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "task": {
      "type": "string"
     }
    },
    "required": [
     "name",
-    "case",
+    "sim",
     "task",
     "launch",
     "points"

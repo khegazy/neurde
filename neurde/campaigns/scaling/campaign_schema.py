@@ -191,7 +191,7 @@ class CampaignSpec(BaseModel):
     # The scaling family that owns the capacity ladder.
     family: FamilyName = "learned_closure_mlp"
     # The case, as ``<group>/<case>``.
-    case: str = "flow_around_objects/cylinder"
+    sim: str = "flow_around_objects/cylinder"
     # The model file (``models/<name>.yaml``) that the campaign trains.
     model: str = "learned_closure_mlp_g"
     # The training task.

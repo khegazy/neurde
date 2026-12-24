@@ -15,7 +15,7 @@ from tests.support.cases import training_data
 
 REPO = Path(__file__).resolve().parents[3]
 SOLVER_DRY_RUN = [
-    "case=testing/minimal",
+    "sim=testing/minimal",
     "launch=perlmutter_regular",
 ]
 
@@ -26,7 +26,7 @@ SOLVER_DRY_RUN = [
         (
             "train_surrogate.yaml",
             [
-                "case=doubly_periodic/shear_layer",
+                "sim=doubly_periodic/shear_layer",
                 "launch=perlmutter_regular",
                 "surrogate.observables=[density,velocity]",
                 "surrogate.channels=2",
@@ -95,7 +95,7 @@ def test_a_generic_template_renders_overrides_hydra_composes(
         [
             str(REPO / "campaigns/sweep" / template),
             "--dry-run",
-            f"case={case}",
+            f"sim={case}",
             "launch=local",
             *extra,
         ]
@@ -105,5 +105,5 @@ def test_a_generic_template_renders_overrides_hydra_composes(
 
     run_cfg = compose_run_config([*overrides, root])
 
-    assert run_cfg.case_path == case
+    assert run_cfg.simulation_name == case
     assert f"task={run_cfg.task.name}" in overrides

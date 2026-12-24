@@ -142,11 +142,11 @@ FINITE_VOLUME_CASES = (
 @pytest.mark.parametrize("case", EVERY_CASE)
 def test_every_case_composes_and_finds_its_initialize_module(case: str) -> None:
     run_cfg = compose_case(case)
-    assert run_cfg.case_path == case
+    assert run_cfg.simulation_name == case
     assert run_cfg.task.name == "simulate"
-    assert run_cfg.case.solver.type in {"lbm", "finite_volume", "surrogate"}
+    assert run_cfg.simulation.solver.type in {"lbm", "finite_volume", "surrogate"}
     assert run_cfg.precision.dtype
-    assert group_module_path(case_group(run_cfg.case_path), "initialize")
+    assert group_module_path(case_group(run_cfg.simulation_name), "initialize")
 
 
 @pytest.mark.parametrize(
@@ -201,7 +201,7 @@ def test_every_case_takes_two_steps_from_its_own_initializer(case: str) -> None:
     """What a build cannot show: a boundary, obstacle or driver that reads the run when
     it steps (a parameter the case never states, a frame it is not in)."""
     run_cfg = compose_case(case)
-    discretization = resolve_discretization(run_cfg.case.discretization)
+    discretization = resolve_discretization(run_cfg.simulation.discretization)
     solver = fresh_solver_for(case)
 
     taken = steps_from_case_initialize(solver, run_cfg, discretization, steps=2)
@@ -229,7 +229,7 @@ SMALL_3D_GRIDS = {
 def test_a_3d_lbm_case_takes_two_steps_on_a_small_grid(case: str) -> None:
     grid = f"discretization.spatial.grid={SMALL_3D_GRIDS[case]}".replace(" ", "")
     run_cfg = compose_case(case, [grid])
-    discretization = resolve_discretization(run_cfg.case.discretization)
+    discretization = resolve_discretization(run_cfg.simulation.discretization)
     solver = fresh_solver_for(case, grid)
 
     taken = steps_from_case_initialize(solver, run_cfg, discretization, steps=2)

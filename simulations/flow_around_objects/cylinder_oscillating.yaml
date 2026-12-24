@@ -14,7 +14,7 @@
 # Thirty thousand steps are four crossings of the box and ten periods of the motion.
 #
 # Run:
-#   python -m neurde.apps.simulate case=flow_around_objects/cylinder_oscillating launch.device=cuda
+#   python -m neurde.apps.simulate sim=flow_around_objects/cylinder_oscillating launch.device=cuda
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: entropic/numeric/piecewise

@@ -6,7 +6,7 @@
 # checkerboarding from physics / BC / freestream setup.
 #
 # Run:
-#   python -m neurde.apps.simulate case=ibm/cylinder_link_wall
+#   python -m neurde.apps.simulate sim=ibm/cylinder_link_wall
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise

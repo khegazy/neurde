@@ -2,7 +2,7 @@
 # Seed jobs for small widths at the largest budgets are long (many steps per isoflop).
 name: cylinder_learned_closure_G_wide
 
-case: flow_around_objects/cylinder
+sim: flow_around_objects/cylinder
 task: train_component
 population: G
 

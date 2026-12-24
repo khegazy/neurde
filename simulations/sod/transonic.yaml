@@ -3,7 +3,7 @@
 #
 # Same physics stack as subsonic but with lower viscosity and gamma=1.4 (air).
 #
-# Run: python -m neurde.apps.simulate case=sod/transonic
+# Run: python -m neurde.apps.simulate sim=sod/transonic
 
 defaults:
   - /physics: compressible_fluids

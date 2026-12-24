@@ -31,7 +31,7 @@ def test_the_eval_app_starts_a_cpu_group_and_finishes_on_two_ranks(
 
     result = run_on_ranks(
         "neurde.apps.eval",
-        f"case={CASE}",
+        f"sim={CASE}",
         "launch.device=cpu",
         "launch.compile=false",
         "launch.tracker.enabled=false",
@@ -59,7 +59,7 @@ def test_a_backend_that_the_run_names_reaches_the_group(tmp_path: Path) -> None:
 
     result = run_on_ranks(
         "neurde.apps.eval",
-        f"case={CASE}",
+        f"sim={CASE}",
         "launch.device=cpu",
         "distributed=torchrun",
         "distributed.backend=nccl",

@@ -91,7 +91,7 @@ def derive_grid(runner: TrialRunner, params: dict[str, Any], pid: str) -> Path |
             {**params, PREPROCESSING_DIR_KEY: preprocessing.as_posix()}, trial_id=pid
         )
         if sets_simulation(item)
-        or item.lstrip("+").startswith(("case=", "launch", "paths.", "precision"))
+        or item.lstrip("+").startswith(("sim=", "launch", "paths.", "precision"))
     ]
     overrides.append("task=optimize_grid")
     marker = OmegaConf.select(compose_cfg(overrides), MARKER_KEY)
@@ -214,7 +214,7 @@ def plan_grid(
             raise
         if grid.task == SIMULATE_TASK and run_cfg.io.save_results:
             point.simulation_dir = simulation_dir(run_cfg).as_posix()
-            subdir = run_cfg.case.simulation_subdir
+            subdir = run_cfg.simulation.simulation_subdir
             assert subdir is not None
             written[subdir] = simulate_save_config(run_cfg)
         elif isinstance(run_cfg.task, CoarseGrainTaskConfig) and not (
@@ -231,7 +231,7 @@ def plan_grid(
         point.after = waited
     return GridManifest(
         name=grid.name,
-        case=None if CASE_KEY in grid.parameter_names else grid.case_path,
+        sim=None if CASE_KEY in grid.parameter_names else grid.simulation_name,
         task=grid.task,
         launch=grid.launch,
         points=points,

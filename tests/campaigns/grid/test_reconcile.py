@@ -34,7 +34,7 @@ def _pipeline(tmp_path: Path) -> tuple[PlannedPipeline, dict[str, TrialRunner]]:
     config = PipelineConfig.from_mapping(
         {
             "name": "pipe",
-            "case": "testing/minimal",
+            "sim": "testing/minimal",
             "launch": "frontier_debug",
             "run_root": str(tmp_path),
             "fixed_overrides": ["io.save_results=false"],

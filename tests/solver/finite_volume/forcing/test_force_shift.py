@@ -67,7 +67,7 @@ def _rollout(overrides: tuple[str, ...], steps: int):
     solver = fresh_solver_for(CASE, *overrides)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            finite_volume_solver(solver), run_cfg, run_cfg.case.discretization
+            finite_volume_solver(solver), run_cfg, run_cfg.simulation.discretization
         )
         return solver, solver(
             initial.fields,

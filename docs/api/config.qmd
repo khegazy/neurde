@@ -17,7 +17,7 @@ execute:
 jupyter: python3
 ---
 
-A run in Neurde is a typed config. The `CaseConfig` holds the physics, the grid, the lattice, the
+A run in Neurde is a typed config. The `SimulationConfig` holds the physics, the grid, the lattice, the
 solver and the boundaries of one problem. The `SolverRunConfig` wraps a case with the precision and
 what a run records. The `NeurdeRunConfig` adds the task, the launch and the paths of one app call.
 Hydra composes these models from YAML. A script builds them in Python, and a plugin package adds to
@@ -30,7 +30,7 @@ more. The blocks of one concept sit in the module of that concept. The boundary 
 `neurde.api.runtime`.
 
 ```python
-from neurde.api.config import CaseConfig, SolverRunConfig, register_track
+from neurde.api.config import SimulationConfig, SolverRunConfig, register_track
 ```
 
 This page maps the module, runs examples and shows the one recipe of a plugin: a new track function.
@@ -46,7 +46,7 @@ The [grid](#the-grid) cell shows it for a misspelt `resolution`.
 
 | Name              | What it is for                                                                                                                                                              |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CaseConfig`      | The `case:` block: `id`, `group`, `units`, `discretization`, `physics`, `lattice`, `solver`, `boundary_conditions` and the optional blocks. It needs a known domain length. |
+| `SimulationConfig`      | The `case:` block: `id`, `group`, `units`, `discretization`, `physics`, `lattice`, `solver`, `boundary_conditions` and the optional blocks. It needs a known domain length. |
 | `SolverRunConfig` | What a solver is built from: a `case`, a `precision`, `normalization`, `io`, `runtime_control`, an optional `model` and `weights`. `neurde.build_solver` takes it.     |
 | `NeurdeRunConfig`  | A `SolverRunConfig` with the `task`, `data`, `distributed`, `paths`, `launch` and `plots` of one app call. It checks that the task fits the case and the model.             |
 | `Project`         | The directory that holds `configs/`, `models/` and `simulations/`. `Project.at(root)` opens one, `Project.current()` finds the one of the process.                          |
@@ -54,7 +54,7 @@ The [grid](#the-grid) cell shows it for a misspelt `resolution`.
 `SolverRunConfig` also checks the relations between its fields. A track must match its function. A
 binding on a source must name a declared `control_id`. A learned collision refuses a forcing term and
 a subgrid closure. Its properties `deploy`, `collision`, `equilibrium_closures` and
-`case_path` say what the run executes.
+`simulation_name` say what the run executes.
 
 A case has more blocks than this module holds. They are config models of other concepts:
 
@@ -165,7 +165,7 @@ import torch
 from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
 from neurde.api.config import (
     AssetSpec,
-    CaseConfig,
+    SimulationConfig,
     CharacteristicScalesConfig,
     DiscretizationConfig,
     FigureOutputConfig,
@@ -221,7 +221,7 @@ def sod_case(*, grid=16, units="lattice", discretization=None, **blocks):
                 type="adaptive", grid=200, length=0.2, unit="-"
             ),
         )
-    return CaseConfig(
+    return SimulationConfig(
         id="config_guide",
         group=None,
         units=units,
@@ -241,10 +241,10 @@ def sod_case(*, grid=16, units="lattice", discretization=None, **blocks):
 
 
 case = sod_case()
-run_cfg = SolverRunConfig(case=case)
-print("case path:", run_cfg.case_path, "| solver:", run_cfg.case.solver.type)
+run_cfg = SolverRunConfig(simulation=case)
+print("case path:", run_cfg.simulation_name, "| solver:", run_cfg.simulation.solver.type)
 print("precision:", run_cfg.precision.dtype, "| deploys a model:", run_cfg.deploy)
-print("spatial:", run_cfg.case.discretization.spatial.grid, run_cfg.case.discretization.spatial.length)
+print("spatial:", run_cfg.simulation.discretization.spatial.grid, run_cfg.simulation.discretization.spatial.length)
 ```
 
 A model owns its defaults. This run holds the precision `torch.float64`, no model and no runtime
@@ -257,7 +257,7 @@ text = run_cfg.model_dump_json()
 back = SolverRunConfig.model_validate_json(text)
 print("JSON round trip equal:", back == run_cfg, "| same plain dump:", back.model_dump() == run_cfg.model_dump())
 
-print("extra key:", refused(lambda: SolverRunConfig(case=case, presision=PrecisionConfig())))
+print("extra key:", refused(lambda: SolverRunConfig(simulation=case, presision=PrecisionConfig())))
 no_length = DiscretizationConfig(
     spatial=SpatialDiscretizationConfig(grid=[16], unit="-"),
     temporal=TemporalDiscretizationConfig(type="adaptive", grid=200, length=0.2, unit="-"),
@@ -265,7 +265,7 @@ no_length = DiscretizationConfig(
 print("no domain length:", refused(lambda: sod_case(discretization=no_length)))
 ```
 
-The second refusal comes from `CaseConfig`. A case must state a domain length, or a grid with a
+The second refusal comes from `SimulationConfig`. A case must state a domain length, or a grid with a
 resolution. The physics parameters can take their reference length from it before any grid exists.
 
 ### The grid
@@ -391,7 +391,7 @@ def step(config, steps=5):
 
 
 for dtype in ("float64", "float32"):
-    config = SolverRunConfig(case=case, precision=PrecisionConfig(dtype=dtype))
+    config = SolverRunConfig(simulation=case, precision=PrecisionConfig(dtype=dtype))
     observables = step(config).observables
     print(dtype, "->", observables["density"].dtype, "after", int(observables["time_index"]), "steps")
 ```
@@ -412,18 +412,18 @@ base = key(run_cfg)
 swing = RuntimeControlConfig(
     tracks={"swing": TrackConfig(type="sine", amp=0.1, omega=3.14)}
 )
-controlled = SolverRunConfig(case=case, runtime_control=swing)
+controlled = SolverRunConfig(simulation=case, runtime_control=swing)
 explicit = SolverRunConfig(
-    case=case,
+    simulation=case,
     runtime_control=RuntimeControlConfig(
         tracks={"swing": TrackConfig(type="sine", amp=0.1, omega=3.14, center=0.0, phase=0.0)}
     ),
 )
 print("key:", base, len(base), "characters")
-print("another unit system:", key(SolverRunConfig(case=sod_case(units="none"))) == base)
-print("another grid:", key(SolverRunConfig(case=sod_case(grid=32))) == base)
-print("another dtype:", key(SolverRunConfig(case=case, precision=PrecisionConfig(dtype="float32"))) == base)
-print("an empty control block:", key(SolverRunConfig(case=case, runtime_control=RuntimeControlConfig())) == base)
+print("another unit system:", key(SolverRunConfig(simulation=sod_case(units="none"))) == base)
+print("another grid:", key(SolverRunConfig(simulation=sod_case(grid=32))) == base)
+print("another dtype:", key(SolverRunConfig(simulation=case, precision=PrecisionConfig(dtype="float32"))) == base)
+print("an empty control block:", key(SolverRunConfig(simulation=case, runtime_control=RuntimeControlConfig())) == base)
 print("a track:", key(controlled) == base)
 print("the same track with its defaults written out:", key(explicit) == key(controlled))
 print("track after validation:", controlled.runtime_control.tracks["swing"].model_extra)
@@ -440,15 +440,15 @@ against the case.
 
 ```{python}
 #| label: app
-app = NeurdeRunConfig(case=case, task={"name": "simulate"})
+app = NeurdeRunConfig(simulation=case, task={"name": "simulate"})
 print(type(app.task).__name__, "| launch device:", app.launch.device, "| a SolverRunConfig:", isinstance(app, SolverRunConfig))
 
 patch = PatchConfig(lo=[2], hi=[6], ratio=2)
 refined = sod_case(refinement=patch)
-print("refinement on simulate:", NeurdeRunConfig(case=refined, task={"name": "simulate"}).case.refinement.ratio)
+print("refinement on simulate:", NeurdeRunConfig(simulation=refined, task={"name": "simulate"}).simulation.refinement.ratio)
 print(
     "refinement on coarse_grain:",
-    refused(lambda: NeurdeRunConfig(case=refined, task={"name": "coarse_grain"})),
+    refused(lambda: NeurdeRunConfig(simulation=refined, task={"name": "coarse_grain"})),
 )
 ```
 
@@ -521,7 +521,7 @@ waveforms.
 #| label: tracks
 def track_run(**track):
     control = RuntimeControlConfig(tracks={"swing": TrackConfig(**track)})
-    return SolverRunConfig(case=case, runtime_control=control)
+    return SolverRunConfig(simulation=case, runtime_control=control)
 
 
 def brief(message):

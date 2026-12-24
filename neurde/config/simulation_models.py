@@ -3,7 +3,7 @@
 """
 The case of a run: its physics, grid and the config-group selections around them.
 
-The file holds :class:`CaseConfig`, the schema of the ``case:`` block. Each group field
+The file holds :class:`SimulationConfig`, the schema of the ``case:`` block. Each group field
 takes the preset that a Hydra ``defaults:`` entry selects.
 
 The run config in ``run_models`` wraps the case with the task and the launch. The case
@@ -44,7 +44,7 @@ from neurde.config.components.solver import LBMSolverConfig, SolverConfig
 from neurde.config.components.subgrid import SubgridConfig
 
 
-class CaseConfig(BaseModel):
+class SimulationConfig(BaseModel):
     """
     The case of a run: identity, grid, physics and config-group selections.
 
@@ -134,7 +134,7 @@ class CaseConfig(BaseModel):
     conservation_monitor: ConservationMonitorConfig | None = None
 
     @model_validator(mode="after")
-    def _a_refinement_carries_only_what_a_patch_can(self) -> CaseConfig:
+    def _a_refinement_carries_only_what_a_patch_can(self) -> SimulationConfig:
         """
         Refuse a refined patch beside what a patch cannot carry.
 
@@ -181,7 +181,9 @@ class CaseConfig(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def _a_finite_volume_run_ends_at_a_time_and_caps_its_steps(self) -> CaseConfig:
+    def _a_finite_volume_run_ends_at_a_time_and_caps_its_steps(
+        self,
+    ) -> SimulationConfig:
         """
         Require the time axis that the finite-volume step runs on.
 
@@ -211,7 +213,7 @@ class CaseConfig(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def _spatial_length_is_knowable(self) -> CaseConfig:
+    def _spatial_length_is_knowable(self) -> SimulationConfig:
         """
         Require a domain length that is known before any grid exists.
 
@@ -238,5 +240,5 @@ class CaseConfig(BaseModel):
         )
 
 
-SIMULATION_KEYS = frozenset(CaseConfig.model_fields) | {"sampling", "forecast"}
+SIMULATION_KEYS = frozenset(SimulationConfig.model_fields) | {"sampling", "forecast"}
 """The root keys of a composed config that describe the simulation."""

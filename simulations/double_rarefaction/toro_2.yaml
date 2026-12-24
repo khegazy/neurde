@@ -4,7 +4,7 @@
 # Same velocities as `default` ([@Kallikounis2022, Eq. 58]) at p = 0.4 instead of 0.1: a
 # plateau of rho* = 0.022 forms at the centre and no vacuum opens.
 #
-# Run: python -m neurde.apps.simulate case=double_rarefaction/toro_2
+# Run: python -m neurde.apps.simulate sim=double_rarefaction/toro_2
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids

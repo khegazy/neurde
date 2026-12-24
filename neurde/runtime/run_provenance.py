@@ -76,7 +76,7 @@ def _expected_slurm_log_paths(run_dir: Path) -> dict[str, str | None]:
 def build_launch_record(
     *,
     run_dir: str,
-    case_path: str | None,
+    simulation_name: str | None,
     case_id: str,
     task: str,
     stamp: str | None,
@@ -93,7 +93,7 @@ def build_launch_record(
 
     Args:
         run_dir: The run directory.
-        case_path: The case as ``<group>/<case_id>``, or ``None``.
+        simulation_name: The case as ``<group>/<case_id>``, or ``None``.
         case_id: The case id.
         task: The task name.
         stamp: The launch stamp that the ``STAMP`` environment variable carries, or
@@ -107,7 +107,7 @@ def build_launch_record(
     record: dict[str, Any] = {
         "started_at": datetime.now(UTC).isoformat(),
         "run_dir": run_dir,
-        "case_path": case_path,
+        "simulation_name": simulation_name,
         "case_id": case_id,
         "task": task,
         "hostname": socket.gethostname(),
@@ -161,7 +161,7 @@ def append_run_provenance(run_dir: str | Path, record: dict[str, Any]) -> Path:
 def record_run_launch(
     *,
     run_dir: str,
-    case_path: str | None,
+    simulation_name: str | None,
     case_id: str,
     task: str,
     resume_from: str | None = None,
@@ -174,7 +174,7 @@ def record_run_launch(
 
     Args:
         run_dir: The run directory. An empty string records nothing.
-        case_path: The case as ``<group>/<case_id>``, or ``None``.
+        simulation_name: The case as ``<group>/<case_id>``, or ``None``.
         case_id: The case id.
         task: The task name.
         resume_from: The run directory that the launch resumes from, or ``None``.
@@ -188,7 +188,7 @@ def record_run_launch(
     stamp = os.environ.get("STAMP")
     record = build_launch_record(
         run_dir=run_dir,
-        case_path=case_path,
+        simulation_name=simulation_name,
         case_id=case_id,
         task=task,
         stamp=stamp,

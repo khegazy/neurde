@@ -142,7 +142,7 @@ def campaign_manifest(**fields: Any) -> CampaignManifest:
     defaults: dict[str, Any] = {
         "campaign": "test_campaign",
         "family": "learned_closure_mlp",
-        "case": "flow_around_objects/cylinder",
+        "sim": "flow_around_objects/cylinder",
         "model": "learned_closure_mlp_g",
         "task": "train_closure",
         "population": "G",

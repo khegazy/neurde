@@ -24,7 +24,7 @@ def _grid(tmp_path: Path, axes: list[object], *fixed: str) -> GridConfig:
     return GridConfig.model_validate(
         {
             "name": "unit",
-            "case": "testing/minimal",
+            "sim": "testing/minimal",
             "task": "simulate",
             "launch": "local",
             "fixed_overrides": [f"paths.data_root={tmp_path / 'data'}", *fixed],
@@ -92,7 +92,7 @@ def test_a_training_point_has_no_dataset_to_name(tmp_path: Path) -> None:
     grid = GridConfig.model_validate(
         {
             "name": "unit",
-            "case": "testing/minimal",
+            "sim": "testing/minimal",
             "task": "train_collision",
             "fixed_overrides": [
                 "model=entropic_mlp",
@@ -113,7 +113,7 @@ def _optimal_grid(tmp_path: Path, *fixed: str, reynolds: list[int]) -> GridConfi
     return GridConfig.model_validate(
         {
             "name": "unit",
-            "case": "testing/minimal_weakly_optimal",
+            "sim": "testing/minimal_weakly_optimal",
             "task": "simulate",
             "launch": "local",
             "fixed_overrides": [
@@ -134,7 +134,9 @@ def derivations(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
 
 def _derived_grid(grid: GridConfig, point: PlannedPoint) -> list[int]:
     document = yaml.safe_load(
-        optimal_grid_path(grid.case_path, point.preprocessing_dir or "").read_text()
+        optimal_grid_path(
+            grid.simulation_name, point.preprocessing_dir or ""
+        ).read_text()
     )
     return document["discretization"]["spatial"]["grid"]
 
@@ -160,7 +162,7 @@ def test_a_point_of_a_case_that_derives_its_grid_derives_its_own_from_the_case_a
     overrides = command[3:]
     assert "task=optimize_grid" in overrides
     assert "task=simulate" not in overrides
-    assert "case=testing/minimal_weakly_optimal" in overrides
+    assert "sim=testing/minimal_weakly_optimal" in overrides
     assert "launch=local" in overrides
     assert "collision=entropic/numeric/newton" in overrides
     assert "launch.device=cpu" in overrides
@@ -173,7 +175,7 @@ def test_a_grid_derived_from_the_same_physics_is_kept(
 ) -> None:
     grid = _optimal_grid(tmp_path, reynolds=[100])
     [point] = plan_grid(grid, TrialRunner(grid)).points
-    file = optimal_grid_path(grid.case_path, point.preprocessing_dir or "")
+    file = optimal_grid_path(grid.simulation_name, point.preprocessing_dir or "")
     written = file.stat().st_mtime_ns
     assert len(derivations) == 1
 
@@ -243,14 +245,14 @@ def test_the_points_of_a_grid_may_each_name_their_own_case(tmp_path: Path) -> No
             "task": "simulate",
             "launch": "local",
             "fixed_overrides": [f"paths.data_root={tmp_path / 'data'}"],
-            "axes": [{"case": ["testing/minimal", "testing/minimal_weakly"]}],
+            "axes": [{"sim": ["testing/minimal", "testing/minimal_weakly"]}],
             "run_root": str(tmp_path / "runs"),
         }
     )
 
     manifest = plan_grid(grid, TrialRunner(grid))
 
-    assert manifest.case is None
+    assert manifest.sim is None
     first, second = (Path(p.simulation_dir or "") for p in manifest.points)
     assert (first.parent.name, second.parent.name) == ("minimal", "minimal_weakly")
 
@@ -261,7 +263,7 @@ def test_a_coarse_grain_point_names_the_tier_it_builds_in_the_dataset_it_reads(
     grid = GridConfig.model_validate(
         {
             "name": "unit",
-            "case": "testing/minimal",
+            "sim": "testing/minimal",
             "task": "coarse_grain",
             "launch": "local",
             "fixed_overrides": [f"paths.data_root={tmp_path / 'data'}"],
@@ -284,7 +286,7 @@ def test_a_coarse_graining_that_writes_elsewhere_is_judged_by_its_result_alone(
     grid = GridConfig.model_validate(
         {
             "name": "unit",
-            "case": "testing/minimal",
+            "sim": "testing/minimal",
             "task": "coarse_grain",
             "launch": "local",
             "fixed_overrides": [

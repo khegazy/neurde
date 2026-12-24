@@ -23,28 +23,28 @@ from tests.support import strategies as st_k
 
 RUN_DIR = "outputs/foo/run"
 DRY_RUN = ["--machine", "perlmutter", "--dry-run", "--skip-policy"]
-SIMULATE = ["app=simulate", "case=testing/minimal"]
-TRAIN = ["app=train", "case=testing/minimal", "task=train_solver"]
+SIMULATE = ["app=simulate", "sim=testing/minimal"]
+TRAIN = ["app=train", "sim=testing/minimal", "task=train_solver"]
 
 
 def test_a_stage_without_an_app_is_refused() -> None:
     with pytest.raises(ValueError, match="app="):
-        parse_stage(["case=foo", "task=simulate"])
+        parse_stage(["sim=foo", "task=simulate"])
 
 
 def test_a_stage_with_an_unknown_app_is_refused() -> None:
     with pytest.raises(ValueError, match="app must be one of"):
-        parse_stage(["app=bogus", "case=foo"])
+        parse_stage(["app=bogus", "sim=foo"])
 
 
 def test_a_pipeline_splits_into_its_stages_at_the_separator() -> None:
     stages = split_pipeline_stages(
         [
             "app=simulate",
-            "case=foo",
+            "sim=foo",
             "---",
             "app=train",
-            "case=foo",
+            "sim=foo",
             "task=train_solver",
         ]
     )
@@ -61,7 +61,7 @@ def test_resuming_from_a_run_twice_is_resuming_once(overrides: list[str]) -> Non
 
 
 def test_a_hydra_value_is_looked_up_by_key() -> None:
-    assert hydra_value(["hydra.run.dir=out/run", "case=foo"], "hydra.run.dir") == (
+    assert hydra_value(["hydra.run.dir=out/run", "sim=foo"], "hydra.run.dir") == (
         "out/run"
     )
 
@@ -101,7 +101,7 @@ def test_a_pipeline_dry_run_chains_each_stage_on_the_one_before(
     assert code == 0
     assert len(lines) == 2
     assert "sbatch" in lines[0]
-    assert "case=testing/minimal" in lines[0]
+    assert "sim=testing/minimal" in lines[0]
     if first_stage_dependency is None:
         assert "--dependency" not in lines[0]
     else:

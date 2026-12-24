@@ -27,7 +27,7 @@ DEFAULT_BOUNDARY_LAYER_POINTS = 5
 OPTIMAL_GRID_NOT_DERIVED = (
     "the case declares discretization.optimal but has no grid: its grid is "
     "derived by the preprocessing app. Run python -m neurde.apps.optimize_grid "
-    "case=<group>/<case_id>; simulate/train/eval then read its output at "
+    "sim=<group>/<case_id>; simulate/train/eval then read its output at "
     "compose."
 )
 """Raised wherever a run meets an optimal case the app never processed."""

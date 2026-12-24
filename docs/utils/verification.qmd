@@ -18,7 +18,7 @@ Verification is the paper and analytic **acceptance** of physics cases. It is se
 unit tests and from the data-generating `simulate`. The entry point is:
 
 ```bash
-python -m neurde.apps.verify case=<group>/<case_id> …
+python -m neurde.apps.verify sim=<group>/<case_id> …
 ```
 
 The first consumer is the continuum-IBM thermal Couette case
@@ -49,11 +49,11 @@ flowchart LR
 
 ```bash
 # Analytic-seeded BC hold (fast gate) — continuum IBM Couette
-python -m neurde.apps.verify case=ibm/thermal_couette \
+python -m neurde.apps.verify sim=ibm/thermal_couette \
   task.protocol=hold_analytic task.steps=200 launch.device=cuda
 
 # Unseeded spin-up toward steady / paper Table 2 length
-python -m neurde.apps.verify case=ibm/thermal_couette \
+python -m neurde.apps.verify sim=ibm/thermal_couette \
   task.protocol=spinup task.steps=40000 launch.device=cuda
 ```
 
@@ -161,7 +161,7 @@ logging and repo hygiene. Neurde recovered it as a note from an earlier version 
    `prepare_hold_analytic(solver, fields)` if useful).
 4. Emit paper caveats through YAML and `logger.warning` (see
    [developer guide](https://github.com/khegazy/neurde/blob/main/docs/notes/decisions/developer_guide.md), section "Runtime caveats").
-5. Run `python -m neurde.apps.verify case=<group>/<case> …` and record
+5. Run `python -m neurde.apps.verify sim=<group>/<case> …` and record
    measured results next to the gates.
 6. Link the case from the relevant Quarto method page.
 

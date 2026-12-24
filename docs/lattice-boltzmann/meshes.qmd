@@ -170,7 +170,7 @@ legacy single-mask behavior.
 Reference case:
 
 ```bash
-python -m neurde.apps.simulate case=flow_around_objects/cylinder_mesh
+python -m neurde.apps.simulate sim=flow_around_objects/cylinder_mesh
 ```
 
 Asset: `simulations/flow_around_objects/assets/cylinder_prism.glb`.

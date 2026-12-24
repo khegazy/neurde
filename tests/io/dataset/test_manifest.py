@@ -24,10 +24,10 @@ def test_a_published_tier_is_resolved_from_the_manifest(
 ) -> None:
     sim = tmp_path / "sim"
     sim.mkdir()
-    publish_slot(sim, tier, case_path="acoustic/mvp", identity_key="abc123")
+    publish_slot(sim, tier, simulation_name="acoustic/mvp", identity_key="abc123")
     manifest = load_manifest(sim)
     assert manifest is not None
-    assert manifest.case_path == "acoustic/mvp"
+    assert manifest.simulation_name == "acoustic/mvp"
     assert manifest.identity_key == "abc123"
     assert manifest_resolve_relative(sim, data_tier=tier) == f"tiers/{tier}/rollout.h5"
 
@@ -48,14 +48,17 @@ def test_publishing_a_slot_keeps_the_other_slots_and_what_was_recorded_before(
 ) -> None:
     sim = tmp_path / "sim"
     sim.mkdir()
-    publish_slot(sim, "full", case_path="acoustic/mvp", identity_key="abc123")
+    publish_slot(sim, "full", simulation_name="acoustic/mvp", identity_key="abc123")
     publish_slot(sim, "64")
     publish_slot(sim, "128", relative_path="tiers/128/other.h5")
 
     manifest = load_manifest(sim)
 
     assert manifest is not None
-    assert (manifest.case_path, manifest.identity_key) == ("acoustic/mvp", "abc123")
+    assert (manifest.simulation_name, manifest.identity_key) == (
+        "acoustic/mvp",
+        "abc123",
+    )
     assert manifest.relative_path("full") == "tiers/full/rollout.h5"
     assert manifest.relative_path("64") == "tiers/64/rollout.h5"
     assert manifest.relative_path("128") == "tiers/128/other.h5"

@@ -31,10 +31,10 @@ from collections.abc import Sequence
 from omegaconf import DictConfig, OmegaConf, open_dict
 
 from neurde.checkpoints.files import resolve_weights_ref
-from neurde.config.case_models import SIMULATION_KEYS
 from neurde.config.plain import to_plain_dict
 from neurde.config.project import Project
 from neurde.config.run_models import NeurdeRunConfig
+from neurde.config.simulation_models import SIMULATION_KEYS
 from neurde.config.task_models import (
     EVAL_TASKS,
     TRAIN_TASKS,
@@ -289,19 +289,23 @@ def run_fields(cfg: DictConfig) -> dict[str, object]:
 
     Returns:
         The config without its compose-only keys, the keys of the simulation gathered
-        under ``case``.
+        under ``simulation``.
 
     Raises:
-        ValueError: If a key of the simulation is spelled with a ``case.`` prefix.
+        ValueError: If a key of the simulation is spelled with a prefix.
     """
     plain = to_plain_dict(cfg)
     for key in COMPOSE_ONLY_KEYS:
         plain.pop(key, None)
-    if plain.get("case"):
-        raise ValueError(
-            f"a key of the simulation has no case. prefix: {sorted(plain['case'])}"
-        )
-    plain["case"] = {key: plain.pop(key) for key in SIMULATION_KEYS & plain.keys()}
+    for prefix in ("case", "simulation"):
+        if plain.get(prefix):
+            raise ValueError(
+                f"a key of the simulation has no {prefix}. prefix: "
+                f"{sorted(plain[prefix])}"
+            )
+    plain["simulation"] = {
+        key: plain.pop(key) for key in SIMULATION_KEYS & plain.keys()
+    }
     return plain
 
 
@@ -439,7 +443,7 @@ def compose_mixture(
     shared = [
         item
         for item in overrides
-        if item.partition("=")[0].lstrip("+") not in ("case", "data", "group", "id")
+        if item.partition("=")[0].lstrip("+") not in ("sim", "data", "group", "id")
         and not item.startswith("hydra.")
     ]
     return with_members(
@@ -461,9 +465,9 @@ def tracker_run_name(run_cfg: NeurdeRunConfig) -> str:
     """
     task = run_cfg.task
     cases = (
-        f"{run_cfg.case.id}+{len(run_cfg.data) - 1}"
+        f"{run_cfg.simulation.id}+{len(run_cfg.data) - 1}"
         if len(run_cfg.data) > 1
-        else run_cfg.case.id
+        else run_cfg.simulation.id
     )
     if isinstance(task, TrainComponentTaskConfig) and task.target == "closure":
         return f"{cases}_{task_label(task)}_{task.population}"

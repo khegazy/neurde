@@ -272,8 +272,8 @@ way.
 4. Smoke:
 
    ```bash
-   python -m neurde.apps.check case=<group>/<case> task=simulate check_yes=true
-   python -m neurde.apps.simulate case=<group>/<case> launch.device=cpu \
+   python -m neurde.apps.check sim=<group>/<case> task=simulate check_yes=true
+   python -m neurde.apps.simulate sim=<group>/<case> launch.device=cpu \
      discretization.temporal.grid=100
    ```
 

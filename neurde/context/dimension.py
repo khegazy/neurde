@@ -18,7 +18,6 @@ vector from it (`SpatialGrid.components`).
 
 from __future__ import annotations
 
-from neurde.config.case_models import CaseConfig
 from neurde.config.common.discretization import (
     DiscretizationConfig,
     resolve_discretization,
@@ -26,6 +25,7 @@ from neurde.config.common.discretization import (
 from neurde.config.components.solver import SurrogateSolverConfig
 from neurde.config.components.surrogate import NetworkSurrogateModelConfig
 from neurde.config.physics.base import BaseParameters
+from neurde.config.simulation_models import SimulationConfig
 from neurde.grid import SpatialGrid
 from neurde.lattice.velocity_set import velocity_set
 
@@ -93,7 +93,7 @@ def resolve_dimension(authored: BaseParameters | None, grid_D: int | None) -> in
 
 
 def physics_dimension(
-    physics: CaseConfig,
+    physics: SimulationConfig,
     grid: SpatialGrid | None = None,
     *,
     spatial_grid_dimension: int | None = None,
@@ -188,7 +188,7 @@ def require_dimension_within_reach(
         )
 
 
-def physics_dimension_from_case(case: CaseConfig) -> int:
+def physics_dimension_from_case(case: SimulationConfig) -> int:
     """
     Return the physics dimension of a case, from its config alone.
 

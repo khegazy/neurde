@@ -23,7 +23,7 @@ def _grid(axes: list[object], **fields: object) -> GridConfig:
     return GridConfig.model_validate(
         {
             "name": "unit",
-            "case": "testing/minimal",
+            "sim": "testing/minimal",
             "task": "simulate",
             "axes": axes,
             **fields,
@@ -131,7 +131,7 @@ def test_the_base_overrides_name_the_case_task_and_launch() -> None:
     )
 
     assert grid.base_overrides == [
-        "case=testing/minimal",
+        "sim=testing/minimal",
         "task=simulate",
         "launch=local",
         "io.save_results=false",
@@ -139,7 +139,7 @@ def test_the_base_overrides_name_the_case_task_and_launch() -> None:
 
 
 def test_a_template_has_no_case_until_the_command_line_gives_one() -> None:
-    grid = _grid([{"a": [1]}], case=None)
+    grid = _grid([{"a": [1]}], sim=None)
 
     with pytest.raises(ValueError, match="case must be set"):
         _ = grid.base_overrides
@@ -153,12 +153,12 @@ def test_the_shipped_simulate_template_loads() -> None:
 
 
 def test_the_points_may_name_their_own_case() -> None:
-    grid = _grid([{"case": ["testing/minimal", "testing/minimal_weakly"]}], case=None)
+    grid = _grid([{"sim": ["testing/minimal", "testing/minimal_weakly"]}], sim=None)
 
-    assert grid.case_of({"case": "testing/minimal_weakly"}) == "testing/minimal_weakly"
-    assert not any(item.startswith("case=") for item in grid.base_overrides)
+    assert grid.case_of({"sim": "testing/minimal_weakly"}) == "testing/minimal_weakly"
+    assert not any(item.startswith("sim=") for item in grid.base_overrides)
     with pytest.raises(ValueError, match="name their own case"):
-        grid.case_path
+        grid.simulation_name
     assert _grid([{"a": [1]}]).case_of({"a": 1}) == "testing/minimal"
 
 
@@ -186,7 +186,7 @@ def test_a_malformed_dependency_is_refused(
 def _pipeline(**top: object) -> dict[str, object]:
     return {
         "name": "pipe",
-        "case": "testing/minimal",
+        "sim": "testing/minimal",
         "launch": "frontier_debug",
         "run_root": "runs",
         "fixed_overrides": ["io.save_results=false"],
@@ -209,7 +209,7 @@ def test_a_stage_takes_what_the_pipeline_states_unless_it_states_its_own() -> No
     pipeline = PipelineConfig.from_mapping(_pipeline())
 
     data, train = pipeline.stages
-    assert (data.case, data.launch, data.run_root) == (
+    assert (data.sim, data.launch, data.run_root) == (
         "testing/minimal",
         "frontier_debug",
         "runs/pipe",
@@ -263,7 +263,7 @@ def test_a_grid_on_its_own_is_a_pipeline_of_one_stage_that_writes_where_it_says(
     pipeline = PipelineConfig.from_mapping(
         {
             "name": "unit",
-            "case": "testing/minimal",
+            "sim": "testing/minimal",
             "task": "simulate",
             "run_root": "somewhere",
             "axes": [{"a": [1]}],
@@ -279,13 +279,13 @@ def test_the_command_line_sets_the_case_and_launch_and_adds_fixed_overrides(
 ) -> None:
     path = tmp_path / "pipe.yaml"
     spec = _pipeline()
-    del spec["case"]
+    del spec["sim"]
     path.write_text(yaml.safe_dump(spec))
 
     pipeline = load_pipeline(
         path,
         [
-            "case=testing/minimal",
+            "sim=testing/minimal",
             "launch=local_cuda",
             "launch.device=cpu",
             "run_root=/scratch/runs",
@@ -294,6 +294,6 @@ def test_the_command_line_sets_the_case_and_launch_and_adds_fixed_overrides(
 
     data, train = pipeline.stages
     assert data.run_root == train.run_root == "/scratch/runs/pipe"
-    assert data.case == train.case == "testing/minimal"
+    assert data.sim == train.sim == "testing/minimal"
     assert (data.launch, train.launch) == ("local_cuda", "local")
     assert data.fixed_overrides == ["io.save_results=false", "launch.device=cpu"]

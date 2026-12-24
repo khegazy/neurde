@@ -14,7 +14,7 @@
 # case". The wall is the isothermal Grad ghost cell of the semi-Lagrangian transport.
 #
 # Run:
-#   python -m neurde.apps.simulate case=flow_around_objects/cylinder_sl launch.device=cuda
+#   python -m neurde.apps.simulate sim=flow_around_objects/cylinder_sl launch.device=cuda
 defaults:
   - /solver: finite_volume_semi_lagrangian_tvd
   - /physics: compressible_fluids

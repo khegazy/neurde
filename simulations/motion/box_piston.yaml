@@ -7,7 +7,7 @@
 # cylinder growth). A bounce-back wall with Ladd's correction (a moving wall needs it) + sponges.
 #
 # Run:
-#   python -m neurde.apps.simulate case=motion/box_piston
+#   python -m neurde.apps.simulate sim=motion/box_piston
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise

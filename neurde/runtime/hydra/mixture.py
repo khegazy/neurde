@@ -47,7 +47,7 @@ def _builds_a_model_per_case(run_cfg: NeurdeRunConfig) -> bool:
 
 def _structure(run_cfg: NeurdeRunConfig) -> dict[str, Any]:
     """What the cases of a mixture share: the form of the problem, not its values."""
-    case = run_cfg.case
+    case = run_cfg.simulation
     per_case = _builds_a_model_per_case(run_cfg)
     discretization = to_plain_value(case.discretization)
     # The cells a grid has and the steps a rollout ran are not what a model is built for.
@@ -113,33 +113,35 @@ def with_members(
     for member in members:
         a, b = flatten_nested_dict(reference), flatten_nested_dict(_structure(member))
         differences = [
-            f"  {path}: {run_cfg.case_path} {a.get(path)!r}, {member.case_path} {b.get(path)!r}"
+            f"  {path}: {run_cfg.simulation_name} {a.get(path)!r}, {member.simulation_name} {b.get(path)!r}"
             for path in sorted(a.keys() | b.keys())
             if a.get(path) != b.get(path)
         ]
         if differences:
             raise ValueError(
-                f"{member.case_path} cannot be mixed with {run_cfg.case_path}; they differ "
+                f"{member.simulation_name} cannot be mixed with {run_cfg.simulation_name}; they differ "
                 "in more than their physics parameters:\n" + "\n".join(differences)
             )
     mixed = run_cfg.model_copy(deep=True)
     dataset = rollout_dataset(mixed.task)
     assert isinstance(dataset, DatasetTrainConfig)
     if dataset.augmentation is not None and any(
-        member.case.lattice != run_cfg.case.lattice for member in members
+        member.simulation.lattice != run_cfg.simulation.lattice for member in members
     ):
         raise ValueError(
             "augmentation moves a sample on the lattice of the first case: the cases "
             "of a mixture that augments must share their lattice"
         )
-    assert all(member.case.simulation_subdir for member in members)
+    assert all(member.simulation.simulation_subdir for member in members)
     dataset.mixture = [
         MixtureMember(
-            simulation=str(member.case.simulation_subdir),
-            physics_config=to_plain_value(member.case.physics),
-            lattice_config=to_plain_value(member.case.lattice),
+            simulation=str(member.simulation.simulation_subdir),
+            physics_config=to_plain_value(member.simulation.physics),
+            lattice_config=to_plain_value(member.simulation.lattice),
         )
         for member in members
     ]
-    mixed.other_simulations = [member.case.model_copy(deep=True) for member in members]
+    mixed.other_simulations = [
+        member.simulation.model_copy(deep=True) for member in members
+    ]
     return mixed

@@ -6,7 +6,7 @@
 # Printed ambient ρ=10^{-3} in [@Kallikounis2022, Eq. 60] conflicts with its Fig. 8 (ρ∞≈1, peak≈6).
 # Exact analytic reference: simulations/sedov/reference.py (ExactPack PlanarSedov).
 #
-# Run: python -m neurde.apps.simulate case=sedov/kallikounis_2022
+# Run: python -m neurde.apps.simulate sim=sedov/kallikounis_2022
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids

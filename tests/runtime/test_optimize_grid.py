@@ -958,7 +958,7 @@ def test_derivation_gives_the_tau_target_grid(tmp_path: Path) -> None:
 
     document = yaml.safe_load(path.read_text())
     assert document["schema_version"] == SCHEMA_VERSION
-    assert document["case_path"] == OPTIMAL_CASE
+    assert document["simulation_name"] == OPTIMAL_CASE
     assert document["discretization"]["spatial"]["grid"] == [n, n]
     assert "grid" not in document["discretization"]["temporal"]
     assert document["units"]["characteristic_scales"] == {
@@ -971,11 +971,12 @@ def test_derivation_gives_the_tau_target_grid(tmp_path: Path) -> None:
 
 def test_missing_inputs_are_all_named(tmp_path: Path) -> None:
     run_cfg = compose_after_optimal_derived(OPTIMAL_CASE, "optimize_grid", tmp_path)
-    params = present(run_cfg.case.physics.parameters).model_copy(
+    params = present(run_cfg.simulation.physics.parameters).model_copy(
         update={"reynolds": None}
     )
     run_cfg = with_case_update(
-        run_cfg, physics=run_cfg.case.physics.model_copy(update={"parameters": params})
+        run_cfg,
+        physics=run_cfg.simulation.physics.model_copy(update={"parameters": params}),
     )
     with pytest.raises(ValueError, match=r"missing: reynolds \(or reference.velocity"):
         optimize_grid_for_run(run_cfg, logger=LOG)

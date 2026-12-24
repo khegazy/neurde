@@ -14,7 +14,7 @@
 # gap settles in about H^2 / (pi^2 nu) = 560 steps; u_max = 0.021.
 #
 # Run:
-#   python -m neurde.apps.simulate case=poiseuille/channel
+#   python -m neurde.apps.simulate sim=poiseuille/channel
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: bgk/bgk

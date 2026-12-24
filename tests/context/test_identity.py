@@ -223,7 +223,7 @@ def test_a_changed_driven_track_moves_the_simulation_directory() -> None:
     slow = compose_case(_BOX_PISTON, ("++runtime_control.tracks.face_x.y1=120",))
     fast = compose_case(_BOX_PISTON, ("++runtime_control.tracks.face_x.y1=160",))
 
-    assert slow.case.simulation_subdir != fast.case.simulation_subdir
+    assert slow.simulation.simulation_subdir != fast.simulation.simulation_subdir
 
 
 def test_a_run_with_no_runtime_control_has_no_control_digest() -> None:

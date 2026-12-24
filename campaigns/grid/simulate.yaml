@@ -2,7 +2,7 @@
 # and a table of how each one ended. Case and launch preset are provided on the CLI:
 #
 #   python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml \
-#       case=doubly_periodic/shear_layer \
+#       sim=doubly_periodic/shear_layer \
 #       "++discretization.spatial.grid=[32,32]"
 #
 # Each point is a `neurde.apps.simulate` run that writes metrics/run_result.json (stop
@@ -19,7 +19,7 @@
 # `exclude` drops the points that match all the keys of an entry.
 
 name: simulate
-case: null # required on CLI
+sim: null # required on CLI
 task: simulate
 launch: local
 fixed_overrides:

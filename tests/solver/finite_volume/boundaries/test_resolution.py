@@ -329,16 +329,16 @@ def test_split_and_moving_shock_face_specs_resolve() -> None:
 
 def test_cylinder_finite_volume_compose_resolves_inlet() -> None:
     run_cfg = compose_case("ibm/cylinder_finite_volume")
-    inlet = run_cfg.case.boundary_conditions.faces(2)[0]
+    inlet = run_cfg.simulation.boundary_conditions.faces(2)[0]
     assert inlet.spec.type == "inlet"
-    physics = to_plain_value(run_cfg.case.physics) or {}
+    physics = to_plain_value(run_cfg.simulation.physics) or {}
     freestream = freestream_context_from_mappings(
         spatial_dim=2,
         parameters=physics.get("parameters"),
         reference=physics.get("reference"),
     )
     faces = resolve_finite_volume_axis_map(
-        run_cfg.case.boundary_conditions, spatial_dim=2, freestream=freestream
+        run_cfg.simulation.boundary_conditions, spatial_dim=2, freestream=freestream
     )
     state = faces["x"][0]
     assert isinstance(state, FixedStateFace)
@@ -363,12 +363,12 @@ def test_cylinder_finite_volume_compose_resolves_inlet() -> None:
 )
 def test_finite_volume_compose_resolves_canonical_bcs(case_id: str) -> None:
     run_cfg = compose_case(f"{case_id}/default")
-    assert run_cfg.case.group == case_id
-    assert run_cfg.case.id == "default"
-    assert not run_cfg.case.boundary_conditions.is_empty
-    dim = physics_dimension_from_case(run_cfg.case)
+    assert run_cfg.simulation.group == case_id
+    assert run_cfg.simulation.id == "default"
+    assert not run_cfg.simulation.boundary_conditions.is_empty
+    dim = physics_dimension_from_case(run_cfg.simulation)
     faces = resolve_finite_volume_axis_map(
-        run_cfg.case.boundary_conditions, spatial_dim=dim
+        run_cfg.simulation.boundary_conditions, spatial_dim=dim
     )
     assert len(faces) == dim
     if dim == 1:

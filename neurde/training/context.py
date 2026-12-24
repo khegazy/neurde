@@ -81,7 +81,7 @@ class TrainRunContext:
 def _run_dirs(run_cfg: NeurdeRunConfig) -> tuple[Path, Path, Path, Path]:
     base = as_path(
         run_cfg.paths.run_dir
-        or Path("outputs") / run_cfg.case.id / task_label(run_cfg.task)
+        or Path("outputs") / run_cfg.simulation.id / task_label(run_cfg.task)
     )
     return (
         base / "checkpoints",
@@ -123,10 +123,10 @@ def build_train_context(run_cfg: NeurdeRunConfig) -> TrainRunContext:
         model_config = run_cfg.collision
     elif isinstance(task, TrainSolverTaskConfig):
         model_type = "solver"
-        model_config = run_cfg.case.solver
+        model_config = run_cfg.simulation.solver
     elif isinstance(task, TrainSurrogateTaskConfig):
         model_type = "surrogate"
-        model_config = run_cfg.case.solver
+        model_config = run_cfg.simulation.solver
     else:
         raise TypeError(f"Not a training task: {task}")
 

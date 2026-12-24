@@ -281,7 +281,7 @@ def test_a_track_function_must_take_keyword_only_annotated_parameters() -> None:
 
 def test_a_groups_track_function_is_found_by_its_name() -> None:
     run_cfg = compose_case(PULSE)
-    kinds = resolve_track_kinds({"gaussian_pulse", "linear"}, run_cfg.case_path)
+    kinds = resolve_track_kinds({"gaussian_pulse", "linear"}, run_cfg.simulation_name)
     assert kinds["gaussian_pulse"].origin == "group"
     assert kinds["linear"].origin == "library"
 
@@ -336,10 +336,12 @@ def test_a_tracks_syntax_tree_ignores_comments_and_docstrings_but_not_arithmetic
 
 def test_a_runs_identity_carries_the_fingerprint_of_its_groups_track() -> None:
     run_cfg = compose_case(PULSE)
-    kind = resolve_track_kinds({"gaussian_pulse"}, run_cfg.case_path)["gaussian_pulse"]
+    kind = resolve_track_kinds({"gaussian_pulse"}, run_cfg.simulation_name)[
+        "gaussian_pulse"
+    ]
     digest = source_digest(inspect.getsource(kind.function))
 
-    assert group_digests(run_cfg.runtime_control, run_cfg.case_path) == {
+    assert group_digests(run_cfg.runtime_control, run_cfg.simulation_name) == {
         "gaussian_pulse": digest
     }
     assert Identity.from_run(run_cfg).control == content_digest(
@@ -352,7 +354,7 @@ def test_a_runs_identity_carries_the_fingerprint_of_its_groups_track() -> None:
 
 def test_a_library_only_control_block_hashes_without_any_function_fingerprint() -> None:
     run_cfg = compose_case("testing/control_forcing_ramp")
-    assert group_digests(run_cfg.runtime_control, run_cfg.case_path) == {}
+    assert group_digests(run_cfg.runtime_control, run_cfg.simulation_name) == {}
     assert Identity.from_run(run_cfg).control == content_digest(
         to_plain_value(run_cfg.runtime_control)
     )

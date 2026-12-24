@@ -210,7 +210,7 @@ def test_plugins_cannot_be_overridden_on_the_command_line(
 ) -> None:
     monkeypatch.setenv(PROJECT_ENV, str(reference_project()))
     with pytest.raises(ValueError, match=r"edit the file"):
-        compose_hydra(["case=testing/minimal", "task=simulate", "plugins=[os]"])
+        compose_hydra(["sim=testing/minimal", "task=simulate", "plugins=[os]"])
 
 
 @pytest.mark.parametrize(

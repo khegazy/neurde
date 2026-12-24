@@ -318,9 +318,9 @@ def test_a_periodic_domain_is_accepted() -> None:
 def test_the_preset_is_the_constant_of_the_proceedings() -> None:
     run_cfg = compose_case(TGV_3D, ["+subgrid/eddy@subgrid.eddy=sigma"])
 
-    assert run_cfg.case.subgrid.eddy is not None
-    assert run_cfg.case.subgrid.eddy.type == "sigma"
-    assert run_cfg.case.subgrid.eddy.constant == 1.5
+    assert run_cfg.simulation.subgrid.eddy is not None
+    assert run_cfg.simulation.subgrid.eddy.type == "sigma"
+    assert run_cfg.simulation.subgrid.eddy.constant == 1.5
 
 
 def test_the_closure_and_its_constant_move_the_identity_key() -> None:

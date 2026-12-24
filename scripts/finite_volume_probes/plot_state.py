@@ -44,10 +44,10 @@ def main() -> None:
     t = float(torch.as_tensor(obs["time"]).reshape(-1)[0])
     n = rho.numel()
     run_config = compose_run_config(
-        [f"case={args.case}", "task=simulate", "launch=local", "launch.compile=false"]
+        [f"sim={args.case}", "task=simulate", "launch=local", "launch.compile=false"]
     )
-    length = float(run_config.case.discretization.spatial.length[0])
-    gamma = float(run_config.case.physics.parameters.specific_heat_ratio)
+    length = float(run_config.simulation.discretization.spatial.length[0])
+    gamma = float(run_config.simulation.physics.parameters.specific_heat_ratio)
     x = (torch.arange(n, dtype=torch.float64) + 0.5) * (length / n)
     group, case_id = args.case.split("/")
     ref = sample_group_reference(group, x, t, case_id=case_id, gamma=gamma)

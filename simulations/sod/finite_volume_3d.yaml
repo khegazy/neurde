@@ -4,7 +4,7 @@
 # Extruded classic Sod IC (gamma=1.4, mu=1e-5). Transverse faces are periodic
 # so the solution stays 1D; x faces are open outflow.
 #
-# Run: python -m neurde.apps.simulate case=sod/finite_volume_3d launch.device=cuda
+# Run: python -m neurde.apps.simulate sim=sod/finite_volume_3d launch.device=cuda
 
 defaults:
   - /solver: finite_volume_dugks

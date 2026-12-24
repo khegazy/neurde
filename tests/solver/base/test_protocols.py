@@ -96,7 +96,7 @@ def test_a_standalone_closure_gets_the_physics_s_offsets() -> None:
         "learned_closure",
         run_cfg,
         process_config=single_process_config(device="cpu"),
-        discretization=resolve_discretization(run_cfg.case.discretization),
+        discretization=resolve_discretization(run_cfg.simulation.discretization),
         logger=LOG,
     )
     if isinstance(closure, ModuleDict):

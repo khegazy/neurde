@@ -25,7 +25,7 @@ The first is named stages on the timeline. The second is a workaround that lets 
 ```bash
 export WANDB_MODE=disabled
 scripts/nsys_profile.sh $TMPDIR/sim python -m neurde.apps.simulate \
-    case=testing/finite_volume_2d_uniform launch.device=cuda launch.compile=true \
+    sim=testing/finite_volume_2d_uniform launch.device=cuda launch.compile=true \
     io.save_results=false ++discretization.temporal.grid=100
 nsys stats -r nvtx_gpu_proj_sum $TMPDIR/sim.nsys-rep   # GPU operations per stage
 nsys-ui $TMPDIR/sim.nsys-rep                           # the timeline

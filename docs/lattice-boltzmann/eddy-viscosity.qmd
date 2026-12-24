@@ -45,7 +45,7 @@ subgrid:
 The closure is a preset that you add to a case (`subgrid/eddy` is in no case's defaults):
 
 ```bash
-python -m neurde.apps.simulate case=<group>/<case> \
+python -m neurde.apps.simulate sim=<group>/<case> \
   collision=mrt/regularized +subgrid/eddy@subgrid.eddy=smagorinsky \
   ++subgrid.eddy.constant=0.15
 ```
@@ -154,7 +154,7 @@ the missing diagonal entries of $S^d$ count (for a rotation $\omega$ in a plane
 $D = \omega\,(2/3)^{1/4}$). In two dimensions Vreman's $B$ is $(\det g)^2$.
 
 ```bash
-python -m neurde.apps.simulate case=<group>/<case> \
+python -m neurde.apps.simulate sim=<group>/<case> \
   +subgrid/eddy@subgrid.eddy=wale ++subgrid.eddy.constant=0.5
 ```
 
@@ -208,7 +208,7 @@ It goes as $y^3$ at a wall. On a lattice of two dimensions, it would be zero in 
 (`require_dimension`). The doubly periodic cases need Smagorinsky, WALE or Vreman.
 
 ```bash
-python -m neurde.apps.simulate case=taylor_green_vortex/Re-1600_Ma-1en1_3d \
+python -m neurde.apps.simulate sim=taylor_green_vortex/Re-1600_Ma-1en1_3d \
   +subgrid/eddy@subgrid.eddy=sigma ++subgrid.eddy.constant=1.5
 ```
 
@@ -278,7 +278,7 @@ uses 2 for an incompressible, staggered, second-order finite-volume code. So on 
 value.
 
 ```bash
-python -m neurde.apps.simulate case=taylor_green_vortex/Re-1600_Ma-1en1_3d \
+python -m neurde.apps.simulate sim=taylor_green_vortex/Re-1600_Ma-1en1_3d \
   +subgrid/eddy@subgrid.eddy=dynamic_gradient_smagorinsky
 ```
 

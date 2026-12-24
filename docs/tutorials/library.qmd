@@ -19,7 +19,7 @@ jupyter: python3
 
 The apps, such as `python -m neurde.apps.simulate`, compose a run with Hydra from
 `simulations/`, `models/` and `configs/`. Underneath, a run is a typed
-[`SolverRunConfig`](https://github.com/khegazy/neurde/blob/main/neurde/config/run_models.py). Its `case` is a [`CaseConfig`](https://github.com/khegazy/neurde/blob/main/neurde/config/case_models.py).
+[`SolverRunConfig`](https://github.com/khegazy/neurde/blob/main/neurde/config/run_models.py). Its `case` is a [`SimulationConfig`](https://github.com/khegazy/neurde/blob/main/neurde/config/simulation_models.py).
 Everything that builds and steps a solver takes a `SolverRunConfig`, not the
 `NeurdeRunConfig` of the apps. A `NeurdeRunConfig` is a `SolverRunConfig` with the task, the
 data, the process layout, the paths, the launch and the plots of one app invocation added.
@@ -29,7 +29,7 @@ This page builds and steps a solver from Python, with no Hydra, no YAML and no
 
 ## A case written in Python
 
-A case is a `CaseConfig`. Its `group` is `None`. A group names a directory of
+A case is a `SimulationConfig`. Its `group` is `None`. A group names a directory of
 `simulations/` that holds the `initialize.py` of its cases, and a case of yours has no such
 directory. Every config model in a tagged union (a boundary face, a physics, a closure)
 names its own tag. So `NeumanFace()` is the `neuman` face.
@@ -40,7 +40,7 @@ import neurde
 import torch
 from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     PrecisionConfig,
@@ -59,7 +59,7 @@ from neurde.api.solvers import FiniteVolumeSolverConfig
 
 ```{python}
 #| label: case
-case = CaseConfig(
+case = SimulationConfig(
     id="library_sod",
     group=None,
     units="lattice",
@@ -80,7 +80,7 @@ case = CaseConfig(
         x=AxisFaces(low=NeumanFace(), high=NeumanFace())
     ),
 )
-run_cfg = SolverRunConfig(case=case)
+run_cfg = SolverRunConfig(simulation=case)
 ```
 
 A model owns its defaults. So this case equals the composed `sod/default` in its physics, its
@@ -90,7 +90,7 @@ are the ones that `configs/` states. A test holds the base presets equal to thei
 
 The case states what the model requires: the specific heat ratio of the gas, the CFL
 number and the velocity set. The `precision` of a run is double, unless the run sets
-another one (`SolverRunConfig(case=case, precision=PrecisionConfig(dtype="float32"))`).
+another one (`SolverRunConfig(simulation=case, precision=PrecisionConfig(dtype="float32"))`).
 
 ## Build, paint, step
 
