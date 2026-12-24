@@ -89,3 +89,24 @@ def test_a_compiled_step_is_traced_once(
         simulate(run_for(case, 8), compile=True)
 
     assert len(graphs.sizes) == len(set(graphs.sizes))
+
+
+# An entropic collision that skips the solid cells of an obstacle.
+CYLINDER = (
+    "flow_around_objects/cylinder_acoustic",
+    "case.discretization.spatial.grid=[120,80]",
+    "case.obstacles.0.center.cell=[40,40]",
+    "case.obstacles.0.radius=8",
+    SMALL[1],
+)
+
+
+def test_a_piecewise_collision_with_solid_cells_has_no_shape_that_depends_on_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The number of fluid cells is known at run time, so selecting them by it would
+    split the compiled step."""
+    with dynamo_graphs(monkeypatch) as graphs:
+        simulate(run_for(CYLINDER, 4), compile=True)
+
+    assert [reason for reason in graphs.breaks if "Dynamic shape" in reason] == []
