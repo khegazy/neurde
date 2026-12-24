@@ -5,6 +5,6 @@
 # any size and shift. Keeps the part of the high-order departure that follows the stress,
 # so at an under-resolved Re it may want a ghost_rate above 1 (see the collision docs).
 #
-# Selected via: collision@case.collision=mrt/recursive_regularized
+# Selected via: collision=mrt/recursive_regularized
 type: MRT
 basis: central_hermite

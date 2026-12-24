@@ -19,7 +19,7 @@ from tests.support.recorders import open_recording, recorder_for
 from tests.support.solvers import solver_for
 
 CASE = "testing/minimal_compressible"
-GRID = "case.discretization.spatial.grid=[4,4]"
+GRID = "discretization.spatial.grid=[4,4]"
 
 
 def test_the_default_policy_records_every_leaf_the_carrier_holds(

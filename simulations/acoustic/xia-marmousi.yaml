@@ -1,3 +1,4 @@
+# @package _global_
 # A modified Marmousi in the style of [@Xia2022, Figs. 12-14]: 750 x 500 m of
 # the Marmousi2 model [@Martin2006] in SI units, a 40 Hz Ricker wavelet and tau = 0.8, the
 # sound speed clipped to the paper's 1000-3500 m/s. The paper's own model is not published; this is the

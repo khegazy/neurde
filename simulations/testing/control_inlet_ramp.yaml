@@ -1,3 +1,4 @@
+# @package _global_
 # A runtime-control track driving one domain face's inlet velocity.
 #
 # `boundary.x.low.velocity.x` drives that face and nothing else. The applied

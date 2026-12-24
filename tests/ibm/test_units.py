@@ -30,7 +30,7 @@ BOXES = {
     "lbm": (LBM_BOX, ()),
     "finite_volume": (
         FINITE_VOLUME_BOX,
-        ("++case.discretization.spatial.length=[0.16,0.16]",),
+        ("++discretization.spatial.length=[0.16,0.16]",),
     ),
 }
 # A box of each solver family. The finite-volume one states its length, which the scaled cell and
@@ -56,7 +56,7 @@ def solver_with_body(
     case, extra = BOXES[box]
     cell = SI_SCALED_CELL if variant == "SI_scaled" else LATTICE_CELL[box]
     return fresh_solver_for(
-        case, f"+case.obstacles=[{_body(3 * cell, spin)}]", *extra, variant=variant
+        case, f"+obstacles=[{_body(3 * cell, spin)}]", *extra, variant=variant
     )
 
 

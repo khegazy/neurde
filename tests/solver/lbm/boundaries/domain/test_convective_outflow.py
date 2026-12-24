@@ -174,9 +174,7 @@ def test_a_convective_outflow_advects_the_mass_the_physics_has() -> None:
     step, and no density is looked for (or made)."""
     grid = (8, 4)
     solver = lbm_solver(
-        fresh_solver_for(
-            "testing/minimal_swe", "case.discretization.spatial.grid=[8,4]"
-        )
+        fresh_solver_for("testing/minimal_swe", "discretization.spatial.grid=[8,4]")
     )
     condition = ConvectiveOutflow.from_face_specs(
         2,

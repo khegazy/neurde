@@ -38,7 +38,7 @@ def test_a_site_without_a_directory_has_children_without_one() -> None:
     [
         pytest.param(
             "testing/minimal_compressible",
-            ("collision@case.collision=bgk/bgk", "model=corbetta"),
+            ("collision=bgk/bgk", "model=corbetta"),
             id="learned_collision",
         ),
         pytest.param(

@@ -34,8 +34,8 @@ from tests.support.rollout_files import (
 from tests.support.strategies import save_cadences, step_counts
 
 NO_SIDECAR = {"viz.vtkhdf_sidecar": False}
-SOD = ("sod/default", "case.discretization.spatial.grid=[8]")
-LBM_2D = ("testing/minimal", "case.discretization.spatial.grid=[6,4]")
+SOD = ("sod/default", "discretization.spatial.grid=[8]")
+LBM_2D = ("testing/minimal", "discretization.spatial.grid=[6,4]")
 FINITE_VOLUME_3D = "testing/finite_volume_3d_uniform"
 
 
@@ -149,8 +149,8 @@ def test_a_two_dimensional_velocity_is_split_into_components_on_swapped_axes(
 def test_a_three_dimensional_rollout_reverses_the_axes_for_vtk(tmp_path: Path) -> None:
     path = written_rollout(
         FINITE_VOLUME_3D,
-        "case.discretization.spatial.grid=[5,4,3]",
-        "case.discretization.spatial.length=[1.25,1.0,0.75]",
+        "discretization.spatial.grid=[5,4,3]",
+        "discretization.spatial.length=[1.25,1.0,0.75]",
         tmp_path=tmp_path,
         steps=2,
         io=NO_SIDECAR,
@@ -214,7 +214,7 @@ def test_the_view_covers_every_step_whatever_the_time_chunking_of_the_file(
     virtual."""
     path = written_rollout(
         "testing/minimal",
-        f"case.discretization.spatial.grid=[{grid},{grid}]",
+        f"discretization.spatial.grid=[{grid},{grid}]",
         tmp_path=tmp_path,
         steps=steps,
         io=NO_SIDECAR,
@@ -274,7 +274,7 @@ def test_a_thinned_rollout_is_viewed_over_exactly_its_recorded_slots(
     with tempfile.TemporaryDirectory() as directory:
         path = written_rollout(
             "testing/minimal",
-            "case.discretization.spatial.grid=[4,4]",
+            "discretization.spatial.grid=[4,4]",
             tmp_path=Path(directory),
             steps=steps,
             io={**NO_SIDECAR, "save_every_n": cadence},
@@ -295,7 +295,7 @@ def test_a_cadence_that_leaves_a_gap_before_the_last_frame_is_still_fully_viewed
     step)."""
     path = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         steps=3,
         io={**NO_SIDECAR, "save_every_n": 3},
@@ -311,7 +311,7 @@ def test_a_time_stride_thins_the_recorded_slots_not_the_raw_axis(
 ) -> None:
     path = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         steps=9,
         io={**NO_SIDECAR, "save_every_n": 2},
@@ -353,7 +353,7 @@ def test_an_interrupted_rollout_shows_only_the_steps_that_were_written(
 ) -> None:
     path = interrupted_rollout(
         "testing/minimal_weakly",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         stop_at=3,
         steps=8,
@@ -374,7 +374,7 @@ def test_a_thinned_interrupted_rollout_is_viewed_over_the_slots_it_recorded(
 ) -> None:
     path = interrupted_rollout(
         "testing/minimal_weakly",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         stop_at=5,
         steps=9,
@@ -391,7 +391,7 @@ def test_a_thinned_interrupted_rollout_is_viewed_over_the_slots_it_recorded(
 def test_an_interrupted_rollout_can_be_left_without_a_sidecar(tmp_path: Path) -> None:
     path = interrupted_rollout(
         "testing/minimal_weakly",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         stop_at=3,
         steps=8,

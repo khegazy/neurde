@@ -1,3 +1,4 @@
+# @package _global_
 # Finite-volume isentropic vortex carried at Mach 3 (boost (3, 2) against a sound speed of 1.18) —
 # 2D, gamma=1.4. At t = 10 it has gone three times round in x and twice in y, so it is the
 # initial state again. The flow outruns the sound, which the fixed gauge does not resolve
@@ -8,8 +9,8 @@ defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: periodic_2d
+  - override /io: finite_volume_hdf5
 
 id: fast
 group: isentropic_vortex

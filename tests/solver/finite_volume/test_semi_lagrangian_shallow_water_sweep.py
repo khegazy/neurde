@@ -25,10 +25,10 @@ from tests.support.finite_volume_solver import finite_volume_solver
 from tests.support.solvers import build_finite_volume, solver_default_dtype
 
 TRANSPORT = (
-    "~case.solver.transport",
-    "++case.solver.transport={type: semi_lagrangian, reconstruction: mp5}",
+    "~solver.transport",
+    "++solver.transport={type: semi_lagrangian, reconstruction: mp5}",
 )
-DEEP_DAM = ("case.initial_conditions.amplitude=3.0",)
+DEEP_DAM = ("initial_conditions.amplitude=3.0",)
 """A band four times as deep as the rest: the fluid between the two moves at half the
 celerity of the shallow side."""
 
@@ -47,9 +47,9 @@ def stepped(
         case,
         (
             *TRANSPORT,
-            f"case.solver.cfl={cfl}",
-            f"case.discretization.temporal.length={time}",
-            "case.discretization.temporal.grid=100000",
+            f"solver.cfl={cfl}",
+            f"discretization.temporal.length={time}",
+            "discretization.temporal.grid=100000",
             *overrides,
         ),
     )
@@ -121,7 +121,7 @@ def test_a_wave_on_a_uniform_current_decays_as_it_does_at_rest_at_a_step_of_two_
         "shallow_water/finite_volume_wave",
         2.0,
         60.0,
-        "case.initial_conditions.u_bg=0.15",
+        "initial_conditions.u_bg=0.15",
     )
 
     assert abs(wave_mode(current[2])) / abs(wave_mode(rest[2])) == pytest.approx(

@@ -1,3 +1,4 @@
+# @package _global_
 # Flow around a cylinder — synthetic learned closure G pretrain (no rollout HDF5).
 #
 # Random macroscopic fields + numeric Levermore targets for G-equilibrium learning.

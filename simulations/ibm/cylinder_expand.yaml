@@ -1,3 +1,4 @@
+# @package _global_
 # Continuum-IBM Cylinder with expanding radius (u_d = R_dot * n_hat).
 #
 # Twin of motion/cylinder_radius_ramp, but enforcement is continuum_ibm so the

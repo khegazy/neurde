@@ -92,7 +92,7 @@ def test_the_async_store_drains_to_the_file_the_sync_store_writes(
     file, dataset by dataset."""
     rollout = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[16,16]",
+        "discretization.spatial.grid=[16,16]",
         tmp_path=tmp_path,
         steps=9,
     )

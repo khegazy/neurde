@@ -202,9 +202,9 @@ def test_a_source_free_periodic_acoustic_run_conserves_mass_and_momentum(
     """
     n = 24
     overrides = [
-        "~case.physics.forcing_term",
-        f"case.discretization.spatial.grid=[{n},{n}]",
-        *([] if shifts is None else [f"case.lattice.shifts={shifts}"]),
+        "~physics.forcing_term",
+        f"discretization.spatial.grid=[{n},{n}]",
+        *([] if shifts is None else [f"lattice.shifts={shifts}"]),
     ]
     solver = fresh_solver_for("testing/minimal", *overrides)
     x = torch.arange(n, dtype=torch.float64)
@@ -235,7 +235,7 @@ def test_supercardioid_paper_parameters_stay_finite_over_a_short_rollout() -> No
     centre and an absorbing sponge on every edge; the density stays finite and bounded.
     """
     edges = [
-        f"case.boundary_conditions.{axis}.{side}.{key}"
+        f"boundary_conditions.{axis}.{side}.{key}"
         for axis in ("x", "y")
         for side in ("low", "high")
         for key in ("type=neuman", "absorbing.width=8", "absorbing.sigma_max=0.3")
@@ -243,11 +243,11 @@ def test_supercardioid_paper_parameters_stay_finite_over_a_short_rollout() -> No
     run_cfg = compose_case(
         "acoustic/supercardioid",
         [
-            "case.discretization.spatial.grid=[64,64]",
-            "case.discretization.temporal.grid=150",
-            "case.physics.forcing_term.sources.0.position={cell:[32,32]}",
-            "case.physics.forcing_term.sources.1.position={cell:[32,32]}",
-            "~case.boundary_conditions.Periodic",
+            "discretization.spatial.grid=[64,64]",
+            "discretization.temporal.grid=150",
+            "physics.forcing_term.sources.0.position={cell:[32,32]}",
+            "physics.forcing_term.sources.1.position={cell:[32,32]}",
+            "~boundary_conditions.Periodic",
             *edges,
         ],
     )

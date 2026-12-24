@@ -1,11 +1,12 @@
+# @package _global_
 # A NACA 0012 airfoil in a Mach 1.5 stream at chord Reynolds number 1e4 (2D).
 #
 # The section is the analytic 4-digit outline of `neurde.obstacles.naca`, rasterized by the
 # `Airfoil` geometry. The case states the leading edge as a distance from the corner of
 # the box, in cells: the chord is 150 cells, the leading edge is 100 cells from the inflow
 # face, and y = 300 is the middle of the 600 cells. The domain is seven chords by four.
-# Change the section with `++case.obstacles.0.naca=2412`, the pitch with
-# `++case.obstacles.0.angle_of_attack_deg=4`.
+# Change the section with `++obstacles.0.naca=2412`, the pitch with
+# `++obstacles.0.angle_of_attack_deg=4`.
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise

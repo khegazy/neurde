@@ -190,14 +190,14 @@ def test_a_collision_task_refuses_a_collision_that_cannot_train_alone(
 
 
 def test_a_case_io_override_reaches_the_root_block() -> None:
-    run_cfg = compose_case("testing/minimal", ["case.io.save_every_n=7"])
+    run_cfg = compose_case("testing/minimal", ["io.save_every_n=7"])
     assert run_cfg.io.save_every_n == 7
 
 
 def test_a_case_runtime_control_reaches_the_root_block() -> None:
     """A case's tracks survive compose on the root, including a deferred override."""
     run_cfg = compose_case(
-        "testing/control_inlet_ramp", ["case.runtime_control.tracks.inlet_ramp.t1=8"]
+        "testing/control_inlet_ramp", ["runtime_control.tracks.inlet_ramp.t1=8"]
     )
     assert run_cfg.runtime_control is not None
     assert extra(run_cfg.runtime_control.tracks["inlet_ramp"], "t1") == 8
@@ -209,7 +209,7 @@ def test_a_case_runtime_control_reaches_the_root_block() -> None:
 
 
 def test_a_convection_selector_is_resolved_on_the_case() -> None:
-    """`convection_velocity: mach` is a number once composed, on `case.physics`."""
+    """`convection_velocity: mach` is a number once composed, on `physics`."""
     run_cfg = compose_case("motion/cylinder_radius_ramp")
     assert isinstance(
         present(run_cfg.case.physics.parameters).convection_velocity, float

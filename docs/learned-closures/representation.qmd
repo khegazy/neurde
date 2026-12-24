@@ -214,7 +214,7 @@ The data take 20 s on a GPU and 8 GB. Delete them afterwards:
 
 ```bash
 python -m neurde.apps.simulate case=homogeneous_isotropic_turbulence/Re-50k_Ma-1en1 \
-  launch.device=cuda case.discretization.temporal.grid=2500
+  launch.device=cuda discretization.temporal.grid=2500
 ```
 
 Run one arm. Swap `representation` and its constants for the other arms:

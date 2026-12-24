@@ -59,9 +59,9 @@ def layered_solver(
     """A uniform acoustic solver whose physics is then handed the random link scales."""
     solver = fresh_solver_for(
         "testing/minimal",
-        *(() if sources else ("~case.physics.forcing_term",)),
-        f"++case.equilibrium_closure.F={closure}",
-        f"case.discretization.spatial.grid={list(GRID)}",
+        *(() if sources else ("~physics.forcing_term",)),
+        f"++equilibrium_closure.F={closure}",
+        f"discretization.spatial.grid={list(GRID)}",
     )
     physics = lbm_solver(solver).physics
     assert isinstance(physics, LBMAcoustic)
@@ -364,11 +364,11 @@ def test_a_marker_obstacle_in_a_run_with_a_layered_medium_is_refused_when_it_is_
     with pytest.raises(NotImplementedError, match="acoustic medium: an obstacle"):
         fresh_solver_for(
             "testing/minimal",
-            "case.discretization.spatial.grid=[16,16]",
-            "++case.physics.parameters.medium={axis: 1, interfaces: [8], layers: "
+            "discretization.spatial.grid=[16,16]",
+            "++physics.parameters.medium={axis: 1, interfaces: [8], layers: "
             "[{fluid_sound_speed: 0.5773502691896257}, "
             "{fluid_sound_speed: 0.816496580927726, kinematic_viscosity: 0.01}]}",
-            "++case.obstacles=[{kind: Cylinder, enforcement: continuum_ibm, "
+            "++obstacles=[{kind: Cylinder, enforcement: continuum_ibm, "
             "control_id: body, center: [8.0, 8.0], radius: 3.0, "
             "ibm: {thermal: none, marker_spacing: 1.0}}]",
         )

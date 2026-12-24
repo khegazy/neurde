@@ -38,6 +38,7 @@ from neurde.io.dataset.layout import tier_key
 from neurde.io.dataset.paths import simulation_dir
 from neurde.runtime.hydra.compose import compose_cfg, compose_run_config
 from neurde.runtime.hydra.optimal_grid import MARKER_KEY, optimal_grid_is_current
+from neurde.runtime.hydra.overrides import sets_simulation
 from neurde.runtime.hydra.recorded_case import planned_datasets
 from neurde.runtime.hydra.simulate_save_config import simulate_save_config
 
@@ -67,8 +68,8 @@ def derive_grid(runner: TrialRunner, params: dict[str, Any], pid: str) -> Path |
     derives its own grid, and the app is cheap: seconds on a CPU. A grid already derived
     from the same physics is kept.
 
-    The app receives only the overrides whose keys start with ``case``, ``launch``,
-    ``paths.`` or ``precision``, and the ``@case.`` package overrides. The grid has
+    The app receives only the overrides of the simulation, and those of ``case``,
+    ``launch``, ``paths.`` and ``precision``. The grid has
     nothing to do with the task, the model or the io of the run it is for.
 
     Args:
@@ -89,10 +90,8 @@ def derive_grid(runner: TrialRunner, params: dict[str, Any], pid: str) -> Path |
         for item in runner.hydra_overrides(
             {**params, PREPROCESSING_DIR_KEY: preprocessing.as_posix()}, trial_id=pid
         )
-        if (key := item.partition("=")[0].lstrip("+")).startswith(
-            ("case", "launch", "paths.", "precision")
-        )
-        or "@case." in key
+        if sets_simulation(item)
+        or item.lstrip("+").startswith(("case=", "launch", "paths.", "precision"))
     ]
     overrides.append("task=optimize_grid")
     marker = OmegaConf.select(compose_cfg(overrides), MARKER_KEY)

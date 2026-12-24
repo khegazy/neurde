@@ -10,8 +10,8 @@ config layer. ``neurde.config.components.solver`` holds one block.
 file.
 
 The solver policy (CFL, the transport and its knobs) lives on
-:class:`~neurde.config.components.solver.FiniteVolumeSolverConfig` (``case.solver``). The fluid
-transport and EOS scalars live on ``case.physics.parameters``. They are
+:class:`~neurde.config.components.solver.FiniteVolumeSolverConfig` (``solver``). The fluid
+transport and EOS scalars live on ``physics.parameters``. They are
 ``specific_heat_ratio``, ``prandtl`` and either the authored ``dynamic_viscosity`` or
 the freestream ``mach`` and ``reynolds``, which the case system-parameters calculator
 resolves.
@@ -56,7 +56,7 @@ def finite_volume_physics_class(
     run_cfg: SolverRunConfig,
 ) -> type[FiniteVolumePhysics[Any]]:
     """
-    Return the class of ``case.physics`` that declares finite-volume populations.
+    Return the class of ``physics`` that declares finite-volume populations.
 
     The physics must declare the populations that the finite-volume solver advects.
 
@@ -77,7 +77,7 @@ def finite_volume_physics_class(
             name for name, kind in PHYSICS_FAMILIES if kind == "finite_volume"
         )
         raise ValueError(
-            f"finite-volume solver requires case.physics.type in {steppable!r}, the physics that "
+            f"finite-volume solver requires physics.type in {steppable!r}, the physics that "
             f"declare 'finite_volume' populations; got {physics_type!r}."
         )
     physics_cls = get_physics_family(physics_type, "finite_volume")
@@ -103,13 +103,13 @@ def _validate_finite_volume_unshifted_lattices(
         ValueError: If the case lattice or a population lattice has a nonzero shift.
     """
     checks: list[tuple[str, list[float] | None]] = [
-        ("case.lattice.shifts", run_cfg.case.lattice.shifts),
+        ("lattice.shifts", run_cfg.case.lattice.shifts),
     ]
     for contract, lat_cfg in physics_cls.authored_population_lattices(
         run_cfg.case.physics
     ).items():
         checks.append(
-            (f"case.physics.population_lattices[{contract!r}].shifts", lat_cfg.shifts)
+            (f"physics.population_lattices[{contract!r}].shifts", lat_cfg.shifts)
         )
     for where, shifts in checks:
         if not shifts:
@@ -160,7 +160,7 @@ def _validate_finite_volume_collision(
             "collision need positive populations, which a Grad transform does not keep "
             "(docs/notes/plans/dugks_solver_port.md). A learned collision corrects the "
             "lattice step's relaxation from its populations, which the finite-volume "
-            "step has no place for: case.subgrid.shock is the viscosity of a shock it "
+            "step has no place for: subgrid.shock is the viscosity of a shock it "
             "takes, which reads the observables of the cells."
         )
     if case.porous_medium is not None:
@@ -169,7 +169,7 @@ def _validate_finite_volume_collision(
         case.subgrid.effective, BruggemanEffectiveViscosity
     ):
         raise ValueError(
-            f"case.subgrid.effective ({case.subgrid.effective.type!r}) is a closure of "
+            f"subgrid.effective ({case.subgrid.effective.type!r}) is a closure of "
             "the lattice step's relaxation time; the finite-volume step takes the "
             "'bruggeman' ratio of the porosity of its cells."
         )
@@ -187,7 +187,7 @@ def _validate_finite_volume_collision(
     closures = DYNAMIC_CLOSURES | GRADIENT_OPERATORS.keys()
     if eddy.type not in closures:
         raise ValueError(
-            f"case.subgrid.eddy {eddy.type!r} is not a closure of the velocity "
+            f"subgrid.eddy {eddy.type!r} is not a closure of the velocity "
             "gradient. The finite-volume step has no populations off equilibrium to "
             "read the strain from, so it takes the closures of the velocity gradient "
             f"({sorted(closures)})."
@@ -304,7 +304,7 @@ class AbortControls:
             that ends the run (``solver_stopped:cfl_stalled``).
     """
 
-    # The CFL number below which a refused step ends the run. It is the `case.solver`
+    # The CFL number below which a refused step ends the run. It is the `solver`
     # value, else the machine epsilon of the dtype.
     cfl_min: float
     # The absolute floor on a refused step, in the time unit of the solver. `None` takes
@@ -324,7 +324,7 @@ class AbortControls:
         """
         Return the abort controls of a run in a dtype.
 
-        The ``case.solver`` block overrides the defaults. A control that
+        The ``solver`` block overrides the defaults. A control that
         the block leaves ``None`` takes its default.
 
         ``cfl_min`` defaults to the machine epsilon of ``dtype``. The CFL number is the

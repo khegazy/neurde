@@ -1,3 +1,4 @@
+# @package _global_
 # Multipole sources whose time dependence runtime control drives.
 #
 # Each source's time dependence is a `drive:` block: its waveform (`gain`), its direction

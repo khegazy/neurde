@@ -307,17 +307,17 @@ def _fodibm_r_slip_metrics(*ibm: str) -> dict[str, float]:
     A uniform freestream past a cylinder in a real solver; after ``u <- u* + F/rho``
     the velocity is interpolated at the geometric markers with the *isotropic* kernel,
     which scores the boundary itself and not the effective position ``X*``. *ibm* are
-    ``case.obstacles.0.ibm.*`` overrides.
+    ``obstacles.0.ibm.*`` overrides.
     """
     grid = (48, 48)
     solver = fresh_solver_for(
         "ibm/cylinder_stationary",
-        "case.discretization.spatial.grid=[48,48]",
-        "case.obstacles.0.center={cell:[24,24]}",
-        "case.obstacles.0.radius=8",
-        "case.obstacles.0.ibm.interior=fluid",
-        "++case.obstacles.0.ibm.weight_calibration=reciprocal",
-        *(f"++case.obstacles.0.ibm.{override}" for override in ibm),
+        "discretization.spatial.grid=[48,48]",
+        "obstacles.0.center={cell:[24,24]}",
+        "obstacles.0.radius=8",
+        "obstacles.0.ibm.interior=fluid",
+        "++obstacles.0.ibm.weight_calibration=reciprocal",
+        *(f"++obstacles.0.ibm.{override}" for override in ibm),
     )
     solver = kinetic_solver_of(solver)
     manager = solver.obstacles.immersed

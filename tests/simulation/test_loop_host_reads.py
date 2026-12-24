@@ -78,7 +78,7 @@ def test_the_memory_peaks_are_sampled_at_the_heartbeat_not_at_every_step(
         run_cfg = compose_case(
             "testing/minimal",
             [
-                f"case.discretization.temporal.grid={STEPS}",
+                f"discretization.temporal.grid={STEPS}",
                 f"runtime_logging.every_n={every_n}",
             ],
         )

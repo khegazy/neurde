@@ -14,8 +14,8 @@ from tests.support.solvers import fresh_solver_for
 
 WEAKLY = "testing/minimal_weakly"
 GAS = "testing/minimal_compressible"
-EDDY = "+subgrid/eddy@case.subgrid.eddy=wale"
-SENSOR = "+subgrid/shock@case.subgrid.shock=pressure_sensor"
+EDDY = "+subgrid/eddy@subgrid.eddy=wale"
+SENSOR = "+subgrid/shock@subgrid.shock=pressure_sensor"
 
 
 def closures_of(case: str, *overrides: str) -> tuple[LBMSolver, Fields]:

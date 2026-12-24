@@ -12,7 +12,7 @@
 # bound: contraction keeps 0 <= beta gamma <= 2, the rates that do not amplify that part
 #   (not in the paper); unset leaves gamma as the entropy gives it.
 #
-# Selected via: collision@case.collision=kbc/numeric/closed_form
+# Selected via: collision=kbc/numeric/closed_form
 type: KBC
 method: closed_form
 basis: hermite

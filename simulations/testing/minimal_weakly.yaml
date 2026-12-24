@@ -1,3 +1,4 @@
+# @package _global_
 # Tiny weakly-compressible isothermal smoke case (48x48, 40 steps, periodic).
 #
 # Fast, deterministic CPU regression fixture — not a physics demo. A smooth

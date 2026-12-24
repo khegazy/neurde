@@ -22,7 +22,7 @@ def test_mhd_compose_uses_explicit_periodic() -> None:
 
 
 def test_a_misspelt_face_type_is_refused_when_the_case_is_composed() -> None:
-    overrides = ["++case.boundary_conditions.x.low.type=neumann"]
+    overrides = ["++boundary_conditions.x.low.type=neumann"]
     with pytest.raises(ValueError, match="neumann"):
         compose_case("sod/default", overrides)
 
@@ -30,6 +30,6 @@ def test_a_misspelt_face_type_is_refused_when_the_case_is_composed() -> None:
 def test_a_face_key_the_type_does_not_take_is_refused_when_the_case_is_composed() -> (
     None
 ):
-    overrides = ["++case.boundary_conditions.x.low.sigma=3"]
+    overrides = ["++boundary_conditions.x.low.sigma=3"]
     with pytest.raises(ValueError, match="sigma"):
         compose_case("sod/default", overrides)

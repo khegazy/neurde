@@ -47,7 +47,7 @@ exception: its `type` is a plain string, and the solver looks the name up when i
 
 | Name                       | What it is for                                                                                                                         |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `SubgridConfig`            | The `case.subgrid` block. It has the optional fields `eddy`, `effective` and `shock`, each `None` by default, and forbids others.      |
+| `SubgridConfig`            | The `subgrid` block. It has the optional fields `eddy`, `effective` and `shock`, each `None` by default, and forbids others.      |
 | `EddyConfig`               | The `eddy` block: a `type` (the name of a closure) and a `constant`. A dynamic closure takes no constant and every other needs one.    |
 | `EffectiveViscosityConfig` | The annotated type of the `effective` field. It validates a mapping into the model that its `type` selects.                            |
 | `ShockConfig`              | The annotated type of the `shock` field. It validates a mapping into the sensor model that its `type` selects.                         |
@@ -311,7 +311,7 @@ hand_error = (expected - added).abs().max().item()
 print(f"theta {theta:.4f}, hand computation agrees: {hand_error < 1e-12}")
 ```
 
-A closure of a homogenized medium reads the porosity of `case.porous_medium`. The Bruggeman
+A closure of a homogenized medium reads the porosity of `porous_medium`. The Bruggeman
 closure scales the viscous time by the porosity to the power `-exponent`. A uniform porosity of
 0.6 and the default exponent 0.5 give a ratio of `0.6 ** -0.5`.
 
@@ -464,7 +464,7 @@ imports it is in [Extending Neurde with plugins](../tutorials/plugins.qmd).
 
 A gradient closure is a function. It takes the velocity gradient and the run's `Numeric` and
 returns the frequency `D`. The decorator `register_gradient_operator` stores it under a name. A
-case then states the name as `case.subgrid.eddy.type` with a `constant`. The lattice step and the
+case then states the name as `subgrid.eddy.type` with a `constant`. The lattice step and the
 finite-volume step both take it, and the lattice step needs no class for it. Both steps refuse a
 physics that is not one isothermal population, as the
 [subgrid closures page](../kinetic-theory/subgrid.qmd) explains. The `dimensions`

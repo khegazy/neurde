@@ -14,7 +14,7 @@ A grid that does not resolve the grains of a porous medium sees each cell as a m
 and solid. Averaging the Navier--Stokes equations over a representative elementary volume
 (REV) of the pore space gives equations for the volume-averaged velocity. Three terms
 in these equations are not closed [@Whitaker1986; @Whitaker1996]. The generalized model [@Guo2002b, Eqs. 1--2] writes the equations out. Neurde closes them in three places. One field drives all three, the cell's fluid
-fraction $\epsilon$ (the `porosity` observable of `case.porous_medium`):
+fraction $\epsilon$ (the `porosity` observable of `porous_medium`):
 
 | Term of the volume-averaged momentum equation | In Neurde | Literature name |
 | --- | --- | --- |

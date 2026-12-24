@@ -37,12 +37,12 @@ def _noise_at(tau_floor: float | None) -> tuple[float, float]:
     floor = "" if tau_floor is None else f", tau_floor: {tau_floor}"
     solver = fresh_solver_for(
         "testing/minimal_weakly",
-        f"case.discretization.spatial.grid=[{NX},{NY}]",
-        f"case.discretization.temporal.grid={STEPS}",
-        f"case.physics.parameters.reynolds={MACH * SOUND_SPEED * NX / VISCOSITY}",
-        f"case.physics.parameters.mach={MACH}",
-        "~case.boundary_conditions",
-        "+case.boundary_conditions={Periodic: {axes: [y]}, x: {low: {type: inlet}, "
+        f"discretization.spatial.grid=[{NX},{NY}]",
+        f"discretization.temporal.grid={STEPS}",
+        f"physics.parameters.reynolds={MACH * SOUND_SPEED * NX / VISCOSITY}",
+        f"physics.parameters.mach={MACH}",
+        "~boundary_conditions",
+        "+boundary_conditions={Periodic: {axes: [y]}, x: {low: {type: inlet}, "
         f"high: {{type: pressure_outlet, mass: 1.0{floor}}}}}}}",
     )
     density = np.ones((1, 1, NX, NY)) + 1e-6 * np.random.default_rng(0).standard_normal(

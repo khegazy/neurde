@@ -155,8 +155,8 @@ def test_a_solver_run_scores_the_populations_whose_collision_the_model_learns(
         "sod/subsonic",
         [
             "model=corbetta",
-            "collision@case.collision=bgk/bgk",
-            "~case.collision.scales",
+            "collision=bgk/bgk",
+            "~collision.scales",
             *overrides,
         ],
         task=task,
@@ -594,7 +594,7 @@ def test_a_forecast_or_sampling_group_choice_is_the_cases(task: str) -> None:
             != present(eval_task(default).eval.forecast).times
         )
     assert (
-        compose_case_cfg(CYLINDER, ["forecast=short"], task=task).case.get("forecast")
+        compose_case_cfg(CYLINDER, ["forecast=short"], task=task).get("forecast")
         is None
     )
     del run_cfg

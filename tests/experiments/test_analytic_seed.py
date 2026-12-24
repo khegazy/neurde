@@ -47,8 +47,8 @@ def test_the_analytic_seed_adds_the_chapman_enskog_stress_and_no_mass_or_momentu
     run_cfg = compose_case(
         case,
         [
-            f"case.discretization.spatial.grid={grid}",
-            "case.discretization.temporal.grid=10",
+            f"discretization.spatial.grid={grid}",
+            "discretization.temporal.grid=10",
         ],
     )
     solver, discretization = build_solver(run_cfg)
@@ -104,7 +104,7 @@ def test_a_case_gets_an_analytic_seed_only_when_its_initializer_registers_a_corr
 ) -> None:
     """The forced turbulence cases share the painted state of the decaying case but not
     its Chapman-Enskog correction, so they start from the consistent initialization."""
-    run_cfg = compose_case(case, [f"case.discretization.spatial.grid={grid}"])
+    run_cfg = compose_case(case, [f"discretization.spatial.grid={grid}"])
     solver, discretization = build_solver(run_cfg)
 
     initial = run_initialize(kinetic_solver_of(solver), run_cfg, discretization)

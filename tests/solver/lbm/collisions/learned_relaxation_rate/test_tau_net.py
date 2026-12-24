@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """
 TauNet (`neurde.solver.lbm.collisions.learned_relaxation_rate.tau_net`): the collision
-that relaxes as BGK does at the rate ``1 / tau`` of a learned viscosity ratio. An
-untrained net is the physical rate, the rate stays in ``(0, 2)``, a backward pass reaches
-the net, and a physics with a second population refuses it.
+that relaxes as BGK does at the rate ``1 / tau`` of a learned viscosity ratio.
+
+An untrained net is the physical rate, the rate stays in ``(0, 2)``, a backward pass
+reaches the net, and a physics with a second population refuses it.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ def tau_net_solver() -> LBMSolver:
     """A solver of the weakly compressible case on 4 x 4 that deploys a small TauNet."""
     torch.manual_seed(0)
     run_cfg = compose_case(
-        CASE, ["case.discretization.spatial.grid=[4,4]", *SMALL], task="eval_solver"
+        CASE, ["discretization.spatial.grid=[4,4]", *SMALL], task="eval_solver"
     )
     return lbm_solver(build_solver(run_cfg)[0])
 

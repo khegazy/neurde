@@ -88,7 +88,7 @@ def test_a_calculator_that_reads_the_velocity_set_refuses_a_surrogate_without_on
             "task=train_surrogate",
             "solver=surrogate",
             "surrogate=fno",
-            "case.physics.output_variables=[vorticity]",
+            "physics.output_variables=[vorticity]",
         ],
     )
     solver = build_solver(
@@ -121,7 +121,7 @@ def test_a_surrogate_reads_the_cells_around_a_cell_where_an_lbm_would() -> None:
             "task=train_surrogate",
             "solver=surrogate",
             "surrogate=fno",
-            "case.physics.output_variables=[vorticity]",
+            "physics.output_variables=[vorticity]",
         ],
     )
     solver = build_solver(

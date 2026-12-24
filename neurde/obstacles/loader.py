@@ -64,7 +64,7 @@ def load_case_obstacles(
     run_cfg: SolverRunConfig, grid: SpatialGrid, numeric: Numeric
 ) -> CaseObstacles:
     """
-    Load the obstacles of ``case.obstacles``, or none when it is unset.
+    Load the obstacles of ``obstacles``, or none when it is unset.
 
     The counts of the grid are the physical ``[nx, ny, ...]``, the order of the obstacle
     ``center`` coordinates. The case authors the obstacles in its length units. The cell
@@ -78,7 +78,7 @@ def load_case_obstacles(
         numeric: The precision and device of the run.
 
     Returns:
-        The obstacles, or `NO_OBSTACLES` when ``case.obstacles`` is unset.
+        The obstacles, or `NO_OBSTACLES` when ``obstacles`` is unset.
     """
     case = run_cfg.case
     if case.obstacles is None:
@@ -132,7 +132,7 @@ def refuse_in_a_medium(run_cfg: SolverRunConfig, obstacles: CaseObstacles) -> No
             reasons.append(f"{binding.target!r} moves it")
     if reasons:
         raise ValueError(
-            "case.porous_medium takes obstacles at rest that state no density or velocity "
+            "porous_medium takes obstacles at rest that state no density or velocity "
             "of their own; "
             + "; ".join(reasons)
             + ". A wall's velocity and a held state "
@@ -225,7 +225,7 @@ def load_obstacles(
     of the function that checks it.
 
     Args:
-        obstacles: The entries of ``case.obstacles`` as plain mappings. ``None`` or an
+        obstacles: The entries of ``obstacles`` as plain mappings. ``None`` or an
             empty list means no obstacles.
         spatial_grid: The cell counts ``[nx, ny, ...]``, in the order of the ``center``
             coordinates.

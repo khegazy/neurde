@@ -86,7 +86,7 @@ def test_a_collision_task_composes_when_the_dataset_loads_what_the_model_reads(
     [
         pytest.param(
             "simulate",
-            ["case.discretization.temporal.grid=100"],
+            ["discretization.temporal.grid=100"],
             lambda run_cfg: run_cfg.case.discretization.temporal.grid,
             100,
             id="case_discretization",
@@ -325,13 +325,13 @@ def test_data_tier_sets_the_dataset_spatial_resolution(tier: int) -> None:
 
 @pytest.mark.parametrize(
     "spelling",
-    ["io.save_results=false", "case.io.save_results=false"],
+    ["io.save_results=false", "io.save_results=false"],
     ids=["root_override", "case_io_override"],
 )
 def test_a_save_results_false_survives_the_case_io_merge(spelling: str) -> None:
     """
     Root ``io.save_results=false`` is not clobbered by the case's ``io`` block, and the
-    ``case.io.*`` spelling reaches the root.
+    ``io.*`` spelling reaches the root.
 
     Composed without the suite's own
     ``io.save_results=false``, which would hide a clobber.
@@ -348,8 +348,8 @@ def test_compose_folds_obstacle_drive_onto_top_level_runtime_control() -> None:
 
 
 def test_a_case_with_a_drive_block_takes_a_unit_override() -> None:
-    """A `++case.*` override makes compose finalize twice; the drive folds once."""
-    run_cfg = compose_case("motion/cylinder_radius_ramp", ["++case.units=lattice"])
+    """An override of the simulation makes compose finalize twice; the drive folds once."""
+    run_cfg = compose_case("motion/cylinder_radius_ramp", ["++units=lattice"])
     targets = [binding.target for binding in present(run_cfg.runtime_control).bindings]
     assert targets.count("geometry.body.params.radius") == 1
 
@@ -359,21 +359,21 @@ def test_a_case_with_a_drive_block_takes_a_unit_override() -> None:
     [
         (
             "acoustic/xia-homogeneous",
-            "case.physics.forcing_term.sources.0.drive.gain.frequency=30.0",
+            "physics.forcing_term.sources.0.drive.gain.frequency=30.0",
             "source.gain",
             "frequency",
             30.0,
         ),
         (
             "acoustic/xia-homogeneous",
-            "++case.physics.forcing_term.sources.0.drive.gain.delay=0.1",
+            "++physics.forcing_term.sources.0.drive.gain.delay=0.1",
             "source.gain",
             "delay",
             0.1,
         ),
         (
             "motion/cylinder_radius_ramp",
-            "case.obstacles.0.drive.radius.y1=30.0",
+            "obstacles.0.drive.radius.y1=30.0",
             "body.radius",
             "y1",
             30.0,

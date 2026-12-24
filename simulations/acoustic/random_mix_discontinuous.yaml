@@ -1,3 +1,4 @@
+# @package _global_
 # The layout of `random_mix_smooth` with a discontinuous periodic waveform on each source,
 # to see how a closure or a solver responds when the source term itself has jumps or kinks
 # (rich harmonic content, Gibbs ringing in the source).

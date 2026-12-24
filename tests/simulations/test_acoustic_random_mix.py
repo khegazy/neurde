@@ -83,7 +83,7 @@ def recorded_gains(
     case: str = request.param
     path = written_rollout(
         f"acoustic/{case}",
-        "case.discretization.spatial.grid=[32,32]",
+        "discretization.spatial.grid=[32,32]",
         tmp_path=tmp_path_factory.mktemp(case),
         steps=STEPS,
     )

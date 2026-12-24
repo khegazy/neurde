@@ -34,13 +34,13 @@ from tests.support.solvers import fresh_solver_for
 
 LINK_WALL = "ibm/cylinder_link_wall"
 PLAIN_WALL = (
-    "~case.obstacles.0.wall",
-    "+case.obstacles.0.wall={type: solid_wall, momentum: stationary_noslip, "
+    "~obstacles.0.wall",
+    "+obstacles.0.wall={type: solid_wall, momentum: stationary_noslip, "
     "thermal: isothermal}",
 )
 HALFWAY_PASSIVE = (
-    "case.obstacles.0.wall.thermal=none",
-    "case.obstacles.0.wall.reconstruction=halfway",
+    "obstacles.0.wall.thermal=none",
+    "obstacles.0.wall.reconstruction=halfway",
 )
 
 
@@ -106,14 +106,14 @@ def test_a_bouzidi_wall_interpolates_to_the_degree_its_spec_states() -> None:
     interpolated bounce-back of that degree on the obstacle's links, and not the linear
     one."""
     grid = (16, 16)
-    bouzidi = ("++case.obstacles.0.wall.geometry=bouzidi",)
+    bouzidi = ("++obstacles.0.wall.geometry=bouzidi",)
     solver = _wall_solver(
         grid,
         radius=3.3,
         wall=(
             *HALFWAY_PASSIVE,
             *bouzidi,
-            "++case.obstacles.0.wall.interpolation_degree=2",
+            "++obstacles.0.wall.interpolation_degree=2",
         ),
     )
     manager = _manager(solver)
@@ -220,8 +220,8 @@ def _box_wall(thermal: str) -> tuple[str, ...]:
     """One link wall on a single-population case, its wall block carrying *thermal*
     (``""`` leaves the key unwritten)."""
     return (
-        "case.discretization.spatial.grid=[16,16]",
-        "+case.obstacles=[{kind: Box, enforcement: link_wall, low: [0, 0], "
+        "discretization.spatial.grid=[16,16]",
+        "+obstacles=[{kind: Box, enforcement: link_wall, low: [0, 0], "
         "high: [0, 15], wall: {type: solid_wall, momentum: stationary_noslip"
         f"{', ' + thermal if thermal else ''}}}}}]",
     )

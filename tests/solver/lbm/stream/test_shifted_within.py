@@ -115,12 +115,12 @@ def test_a_closed_box_with_a_cylinder_keeps_its_mass_on_a_shifted_lattice(
     nx, ny = 64, 48
     solver = fresh_solver_for(
         case,
-        f"case.discretization.spatial.grid=[{nx},{ny}]",
-        "case.obstacles.0.center={cell:[32,24]}",
-        "case.obstacles.0.radius=6",
-        "~case.boundary_conditions",
-        "++case.boundary_conditions={Periodic: {axes: [x, y]}}",
-        f"case.lattice.shifts={shifts}",
+        f"discretization.spatial.grid=[{nx},{ny}]",
+        "obstacles.0.center={cell:[32,24]}",
+        "obstacles.0.radius=6",
+        "~boundary_conditions",
+        "++boundary_conditions={Periodic: {axes: [x, y]}}",
+        f"lattice.shifts={shifts}",
     )
     manager = lbm_solver(solver).obstacles.walls
     assert manager is not None

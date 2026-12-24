@@ -26,7 +26,7 @@ STEPS = 3
 def bp_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path_factory.mktemp("bp"),
         steps=STEPS,
         backend="adios2",
@@ -62,7 +62,7 @@ def test_a_bp_rollout_of_one_step_still_has_a_time_axis(tmp_path: Path) -> None:
     when it holds a single frame."""
     path = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         steps=1,
         backend="adios2",

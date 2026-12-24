@@ -24,8 +24,8 @@ def painted_wave(length: float, gamma: float) -> dict[str, torch.Tensor]:
     run_cfg = compose_case(
         CASE,
         [
-            f"++case.discretization.spatial.length=[{length}]",
-            f"case.physics.parameters.specific_heat_ratio={gamma}",
+            f"++discretization.spatial.length=[{length}]",
+            f"physics.parameters.specific_heat_ratio={gamma}",
         ],
     )
     solver, discretization = build_solver(run_cfg)

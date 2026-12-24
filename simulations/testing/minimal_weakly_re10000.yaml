@@ -1,3 +1,4 @@
+# @package _global_
 # `minimal_weakly` at Re = 10000 on a 32x32 grid: a third member of a pretraining mixture, on
 # another grid (`data=[a, b]` names cases, so another Reynolds number is another case file).
 #

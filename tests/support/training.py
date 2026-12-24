@@ -38,7 +38,7 @@ from neurde.training.build import build_trainer
 from neurde.training.context import build_train_context
 from neurde.training.loss_mask import loss_mask_for_step
 from neurde.training.train import TrainerClass
-from tests.support.cases import compose_case
+from tests.support.cases import changes_values, compose_case
 from tests.support.externals import RecordingTracker
 from tests.support.rollout_files import IOOverrides, written_rollout
 
@@ -93,7 +93,7 @@ def trainer_for(
     """
     The trainer and model of *task* on *case*, over a *steps*-step rollout written now.
 
-    ``case.*`` overrides define the data and go to the simulation that writes the
+    Overrides of the simulation define the data and go to the simulation that writes the
     rollout *and* to the training compose, so the simulation directory (keyed by
     the composed case) is the one the trainer reads; every other override (``task.train.*``,
     ``runtime_logging.*``, ``launch.*``) only configures training. *grid* is the
@@ -108,11 +108,11 @@ def trainer_for(
     install the recording backend with `tests.support.externals.recording_tracker`
     first, so the metrics the trainer sends land in *tracker*.
     """
-    grid_override = f"case.discretization.spatial.grid=[{','.join(map(str, grid))}]"
+    grid_override = f"discretization.spatial.grid=[{','.join(map(str, grid))}]"
     case_overrides = [
         grid_override,
-        f"case.discretization.temporal.grid={steps}",
-        *(o for o in overrides if o.startswith(("case.", "collision@case."))),
+        f"discretization.temporal.grid={steps}",
+        *(o for o in overrides if changes_values(o)),
     ]
     for written in (case, *mixed_with):
         rollout = written_rollout(
@@ -144,7 +144,7 @@ def trainer_for(
                 if task == "train_solver"
                 else []
             ),
-            *(o for o in overrides if not o.startswith("case.")),
+            *(o for o in overrides if not changes_values(o)),
         ],
         task=task,
         data=(case, *mixed_with) if mixed_with else (),

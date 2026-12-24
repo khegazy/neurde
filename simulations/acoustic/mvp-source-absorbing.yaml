@@ -1,3 +1,4 @@
+# @package _global_
 # `mvp-source` with a 20-cell absorbing layer on every side, so the waves leave the box instead of
 # wrapping around it: Case I of the heterogeneous-acoustic work. A monopole and a dipole emitter
 # at omega = 0.07 in a 256 x 256 box at tau = 0.51, with the Levermore isothermal equilibrium.

@@ -1,3 +1,4 @@
+# @package _global_
 # Tiny weakly-compressible isothermal case with the numeric entropic collision
 # (the learned collision training fixture: records ``entropic_scale`` from the entropic
 # closure and trains ``mlp_simple`` against it; 48x48, 40 steps, periodic).

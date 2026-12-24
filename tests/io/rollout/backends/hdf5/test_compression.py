@@ -29,7 +29,7 @@ from tests.support.assertions import log_messages
 from tests.support.rollout_files import IOOverrides, written_rollout
 
 CASE = "testing/minimal"
-GRID = "case.discretization.spatial.grid=[4,4]"
+GRID = "discretization.spatial.grid=[4,4]"
 STEPS = 3
 
 
@@ -139,9 +139,9 @@ def test_a_per_step_vector_such_as_an_obstacles_position_is_compressed_like_the_
     written."""
     case = "flow_around_objects/cylinder"
     overrides = (
-        "case.discretization.spatial.grid=[24,16]",
-        "case.obstacles.0.center={cell:[12,8]}",
-        "case.obstacles.0.radius=4",
+        "discretization.spatial.grid=[24,16]",
+        "obstacles.0.center={cell:[12,8]}",
+        "obstacles.0.radius=4",
     )
     plain = written_rollout(case, *overrides, tmp_path=tmp_path / "plain", steps=2)
     packed = written_rollout(
@@ -179,7 +179,7 @@ def test_blosc2_alone_compresses_and_level_zero_stores_the_chunks_as_they_are(
 ) -> None:
     """``io.compression=blosc2`` with no level compresses (level 1), and the explicit
     level 0 is the way to store the chunks uncompressed under the filter."""
-    grid = "case.discretization.spatial.grid=[32,32]"
+    grid = "discretization.spatial.grid=[32,32]"
     plain = written_rollout(CASE, grid, tmp_path=tmp_path / "plain", steps=STEPS)
     alone = written_rollout(
         CASE,

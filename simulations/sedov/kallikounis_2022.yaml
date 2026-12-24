@@ -1,3 +1,4 @@
+# @package _global_
 # The finite-volume solver planar Sedov — [@Kallikounis2022, Fig. 8] is the method reference (not the ambient printed in Eq. 60).
 #
 # IC: ρ∞ = 1 ([@Kallikounis2022, Fig. 8]), steep Gaussian pressure deposit with excess energy matched
@@ -10,8 +11,8 @@ defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: open_ends
+  - override /io: finite_volume_hdf5
 
 id: kallikounis_2022
 group: sedov

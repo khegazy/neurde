@@ -47,6 +47,7 @@ from neurde.physics_schemes.base.physics import BasePhysics
 from neurde.physics_schemes.registry import PHYSICS_REGISTRY
 from neurde.runtime.hydra.compose import compose_cfg, compose_run_config
 from neurde.runtime.hydra.optimal_grid import MARKER_KEY
+from neurde.runtime.hydra.overrides import sets_simulation
 from neurde.runtime.hydra.simulate_save_config import simulate_save_config
 from omegaconf import DictConfig, OmegaConf
 from tests.support.assertions import present
@@ -67,15 +68,15 @@ SI_SCALED_CELL = 0.01
 SI_SCALED_STEP = 0.002
 
 UNIT_VARIANTS: dict[str, tuple[str, ...]] = {
-    "SI": ("++case.units=SI",),
-    "CGS": ("++case.units=CGS",),
-    "lattice": ("++case.units=lattice",),
+    "SI": ("++units=SI",),
+    "CGS": ("++units=CGS",),
+    "lattice": ("++units=lattice",),
     "SI_scaled": (
-        "++case.units.system=SI",
-        "++case.units.characteristic_scales.density=1.2",
-        "++case.units.characteristic_scales.temperature=300.0",
-        f"++case.discretization.spatial.resolution={SI_SCALED_CELL}",
-        f"++case.discretization.temporal.resolution={SI_SCALED_STEP}",
+        "++units.system=SI",
+        "++units.characteristic_scales.density=1.2",
+        "++units.characteristic_scales.temperature=300.0",
+        f"++discretization.spatial.resolution={SI_SCALED_CELL}",
+        f"++discretization.temporal.resolution={SI_SCALED_STEP}",
     ),
 }
 
@@ -84,12 +85,12 @@ UNIT_VARIANTS: dict[str, tuple[str, ...]] = {
 #: the ramp from 12 to 20 cells is 0.12 to 0.20.
 RADIUS_RAMP_IN_LENGTHS = (
     *UNIT_VARIANTS["SI_scaled"],
-    "case.obstacles.0.center={cell:[100,100]}",
-    "case.obstacles.0.radius=0.12",
-    "~case.obstacles.0.drive",
-    "++case.runtime_control.tracks.obstacle_radius={type: linear, time: accepted_step, "
+    "obstacles.0.center={cell:[100,100]}",
+    "obstacles.0.radius=0.12",
+    "~obstacles.0.drive",
+    "++runtime_control.tracks.obstacle_radius={type: linear, time: accepted_step, "
     "t0: 0, t1: 400, y0: 0.12, y1: 0.2}",
-    "++case.runtime_control.bindings=[{target: geometry.body.params.radius, "
+    "++runtime_control.bindings=[{target: geometry.body.params.radius, "
     "track: obstacle_radius}]",
 )
 
@@ -155,7 +156,9 @@ def _ensure_record(name: str, overrides: Sequence[str], root: Path) -> None:
         return
     if any(map(simulation_complete, (root / name).glob("*"))):
         return
-    case_overrides = [o for o in overrides if o.startswith(("case.", "precision."))]
+    case_overrides = [
+        o for o in overrides if changes_values(o) or o.startswith("precision.")
+    ]
     run_cfg = compose_case(name, [f"paths.data_root={root}", *case_overrides])
     directory = simulation_dir(run_cfg)
     directory.mkdir(parents=True, exist_ok=True)
@@ -174,7 +177,7 @@ def _default_model(case: str, task: str) -> str:
         return "entropic_mlp"
     physics = compose_cfg(
         [f"case={case}", "task=simulate", *_derived_grid_override(case)]
-    ).case.physics.type
+    ).physics.type
     return {
         "compressible_fluids": "learned_closure_mlp_g",
         "mhd": "learned_closure_mlp_mhd",
@@ -208,6 +211,17 @@ def _with_model(case: str, task: str, overrides: Sequence[str]) -> list[str]:
     if task in TRAINING_TASKS and not names_one:
         return [f"model={_default_model(case, task)}", *overrides]
     return list(overrides)
+
+
+def changes_values(override: str) -> bool:
+    """Whether *override* sets a value of the simulation or loads a preset into it by
+    package, as opposed to choosing a group, adding or deleting."""
+    key = override.partition("=")[0]
+    return (
+        not override.startswith(("+", "~"))
+        and ("." in key or "@" in key)
+        and sets_simulation(override)
+    )
 
 
 def compose_case(
@@ -697,7 +711,7 @@ def with_face_boundary(
     config = f"{axis}: {{{side}: {{{face}}}}}"
     if kept:
         config = f"Periodic: {{axes: [{', '.join(kept)}]}}, {config}"
-    return ["~case.boundary_conditions", f"+case.boundary_conditions={{{config}}}"]
+    return ["~boundary_conditions", f"+boundary_conditions={{{config}}}"]
 
 
 def _hydra_scalar(value: float | str | bool) -> str:

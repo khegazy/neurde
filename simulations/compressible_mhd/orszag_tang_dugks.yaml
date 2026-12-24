@@ -1,3 +1,4 @@
+# @package _global_
 # The compressible Orszag-Tang vortex of orszag_tang_vortex on the finite-volume solver: the
 # face-flux transport on D2Q16, fixed gauge, periodic. The fastest wave of the initial state
 # is 0.9 lattice speeds (the node set reaches 2.33), the least dissipative range measured, so
@@ -17,8 +18,8 @@ defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_mhd
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: periodic_2d
+  - override /io: finite_volume_hdf5
 
 id: orszag_tang_dugks
 group: compressible_mhd

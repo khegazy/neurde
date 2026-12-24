@@ -188,7 +188,7 @@ class AcousticFieldSource(BaseModel):
 
     asset: str
     """
-    The name of an entry of ``case.assets``.
+    The name of an entry of ``assets``.
 
     The entry is a SEG-Y file or a ``.npy`` array whose axes are the grid's.
     """

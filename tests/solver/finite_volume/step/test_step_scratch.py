@@ -11,7 +11,7 @@ from tests.support.fields import initial_fields
 from tests.support.finite_volume_solver import finite_volume_solver, prepare_trial_dt
 from tests.support.solvers import build_finite_volume
 
-SMALL_SOD = "case.discretization.spatial.grid=[16]"
+SMALL_SOD = "discretization.spatial.grid=[16]"
 
 
 def test_a_trial_stages_collide_then_advect_then_finalize_and_leaves_no_advected_populations() -> (

@@ -1,3 +1,4 @@
+# @package _global_
 # A circularly polarised Alfvén wave on a two-dimensional grid, an exact solution of ideal MHD
 # at any amplitude: the field along the wave vector, the transverse field rotating in the
 # plane and along z, 0.5 of the uniform field. The wave vector is oblique to the grid, one

@@ -145,13 +145,13 @@ def test_a_driven_forcing_rate_is_recorded_as_the_track_says() -> None:
 
 
 FV_CYLINDER = (
-    "case.discretization.spatial.grid=[16,16]",
-    "++case.obstacles=[{kind: Cylinder, enforcement: link_wall, "
+    "discretization.spatial.grid=[16,16]",
+    "++obstacles=[{kind: Cylinder, enforcement: link_wall, "
     "control_id: body, center: [0.5, 0.5], radius: 0.15, "
     "wall: {type: solid_wall, reconstruction: grad}}]",
-    "++case.runtime_control.tracks.r={type: linear, time: accepted_step, "
+    "++runtime_control.tracks.r={type: linear, time: accepted_step, "
     "t0: 0, t1: 4, y0: 0.15, y1: 0.2}",
-    "++case.runtime_control.bindings=[{track: r, target: geometry.body.params.radius}]",
+    "++runtime_control.bindings=[{track: r, target: geometry.body.params.radius}]",
 )
 """A finite-volume box with a link-wall cylinder whose radius a track of the accepted
 step drives from 0.15 to 0.2."""
@@ -206,12 +206,12 @@ def test_a_radius_driven_on_a_finite_volume_grid_is_applied_in_its_cells() -> No
     0.05 holds 4 cells, not a twentieth of one."""
     solver = fresh_solver_for(
         "ibm/cylinder_finite_volume",
-        "case.discretization.spatial.grid=[40,24]",
-        "case.discretization.spatial.length=[0.5,0.3]",
-        "~case.obstacles.0.center",
-        "+case.obstacles.0.center=[0.25,0.15]",  # the middle of the box
-        "case.obstacles.0.radius=0.05",
-        "case.discretization.temporal.length=0.005",
+        "discretization.spatial.grid=[40,24]",
+        "discretization.spatial.length=[0.5,0.3]",
+        "~obstacles.0.center",
+        "+obstacles.0.center=[0.25,0.15]",  # the middle of the box
+        "obstacles.0.radius=0.05",
+        "discretization.temporal.length=0.005",
     )
     obstacle = present(finite_volume_solver(solver).obstacles.immersed).obstacles[0]
     plan = BindingApplyPlan(
@@ -261,14 +261,13 @@ def test_a_driven_wall_velocity_is_measured_in_cells_per_step() -> None:
 
 
 FV_PISTON = (
-    "case.discretization.spatial.grid=[16,16]",
-    "++case.obstacles=[{kind: Box, enforcement: link_wall, control_id: piston, "
+    "discretization.spatial.grid=[16,16]",
+    "++obstacles=[{kind: Box, enforcement: link_wall, control_id: piston, "
     "low: [0.0, 0.0], high: [0.25, 0.9375], "
     "wall: {type: solid_wall, reconstruction: grad}}]",
-    "++case.runtime_control.tracks.face={type: linear, time: accepted_step, "
+    "++runtime_control.tracks.face={type: linear, time: accepted_step, "
     "t0: 0, t1: 4, y0: 0.25, y1: 0.35}",
-    "++case.runtime_control.bindings=[{track: face, "
-    "target: geometry.piston.params.high.x}]",
+    "++runtime_control.bindings=[{track: face, target: geometry.piston.params.high.x}]",
 )
 
 
@@ -297,13 +296,13 @@ def test_the_face_track_of_a_finite_volume_wall_box_moves_its_wall_and_gives_it_
 def test_the_center_a_control_drives_moves_a_finite_volume_wall_cylinder() -> None:
     solver = fresh_solver_for(
         "testing/finite_volume_2d_uniform",
-        "case.discretization.spatial.grid=[16,16]",
-        "++case.obstacles=[{kind: Cylinder, enforcement: link_wall, control_id: body, "
+        "discretization.spatial.grid=[16,16]",
+        "++obstacles=[{kind: Cylinder, enforcement: link_wall, control_id: body, "
         "center: [0.5, 0.5], radius: 0.15, "
         "wall: {type: solid_wall, reconstruction: grad}}]",
-        "++case.runtime_control.tracks.x={type: linear, time: accepted_step, t0: 0, "
+        "++runtime_control.tracks.x={type: linear, time: accepted_step, t0: 0, "
         "t1: 4, y0: 0.5, y1: 0.55}",
-        "++case.runtime_control.bindings=[{track: x, target: obstacles.body.pose.center.x}]",
+        "++runtime_control.bindings=[{track: x, target: obstacles.body.pose.center.x}]",
     )
     walls = finite_volume_solver(solver).obstacles.walls
     fields = uniform_fields(solver)
@@ -390,7 +389,7 @@ def test_a_bare_wall_velocity_binding_without_a_carrier_is_refused_by_the_engine
     solver = fresh_solver_for(
         "testing/finite_volume_2d_uniform",
         *FV_PISTON[:-1],
-        "++case.runtime_control.bindings=[{value: 0.1, "
+        "++runtime_control.bindings=[{value: 0.1, "
         "target: obstacles.piston.pose.velocity.x}]",
     )
     assert solver.runtime_control is not None

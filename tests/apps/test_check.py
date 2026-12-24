@@ -22,7 +22,7 @@ def test_check_writes_the_synthetic_validation_panel_of_a_pretraining_run(
             "model=learned_closure_mlp_f",
             "recipe=synthetic",
             "sampling=mhd_meso",
-            "++case.equilibrium_closure.F=polynomial",
+            "++equilibrium_closure.F=polynomial",
             "task.population=F",
             "task.train.dataset.valid_num_samples=4",
             "task.train.dataset.batch_size=2",
@@ -60,7 +60,7 @@ def test_check_refuses_a_simulate_case_that_its_group_registers_no_initializer_f
     """The refusal is the loader's own message, at check time and not in the run."""
     _, completed = launch_app(
         "check",
-        ["task=simulate", "++case.id=unlisted", "check_yes=true"],
+        ["task=simulate", "++id=unlisted", "check_yes=true"],
         tmp_path,
         "check",
         "testing/minimal",

@@ -1,3 +1,4 @@
+# @package _global_
 # Sod shock tube — transonic regime.
 #
 # Same physics stack as subsonic but with lower viscosity and gamma=1.4 (air).

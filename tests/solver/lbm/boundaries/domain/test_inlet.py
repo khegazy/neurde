@@ -203,7 +203,7 @@ def test_a_free_mass_inlet_reads_the_interiors_mass_and_rebuilds_the_unknowns() 
         case=LINK_WALL,
         grid=GRID,
         radius=3.0,
-        extra=("++case.boundary_conditions.x.low.mass=free",),
+        extra=("++boundary_conditions.x.low.mass=free",),
     )
     solver = lbm_solver(solver)
     lattice = solver.lattice
@@ -250,7 +250,7 @@ def test_a_free_mass_inlet_has_no_mass_to_drive() -> None:
         case=LINK_WALL,
         grid=GRID,
         radius=3.0,
-        extra=("++case.boundary_conditions.x.low.mass=free",),
+        extra=("++boundary_conditions.x.low.mass=free",),
     )
     with pytest.raises(ValueError, match="takes its 'density' from the interior"):
         boundary_of(solver, Inlet).set_driven("x", "low", "density", 1.1)

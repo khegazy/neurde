@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-A sensor that a project registers is what ``case.subgrid.shock`` names.
+A sensor that a project registers is what ``subgrid.shock`` names.
 
 The config registers with ``SHOCK_VISCOSITY_CONFIGS`` and the class with
 ``register_shock_viscosity``. Both steps, the lattice and the finite-volume one, find
@@ -119,7 +119,7 @@ def test_a_sensor_that_a_project_registers_adds_its_time_to_the_finite_volume_st
 ):
     solver = fresh_solver_for(
         "sod/default",
-        "+case.subgrid.shock={type: scaled_for_test, factor: 3.0}",
+        "+subgrid.shock={type: scaled_for_test, factor: 3.0}",
     )
     collision = finite_volume_solver(solver).collision
     with torch.no_grad(), solver_default_dtype(solver):

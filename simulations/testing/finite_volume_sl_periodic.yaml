@@ -1,3 +1,4 @@
+# @package _global_
 # Semi-Lagrangian finite-volume solver on a periodic 1-D box (``solver.transport.type = semi_lagrangian``).
 #
 # A right-moving acoustic wave of the Euler equations on a gas at rest; the transport test
@@ -9,8 +10,8 @@ defaults:
   - /solver: finite_volume_semi_lagrangian
   - /physics: compressible_fluids
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: periodic_1d
+  - override /io: finite_volume_hdf5
 
 id: finite_volume_sl_periodic
 group: testing

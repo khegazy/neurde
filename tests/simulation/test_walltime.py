@@ -21,7 +21,7 @@ from tests.support.rollout_files import written_rollout
 from tests.support.solvers import fresh_solver_for
 
 CASE = "testing/minimal"
-GRID = "case.discretization.spatial.grid=[4,4]"
+GRID = "discretization.spatial.grid=[4,4]"
 
 
 @pytest.mark.parametrize(

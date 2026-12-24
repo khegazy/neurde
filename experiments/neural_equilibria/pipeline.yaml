@@ -34,13 +34,13 @@ definitions:
   # and its numerics, so every stage that finds the data by key states the same).
   sod_subsonic: &sod_subsonic
     case: sod/subsonic
-    case.discretization.temporal.grid: 5000
+    discretization.temporal.grid: 5000
   sod_transonic: &sod_transonic
     case: sod/transonic
-    case.discretization.temporal.grid: 5000
+    discretization.temporal.grid: 5000
   cylinder: &cylinder
     case: flow_around_objects/cylinder
-    case.discretization.temporal.grid: 1000
+    discretization.temporal.grid: 1000
 
   # What trains on a problem: the train / validation / test split of its steps (500 / 200 / the
   # rest of the shock tube's 5000, 500 / 200 / 300 of the cylinder's 1000), and the widths of
@@ -235,7 +235,7 @@ stages:
   - name: numerical
     task: eval
     fixed_overrides:
-      - ++case.equilibrium_closure.G=extended
+      - ++equilibrium_closure.G=extended
     axes:
       - points:
           - { <<: *sod_subsonic, task.eval.forecast.times: *times_sod }

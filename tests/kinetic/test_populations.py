@@ -343,7 +343,7 @@ def test_the_compressible_physics_names_one_pair_per_solver() -> None:
 
 def test_an_solver_advects_the_populations_of_its_kind() -> None:
     finite_volume = finite_volume_solver(
-        solver_for("sod/default", "case.discretization.spatial.grid=[16]")
+        solver_for("sod/default", "discretization.spatial.grid=[16]")
     )
     lbm = kinetic_solver_of(fresh_solver_for("testing/minimal_compressible"))
 
@@ -357,7 +357,7 @@ def test_the_kinetics_model_only_the_finite_volume_populations() -> None:
     """Built once by the solver that advects them, with each population's closure as its
     equilibrium."""
     finite_volume = finite_volume_solver(
-        solver_for("sod/default", "case.discretization.spatial.grid=[16]")
+        solver_for("sod/default", "discretization.spatial.grid=[16]")
     )
 
     assert finite_volume.kinetics.equilibria is finite_volume.equilibria
@@ -387,7 +387,7 @@ def test_the_finite_volume_model_names_the_equilibrium_each_population_relaxes_t
         ("grad", "energy"),
     ]
     solver = finite_volume_solver(
-        solver_for("sod/default", "case.discretization.spatial.grid=[16]")
+        solver_for("sod/default", "discretization.spatial.grid=[16]")
     )
     assert {
         label: component.equilibrium_key
@@ -426,11 +426,9 @@ def test_the_solver_builds_the_closure_the_case_states() -> None:
     solver = finite_volume_solver(
         solver_for(
             "sod/default",
-            "case.discretization.spatial.grid=[16]",
-            "++case.equilibrium_closure.ft.type=grad",
-            f"++case.equilibrium_closure.ft.input_observables={stated}".replace(
-                " ", ""
-            ),
+            "discretization.spatial.grid=[16]",
+            "++equilibrium_closure.ft.type=grad",
+            f"++equilibrium_closure.ft.input_observables={stated}".replace(" ", ""),
         )
     )
 

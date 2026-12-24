@@ -38,8 +38,8 @@ from tests.support.solvers import build_finite_volume, solver_default_dtype
 
 CASE = "testing/finite_volume_weakly_compressible_2d"
 SEMI_LAGRANGIAN = [
-    "~case.solver.transport",
-    "++case.solver.transport={type: semi_lagrangian}",
+    "~solver.transport",
+    "++solver.transport={type: semi_lagrangian}",
 ]
 FACE_FLUX: list[str] = []
 TRANSPORTS = {"semi_lagrangian": SEMI_LAGRANGIAN, "face_flux": FACE_FLUX}
@@ -79,20 +79,20 @@ def run_of(
     ``HALF`` cells, whatever its length.
     """
     overrides = [
-        f"case.discretization.spatial.grid=[{cells},{ACROSS}]",
-        f"case.discretization.spatial.length=[{cells}.0,{ACROSS}.0]",
-        f"++case.discretization.temporal.grid={steps}",
-        "++case.initial_conditions.k=0",
-        f"++case.physics.parameters.reynolds={10 * cells // HALF}",
+        f"discretization.spatial.grid=[{cells},{ACROSS}]",
+        f"discretization.spatial.length=[{cells}.0,{ACROSS}.0]",
+        f"++discretization.temporal.grid={steps}",
+        "++initial_conditions.k=0",
+        f"++physics.parameters.reynolds={10 * cells // HALF}",
         *transport,
     ]
     if faces is not None:
         overrides += [
-            "++case.boundary_conditions.Periodic.axes=[y]",
-            "++case.boundary_conditions.x=" + faces,
+            "++boundary_conditions.Periodic.axes=[y]",
+            "++boundary_conditions.x=" + faces,
         ]
     if obstacles is not None:
-        overrides.append(f"++case.obstacles=[{obstacles}]")
+        overrides.append(f"++obstacles=[{obstacles}]")
     return compose_case(CASE, overrides)
 
 
@@ -444,11 +444,11 @@ def channel_rate(
         run_cfg = compose_case(
             CASE,
             [
-                f"++case.obstacles=[{bottom}, {top}]",
-                f"case.discretization.spatial.grid=[{ACROSS},{CHANNEL}]",
-                f"case.discretization.spatial.length=[{ACROSS}.0,{CHANNEL}.0]",
-                f"++case.discretization.temporal.grid={count}",
-                "++case.initial_conditions.k=0",
+                f"++obstacles=[{bottom}, {top}]",
+                f"discretization.spatial.grid=[{ACROSS},{CHANNEL}]",
+                f"discretization.spatial.length=[{ACROSS}.0,{CHANNEL}.0]",
+                f"++discretization.temporal.grid={count}",
+                "++initial_conditions.k=0",
                 *transport,
             ],
         )

@@ -1,3 +1,4 @@
+# @package _global_
 # Freestream past a stationary continuum-IBM cylinder (Peskin-4 + Guo).
 #
 # Uniform inlet stream; markers enforce u_d = 0. This is the meaningful IBM

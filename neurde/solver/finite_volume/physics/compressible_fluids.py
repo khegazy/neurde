@@ -216,24 +216,24 @@ class FiniteVolumeCompressibleFluids(
         parameters = run_cfg.case.physics.parameters
         if not isinstance(parameters, CompressibleFluidsParameters):
             raise ValueError(
-                "finite-volume solver requires case.physics.parameters with specific_heat_ratio and "
+                "finite-volume solver requires physics.parameters with specific_heat_ratio and "
                 f"prandtl (case id={run_cfg.case.id!r})."
             )
         case_id = run_cfg.case.id
         if parameters.prandtl is None:
             raise ValueError(
-                f"finite-volume solver requires case.physics.parameters.prandtl (case id={case_id!r})."
+                f"finite-volume solver requires physics.parameters.prandtl (case id={case_id!r})."
             )
         prandtl = parameters.prandtl
         if prandtl <= 0.0:
             raise ValueError(
-                f"case.physics.parameters.prandtl must be positive; got {prandtl!r}."
+                f"physics.parameters.prandtl must be positive; got {prandtl!r}."
             )
         holds_reynolds = (parameters.freestream_hold or "reynolds") == "reynolds"
         freestream = parameters.mach is not None and parameters.reynolds is not None
         if parameters.dynamic_viscosity is None and not (holds_reynolds and freestream):
             raise ValueError(
-                "finite-volume solver requires case.physics.parameters.dynamic_viscosity, or "
+                "finite-volume solver requires physics.parameters.dynamic_viscosity, or "
                 "mach+reynolds with freestream_hold=reynolds so the case "
                 "system-parameters calculator can resolve viscosity "
                 f"(case id={case_id!r})."
@@ -241,7 +241,7 @@ class FiniteVolumeCompressibleFluids(
         if prandtl > 1.0 + dtype_eps(run_cfg.precision.torch_dtype):
             raise ValueError(
                 "The D2Q16 quasiequilibrium implementation only supports prandtl <= 1; "
-                f"got case.physics.parameters.prandtl={prandtl!r}."
+                f"got physics.parameters.prandtl={prandtl!r}."
             )
 
     @classmethod

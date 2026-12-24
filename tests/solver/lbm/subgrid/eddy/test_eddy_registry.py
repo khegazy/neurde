@@ -35,7 +35,7 @@ from tests.support.solvers import fresh_solver_for
 CASE = "testing/minimal_weakly"
 NAME = "constant_eddy_for_test"
 CONSTANT = 0.25
-BLOCK = f"+case.subgrid.eddy={{type: {NAME}, constant: {CONSTANT}}}"
+BLOCK = f"+subgrid.eddy={{type: {NAME}, constant: {CONSTANT}}}"
 
 
 class ConstantEddy(BaseEddyClosure):
@@ -119,9 +119,7 @@ def test_an_unregistered_name_is_refused_with_the_registered_names() -> None:
 
 def test_compose_refuses_a_case_that_names_an_unregistered_closure() -> None:
     with pytest.raises(ValueError, match="registered ones are"):
-        compose_case(
-            CASE, ["+case.subgrid.eddy={type: no_such_closure, constant: 0.1}"]
-        )
+        compose_case(CASE, ["+subgrid.eddy={type: no_such_closure, constant: 0.1}"])
 
 
 def test_a_name_registers_one_class_only() -> None:

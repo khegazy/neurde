@@ -149,9 +149,9 @@ def test_a_compiled_step_traces_the_law_once_and_matches_the_eager_run() -> None
     """
     case = "testing/minimal_random_modes"
     overrides = (
-        "case.discretization.spatial.grid=[8,8]",
-        "case.physics.forcing_term.variance=1.0e-6",
-        "case.physics.forcing_term.correlation_time=5.0",
+        "discretization.spatial.grid=[8,8]",
+        "physics.forcing_term.variance=1.0e-6",
+        "physics.forcing_term.correlation_time=5.0",
     )
     run_cfg = compose_case(case, overrides)
     discretization = resolve_discretization(run_cfg.case.discretization)

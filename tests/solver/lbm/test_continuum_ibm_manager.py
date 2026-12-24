@@ -25,14 +25,14 @@ from tests.support.solvers import fresh_solver_for, rollout_from_observables
 
 MESH_2D = "ibm/cylinder_mesh"
 MESH_2D_BOX = (
-    "case.discretization.spatial.grid=[80,80]",
-    "case.obstacles.0.translate=[40.0,40.0,0.0]",
+    "discretization.spatial.grid=[80,80]",
+    "obstacles.0.translate=[40.0,40.0,0.0]",
 )
 
 
 PERIODIC_BOX = (
-    "~case.boundary_conditions",
-    "+case.boundary_conditions={Periodic: {axes: [x, y, z]}}",
+    "~boundary_conditions",
+    "+boundary_conditions={Periodic: {axes: [x, y, z]}}",
 )
 """``ibm/sphere`` authors ``Periodic: {dimensions: [...]}``, which no longer
 composes."""
@@ -41,8 +41,8 @@ composes."""
 def _obstacle_on_minimal_weakly(thermal: str) -> tuple[str, ...]:
     """A momentum-only (single-population) case carrying one continuum-IBM cylinder."""
     return (
-        "case.discretization.spatial.grid=[16,16]",
-        "+case.obstacles=[{kind: Cylinder, enforcement: continuum_ibm, "
+        "discretization.spatial.grid=[16,16]",
+        "+obstacles=[{kind: Cylinder, enforcement: continuum_ibm, "
         "control_id: body, center: [8.0, 8.0], radius: 3.0, "
         f"ibm: {{thermal: {thermal}, marker_spacing: 1.0}}}}]",
     )
@@ -52,9 +52,9 @@ def test_mesh_obstacle_with_hybrid_neumann_builds_a_ghost_stencil() -> None:
     solver = fresh_solver_for(
         MESH_2D,
         *MESH_2D_BOX,
-        "case.obstacles.0.scale=0.4",
-        "case.obstacles.0.ibm.thermal=hybrid_neumann",
-        "case.obstacles.0.ibm.weight_calibration=none",
+        "obstacles.0.scale=0.4",
+        "obstacles.0.ibm.thermal=hybrid_neumann",
+        "obstacles.0.ibm.weight_calibration=none",
     )
 
     obstacle = lbm_ibm_manager(solver).obstacles[0]
@@ -67,8 +67,8 @@ def test_mesh_obstacle_with_blanked_interior_keeps_a_live_rim() -> None:
     solver = fresh_solver_for(
         MESH_2D,
         *MESH_2D_BOX,
-        "case.obstacles.0.ibm.thermal=none",
-        "case.obstacles.0.ibm.interior=blanked",
+        "obstacles.0.ibm.thermal=none",
+        "obstacles.0.ibm.interior=blanked",
     )
     manager = lbm_ibm_manager(solver)
     obstacle = manager.obstacles[0]
@@ -90,10 +90,10 @@ def test_3d_mesh_body_forces_a_freestream_but_not_its_blanked_cells(
     trimesh.creation.box(extents=[6.0, 6.0, 6.0]).export(stl)
     solver = fresh_solver_for(
         "ibm/sphere",
-        "case.discretization.spatial.grid=[24,24,24]",
+        "discretization.spatial.grid=[24,24,24]",
         *PERIODIC_BOX,
-        "~case.obstacles",
-        "+case.obstacles=[{kind: Mesh, enforcement: continuum_ibm, control_id: body, "
+        "~obstacles",
+        "+obstacles=[{kind: Mesh, enforcement: continuum_ibm, control_id: body, "
         f'path: "{stl}", translate: [12.0, 12.0, 12.0], '
         "ibm: {interior: blanked, thermal: none, marker_spacing: 2.0, "
         "weight_calibration: diagonal, stiffness: 1.0}}]",
@@ -211,11 +211,11 @@ def _periodic_ibm_box(case: str, grid: int) -> tuple[str, ...]:
     cylinder at its centre, with no forcing law of the case's."""
     centre = grid / 2
     return (
-        *(("~case.physics.forcing_term",) if case == "testing/minimal" else ()),
-        f"case.discretization.spatial.grid=[{grid},{grid}]",
-        "~case.boundary_conditions",
-        "+case.boundary_conditions={Periodic: {axes: [x, y]}}",
-        "+case.obstacles=[{kind: Cylinder, enforcement: continuum_ibm, control_id: body, "
+        *(("~physics.forcing_term",) if case == "testing/minimal" else ()),
+        f"discretization.spatial.grid=[{grid},{grid}]",
+        "~boundary_conditions",
+        "+boundary_conditions={Periodic: {axes: [x, y]}}",
+        "+obstacles=[{kind: Cylinder, enforcement: continuum_ibm, control_id: body, "
         f"center: [{centre}, {centre}], radius: 4.0, "
         "ibm: {thermal: none, marker_spacing: 1.0}}]",
     )

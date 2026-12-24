@@ -34,8 +34,8 @@ def small(case: str, n: int, steps: int, *extra: str):
     run_cfg = compose_case(
         f"{GROUP}/{case}",
         (
-            f"case.discretization.spatial.grid=[{n},{n}]",
-            f"case.discretization.temporal.grid={steps}",
+            f"discretization.spatial.grid=[{n},{n}]",
+            f"discretization.temporal.grid={steps}",
             *extra,
         ),
     )
@@ -122,7 +122,7 @@ def test_the_group_reference_has_the_components_of_the_case() -> None:
 
 def test_the_circular_wave_on_two_components_is_refused() -> None:
     """The wave moves the field along z: a run without it says so before it steps."""
-    run_cfg, solver = small("alfven_wave", 8, 2, "~case.physics.parameters.dimension")
+    run_cfg, solver = small("alfven_wave", 8, 2, "~physics.parameters.dimension")
     with pytest.raises(ValueError, match="dimension: 3"):
         rollout_from_case_initialize(
             solver, run_cfg, run_cfg.case.discretization, steps=2

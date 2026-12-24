@@ -69,7 +69,7 @@ def _check(world_size: int, directory: Path) -> None:
         [
             f"paths.data_root={directory}",
             f"paths.run_dir={directory / 'eval'}",
-            f"case.discretization.temporal.grid={STEPS}",
+            f"discretization.temporal.grid={STEPS}",
             "distributed=torchrun",
             "task.eval.training_eval.dataset.batch_size=2",
             "task.eval.forecast.times=[{start:[5],pred_lengths:[1,5]}]",

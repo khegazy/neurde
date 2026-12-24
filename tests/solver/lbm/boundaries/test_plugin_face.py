@@ -158,8 +158,8 @@ def test_a_face_that_a_project_registers_builds_its_lbm_class() -> None:
 @pytest.mark.usefixtures("project_face")
 def test_a_face_that_a_project_registers_runs_in_an_lbm_case() -> None:
     overrides = (
-        "case.discretization.spatial.grid=[24,24]",
-        "++case.discretization.temporal.grid=5",
+        "discretization.spatial.grid=[24,24]",
+        "++discretization.temporal.grid=5",
         "launch.compile=false",
         *with_face_boundary(OPEN_X_CASE, "x", "high", TAG, label="mine"),
     )

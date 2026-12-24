@@ -107,8 +107,8 @@ def test_an_impossible_dimension_is_refused_before_any_obstacle_is_built() -> No
         "flow_around_objects/cylinder",
         (
             *UNIT_VARIANTS["lattice"],
-            "++case.physics.parameters.dimension=3",
-            "++case.obstacles=[]",
+            "++physics.parameters.dimension=3",
+            "++obstacles=[]",
         ),
     )
     with pytest.raises(ValueError, match="physics dimension 3"):
@@ -249,8 +249,8 @@ def test_a_compressible_context_builds_from_every_units_producer(
 @pytest.mark.parametrize(
     "authored",
     [
-        "case.physics.parameters.R_specific=2.0",
-        "++case.physics.parameters.molar_mass=0.5",
+        "physics.parameters.R_specific=2.0",
+        "++physics.parameters.molar_mass=0.5",
     ],
 )
 def test_a_gas_constant_other_than_one_is_refused_under_the_lattice_system(

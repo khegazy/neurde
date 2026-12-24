@@ -1,3 +1,4 @@
+# @package _global_
 # Decaying compressible turbulence on the LBM — 3D, gamma=1.4, Pr=0.71.
 #
 # A solenoidal velocity with the spectrum E(k) = A k^4 exp(-2 k^2/k0^2) on a gas of

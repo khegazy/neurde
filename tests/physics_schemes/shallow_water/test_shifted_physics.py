@@ -70,16 +70,16 @@ def swe_run(
     periodic run; time index ``j`` is step ``j + 1``."""
     nx, ny = height.shape[2:]
     overrides = [
-        f"case.discretization.spatial.grid=[{nx},{ny}]",
-        f"case.discretization.temporal.grid={steps}",
-        f"case.physics.parameters.gravity={gravity}",
-        "~case.physics.parameters.reynolds",
-        f"+case.physics.parameters.kinematic_viscosity={viscosity}",
-        f"+case.physics.parameters.pressure_split={split}",
+        f"discretization.spatial.grid=[{nx},{ny}]",
+        f"discretization.temporal.grid={steps}",
+        f"physics.parameters.gravity={gravity}",
+        "~physics.parameters.reynolds",
+        f"+physics.parameters.kinematic_viscosity={viscosity}",
+        f"+physics.parameters.pressure_split={split}",
         "io.save_every_n=1",
     ]
     if bulk_ratio is not None:
-        overrides.append(f"+case.physics.parameters.bulk_viscosity_ratio={bulk_ratio}")
+        overrides.append(f"+physics.parameters.bulk_viscosity_ratio={bulk_ratio}")
     solver = fresh_solver_for("testing/minimal_swe", *overrides)
     results = rollout_from_observables(
         solver, {"height": height, "velocity": velocity}, steps=steps
@@ -329,12 +329,12 @@ def test_the_dam_break_plateau_is_exact_past_the_lattice_sound_speed(
     h_m, u_m, shock = stoker_plateau(gravity, low)
     height, velocity = dam_break(nx, low)
     overrides = [
-        f"case.discretization.spatial.grid=[{nx},{NY}]",
-        f"case.discretization.temporal.grid={steps}",
-        f"case.physics.parameters.gravity={gravity}",
-        "~case.physics.parameters.reynolds",
-        f"+case.physics.parameters.kinematic_viscosity={0.1 * theta}",
-        f"+case.physics.parameters.pressure_split={split}",
+        f"discretization.spatial.grid=[{nx},{NY}]",
+        f"discretization.temporal.grid={steps}",
+        f"physics.parameters.gravity={gravity}",
+        "~physics.parameters.reynolds",
+        f"+physics.parameters.kinematic_viscosity={0.1 * theta}",
+        f"+physics.parameters.pressure_split={split}",
         "io.save_every_n=1",
     ]
     solver = fresh_solver_for("testing/minimal_swe", *overrides)
@@ -442,11 +442,11 @@ def test_the_startup_checks_warn_past_the_stable_celerity_of_its_time_scale(
     constant 0.7 of an earlier version did not."""
     gravity = celerity**2
     overrides = [
-        "case.discretization.spatial.grid=[16,16]",
-        f"case.physics.parameters.gravity={gravity}",
-        "~case.physics.parameters.reynolds",
-        f"+case.physics.parameters.kinematic_viscosity={0.02 * gravity / 2}",
-        "+case.physics.parameters.pressure_split=hydrostatic",
+        "discretization.spatial.grid=[16,16]",
+        f"physics.parameters.gravity={gravity}",
+        "~physics.parameters.reynolds",
+        f"+physics.parameters.kinematic_viscosity={0.02 * gravity / 2}",
+        "+physics.parameters.pressure_split=hydrostatic",
     ]
 
     report = startup_validation_report(
@@ -460,7 +460,7 @@ def test_the_startup_checks_warn_past_the_stable_celerity_of_its_time_scale(
 
 @pytest.mark.parametrize(
     ("overrides", "warns"),
-    [((), False), (("+case.physics.parameters.pressure_split=hydrostatic",), True)],
+    [((), False), (("+physics.parameters.pressure_split=hydrostatic",), True)],
     ids=("lattice", "hydrostatic"),
 )
 def test_the_startup_checks_warn_past_the_stable_reference_speed_of_the_split(

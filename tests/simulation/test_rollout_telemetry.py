@@ -36,8 +36,8 @@ from tests.support.rollout_files import simulate, written_rollout
 from tests.support.solvers import fresh_solver_for, rollout_clock
 from tests.support.strategies import step_counts
 
-LBM = ("testing/minimal_weakly", "case.discretization.spatial.grid=[4,4]")
-FINITE_VOLUME = ("sod/default", "case.discretization.spatial.grid=[16]")
+LBM = ("testing/minimal_weakly", "discretization.spatial.grid=[4,4]")
+FINITE_VOLUME = ("sod/default", "discretization.spatial.grid=[16]")
 EVERY_TWO = "runtime_logging.every_n=2"
 
 
@@ -208,7 +208,7 @@ def test_a_fixed_step_rollout_logs_progress_the_snapshot_and_the_finish_line(
 ) -> None:
     caplog.set_level("INFO")
 
-    _simulate(LBM, "case.discretization.temporal.grid=4", tracker=RecordingTracker())
+    _simulate(LBM, "discretization.temporal.grid=4", tracker=RecordingTracker())
 
     messages = log_messages(caplog)
     assert any("[rollout]" in m and "accepted step=2/4" in m for m in messages)
@@ -233,7 +233,7 @@ def test_a_rollout_that_saves_reports_where_its_wall_time_went(
 def test_a_rollout_sends_its_perf_and_simulation_metrics_to_the_tracker() -> None:
     tracker = RecordingTracker()
 
-    _simulate(LBM, "case.discretization.temporal.grid=4", tracker=tracker)
+    _simulate(LBM, "discretization.temporal.grid=4", tracker=tracker)
 
     heartbeats = [m for m in tracker.metrics if "sim/accepted_step" in m]
     assert [m["sim/accepted_step"] for m in heartbeats] == [2.0, 4.0]

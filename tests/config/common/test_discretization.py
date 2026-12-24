@@ -415,11 +415,11 @@ def test_a_derived_grid_covers_its_whole_cells_not_the_length_asked_for() -> Non
 
 
 def test_a_grid_override_on_a_finite_volume_case_must_keep_its_cells_square() -> None:
-    compose_case("sod/default", ["case.discretization.spatial.grid=[64]"])
+    compose_case("sod/default", ["discretization.spatial.grid=[64]"])
     with pytest.raises(ValidationError, match="Non-uniform resolution"):
         compose_case(
             "testing/finite_volume_2d_uniform",
-            ["case.discretization.spatial.grid=[8,6]"],
+            ["discretization.spatial.grid=[8,6]"],
         )
 
 

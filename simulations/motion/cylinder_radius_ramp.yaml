@@ -1,3 +1,4 @@
+# @package _global_
 # Stationary cylinder — parametric radius remask demo (geometry params).
 #
 # Quiescent ambient; Cylinder ``body`` radius is driven by

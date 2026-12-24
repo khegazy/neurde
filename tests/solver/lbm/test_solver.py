@@ -194,7 +194,7 @@ def test_a_decomposed_run_builds_its_obstacles_on_its_own_brick() -> None:
     the walls are set up, so the solid cells of the ranks tile the obstacle."""
     case = (
         "flow_around_objects/cylinder",
-        "case.obstacles.0.wall.reconstruction=halfway",
+        "obstacles.0.wall.reconstruction=halfway",
     )
     whole = lbm_solver(solver_for(*case)).obstacles.case.link_walls
     assert whole

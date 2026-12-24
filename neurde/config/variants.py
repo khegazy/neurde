@@ -3,7 +3,7 @@
 """
 Define Variants, the registry of the config models of one tagged union.
 
-``case.physics`` and a closure are a block with a ``type`` that names the model that
+``physics`` and a closure are a block with a ``type`` that names the model that
 reads the rest of it. A union written out in one module is closed, so a model of a
 package that is not Neurde has no place in it. A :class:`Variants` makes the same
 selection by a lookup. A model joins it by registering, as the class that uses it joins

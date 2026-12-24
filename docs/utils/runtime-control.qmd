@@ -250,8 +250,8 @@ its own. Its time dependence is its `gain` track, and a source without a `gain` 
 units of the case. The solver applies it in cells, like the position of an obstacle, and records it back as the track's own number.
 
 You can override a `drive:` from the command line like any other key
-(`case.physics.forcing_term.sources.0.drive.gain.frequency=30` on a source with a `ricker` gain,
-`case.obstacles.0.drive.radius.y1=30`). The run folds the block into `runtime_control` when it validates, after the
+(`physics.forcing_term.sources.0.drive.gain.frequency=30` on a source with a `ricker` gain,
+`obstacles.0.drive.radius.y1=30`). The run folds the block into `runtime_control` when it validates, after the
 override, so the track that runs is the one the override states.
 
 The fold is a step of the run model (`SolverRunConfig`), not of the Hydra compose. A case that you build in Python

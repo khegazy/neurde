@@ -29,7 +29,7 @@ STOP_AT = 3
 STEPS = 8
 
 STOP_AFTER_THREE_CHECKS = (
-    "+case.runtime_control={alarms: {seen: {type: bulk, quantity: density, "
+    "+runtime_control={alarms: {seen: {type: bulk, quantity: density, "
     "reduce: mean, mask: all}}, signals: [{id: stop_early, when: {alarm: seen, "
     f"op: '>=', value: 0.0, hold: {STOP_AT}}}, do: {{stop: my_own_reason}}}}]}}"
 )

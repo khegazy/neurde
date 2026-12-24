@@ -47,7 +47,7 @@ BULK_NU = 0.01
 
 def layers(*entries: str, interfaces: str) -> str:
     return (
-        f"++case.physics.parameters.medium={{axis: 1, interfaces: {interfaces}, "
+        f"++physics.parameters.medium={{axis: 1, interfaces: {interfaces}, "
         f"layers: [{', '.join(entries)}]}}"
     )
 
@@ -74,7 +74,7 @@ def acoustic(*overrides: str) -> LBMAcoustic:
 def test_a_medium_states_the_degree_its_link_scale_is_sampled_at(degree: int) -> None:
     """``medium.link_scale_degree`` reaches the link geometry; unset, it is linear."""
     medium = (
-        "++case.physics.parameters.medium={axis: 1, interfaces: [], "
+        "++physics.parameters.medium={axis: 1, interfaces: [], "
         f"layers: [{layer(c=1.5 * SOUND_SPEED)}], link_scale_degree: {degree}}}"
     )
 
@@ -106,7 +106,7 @@ def test_the_interfaces_and_viscosities_of_a_physical_case_land_on_the_same_cell
     units (a cell squared per step, 0.01² / 0.002 = 0.05)."""
     case_units = (
         *UNIT_VARIANTS["SI_scaled"],
-        "++case.physics.parameters.kinematic_viscosity=0.00166666666666666",
+        "++physics.parameters.kinematic_viscosity=0.00166666666666666",
         layers(
             layer(c=SOUND_SPEED * 5),
             layer(c=SOUND_SPEED * 5, nu=0.05),
@@ -134,10 +134,10 @@ def test_an_interface_authored_on_a_node_in_metres_lies_on_that_node(
     """
     assert cell * dx / dx != cell
     medium = acoustic(
-        "++case.units.system=SI",
-        f"++case.discretization.spatial.resolution={dx!r}",
-        f"++case.discretization.temporal.resolution={dx!r}",
-        f"++case.physics.parameters.kinematic_viscosity={AMBIENT_NU * dx!r}",
+        "++units.system=SI",
+        f"++discretization.spatial.resolution={dx!r}",
+        f"++discretization.temporal.resolution={dx!r}",
+        f"++physics.parameters.kinematic_viscosity={AMBIENT_NU * dx!r}",
         layers(
             layer(c=SOUND_SPEED),
             layer(c=2 * SOUND_SPEED),
@@ -174,9 +174,9 @@ def test_one_layer_at_the_ambient_state_is_the_uniform_medium() -> None:
             compose_case(
                 "testing/minimal",
                 [
-                    "~case.physics.forcing_term",
-                    f"case.discretization.spatial.grid=[{cells},{rows}]",
-                    f"case.discretization.temporal.grid={steps}",
+                    "~physics.forcing_term",
+                    f"discretization.spatial.grid=[{cells},{rows}]",
+                    f"discretization.temporal.grid={steps}",
                     *extra,
                 ],
             )
@@ -347,10 +347,10 @@ def test_a_case_whose_layers_differ_in_density_starts_at_rest(tmp_path: Path) ->
     ratio = 4.0
     path = written_rollout(
         "acoustic/xia-layered",
-        "case.discretization.spatial.grid=[40,8]",
-        "~case.physics.forcing_term",
-        "++case.physics.parameters.medium.interfaces=[20.0]",
-        "++case.physics.parameters.medium.layers=[{fluid_sound_speed: 1154.7005383792516, "
+        "discretization.spatial.grid=[40,8]",
+        "~physics.forcing_term",
+        "++physics.parameters.medium.interfaces=[20.0]",
+        "++physics.parameters.medium.layers=[{fluid_sound_speed: 1154.7005383792516, "
         "density: 1000.0, kinematic_viscosity: 333.33333333333337}, "
         f"{{fluid_sound_speed: 1154.7005383792516, density: {1000.0 * ratio}, "
         "kinematic_viscosity: 333.33333333333337}]",

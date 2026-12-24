@@ -1,3 +1,4 @@
+# @package _global_
 # Weakly-compressible smoke case whose grid is DERIVED, not authored.
 #
 # The `discretization.optimal` block marks the case: its spatial grid, dx and dt

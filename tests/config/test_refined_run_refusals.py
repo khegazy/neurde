@@ -21,7 +21,7 @@ FINITE_VOLUME_CASE = "sod/default"
 
 
 OBSTACLE = (
-    "++case.obstacles=[{kind: Cylinder, enforcement: link_wall, center: {cell: [16, 16]}, "
+    "++obstacles=[{kind: Cylinder, enforcement: link_wall, center: {cell: [16, 16]}, "
     "radius: 4, wall: {type: solid_wall, momentum: stationary_noslip, "
     "thermal: isothermal}}]"
 )
@@ -54,17 +54,17 @@ def test_obstacles_are_refused() -> None:
 
 def test_a_forcing_term_is_refused() -> None:
     with pytest.raises(ValidationError, match="forcing term"):
-        refined("++case.physics.forcing_term={type: linear, rate: 0.001}")
+        refined("++physics.forcing_term={type: linear, rate: 0.001}")
 
 
 def test_a_coarse_grid_the_run_does_not_state_is_refused() -> None:
     with pytest.raises(ValidationError, match="spatial.grid"):
-        refined("case.discretization.spatial.grid=null")
+        refined("discretization.spatial.grid=null")
 
 
 def test_a_patch_of_another_dimension_than_the_grid_is_refused() -> None:
     with pytest.raises(ValidationError, match="dimensions"):
-        refined("++case.refinement={lo: [8], hi: [24], ratio: 2}")
+        refined("++refinement={lo: [8], hi: [24], ratio: 2}")
 
 
 def test_runtime_control_is_refused() -> None:
@@ -82,17 +82,17 @@ def test_an_empty_runtime_control_is_not_control() -> None:
     ("override", "match"),
     [
         pytest.param(
-            "case.discretization.temporal.type=provided",
+            "discretization.temporal.type=provided",
             "must be 'adaptive'",
             id="fixed step",
         ),
         pytest.param(
-            "case.discretization.temporal.length=null",
+            "discretization.temporal.length=null",
             "requires length",
             id="no end time",
         ),
         pytest.param(
-            "case.discretization.temporal.grid=null",
+            "discretization.temporal.grid=null",
             "requires length",
             id="no step cap",
         ),

@@ -166,7 +166,7 @@ class NetworkSurrogateModelConfig(SurrogateModelConfigBase):
     """
 
     # The number of spatial axes. Compose sets it from
-    # ``case.discretization.spatial.grid`` when it is unset.
+    # ``discretization.spatial.grid`` when it is unset.
     n_dim: int
     # The input channel count, ``history`` times the channels of ``dists`` and
     # ``observables``. The solver refuses a mismatch. Compose derives it when it is
@@ -190,7 +190,7 @@ class NetworkSurrogateModelConfig(SurrogateModelConfigBase):
     # geometry.
     obstacles: list[Literal["fluid_mask"]] = Field(default_factory=list)
     # The velocity count ``Q`` of the lattice, which is the channel count of each
-    # population in ``dists``. Compose sets it from ``case.lattice``. ``None`` means 9.
+    # population in ``dists``. Compose sets it from ``lattice``. ``None`` means 9.
     lattice_q: int | None = None
     output_observables: list[str] = Field(default_factory=list)
     """

@@ -37,8 +37,8 @@ from tests.support.solvers import build_finite_volume, solver_default_dtype
 TRANSPORTS = {
     "face_flux": (),
     "semi_lagrangian": (
-        "~case.solver.transport",
-        "++case.solver.transport={type: semi_lagrangian}",
+        "~solver.transport",
+        "++solver.transport={type: semi_lagrangian}",
     ),
 }
 """The overrides that move a finite-volume case from the face-flux transport to the semi-
@@ -48,24 +48,24 @@ FROZEN = 1.0e9
 """A correlation time so long that the acceleration does not move in the run."""
 
 GRID_2D = (
-    "case.discretization.spatial.grid=[16,16]",
-    "case.discretization.spatial.length=[16.0,16.0]",
+    "discretization.spatial.grid=[16,16]",
+    "discretization.spatial.length=[16.0,16.0]",
 )
 
 BOXES: dict[str, tuple[str, tuple[str, ...], float]] = {
     "compressible": (
         "testing/finite_volume_2d_uniform",
-        ("case.discretization.spatial.grid=[16,16]",),
+        ("discretization.spatial.grid=[16,16]",),
         1.0e-6,
     ),
     "weakly compressible": (
         "testing/finite_volume_weakly_compressible_2d",
-        (*GRID_2D, "case.physics.parameters.reynolds=1.0e6"),
+        (*GRID_2D, "physics.parameters.reynolds=1.0e6"),
         1.0e-9,
     ),
     "shallow water": (
         "shallow_water/finite_volume_wave",
-        (*GRID_2D, "case.physics.parameters.kinematic_viscosity=1.0e-6"),
+        (*GRID_2D, "physics.parameters.kinematic_viscosity=1.0e-6"),
         1.0e-9,
     ),
     "compressible, three-dimensional": (
@@ -82,7 +82,7 @@ STEPS = 8
 
 def law(correlation_time: float, variance: float, maximum_mode: float = 2.0) -> str:
     return (
-        "+case.physics.forcing_term={type: random_modes, seed: 3, "
+        "+physics.forcing_term={type: random_modes, seed: 3, "
         f"correlation_time: {correlation_time}, variance: {variance}, "
         f"maximum_mode: {maximum_mode}"
         "}"
@@ -186,7 +186,7 @@ def test_a_refused_trial_gives_the_law_the_carry_it_started_from() -> None:
     """
     run_cfg = compose_case(
         "testing/finite_volume_2d_uniform",
-        (*BOXES["compressible"][1], law(1.0, 1.0e-4), "case.solver.cfl=10.0"),
+        (*BOXES["compressible"][1], law(1.0, 1.0e-4), "solver.cfl=10.0"),
     )
     solver = build_finite_volume(run_cfg)
     solver = finite_volume_solver(solver)
@@ -222,7 +222,7 @@ def test_a_centering_that_evaluates_the_law_twice_is_refused_for_a_stateful_law(
         "testing/finite_volume_2d_uniform",
         (
             *BOXES["compressible"][1],
-            "+case.physics.forcing_term={type: random_modes, seed: 3, "
+            "+physics.forcing_term={type: random_modes, seed: 3, "
             "correlation_time: 1.0, variance: 1.0e-6, maximum_mode: 2.0, "
             f"force_centering: {centering}}}",
         ),
@@ -242,7 +242,7 @@ def test_a_centering_that_evaluates_the_law_once_steps_a_stateful_law(
         "testing/finite_volume_2d_uniform",
         (
             *BOXES["compressible"][1],
-            "+case.physics.forcing_term={type: random_modes, seed: 3, "
+            "+physics.forcing_term={type: random_modes, seed: 3, "
             "correlation_time: 1.0, variance: 1.0e-6, maximum_mode: 2.0, "
             f"force_centering: {centering}}}",
         ),
@@ -263,10 +263,10 @@ def test_a_resumed_random_modes_run_is_the_uninterrupted_one_bit_for_bit(
     draw other modes from the resumed step on."""
     case = "testing/finite_volume_2d_uniform"
     overrides = (
-        "case.discretization.spatial.grid=[8,8]",
-        "case.discretization.spatial.length=[0.5,0.5]",
+        "discretization.spatial.grid=[8,8]",
+        "discretization.spatial.length=[0.5,0.5]",
         law(0.01, 4.0),
-        "case.discretization.temporal.length=0.02",
+        "discretization.temporal.length=0.02",
         *TRANSPORTS[transport],
     )
     straight = written_rollout(

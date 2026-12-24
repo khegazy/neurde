@@ -302,7 +302,7 @@ def test_a_run_whose_reynolds_length_is_not_its_domain_passes_the_round_trip() -
     solver = build_solver(
         compose_case(
             "testing/minimal_weakly",
-            ("++case.physics.parameters.reference.length=3.0",),
+            ("++physics.parameters.reference.length=3.0",),
         )
     )[0]
 

@@ -31,7 +31,7 @@ from tests.support.solvers import (
     startup_validation_report,
 )
 
-SLAB = "++case.refinement={lo: [8, 0], hi: [24, 32], ratio: 2}"
+SLAB = "++refinement={lo: [8, 0], hi: [24, 32], ratio: 2}"
 RUN = (*overrides((BOX, BOX), CELL, STEP), SLAB)
 """The coarse box with the middle half of it, spanning the second axis, refined by
 two."""
@@ -66,15 +66,15 @@ def test_a_case_without_a_patch_is_one_grid() -> None:
     ("extra", "message"),
     [
         (
-            ("++case.refinement.hi=[24, 16]",),
+            ("++refinement.hi=[24, 16]",),
             "slab that spans every axis but one",
         ),
         (
-            ("++case.refinement={lo: [8, 8], hi: [24, 24], ratio: 2}",),
+            ("++refinement={lo: [8, 8], hi: [24, 24], ratio: 2}",),
             "slab that spans every axis but one",
         ),
-        (("++case.refinement.ratio=1",), "at least 2"),
-        (("++case.refinement.hi=[24, 40]",), "beyond"),
+        (("++refinement.ratio=1",), "at least 2"),
+        (("++refinement.hi=[24, 40]",), "beyond"),
         (("++domain_decomposition.enabled=true",), "domain_decomposition"),
     ],
     ids=[
@@ -181,10 +181,10 @@ def test_a_coarse_time_step_the_run_does_not_state_is_refused() -> None:
 
 
 LATTICE_RUN = (
-    "++case.discretization.spatial={grid: [16, 16], resolution: 1.0}",
-    "++case.discretization.temporal={grid: 20, resolution: 1.0}",
-    "++case.physics.parameters.reynolds=100.0",
-    "++case.refinement={lo: [4, 0], hi: [12, 16], ratio: 2}",
+    "++discretization.spatial={grid: [16, 16], resolution: 1.0}",
+    "++discretization.temporal={grid: 20, resolution: 1.0}",
+    "++physics.parameters.reynolds=100.0",
+    "++refinement={lo: [4, 0], hi: [12, 16], ratio: 2}",
 )
 
 
@@ -396,9 +396,9 @@ def test_a_physical_time_step_is_a_ratio_th_of_the_coarse_one() -> None:
 def test_a_patch_across_an_axis_the_coarse_level_does_not_wrap_is_refused() -> None:
     with pytest.raises(ValueError, match="does not wrap"):
         refined(
-            "~case.boundary_conditions.Periodic",
-            "++case.boundary_conditions.x={low: {type: neuman}, high: {type: neuman}}",
-            "++case.boundary_conditions.y={low: {type: neuman}, high: {type: neuman}}",
+            "~boundary_conditions.Periodic",
+            "++boundary_conditions.x={low: {type: neuman}, high: {type: neuman}}",
+            "++boundary_conditions.y={low: {type: neuman}, high: {type: neuman}}",
         )
 
 

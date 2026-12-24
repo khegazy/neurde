@@ -38,8 +38,8 @@ EPS = 0.5
 def walls_in_x(*faces: str) -> tuple[str, ...]:
     low, high = faces
     return (
-        "~case.boundary_conditions",
-        f"++case.boundary_conditions={{x: {{low: {low}, high: {high}}}, "
+        "~boundary_conditions",
+        f"++boundary_conditions={{x: {{low: {low}, high: {high}}}, "
         "Periodic: {axes: [y]}}",
     )
 
@@ -200,10 +200,10 @@ def test_a_darcy_flux_stated_at_the_inlet_is_the_flux_through_the_medium(
     solver, run_cfg = medium_run(
         tmp_path,
         field,
-        "++case.physics.forcing_term={type: darcy_forchheimer, "
+        "++physics.forcing_term={type: darcy_forchheimer, "
         f"grain_diameter: {grain}, forchheimer: false, force: [0.0, 0.0]}}",
-        "++case.physics.parameters.mach=0.02",
-        "++case.physics.parameters.reynolds=10",
+        "++physics.parameters.mach=0.02",
+        "++physics.parameters.reynolds=10",
         *walls_in_x(f"{{type: inlet, mass: free, velocity: {flux}}}", "{type: neuman}"),
         horizon=horizon,
     )

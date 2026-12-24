@@ -1,3 +1,4 @@
+# @package _global_
 # Matched link-wall baseline for ibm/cylinder_stationary.
 #
 # Same grid, freestream Ma/Re, BCs, and cylinder size — only enforcement

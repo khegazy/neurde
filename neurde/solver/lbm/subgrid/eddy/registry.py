@@ -27,7 +27,7 @@ def register_eddy_closure[TEddyClosure: type[BaseEddyClosure]](
     The returned decorator raises a ``TypeError`` when the class is not a
     :class:`BaseEddyClosure`, and a ``ValueError`` when a different class is already
     registered under *name*. It accepts a second registration of the same class. A case
-    names the closure by *name* as the ``type`` of ``case.subgrid.eddy``.
+    names the closure by *name* as the ``type`` of ``subgrid.eddy``.
 
     Args:
         name: The registry key, the ``type`` of the configuration.

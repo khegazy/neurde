@@ -29,13 +29,13 @@ def reynolds_length(run_cfg: NeurdeRunConfig) -> float | None:
 
 
 COARSE = (
-    "++case.units.system=SI",
-    "++case.units.characteristic_scales.density=1.2",
-    "++case.units.characteristic_scales.temperature=300.0",
-    "collision@case.collision=bgk/bgk",
-    "++case.physics.parameters.reynolds=100.0",
-    f"++case.discretization.spatial={{grid: [{BOX}, {BOX}], resolution: {CELL}}}",
-    "++case.discretization.temporal={grid: 30, resolution: 0.002}",
+    "++units.system=SI",
+    "++units.characteristic_scales.density=1.2",
+    "++units.characteristic_scales.temperature=300.0",
+    "collision=bgk/bgk",
+    "++physics.parameters.reynolds=100.0",
+    f"++discretization.spatial={{grid: [{BOX}, {BOX}], resolution: {CELL}}}",
+    "++discretization.temporal={grid: 30, resolution: 0.002}",
 )
 """The coarse box, with no Reynolds length stated."""
 
@@ -52,9 +52,7 @@ def test_the_fine_run_is_the_coarse_one_on_the_padded_patch() -> None:
 
 
 def test_a_reynolds_length_the_case_states_is_kept() -> None:
-    coarse = compose_case(
-        CASE, (*COARSE, "++case.physics.parameters.reference.length=0.1")
-    )
+    coarse = compose_case(CASE, (*COARSE, "++physics.parameters.reference.length=0.1"))
 
     fine = refined_run(coarse, PATCH, counted_in_cells=False)
 
@@ -73,7 +71,7 @@ def test_the_coarse_run_is_left_as_it_was() -> None:
 def test_the_fine_run_is_not_refined_itself() -> None:
     coarse = compose_case(
         CASE,
-        (*COARSE, "++case.refinement={lo: [8, 0], hi: [24, 32], ratio: 2}"),
+        (*COARSE, "++refinement={lo: [8, 0], hi: [24, 32], ratio: 2}"),
     )
 
     assert coarse.case.refinement is not None
@@ -92,9 +90,9 @@ def test_a_patch_of_another_dimension_is_refused() -> None:
 
 
 LATTICE = (
-    "++case.discretization.spatial={grid: [32, 32], resolution: 1.0}",
-    "++case.discretization.temporal={grid: 30, resolution: 1.0}",
-    "++case.physics.parameters.reynolds=100.0",
+    "++discretization.spatial={grid: [32, 32], resolution: 1.0}",
+    "++discretization.temporal={grid: 30, resolution: 1.0}",
+    "++physics.parameters.reynolds=100.0",
 )
 """The coarse box under ``units: lattice``: its numbers are the lattice's, a cell and a
 step are 1."""
@@ -117,9 +115,7 @@ def test_under_lattice_units_the_patch_is_counted_in_its_own_cells() -> None:
 def test_a_stated_reynolds_length_is_rescaled_to_the_patches_cells_under_lattice_units() -> (
     None
 ):
-    coarse = compose_case(
-        CASE, (*LATTICE, "++case.physics.parameters.reference.length=10")
-    )
+    coarse = compose_case(CASE, (*LATTICE, "++physics.parameters.reference.length=10"))
 
     assert (
         reynolds_length(refined_run(coarse, PATCH, counted_in_cells=True))
@@ -137,9 +133,9 @@ def test_a_physical_cell_is_not_counted_in_cells_even_in_a_lattice_run() -> None
     coarse = compose_case(
         CASE,
         (
-            "++case.discretization.spatial={grid: [32, 32], resolution: 2.0}",
-            "++case.discretization.temporal={grid: 30, resolution: 1.0}",
-            "++case.physics.parameters.reynolds=100.0",
+            "++discretization.spatial={grid: [32, 32], resolution: 2.0}",
+            "++discretization.temporal={grid: 30, resolution: 1.0}",
+            "++physics.parameters.reynolds=100.0",
         ),
     )
 

@@ -1,3 +1,4 @@
+# @package _global_
 # The MHD blast wave ([@Gardiner2005]), the strong-field test of the Athena code:
 # a disc of ten times the pressure in a gas at rest, in a uniform field at 45 degrees to the
 # axes, gamma = 5/3, periodic. The blast is round at first. The field holds the gas back

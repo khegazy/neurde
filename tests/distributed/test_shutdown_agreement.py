@@ -24,7 +24,7 @@ def test_a_shutdown_request_on_one_rank_stops_every_rank_at_the_same_step(
 ) -> None:
     written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         steps=40,
         io={"record_equilibria": True},

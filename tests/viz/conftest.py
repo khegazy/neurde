@@ -23,7 +23,7 @@ def sod_1d(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A one-dimensional Sod rollout (grid 64); the case has an analytic reference."""
     return written_rollout(
         "sod/lbm_1d",
-        "case.discretization.spatial.grid=[64]",
+        "discretization.spatial.grid=[64]",
         tmp_path=tmp_path_factory.mktemp("sod_1d"),
         steps=STEPS,
     )
@@ -34,7 +34,7 @@ def sod_strip(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A Sod rollout stored as a 32 x 4 strip that declares ``dimension: 1``."""
     return written_rollout(
         "sod/subsonic",
-        "case.discretization.spatial.grid=[32,4]",
+        "discretization.spatial.grid=[32,4]",
         tmp_path=tmp_path_factory.mktemp("sod_strip"),
         steps=STEPS,
     )
@@ -46,7 +46,7 @@ def lbm_2d(tmp_path_factory: pytest.TempPathFactory) -> Path:
     pressure."""
     return written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[6,4]",
+        "discretization.spatial.grid=[6,4]",
         tmp_path=tmp_path_factory.mktemp("lbm_2d"),
         steps=STEPS,
     )
@@ -58,7 +58,7 @@ def lbm_2d_thinned(tmp_path_factory: pytest.TempPathFactory) -> Path:
     and the other slots left at the fill value."""
     return written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[6,4]",
+        "discretization.spatial.grid=[6,4]",
         tmp_path=tmp_path_factory.mktemp("lbm_2d_thinned"),
         steps=10,
         io={"save_every_n": 4},
@@ -70,7 +70,7 @@ def swe_2d(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A 6 x 4 shallow-water rollout: ``height`` instead of density, no pressure."""
     return written_rollout(
         "testing/minimal_swe",
-        "case.discretization.spatial.grid=[6,4]",
+        "discretization.spatial.grid=[6,4]",
         tmp_path=tmp_path_factory.mktemp("swe_2d"),
         steps=STEPS,
     )
@@ -81,7 +81,7 @@ def mhd_2d(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A 6 x 4 MHD rollout: a ``magnetic_field`` beside density and velocity."""
     return written_rollout(
         "testing/minimal_mhd",
-        "case.discretization.spatial.grid=[6,4]",
+        "discretization.spatial.grid=[6,4]",
         tmp_path=tmp_path_factory.mktemp("mhd_2d"),
         steps=STEPS,
     )
@@ -93,7 +93,7 @@ def cylinder_2d(tmp_path_factory: pytest.TempPathFactory) -> Path:
     overlays (an inlet and an outlet)."""
     return written_rollout(
         "flow_around_objects/cylinder",
-        "case.discretization.spatial.grid=[20,10]",
+        "discretization.spatial.grid=[20,10]",
         tmp_path=tmp_path_factory.mktemp("cylinder_2d"),
         steps=2,
     )
@@ -107,11 +107,11 @@ def acoustic_2d(tmp_path_factory: pytest.TempPathFactory) -> Path:
     grid is overridden and the source is not."""
     return written_rollout(
         "acoustic/xia-homogeneous",
-        "case.discretization.spatial.grid=[450,450]",
-        "case.boundary_conditions.x.low.absorbing.width=30",
-        "case.boundary_conditions.x.high.absorbing.width=30",
-        "case.boundary_conditions.y.low.absorbing.width=30",
-        "case.boundary_conditions.y.high.absorbing.width=30",
+        "discretization.spatial.grid=[450,450]",
+        "boundary_conditions.x.low.absorbing.width=30",
+        "boundary_conditions.x.high.absorbing.width=30",
+        "boundary_conditions.y.low.absorbing.width=30",
+        "boundary_conditions.y.high.absorbing.width=30",
         tmp_path=tmp_path_factory.mktemp("acoustic_2d"),
         steps=20,
     )

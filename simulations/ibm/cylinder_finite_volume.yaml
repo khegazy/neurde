@@ -1,3 +1,4 @@
+# @package _global_
 # Freestream past a stationary IBM cylinder on the finite-volume solver (t_passive thermal).
 #
 # High-Ma freestream is the point of the finite-volume solver (LBM twin: ibm/cylinder_ma2 @ Ma=2).
@@ -11,13 +12,13 @@
 #
 # Run (short smoke):
 #   python -m neurde.apps.simulate case=ibm/cylinder_finite_volume \
-#     ++case.discretization.temporal.grid=80 launch.device=cuda
+#     ++discretization.temporal.grid=80 launch.device=cuda
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: inlet_neuman_2d
+  - override /io: finite_volume_hdf5
 
 id: cylinder_finite_volume
 group: ibm

@@ -31,7 +31,7 @@ BOX = "testing/finite_volume_2d_uniform"
 
 @pytest.mark.parametrize(
     "transport",
-    [(), ("~case.solver.transport", "++case.solver.transport={type: semi_lagrangian}")],
+    [(), ("~solver.transport", "++solver.transport={type: semi_lagrangian}")],
     ids=["face_flux", "semi_lagrangian"],
 )
 def test_a_uniform_energy_source_heats_the_box_and_every_step_is_accepted(
@@ -40,7 +40,7 @@ def test_a_uniform_energy_source_heats_the_box_and_every_step_is_accepted(
     run_cfg = compose_case(
         BOX,
         [
-            "case.discretization.spatial.grid=[12,12]",
+            "discretization.spatial.grid=[12,12]",
             *transport,
             *uniform_energy_forcing_overrides(),
         ],
@@ -63,8 +63,7 @@ def test_a_uniform_energy_source_heats_the_box_and_every_step_is_accepted(
 def test_resolve_force_centering_from_forcing_term() -> None:
     """The centering a case's ``forcing_term`` states is the one the solver resolves."""
     forcing = (
-        "+case.physics.forcing_term={type: linear, rate: 0.01, "
-        "force_centering: trapezoid}"
+        "+physics.forcing_term={type: linear, rate: 0.01, force_centering: trapezoid}"
     )
     solver = finite_volume_solver(
         fresh_solver_for("testing/finite_volume_raw_sod", forcing)
@@ -88,7 +87,7 @@ def test_force_centering_defaults_to_explicit() -> None:
 CASE = "testing/finite_volume_2d_uniform"
 
 
-GRID_6X6 = "case.discretization.spatial.grid=[6,6]"
+GRID_6X6 = "discretization.spatial.grid=[6,6]"
 
 
 RAW_SOD = "testing/finite_volume_raw_sod"
@@ -103,7 +102,7 @@ def test_build_forcing_law_none_without_config() -> None:
 
 
 def test_build_forcing_law_linear() -> None:
-    forcing = "+case.physics.forcing_term={type: linear, rate: 0.05}"
+    forcing = "+physics.forcing_term={type: linear, rate: 0.05}"
     solver = finite_volume_solver(fresh_solver_for(RAW_SOD, forcing))
     physics_config = compose_case(RAW_SOD, [forcing]).case.physics
 
@@ -119,7 +118,7 @@ def test_finite_volume_refuses_forcing_for_a_physics_with_no_gas_constant() -> N
     fluid has, and takes the force)."""
     run_cfg = compose_case(
         "testing/minimal_compressible_mhd_finite_volume",
-        ["+case.physics.forcing_term={type: linear, rate: 0.01}"],
+        ["+physics.forcing_term={type: linear, rate: 0.01}"],
     )
 
     with pytest.raises(NotImplementedError, match="needs the gas constant"):
@@ -132,7 +131,7 @@ def test_finite_volume_refuses_a_mass_source_and_a_quadrupole_stress_at_build() 
     run_cfg = compose_case(
         "testing/finite_volume_weakly_compressible_2d",
         [
-            "+case.physics.forcing_term={type: multipole_sources, sources: "
+            "+physics.forcing_term={type: multipole_sources, sources: "
             "[{type: monopole, position: [16, 16], amplitude: 0.0005, width: 3.0}]}"
         ],
     )
@@ -152,7 +151,7 @@ def _uniform_energy(**law: float | str) -> str:
     """The Hydra override that adds a ``uniform_energy`` forcing term with *law*'s
     settings."""
     settings = ", ".join(f"{key}: {value}" for key, value in law.items())
-    return f"+case.physics.forcing_term={{type: uniform_energy, {settings}}}"
+    return f"+physics.forcing_term={{type: uniform_energy, {settings}}}"
 
 
 def test_build_finite_volume_forcing_uniform_energy():

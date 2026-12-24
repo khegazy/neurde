@@ -40,20 +40,20 @@ EPS = 0.5
 HORIZON = 20.0
 BODY = {
     "link wall": (
-        "++case.obstacles=[{kind: Cylinder, enforcement: link_wall, control_id: body, "
+        "++obstacles=[{kind: Cylinder, enforcement: link_wall, control_id: body, "
         "center: [24.0, 24.0], radius: 6.0, wall: {type: solid_wall, "
         "momentum: stationary_noslip}}]"
     ),
     "immersed": (
-        "++case.obstacles=[{kind: Cylinder, enforcement: continuum_ibm, control_id: body, "
+        "++obstacles=[{kind: Cylinder, enforcement: continuum_ibm, control_id: body, "
         "center: [24.0, 24.0], radius: 6.0, ibm: {delta: peskin_4, "
         "interior: fluid, marker_spacing: 1.0}}]"
     ),
 }
 FLOW = (
-    "++case.physics.parameters.mach=0.05",
-    "++case.physics.parameters.reynolds=50",
-    "++case.physics.forcing_term={type: constant, force: [1e-3, 0.0]}",
+    "++physics.parameters.mach=0.05",
+    "++physics.parameters.reynolds=50",
+    "++physics.forcing_term={type: constant, force: [1e-3, 0.0]}",
 )
 X, Y = np.meshgrid(np.arange(N), np.arange(N), indexing="ij")
 OUTSIDE = (X - 23.5) ** 2 + (Y - 23.5) ** 2 > 8.0**2
@@ -65,16 +65,16 @@ def medium(tmp_path: Path, porosity: float | None) -> tuple[str, ...]:
     if porosity is None:
         return ()
     path = porosity_file(tmp_path / "porosity.h5", np.full((N, N), porosity))
-    return (f"++case.porous_medium={{path: {path}}}",)
+    return (f"++porous_medium={{path: {path}}}",)
 
 
 def finite_volume_flow(tmp_path: Path, body: str, porosity: float | None) -> np.ndarray:
     run_cfg = compose_case(
         "testing/finite_volume_weakly_compressible_2d",
         [
-            f"++case.discretization.spatial.grid=[{N},{N}]",
-            f"++case.discretization.spatial.length=[{N}.0,{N}.0]",
-            f"++case.discretization.temporal.grid={steps_for(HORIZON)}",
+            f"++discretization.spatial.grid=[{N},{N}]",
+            f"++discretization.spatial.length=[{N}.0,{N}.0]",
+            f"++discretization.temporal.grid={steps_for(HORIZON)}",
             *FLOW,
             body,
             *medium(tmp_path, porosity),
@@ -96,8 +96,8 @@ def lattice_flow(tmp_path: Path, body: str, porosity: float | None) -> np.ndarra
     run_cfg = compose_case(
         "doubly_periodic/shear_layer",
         [
-            f"case.discretization.spatial.grid=[{N},{N}]",
-            f"case.discretization.temporal.grid={int(HORIZON)}",
+            f"discretization.spatial.grid=[{N},{N}]",
+            f"discretization.temporal.grid={int(HORIZON)}",
             *FLOW,
             body,
             *medium(tmp_path, porosity),

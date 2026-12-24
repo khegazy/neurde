@@ -53,7 +53,7 @@ def recorder_for(
 
     The recorder reads *solver* itself; *io* is
     ``{key: value}`` of the ``io:`` block (``{"expandable_time_axis": True}``). Build the
-    solver on a small grid (``solver_for(case, "case.discretization.spatial.grid=[4,4]")``)
+    solver on a small grid (``solver_for(case, "discretization.spatial.grid=[4,4]")``)
     so the arrays it records stay small. A shared (`solver_for`) solver is only read.
     """
     recorder = ResultRecorder(solver.context, solver.logger)

@@ -36,9 +36,9 @@ BOX = 32
 def sweeping(cfl: float, *overrides: str) -> FiniteVolumeSolver:
     """The case on the semi-Lagrangian transport, with the CFL number *cfl*."""
     args = [
-        "~case.solver.transport",
-        f"case.solver.cfl={cfl}",
-        "++case.solver.transport={type: semi_lagrangian, reconstruction: mp5}",
+        "~solver.transport",
+        f"solver.cfl={cfl}",
+        "++solver.transport={type: semi_lagrangian, reconstruction: mp5}",
         *overrides,
     ]
     return finite_volume_solver(build_finite_volume(compose_case(CASE, args)))
@@ -153,11 +153,11 @@ def test_a_sweep_of_several_cells_is_refused_where_the_read_does_not_do_it_yet()
     with pytest.raises(ValueError, match="K3 limiter"):
         sweeping(
             1.5,
-            "++case.solver.transport.limiter=k3_tvd",
-            "++case.solver.transport.reconstruction=parabolic3",
+            "++solver.transport.limiter=k3_tvd",
+            "++solver.transport.reconstruction=parabolic3",
         )
     with pytest.raises(ValueError, match="tanh step"):
-        sweeping(1.5, "++case.solver.transport.reconstruction=teno5thinc")
+        sweeping(1.5, "++solver.transport.reconstruction=teno5thinc")
 
 
 def shear_amplitude(

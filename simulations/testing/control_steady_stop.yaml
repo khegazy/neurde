@@ -1,3 +1,4 @@
+# @package _global_
 # Density pulse + absorbing sponges; stop when bulk observable Δ stays small.
 #
 # Demonstrates runtime_control alarms/signals: relative L2 density change

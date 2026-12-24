@@ -122,8 +122,8 @@ def _rollout(density: torch.Tensor, velocity: torch.Tensor) -> dict[str, torch.T
     """The weakly compressible physics rolled out from macroscopic fields."""
     solver = fresh_solver_for(
         CASE_TGV_RE50K,
-        f"++case.discretization.spatial.grid=[{N},{N}]",
-        f"++case.discretization.temporal.grid={SYMMETRY_STEPS}",
+        f"++discretization.spatial.grid=[{N},{N}]",
+        f"++discretization.temporal.grid={SYMMETRY_STEPS}",
     )
     temperature = torch.full_like(
         density, kinetic_solver_of(solver).lattice.reference_temperature

@@ -24,7 +24,7 @@ ONLY_UNBRIDGED=1 python scripts/finite_volume_probes/face_pc.py strong_shock/def
 ```
 
 The refused trials of `run_case.py` carry the failed cell only because it composes the
-case with `case.solver.stabilizer_telemetry=true`.
+case with `solver.stabilizer_telemetry=true`.
 
 To write a new probe, subclass `run_case.PassiveObserver`, override the hooks it reads,
 and call `run_case.main(observer_factory)` with a factory `(solver, logger) -> observer`

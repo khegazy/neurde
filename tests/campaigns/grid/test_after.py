@@ -12,8 +12,8 @@ from neurde.campaigns.grid.manifest import GridManifest, point_id
 from neurde.campaigns.grid.plan import plan_pipeline
 from neurde.campaigns.grid.schema import PipelineConfig
 
-N = "case.discretization.temporal.grid"
-SEED = "collision@case.collision"
+N = "discretization.temporal.grid"
+SEED = "collision"
 
 
 def _planned(tmp_path: Path, stages: list[dict[str, Any]]) -> dict[str, GridManifest]:

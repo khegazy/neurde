@@ -40,11 +40,11 @@ def box(body: str, *extra: str, steps: int = 10, case: str = "poiseuille/channel
     run_cfg = compose_case(
         case,
         [
-            f"case.discretization.temporal.grid={steps}",
-            "~case.boundary_conditions",
-            "++case.boundary_conditions={Periodic: {axes: [x, y]}}",
-            "~case.physics.forcing_term",
-            f"+case.physics.forcing_term={body}",
+            f"discretization.temporal.grid={steps}",
+            "~boundary_conditions",
+            "++boundary_conditions={Periodic: {axes: [x, y]}}",
+            "~physics.forcing_term",
+            f"+physics.forcing_term={body}",
             *extra,
         ],
     )
@@ -79,7 +79,7 @@ def test_a_sum_is_the_exact_trapezoid_of_its_terms_slopes_added() -> None:
     so the iteration matters).
     """
     eps, force = 0.5, 0.2
-    medium = f"++case.porous_medium={{value: {eps}}}"
+    medium = f"++porous_medium={{value: {eps}}}"
 
     alone = velocity(darcy(3.0, force=force), medium, steps=6)
     summed = velocity(sum_of(darcy(3.0), constant(eps * force)), medium, steps=6)
@@ -92,7 +92,7 @@ def test_the_slopes_of_two_drags_add() -> None:
     of 4 and 3 cells are a medium of ``1 / sqrt(1/16 + 1/9) = 2.4`` cells. Read in the first
     steps, at rates of a step: a steady flow balances the force whatever the response."""
     eps, force = 0.5, 0.02
-    medium = f"++case.porous_medium={{value: {eps}}}"
+    medium = f"++porous_medium={{value: {eps}}}"
     drive = darcy(4.0, force=force, forchheimer=False)
     other = darcy(3.0, forchheimer=False)
 
@@ -111,7 +111,7 @@ def test_a_stateful_term_keeps_the_carry_it_would_alone() -> None:
         "variance: 1.0e-11, maximum_mode: 2.0}"
     )
     case = "testing/minimal_random_modes"
-    grid = "case.discretization.spatial.grid=[16,16]"
+    grid = "discretization.spatial.grid=[16,16]"
     solver, run_cfg, discretization = box(modes, grid, steps=5, case=case)
     rollout_from_case_initialize(solver, run_cfg, discretization, steps=5)
     alone = lbm_solver(solver).forcing_term
@@ -230,7 +230,7 @@ def test_a_finite_volume_step_takes_a_sum_of_laws_and_solves_the_half_step_of_a_
     run_cfg = compose_case(
         finite_volume,
         [
-            "++case.physics.forcing_term="
+            "++physics.forcing_term="
             + sum_of(constant(1e-5), "{type: linear, rate: 1e-4}"),
         ],
     )
@@ -240,8 +240,8 @@ def test_a_finite_volume_step_takes_a_sum_of_laws_and_solves_the_half_step_of_a_
     run_cfg = compose_case(
         finite_volume,
         [
-            "++case.physics.forcing_term=" + sum_of(constant(1e-5), darcy(8.0)),
-            "++case.porous_medium={value: 0.5}",
+            "++physics.forcing_term=" + sum_of(constant(1e-5), darcy(8.0)),
+            "++porous_medium={value: 0.5}",
         ],
     )
     solver, _ = build_solver(run_cfg)

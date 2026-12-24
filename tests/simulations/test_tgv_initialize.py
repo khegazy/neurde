@@ -25,8 +25,8 @@ def test_3d_tgv_initialize(case: str) -> None:
     run_cfg = compose_case(
         case,
         [
-            "case.discretization.spatial.grid=[8,8,8]",
-            "case.discretization.temporal.grid=10",
+            "discretization.spatial.grid=[8,8,8]",
+            "discretization.temporal.grid=10",
         ],
     )
     solver, discretization = build_solver(run_cfg)
@@ -47,7 +47,7 @@ def test_the_3d_case_has_the_reynolds_number_of_the_benchmark(cells: int) -> Non
     """Brachet's Re is ``U (N / 2 pi) / nu``, on the box over 2 pi, at every grid."""
     run_cfg = compose_case(
         "taylor_green_vortex/Re-1600_Ma-1en1_3d",
-        [f"case.discretization.spatial.grid=[{cells},{cells},{cells}]"],
+        [f"discretization.spatial.grid=[{cells},{cells},{cells}]"],
     )
     solver, _ = build_solver(run_cfg)
     kinetic = kinetic_solver_of(solver)

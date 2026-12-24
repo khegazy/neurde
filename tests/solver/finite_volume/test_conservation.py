@@ -28,8 +28,8 @@ from tests.support.solvers import fresh_solver_for
 
 CASE = "testing/finite_volume_2d_uniform"
 BOX = (
-    "++case.discretization.spatial.grid=[32,32]",
-    "++case.discretization.spatial.resolution=0.03125",
+    "++discretization.spatial.grid=[32,32]",
+    "++discretization.spatial.resolution=0.03125",
 )
 GAMMA = 1.4
 STEPS = 100
@@ -37,24 +37,24 @@ SCHEMES = [
     pytest.param((), id="first-order"),
     pytest.param(
         (
-            "case.solver.transport.reconstruction.muscl=true",
-            "++case.solver.transport.reconstruction.scheme=teno5",
+            "solver.transport.reconstruction.muscl=true",
+            "++solver.transport.reconstruction.scheme=teno5",
         ),
         id="teno5",
         marks=pytest.mark.slow,
     ),
     pytest.param(
         (
-            "case.solver.transport.reconstruction.muscl=true",
-            "++case.solver.transport.reconstruction.scheme=mp5",
+            "solver.transport.reconstruction.muscl=true",
+            "++solver.transport.reconstruction.scheme=mp5",
         ),
         id="mp5",
         marks=pytest.mark.slow,
     ),
     pytest.param(
         (
-            "case.solver.transport.reconstruction.muscl=true",
-            "++case.solver.transport.reconstruction.scheme=teno6thinc",
+            "solver.transport.reconstruction.muscl=true",
+            "++solver.transport.reconstruction.scheme=teno6thinc",
         ),
         id="teno6thinc",
         marks=pytest.mark.slow,
@@ -118,7 +118,7 @@ def test_the_energy_and_mass_of_a_periodic_box_drift_by_no_more_than_roundoff(
 def test_a_finite_volume_run_that_states_a_conservation_block_is_monitored() -> None:
     """The rollout every kinetic family shares attaches the monitor the case asks for: a
     periodic box holds its mass to rounding, and the run says by how much."""
-    overrides = (*BOX, "+conservation_monitor@case.conservation_monitor=closed")
+    overrides = (*BOX, "+conservation_monitor=closed")
     run_cfg = compose_case(CASE, list(overrides))
     solver = fresh_solver_for(CASE, *overrides)
     with torch.no_grad():

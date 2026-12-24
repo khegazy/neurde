@@ -1,3 +1,4 @@
+# @package _global_
 # [@Klass2024, Sec. 4.3] — oblique planar temperature wave.
 #
 # WARNING: Dual-pop D2Q9 F+G port of a single-pop multi-speed paper case —
@@ -8,14 +9,14 @@
 # multi-speed; here T0=0.2, A=0.02 (same A/T0) for D2Q9+Levermore.
 # Periodic y; CharacteristicOutflow on x. Reflection coefficient R_Z =
 # I_Z(t₂)/I_Z(t₁) along y = Ly/2 (measure offline from rollout).
-# Override angle: ++case.initial_conditions.angular_wave.angle_deg=25
+# Override angle: ++initial_conditions.angular_wave.angle_deg=25
 #
 # Ref: [@Klass2024]
 #
 # Run:
 #   python -m neurde.apps.simulate case=lodi/angular_wave
 #   python -m neurde.apps.simulate case=lodi/angular_wave \
-#     case.initial_conditions.angular_wave.angle_deg=25
+#     initial_conditions.angular_wave.angle_deg=25
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise

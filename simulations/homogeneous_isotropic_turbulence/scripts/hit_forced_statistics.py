@@ -142,51 +142,49 @@ def build(
     overrides = [
         "case=homogeneous_isotropic_turbulence/Re-50k_Ma-1en1_3d",
         "task=simulate",
-        f"case.discretization.spatial.grid=[{n},{n},{n}]",
-        f"case.discretization.temporal.grid={args.steps}",
-        f"case.physics.parameters.reynolds={args.reynolds}",
-        f"case.physics.parameters.mach={args.mach}",
-        "++case.equilibrium_closure.F=polynomial",
+        f"discretization.spatial.grid=[{n},{n},{n}]",
+        f"discretization.temporal.grid={args.steps}",
+        f"physics.parameters.reynolds={args.reynolds}",
+        f"physics.parameters.mach={args.mach}",
+        "++equilibrium_closure.F=polynomial",
     ]
     if args.collision == "bgk":
-        overrides += ["collision@case.collision=bgk/bgk"]
+        overrides += ["collision=bgk/bgk"]
     if args.forcing == "linear":
         overrides += [
-            "+case.physics.forcing_term.type=linear",
-            f"+case.physics.forcing_term.rate={args.rate}",
-            f"+case.physics.forcing_term.solenoidal={str(args.solenoidal).lower()}",
+            "+physics.forcing_term.type=linear",
+            f"+physics.forcing_term.rate={args.rate}",
+            f"+physics.forcing_term.solenoidal={str(args.solenoidal).lower()}",
         ]
         if args.rate_policy != "constant":
-            overrides.append(
-                f"+case.physics.forcing_term.rate_policy={args.rate_policy}"
-            )
+            overrides.append(f"+physics.forcing_term.rate_policy={args.rate_policy}")
             if args.target_kinetic_energy is not None:
                 overrides.append(
-                    "+case.physics.forcing_term.target_kinetic_energy="
+                    "+physics.forcing_term.target_kinetic_energy="
                     f"{args.target_kinetic_energy}"
                 )
             elif args.target_u_rms is not None:
                 overrides.append(
-                    f"+case.physics.forcing_term.target_u_rms={args.target_u_rms}"
+                    f"+physics.forcing_term.target_u_rms={args.target_u_rms}"
                 )
             else:
                 overrides.append(
-                    f"+case.physics.forcing_term.target_u_rms={args.mach / 3.0}"
+                    f"+physics.forcing_term.target_u_rms={args.mach / 3.0}"
                 )
             if args.rate_policy in {"bassenne", "component_bassenne"}:
                 if args.gain is not None:
-                    overrides.append(f"+case.physics.forcing_term.gain={args.gain}")
+                    overrides.append(f"+physics.forcing_term.gain={args.gain}")
                 if args.integral_time is not None:
                     overrides.append(
-                        f"+case.physics.forcing_term.integral_time={args.integral_time}"
+                        f"+physics.forcing_term.integral_time={args.integral_time}"
                     )
     elif args.forcing == "random_modes":
         overrides += [
-            "+case.physics.forcing_term.type=random_modes",
-            f"+case.physics.forcing_term.seed={args.seed}",
-            f"+case.physics.forcing_term.correlation_time={args.correlation_time}",
-            f"+case.physics.forcing_term.variance={args.variance}",
-            f"+case.physics.forcing_term.maximum_mode={args.maximum_mode}",
+            "+physics.forcing_term.type=random_modes",
+            f"+physics.forcing_term.seed={args.seed}",
+            f"+physics.forcing_term.correlation_time={args.correlation_time}",
+            f"+physics.forcing_term.variance={args.variance}",
+            f"+physics.forcing_term.maximum_mode={args.maximum_mode}",
         ]
     run_cfg = compose_run_config(overrides)
     disc = run_cfg.case.discretization

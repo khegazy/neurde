@@ -19,7 +19,7 @@ from tests.support.cases import compose_case
 
 COMPRESSIBLE = "testing/minimal_compressible"
 """A case of two populations, F and G, whose collision is entropic with ``piecewise``."""
-BGK = "collision@case.collision=bgk/bgk"
+BGK = "collision=bgk/bgk"
 FORCED_HIT = "homogeneous_isotropic_turbulence/Re-1k_Ma-1en1_linear_forced_3d"
 
 
@@ -101,9 +101,9 @@ def test_a_learned_mass_population_beside_a_case_collision_with_a_method_is_refu
                 BGK,
                 "model=corbetta",
                 "model.collision.populations=[F]",
-                "+subgrid/eddy@case.subgrid.eddy=smagorinsky",
+                "+subgrid/eddy@subgrid.eddy=smagorinsky",
             ],
-            "case.subgrid.eddy adds to the relaxation time",
+            "subgrid.eddy adds to the relaxation time",
             id="a subgrid closure",
         ),
         pytest.param(

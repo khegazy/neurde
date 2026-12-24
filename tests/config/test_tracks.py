@@ -39,7 +39,7 @@ from tests.support.cases import compose_case
 from tests.support.solvers import fresh_solver_for
 
 PULSE = "testing/control_forcing_pulse"
-PULSE_TRACK = "case.runtime_control.tracks.rate_pulse"
+PULSE_TRACK = "runtime_control.tracks.rate_pulse"
 
 TOLERANCE = 1e-9
 
@@ -361,9 +361,9 @@ def test_a_library_only_control_block_hashes_without_any_function_fingerprint() 
 def test_two_spellings_of_one_track_are_one_identity() -> None:
     """`t1=8` and `t1=8.0` are the same schedule, so they name the same dataset."""
     as_int = compose_case(
-        "testing/control_inlet_ramp", ("case.runtime_control.tracks.inlet_ramp.t1=8",)
+        "testing/control_inlet_ramp", ("runtime_control.tracks.inlet_ramp.t1=8",)
     )
     as_float = compose_case(
-        "testing/control_inlet_ramp", ("case.runtime_control.tracks.inlet_ramp.t1=8.0",)
+        "testing/control_inlet_ramp", ("runtime_control.tracks.inlet_ramp.t1=8.0",)
     )
     assert Identity.from_run(as_int).key == Identity.from_run(as_float).key

@@ -1,3 +1,4 @@
+# @package _global_
 # The finite-volume solver Sedov blast — 1D historical capability baseline (upstream/main style).
 # Uniform ρ=1 + cell-averaged center pressure spike (half of the peak of [@Kallikounis2022, Eq. 60]).
 # Face T average: sqrt (legacy 1D hardcode via
@@ -9,8 +10,8 @@ defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: open_ends
+  - override /io: finite_volume_hdf5
 
 id: default
 group: sedov

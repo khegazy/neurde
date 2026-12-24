@@ -100,9 +100,9 @@ def test_viscous_cbc_holds_a_uniform_rest_state_on_the_cases_transport() -> None
     grid = (16, 12)
     solver = fresh_solver_for(
         "lodi/angular_wave",
-        "case.boundary_conditions.x.low.rhs=cbc",
-        "case.boundary_conditions.x.high.rhs=cbc",
-        f"case.discretization.spatial.grid={list(grid)}".replace(" ", ""),
+        "boundary_conditions.x.low.rhs=cbc",
+        "boundary_conditions.x.high.rhs=cbc",
+        f"discretization.spatial.grid={list(grid)}".replace(" ", ""),
     )
     fields = uniform_lbm_fields(solver, density=1.0, temperature=0.2)
 
@@ -117,7 +117,7 @@ def test_viscous_cbc_holds_a_uniform_rest_state_on_the_cases_transport() -> None
     )
 
 
-_RELAX_GRID = "case.discretization.spatial.grid=[16,12]"
+_RELAX_GRID = "discretization.spatial.grid=[16,12]"
 
 
 def test_relax_cbc_holds_a_state_at_the_reference_pressure_and_moves_one_off_it() -> (

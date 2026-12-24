@@ -156,29 +156,27 @@ class CaseConfig(BaseModel):
             return self
         if self.obstacles:
             raise ValueError(
-                "case.refinement is not supported with obstacles: the patch has no "
+                "refinement is not supported with obstacles: the patch has no "
                 "treatment of a wall or an immersed obstacle"
             )
         if self.porous_medium is not None:
             raise ValueError(
-                "case.refinement is not supported with a porous medium: the patch has "
+                "refinement is not supported with a porous medium: the patch has "
                 "no porosity"
             )
         if self.physics.forcing_term is not None:
             raise ValueError(
-                "case.refinement is not supported with a forcing term: the patch's "
+                "refinement is not supported with a forcing term: the patch's "
                 "sources are not exchanged with the coarse level"
             )
         grid = self.discretization.spatial.grid
         if grid is None:
             raise ValueError(
-                "case.refinement needs the coarse grid stated: "
-                "discretization.spatial.grid"
+                "refinement needs the coarse grid stated: discretization.spatial.grid"
             )
         if len(refinement.lo) != len(grid):
             raise ValueError(
-                f"case.refinement has {len(refinement.lo)} dimensions, "
-                f"the grid {len(grid)}"
+                f"refinement has {len(refinement.lo)} dimensions, the grid {len(grid)}"
             )
         return self
 
@@ -238,3 +236,7 @@ class CaseConfig(BaseModel):
             f"grid and resolution; case {self.id!r} gives grid={spatial.grid}, "
             f"resolution={spatial.resolution}"
         )
+
+
+SIMULATION_KEYS = frozenset(CaseConfig.model_fields) | {"sampling", "forecast"}
+"""The root keys of a composed config that describe the simulation."""

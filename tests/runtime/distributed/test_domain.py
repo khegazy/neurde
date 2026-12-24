@@ -227,8 +227,8 @@ def test_the_plus_and_minus_stencils_reach_into_opposite_halo_bands(
         pytest.param(
             "homogeneous_isotropic_turbulence/Re-50k_Ma-1en1",
             (
-                "++case.equilibrium_closure.F=polynomial",
-                "collision@case.collision=bgk/bgk",
+                "++equilibrium_closure.F=polynomial",
+                "collision=bgk/bgk",
             ),
             (8, 8),
             [(2, 1), (1, 2), (2, 2)],
@@ -236,7 +236,7 @@ def test_the_plus_and_minus_stencils_reach_into_opposite_halo_bands(
         ),
         pytest.param(
             "mhd/orszag_tang_vortex_test",
-            ("case.physics.parameters.prandtl_m=2.0",),
+            ("physics.parameters.prandtl_m=2.0",),
             (8, 8),
             [(2, 1), (1, 2), (2, 2)],
             id="mhd",
@@ -257,8 +257,8 @@ def test_the_derived_scales_do_not_depend_on_how_the_grid_is_cut(
     and the decomposed run would not solve the configured physics.
     """
     grid = (
-        f"case.discretization.spatial.grid={list(global_grid)}",
-        "case.discretization.temporal.grid=2",
+        f"discretization.spatial.grid={list(global_grid)}",
+        "discretization.temporal.grid=2",
     )
     reference = fresh_solver_for(case, *grid, *overrides)
     assert kinetic_solver_of(reference).convection_time_ref is not None

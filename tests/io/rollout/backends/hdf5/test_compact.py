@@ -18,7 +18,7 @@ def test_compacting_a_trimmed_rollout_shrinks_the_file_and_keeps_its_shapes(
     """Reserve many slots, use few, trim: only the compaction gives the space back."""
     path = written_rollout(
         "sod/default",
-        "case.discretization.spatial.grid=[64]",
+        "discretization.spatial.grid=[64]",
         tmp_path=tmp_path,
         steps=4,
         io={"trim_unused_time_slots": False, "compact_after_trim": False},

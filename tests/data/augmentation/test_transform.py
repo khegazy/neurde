@@ -59,14 +59,14 @@ def test_a_disabled_operation_is_not_sampled() -> None:
     [
         pytest.param(
             (
-                "++case.physics.forcing_term.type=constant",
-                "++case.physics.forcing_term.force=[1e-5,0.0]",
+                "++physics.forcing_term.type=constant",
+                "++physics.forcing_term.force=[1e-5,0.0]",
             ),
             AllowedOperations(flip=(), translate=(0, 1), exchange=()),
             id="a body force picks a direction",
         ),
         pytest.param(
-            ("++case.lattice.shifts=[0.1,0.0]",),
+            ("++lattice.shifts=[0.1,0.0]",),
             AllowedOperations(flip=(), translate=(0, 1), exchange=()),
             id="a shifted lattice is not mirror symmetric",
         ),

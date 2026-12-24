@@ -36,8 +36,8 @@ from tests.support.rollout_files import (
 )
 from tests.support.solvers import fresh_solver_for
 
-FINITE_VOLUME_PATCH = "++case.refinement={lo: [8, 8], hi: [24, 24], ratio: 2}"
-FINITE_VOLUME_RUN = (FINITE_VOLUME_PATCH, "++case.discretization.temporal.length=1.0")
+FINITE_VOLUME_PATCH = "++refinement={lo: [8, 8], hi: [24, 24], ratio: 2}"
+FINITE_VOLUME_RUN = (FINITE_VOLUME_PATCH, "++discretization.temporal.length=1.0")
 FINITE_VOLUME_STEPS = 60
 STEPS = 30  # the length `RUN` states
 

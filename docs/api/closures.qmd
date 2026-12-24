@@ -104,7 +104,7 @@ type validates a mapping through the registry of its union and keeps the model t
 
 | Name            | What it is for                                                                                                                                      |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ClosureConfig` | The type of a `closure:` block: the model that its `type` selects among `CLOSURE_CONFIGS`. `case.equilibrium_closure` uses it by label.    |
+| `ClosureConfig` | The type of a `closure:` block: the model that its `type` selects among `CLOSURE_CONFIGS`. `equilibrium_closure` uses it by label.    |
 | `MethodConfig`  | The type of the `method:` block of a learned closure: the model that its `type` selects among `METHOD_CONFIGS`. `LearnedClosure` uses it. |
 
 ### Registries and decorators

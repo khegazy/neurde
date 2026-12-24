@@ -74,14 +74,14 @@ def periodic_solver(
     run_cfg = compose_case(
         CASE_SOD_SUBSONIC,
         [
-            f"collision@case.collision={collision}",
+            f"collision={collision}",
             # The case's body sets the bands of the piecewise method.
             *(
                 ()
                 if collision == "entropic/numeric/piecewise"
-                else ("~case.collision.scales",)
+                else ("~collision.scales",)
             ),
-            f"++case.equilibrium_closure.G={energy_closure}",
+            f"++equilibrium_closure.G={energy_closure}",
         ],
     )
     apply_periodic_box(run_cfg, (N_X, N_Y), steps=steps)
@@ -459,8 +459,8 @@ def test_the_heat_flux_correction_adds_no_energy_on_a_shifted_lattice() -> None:
     run_cfg = compose_case(
         CASE_SOD_SUBSONIC,
         [
-            "collision@case.collision=bgk/bgk",
-            "~case.collision.scales",
+            "collision=bgk/bgk",
+            "~collision.scales",
         ],
     )
     apply_periodic_box(run_cfg, (N_X, N_Y), steps=2)

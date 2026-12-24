@@ -4,6 +4,6 @@
 # grid-scale noise. Not Galilean invariant: see recursive_regularized for a flow with a
 # velocity of more than a few tenths of the speed of sound.
 #
-# Selected via: collision@case.collision=mrt/regularized
+# Selected via: collision=mrt/regularized
 type: MRT
 basis: hermite

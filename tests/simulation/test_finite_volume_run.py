@@ -18,7 +18,7 @@ from neurde.simulation.run_from_config import generate_data_from_run_config
 from tests.support.cases import compose_case
 from tests.support.solvers import CPU
 
-GRID = "case.discretization.spatial.grid=[16]"
+GRID = "discretization.spatial.grid=[16]"
 
 
 def _process_config():

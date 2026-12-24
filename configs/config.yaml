@@ -3,7 +3,6 @@
 defaults:
   - task: ???
   - model: null # the learned closures and collision a task trains or deploys (models/<name>.yaml)
-  - case: ??? # case config (e.g. acoustic/mvp, doubly_periodic/Re-50k_..., flow_around_objects/cylinder)
   - domain_decomposition: decomp
   - distributed: single_process
   - io: hdf5_async
@@ -17,6 +16,9 @@ defaults:
   - augmentation: null # train-split symmetries; opt in with augmentation=geometric
   - surrogate: null
   - _self_
+  # A simulation file composes at the root and after the defaults above, so its
+  # io, runtime_logging and runtime_control go on top of theirs.
+  - case: ??? # case config (e.g. acoustic/mvp, doubly_periodic/Re-50k_..., flow_around_objects/cylinder)
 
 data_tier: null # null = full resolution; set to int for coarse-graining
 
@@ -36,8 +38,6 @@ precision:
   # The autocast dtype when amp_enabled: bf16 or fp16.
   amp_dtype: bf16
 
-case: {}
-
 check_yes: false
 check_synthetic: null # path: neurde.apps.check writes the synthetic validation panel there
 
@@ -48,7 +48,7 @@ hydra:
     - neurde-simulations://${oc.env:NEURDE_SIMULATIONS_DIR}
     - neurde-models://${oc.env:NEURDE_MODELS_DIR}
   run:
-    dir: outputs/${case.group}/${case.id}/${task.name}/job_${oc.env:STAMP,${now:%y%m%d_%H%M%S_%f}}
+    dir: outputs/${group}/${id}/${task.name}/job_${oc.env:STAMP,${now:%y%m%d_%H%M%S_%f}}
 
 # The cadence of the active loop: solver steps in a simulate or eval rollout, optimizer
 # steps in training (console and tracker metrics, validation, periodic checkpoints). 0 turns
@@ -60,7 +60,7 @@ runtime_logging:
   store_cell_maps: false
 
 # Optional tracks → bindings → consumers (runtime control spine).
-# Case YAML may override via case.runtime_control (merged at compose).
+# Case YAML may override via runtime_control (merged at compose).
 runtime_control:
   tracks: {}
   bindings: []

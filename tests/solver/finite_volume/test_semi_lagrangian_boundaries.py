@@ -156,7 +156,7 @@ def test_a_split_face_gives_each_part_of_it_its_own_ghost_cell() -> None:
     that carry a channel axis."""
     run_cfg = compose_case(
         "testing/finite_volume_2d_uniform",
-        ["~case.solver.transport", "++case.solver.transport={type: semi_lagrangian}"],
+        ["~solver.transport", "++solver.transport={type: semi_lagrangian}"],
     )
     solver = finite_volume_solver(build_finite_volume(run_cfg))
     cells = solver.context.grid.counts
@@ -261,7 +261,7 @@ def test_the_mass_of_an_open_box_changes_by_the_flow_through_its_end_faces() -> 
     of the same tube does not change at all.
     """
     cells = 16
-    overrides = [f"++case.discretization.spatial.grid=[{cells}]"]
+    overrides = [f"++discretization.spatial.grid=[{cells}]"]
 
     def tube(x: torch.Tensor) -> torch.Tensor:
         return torch.where(x < 0.5, 1.0, 0.125).to(x.dtype)
@@ -298,17 +298,14 @@ def test_the_mass_of_an_open_box_changes_by_the_flow_through_its_end_faces() -> 
     [
         (
             [
-                "++case.boundary_conditions.x.low.type=reflective",
-                "++case.boundary_conditions.x.high.type=reflective",
+                "++boundary_conditions.x.low.type=reflective",
+                "++boundary_conditions.x.high.type=reflective",
             ],
             0.0,
         ),
         ([], 0.3),
         (
-            [
-                "++case.boundary_conditions.x.low="
-                "{type: fixed_state, state: [1.0, 0.3, 1.0]}"
-            ],
+            ["++boundary_conditions.x.low={type: fixed_state, state: [1.0, 0.3, 1.0]}"],
             0.3,
         ),
     ],

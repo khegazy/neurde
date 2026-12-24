@@ -180,7 +180,7 @@ def medium_field(
     if missing:
         raise ValueError(
             f"the medium field reads the assets {missing}, which the case does not "
-            f"list under case.assets ({sorted(assets)})"
+            f"list under assets ({sorted(assets)})"
         )
     density = read_array(assets[density_asset]) * float(density_scale)
     sound_speed = read_array(assets[speed_asset]) * float(speed_scale)

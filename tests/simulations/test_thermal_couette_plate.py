@@ -72,7 +72,7 @@ def test_the_link_wall_couette_twin_gives_its_walls_the_same_speeds() -> None:
 
 
 # A halfway isothermal wall is bounce-back and holds no wall temperature.
-HALFWAY_TOP = "case.obstacles.1.wall.wall_temperature=null"
+HALFWAY_TOP = "obstacles.1.wall.wall_temperature=null"
 
 
 def _scaled_plates() -> list[str]:
@@ -81,7 +81,7 @@ def _scaled_plates() -> list[str]:
     return [
         *UNIT_VARIANTS["SI_scaled"],
         *(
-            f"case.obstacles.{index}.{key}={[c * SI_SCALED_CELL for c in corner]}"
+            f"obstacles.{index}.{key}={[c * SI_SCALED_CELL for c in corner]}"
             for index, corners in plates.items()
             for key, corner in zip(("low", "high"), corners, strict=True)
         ),

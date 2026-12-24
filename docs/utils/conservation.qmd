@@ -47,12 +47,12 @@ conservation_monitor:
 ```
 
 CLI (the same short group override as ``collision=``, which compose promotes onto
-``case.conservation_monitor``):
+``conservation_monitor``):
 
 ```bash
 python -m neurde.apps.simulate case=ibm/thermal_couette conservation_monitor=closed
 # equivalent explicit package form:
-#   conservation_monitor@case.conservation_monitor=closed
+#   conservation_monitor=closed
 ```
 
 `expect: closed` enforces mass drift against \(M_0\), which Neurde seeds after the initial-condition observables.
@@ -83,4 +83,4 @@ drift. The checks and the tolerances read only the drifts. The absolute values (
 - Schema: `neurde/config/components/conservation_monitor.py`.
 - Monitor: `neurde/simulation/conservation.py`.
 - `BaseSolver.forward` samples the monitor after an accepted step, next to `SimulationStatistics`.
-- Policy on `case.conservation_monitor` (compose promotes the root `conservation_monitor` group onto the case).
+- Policy on `conservation_monitor` (compose promotes the root `conservation_monitor` group onto the case).

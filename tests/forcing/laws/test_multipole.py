@@ -298,7 +298,7 @@ def test_a_binding_on_a_source_the_case_does_not_declare_is_refused_at_compose()
         compose_case(
             "testing/control_forcing_ramp",
             (
-                "++case.runtime_control.bindings="
+                "++runtime_control.bindings="
                 "[{target: forcing.params.sources.ghost.gain, track: rate_ramp}]",
             ),
         )

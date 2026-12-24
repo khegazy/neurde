@@ -57,9 +57,9 @@ def _convective() -> tuple[BaseSolver, Callable[..., Fields]]:
 def _characteristic() -> tuple[BaseSolver, Callable[..., Fields]]:
     solver = fresh_solver_for(
         "lodi/angular_wave",
-        "case.boundary_conditions.x.low.rhs=cbc",
-        "case.boundary_conditions.x.high.rhs=cbc",
-        f"case.discretization.spatial.grid={list(GRID)}".replace(" ", ""),
+        "boundary_conditions.x.low.rhs=cbc",
+        "boundary_conditions.x.high.rhs=cbc",
+        f"discretization.spatial.grid={list(GRID)}".replace(" ", ""),
     )
     return solver, boundary_of(solver, CharacteristicOutflow)
 
@@ -196,7 +196,7 @@ def test_each_face_is_given_its_planes_of_the_equilibrium_on_the_grid(
 ) -> None:
     """Several faces taken together are solved once and split back to the faces."""
     solver = fresh_solver_for(
-        "testing/minimal_compressible", "case.discretization.spatial.grid=[12,10]"
+        "testing/minimal_compressible", "discretization.spatial.grid=[12,10]"
     )
     solver = lbm_solver(solver)
     fields = varied_lattice_fields(GRID, seed=4)
@@ -232,7 +232,7 @@ def test_the_slab_of_a_face_has_two_planes_even_on_an_axis_of_one_cell(
     so the slab never has a single plane."""
     grid = (1, 10)
     solver = fresh_solver_for(
-        "testing/minimal_compressible", "case.discretization.spatial.grid=[1,10]"
+        "testing/minimal_compressible", "discretization.spatial.grid=[1,10]"
     )
     fields = varied_lattice_fields(grid, seed=4)
     faces = [DomainFaceRef.from_lbm(0, bnd, 2) for bnd in (0, 1)]
@@ -260,7 +260,7 @@ def test_a_closure_that_reads_neighbours_keeps_multipliers_only_when_it_sees_the
     """Seen as a window it is solved cold and keeps nothing; seen as the grid it leaves
     the multipliers of the faces' cells behind."""
     solver = fresh_solver_for(
-        "testing/minimal_compressible", "case.discretization.spatial.grid=[12,10]"
+        "testing/minimal_compressible", "discretization.spatial.grid=[12,10]"
     )
     solver = lbm_solver(solver)
     closure = solver.equilibria["G"]

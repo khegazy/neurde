@@ -243,7 +243,7 @@ def unitless_sod() -> NeurdeRunConfig:
     resolve it from."""
     run_cfg = compose_case(
         CASE_SOD_SUBSONIC,
-        ["case.units=none", "case.physics.parameters.R_specific=1.0"],
+        ["units=none", "physics.parameters.R_specific=1.0"],
     )
     set_spatial_grid(run_cfg.case.discretization, [8, 5])
     run_cfg.case.discretization.temporal.set_steps(2)

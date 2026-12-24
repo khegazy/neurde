@@ -1,3 +1,4 @@
+# @package _global_
 # [@Li2026, Sec. 5.3] — Neumann cavity (adapted, closed box).
 #
 # WARNING: Dual-pop D2Q9 F+G port — not paper scalar CD.

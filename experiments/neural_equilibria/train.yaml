@@ -142,7 +142,6 @@ io:
   save_results: true
   record_equilibria: true
   record_populations: true
-  record_cell_maps: false
   dd_stage_sync_debug: false
   use_fill_value: true
   async_writer: true

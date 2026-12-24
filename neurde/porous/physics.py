@@ -312,7 +312,7 @@ def porous_family(physics_class: type[BasePhysics[Any]]) -> type[BasePhysics[Any
             if issubclass(variant, capability)
         )
         raise ValueError(
-            f"case.porous_medium: {physics_class.__name__} has no porous variant. The volume-averaged "
+            f"porous_medium: {physics_class.__name__} has no porous variant. The volume-averaged "
             "equations need the pore variables, the pressure force and the pressure of the "
             f"fluid itself of the physics. The physics that have them for the {physics_class.solver_family} "
             f"step are {served}"

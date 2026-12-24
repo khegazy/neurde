@@ -198,10 +198,10 @@ def test_every_population_of_a_run_is_the_oracles_for_twenty_steps(
     run_cfg = compose_case(
         "testing/minimal",
         [
-            "~case.physics.forcing_term",
-            f"case.discretization.spatial.grid=[{cells},{cells}]",
-            f"case.discretization.temporal.grid={EXACT_STEPS}",
-            f"++case.physics.parameters.kinematic_viscosity={viscous_time_of(tau) * THETA_0!r}",
+            "~physics.forcing_term",
+            f"discretization.spatial.grid=[{cells},{cells}]",
+            f"discretization.temporal.grid={EXACT_STEPS}",
+            f"++physics.parameters.kinematic_viscosity={viscous_time_of(tau) * THETA_0!r}",
         ],
     )
     solver, _ = build_solver(run_cfg)

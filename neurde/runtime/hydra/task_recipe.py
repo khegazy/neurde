@@ -100,12 +100,12 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
     from neurde.physics_schemes.registry import get_populations
 
     label = _task_label(cfg)
-    solver_type = OmegaConf.select(cfg, "case.solver.type", default="lbm")
+    solver_type = OmegaConf.select(cfg, "solver.type", default="lbm")
     if solver_type == "finite_volume":
         return {}
     if solver_type == "surrogate":
-        dists = list(OmegaConf.select(cfg, "case.solver.model.dists") or [])
-        obstacles = list(OmegaConf.select(cfg, "case.solver.model.obstacles") or [])
+        dists = list(OmegaConf.select(cfg, "solver.model.dists") or [])
+        obstacles = list(OmegaConf.select(cfg, "solver.model.obstacles") or [])
         return {
             "conditions": [],
             "input_dists": dists,
@@ -116,7 +116,7 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
             "target_mesoscopic": [],
             **({"input_obstacles": obstacles} if obstacles else {}),
         }
-    populations = get_populations(cfg.case.physics.type, "lbm")
+    populations = get_populations(cfg.physics.type, "lbm")
     labels = [p.label for p in populations.populations]
     keys: dict[str, Any] = {
         "conditions": _conditions_read(cfg),
@@ -128,7 +128,7 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
         "target_mesoscopic": [],
     }
     if label in ("train_closure", "train_collision") and OmegaConf.select(
-        cfg, "case.obstacles"
+        cfg, "obstacles"
     ):
         keys["target_obstacles"] = ["fluid_mask"]
     if label in ("train_collision", "eval_collision"):
@@ -157,7 +157,7 @@ def derived_field_keys(cfg: DictConfig) -> dict[str, Any]:
         if unknown := [label for label in learned if label not in equilibrium]:
             raise ValueError(
                 f"the model learns closures for {unknown}, which the "
-                f"{cfg.case.physics.type!r} physics does not advect "
+                f"{cfg.physics.type!r} physics does not advect "
                 f"(populations {labels})"
             )
         keys["target_dists"] = [
@@ -215,8 +215,8 @@ def _teaches_the_scale(cfg: DictConfig) -> bool:
     model_type = OmegaConf.select(cfg, "model.collision.type")
     return (
         model_type is not None
-        and model_type == OmegaConf.select(cfg, "case.collision.type")
-        and OmegaConf.select(cfg, "case.collision.method") is not None
+        and model_type == OmegaConf.select(cfg, "collision.type")
+        and OmegaConf.select(cfg, "collision.method") is not None
     )
 
 
@@ -238,7 +238,7 @@ def _populations_read(cfg: DictConfig) -> set[str]:
     from neurde.config.components.model import ModelConfig
 
     collision = OmegaConf.select(cfg, "model.collision") or OmegaConf.select(
-        cfg, "case.collision"
+        cfg, "collision"
     )
     if collision is None:
         return set()
@@ -260,11 +260,11 @@ def _finish_synthetic_dataset(cfg: DictConfig) -> None:
     input populations when the draws are macroscopic.
     """
     plain = to_plain_dict(cfg.task.train.dataset)
-    profile = to_plain_dict(cfg.case.get("sampling") or {})
+    profile = to_plain_dict(cfg.get("sampling") or {})
     mode = plain.setdefault("generation_mode", profile.pop("generation_mode", None))
     plain["sampling"] = {**profile, **(plain.get("sampling") or {})}
     if not plain.get("spatial_shape"):
-        plain["spatial_shape"] = list(cfg.case.discretization.spatial.grid)
+        plain["spatial_shape"] = list(cfg.discretization.spatial.grid)
     if mode != "mesoscopic":
         plain["input_dists"] = []
     cfg.task.train.dataset = plain
@@ -283,8 +283,8 @@ def _run_facts(cfg: DictConfig) -> set[str]:
     Returns:
         The ``kind:value`` facts.
     """
-    facts = {f"physics:{cfg.case.physics.type}"}
-    facts |= {f"feature:{tag}" for tag in cfg.case.get("features") or ()}
+    facts = {f"physics:{cfg.physics.type}"}
+    facts |= {f"feature:{tag}" for tag in cfg.get("features") or ()}
     method = OmegaConf.select(cfg, "model.collision.method")
     if method:
         facts.add(f"method:{method}")
@@ -334,7 +334,7 @@ def _load_equilibrium_for_the_loss(cfg: DictConfig) -> None:
     )
     if not reads_equilibrium or not dataset.get("input_dists"):
         return
-    populations = get_populations(cfg.case.physics.type, "lbm")
+    populations = get_populations(cfg.physics.type, "lbm")
     equilibrium = populations.named(populations.mass_label).equilibrium
     if equilibrium not in dataset.input_dists:
         dataset.input_dists = [*dataset.input_dists, equilibrium]
@@ -368,8 +368,8 @@ def apply_task_recipe(cfg: DictConfig) -> None:
         elif task_name in EVAL_TASKS:
             fixed: dict[str, Any] = {"dataset": derived_field_keys(cfg)}
             # A collision rolls nothing out: it is scored on snapshots.
-            if cfg.case.get("forecast") and label != "eval_collision":
-                fixed["forecast"] = to_plain_dict(cfg.case.forecast)
+            if cfg.get("forecast") and label != "eval_collision":
+                fixed["forecast"] = to_plain_dict(cfg.forecast)
             body = to_plain_dict(OmegaConf.merge(fixed, cfg.task.eval))
             terms = body.pop("diagnostics", None)
             forecast = body.get("forecast")

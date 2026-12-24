@@ -1,3 +1,4 @@
+# @package _global_
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise

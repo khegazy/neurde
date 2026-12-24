@@ -52,10 +52,10 @@ def shear_decay_ratio(
         run_cfg = compose_case(
             "testing/finite_volume_2d_uniform",
             [
-                f"case.discretization.spatial.grid=[{nx},{cells}]",
-                f"case.discretization.spatial.length=[{nx * CELL},{length}]",
-                f"++case.discretization.temporal.grid={count}",
-                f"case.physics.parameters.dynamic_viscosity={viscosity}",
+                f"discretization.spatial.grid=[{nx},{cells}]",
+                f"discretization.spatial.length=[{nx * CELL},{length}]",
+                f"++discretization.temporal.grid={count}",
+                f"physics.parameters.dynamic_viscosity={viscosity}",
                 *transport,
             ],
         )

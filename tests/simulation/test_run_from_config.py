@@ -23,8 +23,8 @@ def test_a_run_with_disk_io_off_creates_no_simulation_directory(tmp_path: Path) 
     run_cfg = compose_case(
         "testing/minimal",
         [
-            "case.discretization.spatial.grid=[4,4]",
-            "case.discretization.temporal.grid=2",
+            "discretization.spatial.grid=[4,4]",
+            "discretization.temporal.grid=2",
             "io.save_results=false",
             f"paths.data_root={data_root}",
         ],
@@ -43,8 +43,8 @@ def test_the_driver_returns_what_the_rollout_did(tmp_path: Path) -> None:
     run_cfg = compose_case(
         "testing/minimal",
         [
-            "case.discretization.spatial.grid=[4,4]",
-            "case.discretization.temporal.grid=3",
+            "discretization.spatial.grid=[4,4]",
+            "discretization.temporal.grid=3",
             "io.save_results=false",
             f"paths.data_root={tmp_path / 'datasets'}",
         ],
@@ -68,8 +68,8 @@ def test_a_tracked_run_reports_its_normalization_and_its_generation_time(
     run_cfg = compose_case(
         "testing/minimal",
         [
-            "case.discretization.spatial.grid=[4,4]",
-            "case.discretization.temporal.grid=3",
+            "discretization.spatial.grid=[4,4]",
+            "discretization.temporal.grid=3",
             "io.save_results=false",
             f"paths.data_root={tmp_path / 'datasets'}",
         ],

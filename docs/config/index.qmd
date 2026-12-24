@@ -59,7 +59,7 @@ the data. Simulate first.
   `<group>/<case>/<identity key>`.
 - One entry and several work the same way ([several cases](training.qmd#mixed-pretraining)). The first
   entry names the output directory.
-- A `case.<key>=<value>` override, a preset (`collision@case.collision=...`) or a deletion (`~case.<key>`)
+- A `case.<key>=<value>` override, a preset (`collision=...`) or a deletion (`~case.<key>`)
   goes on top of the record.
 - A [synthetic pretraining run](../tutorials/random-pretraining.qmd) has no dataset, so it takes `case=`.
 
@@ -168,7 +168,7 @@ check_synthetic: null
 hydra:
   searchpath: [...] # finds simulations/ and models/
   run:
-    dir: outputs/${case.group}/${case.id}/${task.name}/job_${oc.env:STAMP,${now:%y%m%d_%H%M%S_%f}}
+    dir: outputs/${group}/${id}/${task.name}/job_${oc.env:STAMP,${now:%y%m%d_%H%M%S_%f}}
 
 runtime_logging:
   every_n: 100
@@ -340,7 +340,7 @@ flowchart TD
         F2["apply_optimal_grid\nmerge a derived grid"]
         F2a["resolve_cell_addresses\n{cell: [i, j]} to the middle of the cell"]
         F3["finalize_composed_case_bc\ncheck the boundary conditions, finite-volume axis map"]
-        F4["apply_case_physics\nconvection selector on case.physics"]
+        F4["apply_case_physics\nconvection selector on physics"]
         F5["apply_task_recipe\nbuild task.train / task.eval under what the CLI set"]
         F6["promote_training_sections"]
         F7["fold_case_blocks\ncase.io / runtime_logging / runtime_control into the root"]
@@ -358,7 +358,7 @@ After the Pydantic validation, `run_config_of` calls `check_run_against_registri
 population that the physics does not advect, and a lattice run that states no closure for a population. It also refuses a collision dataset that lacks what
 the model reads. The checks need the physics and calculator registries, which lie above the config layer.
 `neurde.build_solver` does not run them. A library run that skips compose is not checked, and what it gets wrong shows up where the build fails. `run_config_of` then files the
-validated run under its identity with `apply_simulation_paths` (`neurde/io/dataset/paths.py`). The function sets `case.simulation_subdir` and, for a train
+validated run under its identity with `apply_simulation_paths` (`neurde/io/dataset/paths.py`). The function sets `simulation_subdir` and, for a train
 or eval task, the `simulation` that the dataset of the task reads from. A synthetic dataset reads
 no rollout, so the function leaves it unset.
 
@@ -367,19 +367,19 @@ no rollout, so the function leaves it unset.
 Each fact of the physics of a run has one home on `run_cfg.case`. Readers ask the case, or
 one of the accessors of the run. Nothing builds a second copy:
 
-- **Solver**: `case.solver`. The `/solver:` selection of the case sets it (`configs/solver/*.yaml`),
+- **Solver**: `solver`. The `/solver:` selection of the case sets it (`configs/solver/*.yaml`),
   and a `solver=<name>` choice on the command line lands there. A case without a selection gets
   the lattice Boltzmann solver (`CaseConfig.solver` in `neurde/config/case_models.py`). The finite-volume knobs live in the same block ([the solver block](#the-solver-block)).
-- **Convection selector**: `apply_case_physics` resolves it on `case.physics.parameters.convection_velocity`
+- **Convection selector**: `apply_case_physics` resolves it on `physics.parameters.convection_velocity`
   at compose, so the identity hashes the resolved value.
 - **Closures and collision are task-dependent.** Readers go through
   `run_cfg.equilibrium_closures` and `run_cfg.collision`. For `task=simulate` and `task=eval`,
-  they read `case.equilibrium_closure` and `case.collision`. For a
+  they read `equilibrium_closure` and `collision`. For a
   deploy task (training tasks and `eval` of a trained model), the run lays `model.equilibrium_closure` over
-  `case.equilibrium_closure` per population, and it uses `model.collision` when the model states one.
+  `equilibrium_closure` per population, and it uses `model.collision` when the model states one.
 - **Precision**: the root `precision` block (`run_cfg.precision`) is the one home. Nothing copies it.
 - **Normalization targets**: the home is the root `normalization` block (`run_cfg.normalization`).
-- **Surrogate**: it comes from the root `surrogate` group (not the case), which compose folds into `solver.model`. It requires `solver.type=surrogate`. For `train_surrogate`, compose creates `{"type": "fno"}` if the group is absent. The FNO model then supplies its defaults (`n_modes: 32`, `hidden_channels: 64`). Compose derives `n_dim` from `len(case.discretization.spatial.grid)`. The dataset reads the populations that `solver.model.dists` names and every observable, so a macroscopic surrogate (`dists: []`) reads no population. It can train on the rollout of a finite-volume case, which records none. The surrogate steps one recorded frame at a time, and the dataset gives it the time and the step count of each frame of the horizon, so a rollout thinned by `io.save_every_n` or taking a CFL step is a valid source. The network reads the time of its step as a Courant number through `time_conditioning` and `output: tendency` ([The time of a step](../learned-closures/windowed-surrogates.qmd#the-time-of-a-step)).
+- **Surrogate**: it comes from the root `surrogate` group (not the case), which compose folds into `solver.model`. It requires `solver.type=surrogate`. For `train_surrogate`, compose creates `{"type": "fno"}` if the group is absent. The FNO model then supplies its defaults (`n_modes: 32`, `hidden_channels: 64`). Compose derives `n_dim` from `len(discretization.spatial.grid)`. The dataset reads the populations that `solver.model.dists` names and every observable, so a macroscopic surrogate (`dists: []`) reads no population. It can train on the rollout of a finite-volume case, which records none. The surrogate steps one recorded frame at a time, and the dataset gives it the time and the step count of each frame of the horizon, so a rollout thinned by `io.save_every_n` or taking a CFL step is a valid source. The network reads the time of its step as a Courant number through `time_conditioning` and `output: tendency` ([The time of a step](../learned-closures/windowed-surrogates.qmd#the-time-of-a-step)).
 
 ### Train / eval recipe assembly
 
@@ -411,7 +411,7 @@ A model file is mostly a `defaults:` list that picks architecture fragments from
 - **Simulate** runs the case's own numerics (`equilibrium_closure`, `collision`). `model=` does not apply.
 - **A task that deploys** (`train_component`, `train_solver`, `eval` of a trained model, `train_surrogate`) lays the model over the case per population. A model that learns only `G` keeps the numeric `F` of the case. A model with no `collision` keeps the collision of the case, and a model that states one replaces it whole. A learned closure that states no `reference_equilibrium` takes the block of the numeric closure, with its settings.
 - **A task that trains** needs something to train. `train_component` with `target=closure` needs a closure (compose infers `task.population` from the single key of `model.equilibrium_closure`), with `target=collision` it needs a `model.collision`, and `train_solver` needs either. Compose refuses the run otherwise. Compose also refuses a model that learns a population that its physics does not advect.
-- **A learned collision** (`model.collision` with `type: learned`, `models/corbetta.yaml`) replaces the collision of the case for the unsigned scalar populations that its `populations` name (`F`, `G`). The replacement is the symmetric, conserving MLP [@Corbetta2023]. The case's numeric collision relaxes the other populations, and is not built when the learned collision names every population. `train_solver` trains the learned collision through the rollout. The network reads neither the relaxation time nor the scale of a collision. Compose therefore refuses what acts through them: a learned `F` beside a population left to a case collision with a method (name every population in `model.collision.populations`, or take `collision@case.collision=bgk/bgk`), a forcing term, `case.subgrid.eddy`, `effective` or `shock`. The learned collision is one component, with one network for each population it names: its weights are `weights.collision` and `checkpoints/collision/`, as for every learned collision.
+- **A learned collision** (`model.collision` with `type: learned`, `models/corbetta.yaml`) replaces the collision of the case for the unsigned scalar populations that its `populations` name (`F`, `G`). The replacement is the symmetric, conserving MLP [@Corbetta2023]. The case's numeric collision relaxes the other populations, and is not built when the learned collision names every population. `train_solver` trains the learned collision through the rollout. The network reads neither the relaxation time nor the scale of a collision. Compose therefore refuses what acts through them: a learned `F` beside a population left to a case collision with a method (name every population in `model.collision.populations`, or take `collision=bgk/bgk`), a forcing term, `subgrid.eddy`, `effective` or `shock`. The learned collision is one component, with one network for each population it names: its weights are `weights.collision` and `checkpoints/collision/`, as for every learned collision.
 - The case and the model are two choices, so the same model can run on any case whose physics it fits: `python -m neurde.apps.train 'data=[<group>/<case>]' model=learned_closure_mlp_g task=train_component`. Tune a model with the usual overrides (`model.equilibrium_closure.G.method.coeff_layers=[...]`).
 
 Presets for the fragments live under `configs/equilibrium_closure/learned/` and `configs/collision/entropic/learned/` (`entropy_root_deq`, `mlp`, `mlp_departure`, …). The numeric closures have no presets: a case names their `type`. The numeric collisions of a case live under `configs/collision/` by type and method (`bgk/bgk`, `mrt/regularized`, `entropic/numeric/piecewise`, `kbc/numeric/closed_form`, …).
@@ -424,7 +424,7 @@ python -m neurde.apps.train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=en
 
 ## The solver block {#the-solver-block}
 
-`case.solver` holds the settings of the numerical solver that steps the physics. It is chosen by `type`, with one member for each solver family (`neurde/config/components/solver.py`). Each member refuses the keys of the others. A plugin solver registers its member in `SOLVER_CONFIGS`. A mistyped key fails at compose, with the field named.
+`solver` holds the settings of the numerical solver that steps the physics. It is chosen by `type`, with one member for each solver family (`neurde/config/components/solver.py`). Each member refuses the keys of the others. A plugin solver registers its member in `SOLVER_CONFIGS`. A mistyped key fails at compose, with the field named.
 
 | `type`              | Member                  | Keys                                                                                                                           | Presets                                                                               |
 | ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
@@ -465,16 +465,16 @@ One function, `rewrite_overrides` (`neurde/runtime/hydra/overrides.py`), turns w
 
 | You type                                                                                                        | Hydra gets                                                                                                          | Why                                                                                                                                                                               |
 | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `optimizer.lr=1e-4`, `task.train.dataset.batch_size=7`, `data_tier=64`, `case.discretization.temporal.grid=100` | `++key=value`                                                                                                       | `++` sets a key whether or not the composed config has it (a preset lacking `scheduler.T_max`, a key built later). The run refuses a key that no model declares when it validates |
+| `optimizer.lr=1e-4`, `task.train.dataset.batch_size=7`, `data_tier=64`, `discretization.temporal.grid=100` | `++key=value`                                                                                                       | `++` sets a key whether or not the composed config has it (a preset lacking `scheduler.T_max`, a key built later). The run refuses a key that no model declares when it validates |
 | `io.save_every_n=5`, `runtime_logging.every_n=10`                                                               | `++case.<key>=value`                                                                                                | these blocks belong to the case, so the root spelling means `case.`                                                                                                               |
-| `collision=bgk/bgk`, `lattice=d2q16`, `conservation_monitor=open`                                                   | `collision@case.collision=bgk/bgk` (`+collision@case.collision=…` when the case file does not select that group itself) | Hydra composes a group that the case selects under `case`, and the case file says which                                                                                           |
+| `collision=bgk/bgk`, `lattice=d2q16`, `conservation_monitor=open`                                                   | `collision=bgk/bgk` (`+collision=…` when the case file does not select that group itself) | Hydra composes a group that the case selects under `case`, and the case file says which                                                                                           |
 | `task=…`, `launch=…`, `optimizer=muon`, `~key`, `hydra.*`, `--cfg job`                                          | unchanged                                                                                                           | the spelling of Hydra itself                                                                                                                                                      |
 
 You never write the prefixes yourself.
 
 ### One compose pass
 
-`case.*` overrides are native Hydra overrides, so they are in the composed config before `finalize_composed_cfg` runs. It runs once. A `case.discretization.temporal.grid=100` override reaches `task.train.dataset` and its `model_discretization` because the pipeline builds the recipe from the case after the override is in it.
+`case.*` overrides are native Hydra overrides, so they are in the composed config before `finalize_composed_cfg` runs. It runs once. A `discretization.temporal.grid=100` override reaches `task.train.dataset` and its `model_discretization` because the pipeline builds the recipe from the case after the override is in it.
 
 Compose lays what the command line put on `task.train` / `task.eval` over the generated recipe, so `task.train.dataset.min_time_index=9` beats the own `min_time_index` of the recipe. The `coarse_grain:` block of a coarse-graining case sits under what the command line put on `task.*`, the same way.
 
@@ -484,7 +484,7 @@ For ad-hoc smoke runs, app entrypoints accept natural nested case overrides:
 
 ```bash
 python -m neurde.apps.simulate case=sod/subsonic \
-    case.discretization.temporal.grid=100 \
+    discretization.temporal.grid=100 \
     paths.data_root=./datasets_smoke
 ```
 
@@ -496,14 +496,14 @@ You attach a component preset (`collision`, `subgrid/eddy`, `forcing`, `equilibr
 
 | Situation                                              | Spelling                                                                                                                                    |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Group is in the case's `defaults:`                     | `collision@case.collision=bgk/bgk` replaces it                                                                                                  |
-| Group is not in the case                               | `+subgrid/eddy@case.subgrid.eddy=wale` appends it, and a `~` before it deletes what it adds                                                 |
-| Block already exists (forcing term, learned collision) | `~case.physics.forcing_term`, then `+forcing@case.physics.forcing_term=<preset>`. A bare `+` merges into the block and fails `extra=forbid` |
+| Group is in the case's `defaults:`                     | `collision=bgk/bgk` replaces it                                                                                                  |
+| Group is not in the case                               | `+subgrid/eddy@subgrid.eddy=wale` appends it, and a `~` before it deletes what it adds                                                 |
+| Block already exists (forcing term, learned collision) | `~physics.forcing_term`, then `+forcing@physics.forcing_term=<preset>`. A bare `+` merges into the block and fails `extra=forbid` |
 | Force-add of a group                                   | `++group@…` is unsupported. A key already in the schema takes `++key=value`                                                                 |
 | Package path                                           | must start with `case.`: `collision@collision=bgk/bgk` fails                                                                                |
 | Inline structured value                                | Put a space after the colon (`+case.x={type: constant, force: [...]}`) and quote YAML-special words (`'off'`)                               |
 
-A preset that looks broken can be a preset that the physics refuses. Multipole sources and the `mrt/*` and `kbc/numeric/*` collisions refuse `testing/minimal` (acoustic). Subgrid closures need `testing/minimal_weakly`. Guo forcing needs BGK with the polynomial equilibrium (`collision@case.collision=bgk/bgk`, `++case.equilibrium_closure.F=polynomial`). `random_modes` forcing is weak-fluid only on the LBM, and the finite-volume step takes it on its three models. D2Q16 and D3Q64 have no exact streaming. Shallow water needs D2Q9.
+A preset that looks broken can be a preset that the physics refuses. Multipole sources and the `mrt/*` and `kbc/numeric/*` collisions refuse `testing/minimal` (acoustic). Subgrid closures need `testing/minimal_weakly`. Guo forcing needs BGK with the polynomial equilibrium (`collision=bgk/bgk`, `++equilibrium_closure.F=polynomial`). `random_modes` forcing is weak-fluid only on the LBM, and the finite-volume step takes it on its three models. D2Q16 and D3Q64 have no exact streaming. Shallow water needs D2Q9.
 
 ## Sweeps and scaling campaigns
 
@@ -560,8 +560,8 @@ You train the components separately and compose them:
 ```bash
 # Change grid resolution for a smoke test
 python -m neurde.apps.simulate case=acoustic/mvp \
-    case.discretization.spatial.grid=[64,64] \
-    case.discretization.temporal.grid=200
+    discretization.spatial.grid=[64,64] \
+    discretization.temporal.grid=200
 
 # Swap optimizer and learning rate
 python -m neurde.apps.train 'data=[acoustic/mvp]' model=learned_closure_mlp_f task=train_solver \

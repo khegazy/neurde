@@ -1,3 +1,4 @@
+# @package _global_
 # Sod shock tube — true 1D LBM on D1Q3 (smoke / plumbing test).
 #
 # Unlike sod/subsonic and sod/transonic (pseudo-1D D2Q9 on a thin 2D strip),

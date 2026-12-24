@@ -227,7 +227,7 @@ SMALL_3D_GRIDS = {
 
 @pytest.mark.parametrize("case", sorted(SMALL_3D_GRIDS))
 def test_a_3d_lbm_case_takes_two_steps_on_a_small_grid(case: str) -> None:
-    grid = f"case.discretization.spatial.grid={SMALL_3D_GRIDS[case]}".replace(" ", "")
+    grid = f"discretization.spatial.grid={SMALL_3D_GRIDS[case]}".replace(" ", "")
     run_cfg = compose_case(case, [grid])
     discretization = resolve_discretization(run_cfg.case.discretization)
     solver = fresh_solver_for(case, grid)

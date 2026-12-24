@@ -1,3 +1,4 @@
+# @package _global_
 # Thermal conduction strip — continuum-IBM thermal unit test (no shear).
 #
 # Equal double channel H=100 Δ on Ny=202; interior: fluid;

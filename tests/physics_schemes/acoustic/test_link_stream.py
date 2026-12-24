@@ -65,8 +65,8 @@ def test_the_gather_tables_pull_each_link_from_n_cells_away(error: float) -> Non
     n = 3
     solver = fresh_solver_for(
         "testing/minimal",
-        "~case.physics.forcing_term",
-        "case.discretization.spatial.grid=[12,12]",
+        "~physics.forcing_term",
+        "discretization.spatial.grid=[12,12]",
         uniform_medium(n).replace(
             f"{n * SOUND_SPEED!r}", f"{n * SOUND_SPEED * (1 + error)!r}"
         ),
@@ -87,8 +87,8 @@ def test_a_medium_on_a_shifted_lattice_is_refused() -> None:
             compose_case(
                 "testing/minimal",
                 (
-                    "~case.physics.forcing_term",
-                    "case.lattice.shifts=[0.1,0.0]",
+                    "~physics.forcing_term",
+                    "lattice.shifts=[0.1,0.0]",
                     uniform_medium(1),
                 ),
             )
@@ -97,13 +97,13 @@ def test_a_medium_on_a_shifted_lattice_is_refused() -> None:
 
 def faces(types: dict[str, str]) -> str:
     sides = ", ".join(f"{side}: {{type: {kind}}}" for side, kind in types.items())
-    return f"++case.boundary_conditions={{x: {{{sides}}}, y: {{low: {{type: neuman}}, high: {{type: neuman}}}}}}"
+    return f"++boundary_conditions={{x: {{{sides}}}, y: {{low: {{type: neuman}}, high: {{type: neuman}}}}}}"
 
 
 def physics_of(*overrides: str) -> Acoustic:
     run_cfg = compose_case(
         "testing/minimal",
-        ("~case.boundary_conditions", "~case.physics.forcing_term", *overrides),
+        ("~boundary_conditions", "~physics.forcing_term", *overrides),
     )
     physics = build_solver(run_cfg)[0].physics
     assert isinstance(physics, Acoustic)
@@ -126,7 +126,7 @@ def test_a_face_that_reads_the_velocity_is_fine_on_the_lattices_own_links() -> N
     """A viscosity contrast leaves ``n = 1``, where the frame is the lattice's."""
     outlet = faces({"low": "pressure_outlet", "high": "neuman"})
     contrast = (
-        "++case.physics.parameters.medium={axis: 1, interfaces: [24], layers: ["
+        "++physics.parameters.medium={axis: 1, interfaces: [24], layers: ["
         f"{{fluid_sound_speed: {SOUND_SPEED!r}}}, "
         f"{{fluid_sound_speed: {SOUND_SPEED!r}, kinematic_viscosity: 0.01}}]}}"
     )
@@ -142,9 +142,9 @@ def test_a_neumann_face_pulls_what_its_neighbour_pulls_on_longer_links() -> None
         compose_case(
             "testing/minimal",
             (
-                "~case.boundary_conditions",
-                "~case.physics.forcing_term",
-                "case.discretization.spatial.grid=[12,12]",
+                "~boundary_conditions",
+                "~physics.forcing_term",
+                "discretization.spatial.grid=[12,12]",
                 faces({"low": "neuman", "high": "neuman"}),
                 uniform_medium(n),
             ),

@@ -327,7 +327,7 @@ You **must** list every randomized system parameter that conditions learned clos
 
 The default of the dataset is `all`. An explicit list must equal the list of the closure, or the dataset raises a `ValueError` (`validate_dataset_input_observables` in `neurde/data/synthetic/reference_equilibrium.py`).
 
-The recipe also lists the observables that the networks read in `task.train.dataset.conditions`. A rollout can lack one of them as a field. Then the rollout dataset takes its value from `case.physics.parameters`, and broadcasts it over the batch and the grid. So a closure pretrained with a randomized `specific_heat_ratio` sees the case value (for example $\gamma=1.4$) on a fixed-$\gamma$ downstream run.
+The recipe also lists the observables that the networks read in `task.train.dataset.conditions`. A rollout can lack one of them as a field. Then the rollout dataset takes its value from `physics.parameters`, and broadcasts it over the batch and the grid. So a closure pretrained with a randomized `specific_heat_ratio` sees the case value (for example $\gamma=1.4$) on a fixed-$\gamma$ downstream run.
 
 The same broadcast applies to a learned collision, because `conditions` includes its `input_observables`. For the choice of features, see [Learned realizations — System-parameter input features](../learned-closures/collision-learned.qmd#system-parameter-input-features).
 

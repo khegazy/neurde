@@ -42,7 +42,7 @@ def fine_rollout(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A fine rollout whose geometry is a thin wall that moves at ``CHANGE_SLOTS``."""
     source = written_rollout(
         "testing/minimal",
-        f"case.discretization.spatial.grid=[{GRID},{GRID}]",
+        f"discretization.spatial.grid=[{GRID},{GRID}]",
         tmp_path=tmp_path_factory.mktemp("source"),
         steps=FRAMES,
     )

@@ -123,7 +123,7 @@ def test_a_flat_run_states_where_hydra_writes_it(paper: str) -> None:
         line for line in root.splitlines() if line.strip().startswith("dir:")
     )
 
-    expected = run_dir.rstrip().replace("${case.group}/${case.id}", "${data.0}")
+    expected = run_dir.rstrip().replace("${group}/${id}", "${data.0}")
     assert text.rstrip().endswith(expected)
 
 

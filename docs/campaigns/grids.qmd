@@ -61,16 +61,16 @@ launch: local                  # a preset of configs/launch/
 fixed_overrides: []            # applied to every point
 
 axes:                          # the points are the product of these factors
-  - case.physics.parameters.reynolds: [50000, 62500, 75000]
+  - physics.parameters.reynolds: [50000, 62500, 75000]
   - zip:                       # keys that vary together (equal lengths)
-      case.discretization.spatial.grid: [[256, 256], [512, 512]]
+      discretization.spatial.grid: [[256, 256], [512, 512]]
       launch.slurm.time: ["02:00:00", "08:00:00"]
   - points:                    # an explicit list of points
-      - {case.physics.parameters.mach: 0.05, case.discretization.temporal.grid: 400}
-      - {case.physics.parameters.mach: 0.1, case.discretization.temporal.grid: 200}
+      - {physics.parameters.mach: 0.05, discretization.temporal.grid: 400}
+      - {physics.parameters.mach: 0.1, discretization.temporal.grid: 200}
 
 exclude:                       # drop the points that match every key of an entry
-  - {case.physics.parameters.reynolds: 75000, case.physics.parameters.mach: 0.1}
+  - {physics.parameters.reynolds: 75000, physics.parameters.mach: 0.1}
 
 run_root: outputs/grids        # <run_root>/<name>/ holds the points and the results
 report: [stop_reason, accepted_steps, wall_time_s]
@@ -90,7 +90,7 @@ that must read one of several datasets of a case states `data` itself. In a pipe
 training point against what an earlier stage will record, so the dataset need not exist yet. One pipeline
 cannot write two datasets of a case that a later stage trains on.
 
-A key is a Hydra override path, so group swaps work (`collision@case.collision` with
+A key is a Hydra override path, so group swaps work (`collision` with
 `[bgk, regularized]`). An override that adds a key takes the `++` prefix in the key
 (`++case.x.y`). A key must appear in only one factor. There are three kinds of factor:
 
@@ -202,7 +202,7 @@ stages:
     task: simulate
     axes:
       - case: [group/dpsl_50k, group/dpsl_100k]
-      - case.discretization.spatial.grid: [[64, 64], [32, 32]]
+      - discretization.spatial.grid: [[64, 64], [32, 32]]
   - name: collision
     task: train_component
     fixed_overrides: [model=entropic_deq_fneq]
@@ -219,13 +219,13 @@ stages:
     axes:
       - case: [group/dpsl_50k, group/dpsl_100k]
       - launch.seed: [1, 2, 3, 4]
-      - case.discretization.spatial.grid: [[64, 64], [32, 32]]
+      - discretization.spatial.grid: [[64, 64], [32, 32]]
     after:
       - stage: collision                  # the head of each chain starts from the
         match: [case, launch.seed]        # collision ...
         link: weights.collision
-        first_of: case.discretization.spatial.grid
-      - chain: case.discretization.spatial.grid
+        first_of: discretization.spatial.grid
+      - chain: discretization.spatial.grid
         link: weights.solver              # ... and the rest from the solver before
 ```
 

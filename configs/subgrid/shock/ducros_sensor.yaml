@@ -1,7 +1,7 @@
 # Ducros-sensor shock viscosity: a viscosity in compressions that vortical flow switches
 # off, added to the collision's [@Jain2024, Eqs. 15-16].
 #
-# Selected via: +subgrid/shock@case.subgrid.shock=ducros_sensor
+# Selected via: +subgrid/shock@subgrid.shock=ducros_sensor
 #
 # coefficient (C_beta): viscosity per unit of the dilatation's r-th derivative, in cells.
 # vorticity_weight (a): enstrophy against dilatation squared in the Ducros switch.

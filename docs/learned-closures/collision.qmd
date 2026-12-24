@@ -15,7 +15,7 @@ author:
 
 # Realizations
 
-A realization feeds entropic BGK and KBC a spatial `entropic_scale`. The `method` of the collision block names it. A numeric realization is a method of the case's collision, `case.collision`, such as `{type: entropic, method: piecewise}`. A collision with no method (BGK, MRT) relaxes at the scale of plain BGK, 2. A learned realization is a method of the task's model, `model.collision`. Its presets are in `configs/collision/entropic/learned/` and `configs/collision/kbc/learned/`, and `models/entropic_*.yaml` and `models/kbc_mlp.yaml` compose them. Set `method` to one of the following. See `neurde/config/collisions/`.
+A realization feeds entropic BGK and KBC a spatial `entropic_scale`. The `method` of the collision block names it. A numeric realization is a method of the case's collision, `collision`, such as `{type: entropic, method: piecewise}`. A collision with no method (BGK, MRT) relaxes at the scale of plain BGK, 2. A learned realization is a method of the task's model, `model.collision`. Its presets are in `configs/collision/entropic/learned/` and `configs/collision/kbc/learned/`, and `models/entropic_*.yaml` and `models/kbc_mlp.yaml` compose them. Set `method` to one of the following. See `neurde/config/collisions/`.
 
 | `method`                 | Role                                                                                       | Parameters                                                                                                                                                                                                                                                                                                                            |
 | ------------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -41,7 +41,7 @@ A learned realization computes the scale with a trained network. It needs a roll
 
 The numeric methods are `piecewise`, `newton`, `entropy_limiter` and `closed_form`. Every other method in the table names a learned model.
 
-`case.collision` takes the numeric methods. The `entropic` collision takes `newton`, `piecewise` and `entropy_limiter`, and the `KBC` collision takes `closed_form`. BGK and MRT take none. A learned method can only be the `collision` of a model.
+`collision` takes the numeric methods. The `entropic` collision takes `newton`, `piecewise` and `entropy_limiter`, and the `KBC` collision takes `closed_form`. BGK and MRT take none. A learned method can only be the `collision` of a model.
 
 Every learned method also takes `input_dists`, `input_observables`, `front_end`, `alpha_min` (default 1), `alpha_init` (default 2) and `alpha_max` (default 3).
 

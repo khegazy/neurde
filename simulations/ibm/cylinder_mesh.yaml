@@ -1,3 +1,4 @@
+# @package _global_
 # Continuum-IBM Mesh twin of flow_around_objects/cylinder_mesh (extruded disk GLB).
 #
 # Same Ma=1.8 / Re=300 freestream as the link-wall mesh case, but enforcement is

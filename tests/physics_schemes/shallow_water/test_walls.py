@@ -24,8 +24,8 @@ from tests.support.solvers import fresh_solver_for, rollout_from_observables
 
 SLIPS = ["free_slip", "stationary_noslip"]
 VISCOSITY = (
-    "~case.physics.parameters.reynolds",
-    "+case.physics.parameters.kinematic_viscosity=0.01",
+    "~physics.parameters.reynolds",
+    "+physics.parameters.kinematic_viscosity=0.01",
 )
 """A viscosity stated, not a Reynolds number: the Reynolds number is of the domain's
 length, so a box and a periodic domain of twice its length would not share one."""
@@ -41,11 +41,11 @@ def _wall(low: list[int], high: list[int], momentum: str, extra: str = "") -> st
 def _walled(grid: tuple[int, int], obstacles: list[str]) -> BaseSolver:
     return fresh_solver_for(
         "testing/minimal_swe",
-        f"case.discretization.spatial.grid={list(grid)}".replace(" ", ""),
+        f"discretization.spatial.grid={list(grid)}".replace(" ", ""),
         *VISCOSITY,
-        "~case.boundary_conditions",
-        "+case.boundary_conditions={}",
-        f"+case.obstacles=[{', '.join(obstacles)}]",
+        "~boundary_conditions",
+        "+boundary_conditions={}",
+        f"+obstacles=[{', '.join(obstacles)}]",
     )
 
 
@@ -90,7 +90,7 @@ def test_a_flat_wall_is_the_symmetry_plane_of_a_periodic_standing_wave(
     )
     periodic = fresh_solver_for(
         "testing/minimal_swe",
-        f"case.discretization.spatial.grid=[{2 * length},{ny}]",
+        f"discretization.spatial.grid=[{2 * length},{ny}]",
         *VISCOSITY,
     )
     cells = torch.arange(nx, dtype=torch.float64) - 0.5

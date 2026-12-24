@@ -57,7 +57,7 @@ def test_sponge_covers_both_z_faces_of_a_3d_grid() -> None:
         [("z", "low", 2, 0.5), ("z", "high", 2, 0.5)],
         grid=(4, 4, 6),
         case="testing/minimal_weakly",
-        extra=("case.lattice.type=D3Q27", "case.lattice.shifts=[0.0,0.0,0.0]"),
+        extra=("lattice.type=D3Q27", "lattice.shifts=[0.0,0.0,0.0]"),
     )
 
     sigma = sponge_sigma(solver)
@@ -174,7 +174,7 @@ def test_sponge_rests_at_the_temperature_the_case_paints() -> None:
     stated = sponge_solver(
         [("x", "low", 2, 1.0)],
         grid=grid,
-        extra=("++case.initial_conditions.temperature=0.3",),
+        extra=("++initial_conditions.temperature=0.3",),
     )
 
     for solver, temperature in ((reference, 0.25), (stated, 0.3)):
@@ -204,9 +204,9 @@ def test_a_gas_at_rest_in_a_sponge_stays_at_its_reference_temperature(
     steps = 40
     path = written_rollout(
         "testing/minimal_compressible",
-        "case.initial_conditions.density_pulse.amplitude=0.0",
-        "~case.boundary_conditions",
-        f"++case.boundary_conditions={{Periodic: {{axes: [y]}}, x: {{low: {sponge}, "
+        "initial_conditions.density_pulse.amplitude=0.0",
+        "~boundary_conditions",
+        f"++boundary_conditions={{Periodic: {{axes: [y]}}, x: {{low: {sponge}, "
         f"high: {sponge}}}}}",
         tmp_path=tmp_path,
         steps=steps,

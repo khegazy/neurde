@@ -83,7 +83,7 @@ def test_a_solvers_rank_local_geometry_is_not_a_running_statistic() -> None:
     slice, so rank 0's would be the wrong answer everywhere else.
     """
     solver = fresh_solver_for(
-        "flow_around_objects/cylinder", "case.discretization.spatial.grid=[16,16]"
+        "flow_around_objects/cylinder", "discretization.spatial.grid=[16,16]"
     )
     assert list(solver.named_buffers()), "the solver must hold buffers to sweep"
     assert running_stat_buffers(solver) == []
@@ -94,7 +94,7 @@ def test_statistics_on_a_component_below_a_solver_are_found_beside_its_geometry(
 ) -> None:
     """A solver's statistics live on its components, one level down or more."""
     solver = fresh_solver_for(
-        "flow_around_objects/cylinder", "case.discretization.spatial.grid=[16,16]"
+        "flow_around_objects/cylinder", "discretization.spatial.grid=[16,16]"
     )
     solver.add_module("closure", batch_normalized)
 

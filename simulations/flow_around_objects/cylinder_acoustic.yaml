@@ -1,3 +1,4 @@
+# @package _global_
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: entropic/numeric/piecewise

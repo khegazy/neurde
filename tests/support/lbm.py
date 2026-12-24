@@ -65,7 +65,7 @@ def face_boundary_solver(
     grid_text = str(list(grid)).replace(" ", "")
     return fresh_solver_for(
         case,
-        f"case.discretization.spatial.grid={grid_text}",
+        f"discretization.spatial.grid={grid_text}",
         *with_face_boundary(
             case, axis, side, type, keep_periodic=keep_periodic, **params
         ),
@@ -112,10 +112,10 @@ def closed_box_solver(
     )
     return fresh_solver_for(
         case,
-        f"case.discretization.spatial.grid=[{nx},{ny}]",
-        "~case.boundary_conditions",
-        "+case.boundary_conditions={}",
-        f"+case.obstacles=[{obstacles}]",
+        f"discretization.spatial.grid=[{nx},{ny}]",
+        "~boundary_conditions",
+        "+boundary_conditions={}",
+        f"+obstacles=[{obstacles}]",
     )
 
 
@@ -176,9 +176,9 @@ def sponge_solver(
     grid_text = str(list(grid)).replace(" ", "")
     return fresh_solver_for(
         case,
-        f"case.discretization.spatial.grid={grid_text}",
-        "~case.boundary_conditions",
-        f"+case.boundary_conditions={{{config}}}",
+        f"discretization.spatial.grid={grid_text}",
+        "~boundary_conditions",
+        f"+boundary_conditions={{{config}}}",
         *extra,
         domain=domain,
     )

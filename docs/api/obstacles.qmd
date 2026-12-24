@@ -17,7 +17,7 @@ execute:
 jupyter: python3
 ---
 
-An obstacle is a solid body in the flow. A case lists its obstacles in `case.obstacles`, a list of
+An obstacle is a solid body in the flow. A case lists its obstacles in `obstacles`, a list of
 mappings. Each mapping has a `kind` (a geometry such as `Cylinder` or `Box`), an `enforcement`
 (`link_wall` or `continuum_ibm`) and the arguments of the geometry. A loader checks the list and builds
 the objects. No tagged union and no registry stand behind the list, so a plugin cannot add a `kind`.

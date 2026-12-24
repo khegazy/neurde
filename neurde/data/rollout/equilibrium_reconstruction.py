@@ -287,7 +287,7 @@ class EquilibriumReconstructor:
                 except Exception as exc:  # re-raised with the closure's provenance
                     raise RuntimeError(
                         f"Could not reconstruct rollout label {label!r} with "
-                        f"case.equilibrium_closure.{label.removesuffix('eq')}. The rollout "
+                        f"equilibrium_closure.{label.removesuffix('eq')}. The rollout "
                         "previously produced these macroscopic states, so this indicates "
                         "mismatched closure provenance, missing observables, or a numerical "
                         "regression."

@@ -2,6 +2,11 @@
 #
 # Hydra simulate writes to:
 #   {data_root}/{group}/{case_id}/{identity_key}/tiers/full/rollout.h5
+# What this preset does not state comes from hdf5_async.
+defaults:
+  - hdf5_async
+  - _self_
+
 backend: hdf5
 save_results: true
 record_equilibria: false

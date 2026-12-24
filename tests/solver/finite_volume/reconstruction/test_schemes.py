@@ -263,9 +263,9 @@ def test_a_scheme_that_a_project_registers_is_what_a_case_runs(name: str) -> Non
     run_cfg = compose_case(
         "testing/finite_volume_2d_uniform",
         [
-            "case.solver.transport.reconstruction.muscl=true",
-            f"++case.solver.transport.reconstruction.scheme={name}",
-            f"++case.solver.transport.reconstruction.limiter={PLUGIN_LIMITER}",
+            "solver.transport.reconstruction.muscl=true",
+            f"++solver.transport.reconstruction.scheme={name}",
+            f"++solver.transport.reconstruction.limiter={PLUGIN_LIMITER}",
         ],
     )
     solver = build_finite_volume(run_cfg)

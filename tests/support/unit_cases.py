@@ -120,7 +120,7 @@ def reference_temperature_of(
     non-finite.
     """
     kelvin = lattice_temperature * length**2 / (SI_AIR_R_SPECIFIC * time**2)
-    return f"++case.physics.parameters.reference.temperature={kelvin!r}"
+    return f"++physics.parameters.reference.temperature={kelvin!r}"
 
 
 def cgs_density(dim: int) -> float:

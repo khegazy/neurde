@@ -51,7 +51,7 @@ python -m neurde.apps.simulate case=testing/finite_volume_weakly_compressible_2d
 
 The amplitude of the mode decays as $e^{-2\nu k^2 t}$. Here $\nu$ is the lattice viscosity of the physics and
 $k = 2\pi/L$. The case as shipped stops at $t = 7.5$ (50 steps). The rates below come from the same case run to
-$t = 120$ (`case.discretization.temporal.length=120` and `case.discretization.temporal.grid=800`).
+$t = 120$ (`discretization.temporal.length=120` and `discretization.temporal.grid=800`).
 
 Between $t = 60$ and $120$, the measured rate of the step is 3.6 % above the viscous
 rate with `solver.transport.reconstruction.scheme=van_leer`. It is 2.2 % above the viscous rate with unlimited

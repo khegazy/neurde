@@ -1,3 +1,4 @@
+# @package _global_
 # A NACA 0012 airfoil in a laminar stream at chord Reynolds number 100 and Mach 0.1 (2D).
 #
 # The flow is steady: a thin attached boundary layer and a short wake. The stream is
@@ -7,8 +8,8 @@
 # inflow face at the middle of the 200 rows (a position is a distance from the corner of
 # the box, so y = 100 is the middle). `reference.length` is the chord in cells, the length
 # of the Reynolds number. The top and bottom wrap, and the outflow absorbs the wake.
-# Change the section with `++case.obstacles.0.naca=2412`, the wall with
-# `++case.obstacles.0.wall.geometry=bouzidi`.
+# Change the section with `++obstacles.0.naca=2412`, the wall with
+# `++obstacles.0.wall.geometry=bouzidi`.
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: entropic/numeric/piecewise

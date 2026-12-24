@@ -282,9 +282,9 @@ def test_a_stencil_of_a_radius_counts_its_states_in_the_order_it_lists_them() ->
     run_cfg = compose_case(
         "testing/finite_volume_2d_uniform",
         [
-            "case.discretization.spatial.grid=[6,6]",
-            "case.solver.transport.reconstruction.muscl=true",
-            "++case.solver.transport.reconstruction.scheme=teno5",
+            "discretization.spatial.grid=[6,6]",
+            "solver.transport.reconstruction.muscl=true",
+            "++solver.transport.reconstruction.scheme=teno5",
         ],
     )
     solver = build_finite_volume(run_cfg)
@@ -586,8 +586,8 @@ def test_finite_volume_3d_tangent_stencils_follow_physical_tangent_order() -> No
     run_cfg = compose_case(
         "testing/finite_volume_3d_uniform",
         [
-            "case.discretization.spatial.grid=[4,5,6]",
-            "case.discretization.spatial.length=[1.0,1.25,1.5]",
+            "discretization.spatial.grid=[4,5,6]",
+            "discretization.spatial.length=[1.0,1.25,1.5]",
         ],
     )
     solver = build_finite_volume(run_cfg)

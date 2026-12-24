@@ -14,21 +14,21 @@ $$
 
 | Closure        | Closes                                                                                                                                             | Authored as                                                    | Adds                                                                                                                          |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| **eddy**       | the filtered equations: the eddies the grid does not resolve ([subgrid-scale closures](../lattice-boltzmann/eddy-viscosity.qmd))                   | `case.subgrid.eddy`                                            | $\nu_t/\theta$, an eddy viscosity over the variance $\theta$ of the nodes [@Malaspinas2012, Sec. 5.2] |
-| **effective**  | the volume-averaged equations of a medium whose grains the grid does not resolve ([homogenized media](../lattice-boltzmann/homogenized-media.qmd)) | `case.subgrid.effective`                                       | $(J-1)\tau$ for the ratio $J = \nu_e/\nu$ of the cell                                                                         |
-| **shock**      | a shock the scheme cannot carry ([shock viscosity](#shock-viscosity))                                                                              | `case.subgrid.shock` (`pressure_sensor`, `ducros_sensor`)      | $\mu^*/p$, a sensor's viscosity over the pressure of the gas                                                                  |
+| **eddy**       | the filtered equations: the eddies the grid does not resolve ([subgrid-scale closures](../lattice-boltzmann/eddy-viscosity.qmd))                   | `subgrid.eddy`                                            | $\nu_t/\theta$, an eddy viscosity over the variance $\theta$ of the nodes [@Malaspinas2012, Sec. 5.2] |
+| **effective**  | the volume-averaged equations of a medium whose grains the grid does not resolve ([homogenized media](../lattice-boltzmann/homogenized-media.qmd)) | `subgrid.effective`                                       | $(J-1)\tau$ for the ratio $J = \nu_e/\nu$ of the cell                                                                         |
+| **shock**      | a shock the scheme cannot carry ([shock viscosity](#shock-viscosity))                                                                              | `subgrid.shock` (`pressure_sensor`, `ducros_sensor`)      | $\mu^*/p$, a sensor's viscosity over the pressure of the gas                                                                  |
 
 They are the `subgrid` block of the case (`SubgridConfig`,
 `neurde/config/components/subgrid.py`). A case states any of them or none.
 
 ```bash
 python -m neurde.apps.simulate case=<group>/<case> \
-  +subgrid/eddy@case.subgrid.eddy=wale ++case.subgrid.eddy.constant=0.5 \
-  ++case.subgrid.effective='{type: bruggeman, exponent: 0.5}' \
-  ++case.porous_medium='{value: 0.6}'
+  +subgrid/eddy@subgrid.eddy=wale ++subgrid.eddy.constant=0.5 \
+  ++subgrid.effective='{type: bruggeman, exponent: 0.5}' \
+  ++porous_medium='{value: 0.6}'
 
 python -m neurde.apps.simulate case=sod/default \
-  +subgrid/shock@case.subgrid.shock=pressure_sensor
+  +subgrid/shock@subgrid.shock=pressure_sensor
 ```
 
 ## What each step takes
@@ -58,7 +58,7 @@ The conditions are:
 A shock viscosity divides by the pressure of a gas, so the physics must record an absolute
 pressure (`PressureConvention.ABSOLUTE`). It also reads the neighbours of a cell, so the lattice step refuses a
 decomposed domain. An effective viscosity needs the `porosity` of
-`case.porous_medium`. On the finite-volume step, it also needs the isothermal fluid that carries pore
+`porous_medium`. On the finite-volume step, it also needs the isothermal fluid that carries pore
 variables.
 
 ## Shock viscosity
@@ -150,7 +150,7 @@ The steps below are for a closure that joins the repository.
 
 A plugin registers an eddy closure under a name, in the way that
 [Subgrid closures in Python](../api/subgrid.qmd#extend-it) shows. A case states the name as
-`case.subgrid.eddy.type`, and the solver looks it up in the registry when it builds the
+`subgrid.eddy.type`, and the solver looks it up in the registry when it builds the
 closure. The solver refuses a name that nobody registered, and its error lists the registered names.
 
 A gradient operator is a frequency $D(g)$ of the velocity gradient. Both steps take it, with the

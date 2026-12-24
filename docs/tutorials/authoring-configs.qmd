@@ -77,7 +77,7 @@ python -m neurde.apps.train 'data=[sod/subsonic]' model=learned_closure_mlp_g ta
 
 Nothing registers it, because the directory is the list. Add a group that the case does not select with `+` and its package, as its header says.
 Such groups are a `subgrid` closure, a forcing law and a collision. An example is
-`+subgrid/eddy@case.subgrid.eddy=smagorinsky`.
+`+subgrid/eddy@subgrid.eddy=smagorinsky`.
 
 ## Add a recipe
 
@@ -155,5 +155,5 @@ generates the file, and a test fails when it is stale.
 - A new preset opens with a comment that says what it is. `configs/README.md` names its group.
 - Choose a group that a case owns as `collision=bgk/bgk` (the app adds the `+` when the case does not
   select it). Spell the groups with a package of their own (`subgrid`, `forcing`, the collisions) in full,
-  as their header says: `+subgrid/eddy@case.subgrid.eddy=sigma`.
+  as their header says: `+subgrid/eddy@subgrid.eddy=sigma`.
 - After changing a preset, a recipe or a pipeline, run `python scripts/flat_run.py`.

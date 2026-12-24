@@ -41,9 +41,9 @@ from tests.support.cases import solver_config_of, train_task
 
 REPO = Path(__file__).resolve().parents[2]
 PIPELINES = sorted((REPO / "experiments").glob("*/pipeline.yaml"))
-RE = "case.physics.parameters.reynolds"
-GRID = "case.discretization.spatial.grid"
-STEPS = "case.discretization.temporal.grid"
+RE = "physics.parameters.reynolds"
+GRID = "discretization.spatial.grid"
+STEPS = "discretization.temporal.grid"
 TIMES = "task.eval.forecast.times"
 READS_DATASETS = {
     "coarse_grain",

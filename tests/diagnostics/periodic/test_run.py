@@ -147,7 +147,7 @@ def test_a_rollout_that_does_not_exist_is_reported(tmp_path: Path) -> None:
 def test_a_flow_at_rest_is_plotted_without_error(tmp_path: Path) -> None:
     rollout = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[8,8]",
+        "discretization.spatial.grid=[8,8]",
         tmp_path=tmp_path,
         steps=2,
     )

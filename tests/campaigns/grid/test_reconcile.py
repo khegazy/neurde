@@ -25,7 +25,7 @@ from neurde.campaigns.grid.schema import PipelineConfig
 from tests.support.assertions import present
 from tests.support.externals import fake_slurm_queue, fake_slurm_submission
 
-GRID_KEY = "case.discretization.temporal.grid"
+GRID_KEY = "discretization.temporal.grid"
 
 
 def _pipeline(tmp_path: Path) -> tuple[PlannedPipeline, dict[str, TrialRunner]]:

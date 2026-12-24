@@ -434,7 +434,7 @@ def case_id_from_mapping(cfg: Mapping[str, Any] | None) -> str:
     """
     Read the case id from a configuration mapping.
 
-    The id is the top-level ``id`` or the nested ``case.id`` of a mapping like
+    The id is the top-level ``id`` or the nested ``id`` of a mapping like
     ``save_config``.
 
     Args:
@@ -460,7 +460,7 @@ def group_from_mapping(cfg: Mapping[str, Any] | None) -> str:
     """
     Read the group name from a configuration mapping.
 
-    The group is the top-level ``group`` or the nested ``case.group`` of a mapping like
+    The group is the top-level ``group`` or the nested ``group`` of a mapping like
     ``save_config`` or the attributes of a rollout. A ``case`` that is not a mapping
     counts as the group name.
 

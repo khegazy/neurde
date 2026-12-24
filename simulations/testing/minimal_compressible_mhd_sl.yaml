@@ -1,3 +1,4 @@
+# @package _global_
 # Tiny compressible-MHD smoke case on the finite-volume solver with the semi-Lagrangian
 # transport (32x32, 40 steps, periodic).
 #
@@ -10,8 +11,8 @@ defaults:
   - /solver: finite_volume_semi_lagrangian
   - /physics: compressible_mhd
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: periodic_2d
+  - override /io: finite_volume_hdf5
 
 id: minimal_compressible_mhd_sl
 group: testing

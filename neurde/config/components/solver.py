@@ -88,7 +88,7 @@ class SolverConfigBase(BaseModel):
 
 
 SOLVER_CONFIGS = Variants("solver", SolverConfigBase)
-"""The solvers of ``case.solver`` by ``type``: a solver registers its own."""
+"""The solvers of ``solver`` by ``type``: a solver registers its own."""
 
 
 @SOLVER_CONFIGS.register

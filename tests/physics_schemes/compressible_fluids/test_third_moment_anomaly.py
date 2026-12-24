@@ -45,8 +45,8 @@ def compressible_solver(
 ) -> BaseSolver:
     return fresh_solver_for(
         CASE,
-        f"++case.discretization.spatial.grid={list(grid)}",
-        "++case.discretization.temporal.grid=2",
+        f"++discretization.spatial.grid={list(grid)}",
+        "++discretization.temporal.grid=2",
         *overrides,
         domain=domain,
     )
@@ -81,7 +81,7 @@ def test_the_anomaly_is_the_third_moment_the_equilibrium_lacks(shifts: str) -> N
     """``sum c_a^3 F_eq - rho (v_a^3 + 3 T v_a)``: the closure's own equilibrium on the
     nodes (``c^3 = c``, so ``rho v_a``) against the Maxwellian third moment, at a
     random state, in the velocity of the lattice's frame."""
-    solver = compressible_solver(f"++case.lattice.shifts={shifts}")
+    solver = compressible_solver(f"++lattice.shifts={shifts}")
     solver = kinetic_solver_of(solver)
     physics = compressible_physics(solver)
     observables = random_observables(2)
@@ -110,7 +110,7 @@ def test_the_difference_is_the_central_one_whatever_the_flow() -> None:
     """``(Q~_{i+1} - Q~_{i-1}) / 2`` on a periodic box, in a flow that is forward and
     backward of the lattice's frame alike (the frame velocity of the two axes has opposite
     signs here)."""
-    solver = compressible_solver("++case.lattice.shifts=[0.55,0.0]")
+    solver = compressible_solver("++lattice.shifts=[0.55,0.0]")
     physics = compressible_physics(solver)
     observables = random_observables(3)
     observables["velocity"][:, 0] = 0.3
@@ -136,10 +136,10 @@ def test_a_read_of_an_obstacle_repeats_the_reading_cell() -> None:
     and the one between two fluid cells is untouched."""
     solver = fresh_solver_for(
         "ibm/cylinder_link_wall",
-        "++case.discretization.spatial.grid=[48,24]",
-        "++case.discretization.temporal.grid=2",
-        "++case.obstacles.0.center={cell:[24,12]}",
-        "++case.obstacles.0.radius=5",
+        "++discretization.spatial.grid=[48,24]",
+        "++discretization.temporal.grid=2",
+        "++obstacles.0.center={cell:[24,12]}",
+        "++obstacles.0.radius=5",
     )
     physics = compressible_physics(solver)
     observables = random_observables(4, grid=(48, 24))

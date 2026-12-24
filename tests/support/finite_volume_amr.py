@@ -33,15 +33,15 @@ PATCH = Patch(lo=(8, 8), hi=(24, 24), ratio=2, ghost=4)
 TRANSPORTS = {
     "dugks": (),
     "semi_lagrangian": (
-        "~case.solver.transport",
-        "++case.solver.transport={type: semi_lagrangian, reconstruction: mp5, limiter: none}",
-        "++case.solver.cfl=0.5",
+        "~solver.transport",
+        "++solver.transport={type: semi_lagrangian, reconstruction: mp5, limiter: none}",
+        "++solver.cfl=0.5",
     ),
 }
 """The overrides that put a case on a transport, by its name: the DUGKS face pass is the
 case's own."""
 
-REYNOLDS_LENGTH = f"++case.physics.parameters.reference.length={float(BOX)}"
+REYNOLDS_LENGTH = f"++physics.parameters.reference.length={float(BOX)}"
 """The coarse box's length: the Reynolds number is measured on it by every level."""
 
 
@@ -70,15 +70,15 @@ def levels(patch: Patch = PATCH) -> Levels:
     box_cells = BOX * patch.ratio
     cell = 1.0 / patch.ratio
     reference_overrides = (
-        f"case.discretization.spatial.grid=[{box_cells},{box_cells}]",
-        f"case.discretization.spatial.length=[{float(BOX)},{float(BOX)}]",
+        f"discretization.spatial.grid=[{box_cells},{box_cells}]",
+        f"discretization.spatial.length=[{float(BOX)},{float(BOX)}]",
         REYNOLDS_LENGTH,
     )
     fine_overrides = (
-        f"case.discretization.spatial.grid={list(patch.shape)}",
-        f"case.discretization.spatial.length={[n * cell for n in patch.shape]}",
+        f"discretization.spatial.grid={list(patch.shape)}",
+        f"discretization.spatial.length={[n * cell for n in patch.shape]}",
         REYNOLDS_LENGTH,
-        "boundary_conditions@case.boundary_conditions=open_2d",
+        "boundary_conditions=open_2d",
     )
     coarse_host = fresh_solver_for(CASE, REYNOLDS_LENGTH)
     fine_host = fresh_solver_for(CASE, *fine_overrides)
@@ -216,19 +216,19 @@ def finite_volume_levels(
     cell = 1.0 / patch.ratio
     coarse_overrides = (
         *on_transport,
-        f"case.discretization.spatial.grid=[{BOX},{BOX}]",
-        f"case.discretization.spatial.length=[{float(BOX)},{float(BOX)}]",
+        f"discretization.spatial.grid=[{BOX},{BOX}]",
+        f"discretization.spatial.length=[{float(BOX)},{float(BOX)}]",
     )
     reference_overrides = (
         *on_transport,
-        f"case.discretization.spatial.grid=[{box_cells},{box_cells}]",
-        f"case.discretization.spatial.length=[{float(BOX)},{float(BOX)}]",
+        f"discretization.spatial.grid=[{box_cells},{box_cells}]",
+        f"discretization.spatial.length=[{float(BOX)},{float(BOX)}]",
     )
     fine_overrides = (
         *on_transport,
-        f"case.discretization.spatial.grid={list(patch.shape)}",
-        f"case.discretization.spatial.length={[n * cell for n in patch.shape]}",
-        "boundary_conditions@case.boundary_conditions=open_2d",
+        f"discretization.spatial.grid={list(patch.shape)}",
+        f"discretization.spatial.length={[n * cell for n in patch.shape]}",
+        "boundary_conditions=open_2d",
     )
     hosts = {
         name: fresh_solver_for(GAS_CASE, *overrides)

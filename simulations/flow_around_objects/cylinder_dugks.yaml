@@ -1,3 +1,4 @@
+# @package _global_
 # Mach 1.8, Re 300, a stationary no-slip isothermal cylinder of 20 cells radius at the same
 # cell (166, 150) of the same 500 x 300 grid as flow_around_objects/cylinder (LBM), the same
 # inlet / outflow faces, the wall at the freestream temperature. The LBM case runs T = 0.2 on
@@ -22,8 +23,8 @@ defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: inlet_neuman_2d
+  - override /io: finite_volume_hdf5
 
 id: cylinder_dugks
 group: flow_around_objects

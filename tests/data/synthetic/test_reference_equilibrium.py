@@ -36,7 +36,7 @@ FIXED_NUMERIC = present(RUN.case.equilibrium_closure)["F"]
 POLYNOMIAL = compose_synthetic(
     "testing/minimal",
     "acoustic_macroscopic",
-    "++case.equilibrium_closure.F=polynomial",
+    "++equilibrium_closure.F=polynomial",
 )
 LEVERMORE_G = compose_synthetic(
     "testing/minimal_compressible",
@@ -122,7 +122,7 @@ def test_the_reference_of_a_learned_closure_keeps_the_settings_of_the_case_closu
         "flow_around_objects/cylinder",
         [
             "model=learned_closure_mlp_g",
-            "++case.equilibrium_closure.G={type: levermore, atol: 1.0e-4, max_iterations: 20}",
+            "++equilibrium_closure.G={type: levermore, atol: 1.0e-4, max_iterations: 20}",
         ],
         task="train_solver",
     )

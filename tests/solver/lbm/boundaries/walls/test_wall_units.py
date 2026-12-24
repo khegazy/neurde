@@ -58,10 +58,10 @@ def _thermal_walls(variant: str, cell: float):
     )
     solver = fresh_solver_for(
         OPEN_X_CASE,
-        f"case.discretization.spatial.grid=[{GRID},{GRID}]",
-        "~case.boundary_conditions",
-        "+case.boundary_conditions={}",
-        f"+case.obstacles=[{walls}]",
+        f"discretization.spatial.grid=[{GRID},{GRID}]",
+        "~boundary_conditions",
+        "+boundary_conditions={}",
+        f"+obstacles=[{walls}]",
         variant=variant,
     )
     bound = lbm_solver(solver).obstacles.walls

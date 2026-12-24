@@ -53,7 +53,7 @@ def _names_all_three(message: str, *, physics: int, lattice: int, grid: int) -> 
 def test_lattice_and_grid_dimensions_must_agree() -> None:
     run_cfg = compose_case(
         "testing/minimal",
-        (*UNIT_VARIANTS["lattice"], "++case.physics.parameters.dimension=1"),
+        (*UNIT_VARIANTS["lattice"], "++physics.parameters.dimension=1"),
     )
     with pytest.raises(ValueError) as refused:
         physics_dimension(run_cfg.case, run_grid(run_cfg, ONE_D_GRID))
@@ -63,7 +63,7 @@ def test_lattice_and_grid_dimensions_must_agree() -> None:
 def test_physics_dimension_cannot_exceed_the_grid() -> None:
     run_cfg = compose_case(
         "testing/minimal",
-        (*UNIT_VARIANTS["lattice"], "++case.physics.parameters.dimension=3"),
+        (*UNIT_VARIANTS["lattice"], "++physics.parameters.dimension=3"),
     )
     with pytest.raises(ValueError) as refused:
         physics_dimension(run_cfg.case, run_grid(run_cfg))
@@ -75,7 +75,7 @@ def test_a_physics_with_out_of_plane_components_may_exceed_the_grid() -> None:
     axes."""
     run_cfg = compose_case(
         "testing/minimal_compressible_mhd",
-        (*UNIT_VARIANTS["lattice"], "++case.physics.parameters.dimension=3"),
+        (*UNIT_VARIANTS["lattice"], "++physics.parameters.dimension=3"),
     )
     grid = run_grid(run_cfg)
     assert grid.D == 2
@@ -93,7 +93,7 @@ def test_a_dimension_below_the_grid_adds_no_component() -> None:
 def test_one_d_physics_on_a_two_d_grid_is_allowed() -> None:
     run_cfg = compose_case(
         "testing/minimal",
-        (*UNIT_VARIANTS["lattice"], "++case.physics.parameters.dimension=1"),
+        (*UNIT_VARIANTS["lattice"], "++physics.parameters.dimension=1"),
     )
     assert physics_dimension(run_cfg.case, run_grid(run_cfg)) == 1
 

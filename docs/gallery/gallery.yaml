@@ -23,7 +23,7 @@ note: >-
 runs:
   cylinder:
     case: flow_around_objects/cylinder
-    overrides: [case.discretization.temporal.grid=2000, io.save_every_n=4]
+    overrides: [discretization.temporal.grid=2000, io.save_every_n=4]
     grid: [500, 300]
     steps: 2000
     compiled: false
@@ -56,8 +56,8 @@ runs:
     case: compressible_mhd/orszag_tang_vortex
     overrides:
       - collision=mrt/regularized
-      - case.discretization.spatial.grid=[256,256]
-      - case.discretization.temporal.grid=3400
+      - discretization.spatial.grid=[256,256]
+      - discretization.temporal.grid=3400
       - io.save_every_n=7
     grid: [256, 256]
     steps: 3400
@@ -131,9 +131,9 @@ runs:
   tgv128:
     case: taylor_green_vortex/Re-1600_Ma-1en1_3d
     overrides:
-      - case.discretization.spatial.grid=[128,128,128]
-      - case.discretization.temporal.grid=9000
-      - case.physics.parameters.reynolds=1600
+      - discretization.spatial.grid=[128,128,128]
+      - discretization.temporal.grid=9000
+      - physics.parameters.reynolds=1600
       - io.save_every_n=30
     grid: [128, 128, 128]
     steps: 9000

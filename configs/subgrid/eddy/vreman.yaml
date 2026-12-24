@@ -2,6 +2,6 @@
 # laminar shear and at a wall. C_v^2 = 2.5 C_s^2: 0.26 for the usual C_s of 0.17.
 # Differences the velocity: periodic, undecomposed domains without obstacles only.
 #
-# Selected via: +subgrid/eddy@case.subgrid.eddy=vreman
+# Selected via: +subgrid/eddy@subgrid.eddy=vreman
 type: vreman
 constant: 0.26

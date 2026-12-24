@@ -31,8 +31,8 @@ refinement:
 
 ```bash
 python -m neurde.apps.simulate case=testing/minimal_weakly \
-  '++case.refinement={lo: [4, 0], hi: [12, 16], ratio: 2}' \
-  ++case.discretization.spatial.grid=[16,16]
+  '++refinement={lo: [4, 0], hi: [12, 16], ratio: 2}' \
+  ++discretization.spatial.grid=[16,16]
 ```
 
 The run is the run of the coarse level: its `Fields`, its clock, its recorder and its checkpoints.
@@ -59,7 +59,7 @@ from it. The details of each family are in
 
 ## Boundary conditions
 
-LBM and the finite-volume solver share one face-first `case.boundary_conditions` mapping. Each domain
+LBM and the finite-volume solver share one face-first `boundary_conditions` mapping. Each domain
 face slot declares a string `type` and the parameters of that type. The optional nested
 `absorbing` key is LBM-only (acoustic sponge).
 

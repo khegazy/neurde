@@ -246,7 +246,7 @@ def test_the_layout_is_the_one_the_production_recorder_writes(
 ) -> None:
     reference = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         steps=9,
         io={"save_every_n": 3, "use_fill_value": True},

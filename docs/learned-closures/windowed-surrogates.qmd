@@ -437,7 +437,7 @@ The `run_arm`-style command for one arm (macro, window 2, differences, linear ba
 
 ```bash
 python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' \
-  "case.discretization.spatial.grid=[64,64]" case.discretization.temporal.grid=2500 \
+  "discretization.spatial.grid=[64,64]" discretization.temporal.grid=2500 \
   task=train_surrogate solver=surrogate surrogate=block_cnn \
   launch.device=cuda launch.compile=true precision.amp_enabled=true launch.tracker.enabled=false \
   ++surrogate.block_size=1 ++surrogate.hidden_channels=64 \

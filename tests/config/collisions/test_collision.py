@@ -168,9 +168,7 @@ def test_a_learned_scale_whose_centre_is_off_its_open_interval_is_refused(
 
 def test_a_case_refuses_a_learned_method() -> None:
     with pytest.raises(ValueError, match="numeric collision"):
-        compose_case(
-            "testing/minimal_weakly", ["collision@case.collision=entropic/learned/mlp"]
-        )
+        compose_case("testing/minimal_weakly", ["collision=entropic/learned/mlp"])
 
 
 @pytest.mark.parametrize("kind", UNFILTERED)
@@ -285,14 +283,12 @@ def test_a_swap_of_a_case_collision_keeps_the_keys_its_body_sets_and_is_refused(
     None
 ):
     """
-    The body of ``sod/subsonic`` tunes ``case.collision.scales`` over its preset.
+    The body of ``sod/subsonic`` tunes ``collision.scales`` over its preset.
 
     Hydra merges the body onto whichever preset is chosen, so a swap to BGK that does
     not delete ``scales`` is refused, and the message names the key.
     """
     with pytest.raises(ValueError, match="scales"):
-        compose_case("sod/subsonic", ["collision@case.collision=bgk/bgk"])
+        compose_case("sod/subsonic", ["collision=bgk/bgk"])
 
-    compose_case(
-        "sod/subsonic", ["collision@case.collision=bgk/bgk", "~case.collision.scales"]
-    )
+    compose_case("sod/subsonic", ["collision=bgk/bgk", "~collision.scales"])

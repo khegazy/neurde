@@ -41,7 +41,7 @@ def test_the_x_low_face_is_rewritten_only_where_it_is_the_physical_boundary(
     streaming = narrow(
         lbm_solver(
             fresh_solver_for(
-                "testing/minimal", f"case.discretization.spatial.grid={list(local)}"
+                "testing/minimal", f"discretization.spatial.grid={list(local)}"
             )
         ).transport,
         StandardStream,

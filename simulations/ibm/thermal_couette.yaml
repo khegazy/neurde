@@ -1,3 +1,4 @@
+# @package _global_
 # Thermal Couette via continuum IBM (in the style of [@Lerogeron2025, Case 2]).
 #
 # Fully periodic "double" Couette with two immersed Box plates:

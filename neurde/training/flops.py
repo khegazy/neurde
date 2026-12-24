@@ -178,7 +178,7 @@ def require_spatial_shape_from_dataset(dataset: object) -> tuple[int, ...]:
     if not spatial:
         raise ValueError(
             "FLOP estimation requires a positive spatial grid shape. Set "
-            "task.train.dataset.spatial_resolution (or case.data_tier) at compose "
+            "task.train.dataset.spatial_resolution (or data_tier) at compose "
             "time, or ensure dataset.discretization.spatial.grid or "
             "dataset.spatial_shape is available. "
             f"Got spatial_resolution={getattr(dataset, 'spatial_resolution', None)!r} "

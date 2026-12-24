@@ -37,7 +37,7 @@ from tests.support.solvers import (
     solver_default_dtype,
 )
 
-BOX_OF_CELLS = "++case.refinement={lo: [8, 8], hi: [24, 24], ratio: 2}"
+BOX_OF_CELLS = "++refinement={lo: [8, 8], hi: [24, 24], ratio: 2}"
 """The middle half of the periodic box, refined by two."""
 
 
@@ -97,14 +97,14 @@ def test_the_patch_is_open_on_every_side() -> None:
     ("extra", "message"),
     [
         (
-            ("++case.refinement={lo: [0, 8], hi: [32, 24], ratio: 2}",),
+            ("++refinement={lo: [0, 8], hi: [32, 24], ratio: 2}",),
             "not through axes",
         ),
         (
-            ("++case.refinement={lo: [0, 8], hi: [24, 24], ratio: 2}",),
+            ("++refinement={lo: [0, 8], hi: [24, 24], ratio: 2}",),
             "must lie inside",
         ),
-        (("++case.refinement.hi=[24, 40]",), "beyond"),
+        (("++refinement.hi=[24, 40]",), "beyond"),
         (("++domain_decomposition.enabled=true",), "domain_decomposition"),
     ],
     ids=["through", "against-the-edge", "past-the-box", "decomposed"],
@@ -159,8 +159,8 @@ def test_a_run_bounded_by_an_end_time_ends_on_it() -> None:
     # not a multiple of the coarse step (0.15), so the last step has to be clipped
     t_end = 0.25
     overrides = (
-        f"case.discretization.temporal.length={t_end}",
-        "case.discretization.temporal.grid=200",
+        f"discretization.temporal.length={t_end}",
+        "discretization.temporal.grid=200",
     )
     run_cfg, solver = refined(*overrides)
 
@@ -209,8 +209,8 @@ def gas_run(transport: str) -> tuple[NeurdeRunConfig, FiniteVolumeSolver]:
     `TRANSPORTS`."""
     overrides = (
         *TRANSPORTS[transport],
-        f"case.discretization.spatial.grid=[{BOX},{BOX}]",
-        f"case.discretization.spatial.length=[{float(BOX)},{float(BOX)}]",
+        f"discretization.spatial.grid=[{BOX},{BOX}]",
+        f"discretization.spatial.length=[{float(BOX)},{float(BOX)}]",
         BOX_OF_CELLS,
     )
     run_cfg = compose_case(GAS_CASE, overrides)
@@ -266,10 +266,10 @@ def test_the_derived_patch_run_is_the_one_composed_by_hand() -> None:
     by_hand = compose_case(
         CASE,
         (
-            f"case.discretization.spatial.grid={list(PATCH.shape)}",
-            f"case.discretization.spatial.length={[n * cell for n in PATCH.shape]}",
+            f"discretization.spatial.grid={list(PATCH.shape)}",
+            f"discretization.spatial.length={[n * cell for n in PATCH.shape]}",
             REYNOLDS_LENGTH,
-            "boundary_conditions@case.boundary_conditions=open_2d",
+            "boundary_conditions=open_2d",
         ),
     )
 
@@ -314,7 +314,7 @@ def test_either_levels_policy_ends_the_run_and_both_say_why_a_step_was_refused()
 def test_the_patch_is_in_the_solvers_units_whatever_system_the_case_is_written_in() -> (
     None
 ):
-    run_cfg, solver = refined("++case.units=none")
+    run_cfg, solver = refined("++units=none")
     with torch.no_grad():
         coarse = initial_fields(run_cfg, solver)
 

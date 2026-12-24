@@ -315,13 +315,13 @@ def acoustic_run(problem: AcousticProblem, anchor: Anchor = LATTICE) -> NeurdeRu
     run_cfg = compose_case(
         BASE_CASE,
         [
-            f"case.discretization.spatial.grid=[{problem.grid[0]},{problem.grid[1]}]",
-            f"case.discretization.spatial.resolution={anchor.dx!r}",
-            f"case.discretization.temporal.grid={problem.steps}",
-            f"case.discretization.temporal.resolution={anchor.dt!r}",
-            "++case.physics.parameters.kinematic_viscosity="
+            f"discretization.spatial.grid=[{problem.grid[0]},{problem.grid[1]}]",
+            f"discretization.spatial.resolution={anchor.dx!r}",
+            f"discretization.temporal.grid={problem.steps}",
+            f"discretization.temporal.resolution={anchor.dt!r}",
+            "++physics.parameters.kinematic_viscosity="
             f"{lattice_viscosity(ambient) * anchor.viscosity!r}",
-            "++case.physics.parameters.reference.density="
+            "++physics.parameters.reference.density="
             f"{ambient.density * anchor.density!r}",
             *problem.kernel,
         ],

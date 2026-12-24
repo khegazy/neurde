@@ -1,3 +1,4 @@
+# @package _global_
 # Plane Poiseuille flow between two no-slip domain walls: the exact steady profile.
 #
 # The same flow as ``poiseuille/plates``, with the walls as the domain's own faces

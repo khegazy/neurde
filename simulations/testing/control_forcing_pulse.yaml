@@ -1,3 +1,4 @@
+# @package _global_
 # A runtime-control track whose function is defined by the group.
 #
 # `type: gaussian_pulse` is `track_gaussian_pulse` in `simulations/testing/initialize.py`:

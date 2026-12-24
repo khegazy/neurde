@@ -23,12 +23,12 @@ _BASE = ["case=testing/minimal", "task=train_solver", "launch=local"]
         pytest.param("task=simulate", "task=simulate", id="the task is a group"),
         pytest.param("data_tier=64", "++data_tier=64", id="a root key is set"),
         pytest.param(
-            "case.discretization.temporal.grid=9",
-            "++case.discretization.temporal.grid=9",
+            "discretization.temporal.grid=9",
+            "++discretization.temporal.grid=9",
             id="a case key is set",
         ),
         pytest.param(
-            "io.save_every_n=5", "++case.io.save_every_n=5", id="the case's io block"
+            "io.save_every_n=5", "++io.save_every_n=5", id="the case's io block"
         ),
         pytest.param(
             "model.equilibrium_closure.F.lr=1e-4",
@@ -37,17 +37,17 @@ _BASE = ["case=testing/minimal", "task=train_solver", "launch=local"]
         ),
         pytest.param(
             "solver.interpolation.degree=3",
-            "++case.solver.interpolation.degree=3",
+            "++solver.interpolation.degree=3",
             id="a case group's leaf",
         ),
         pytest.param(
             "boundary_conditions=open_ends",
-            "+boundary_conditions@case.boundary_conditions=open_ends",
+            "+boundary_conditions=open_ends",
             id="a group with its own package",
         ),
         pytest.param(
             "solver.cfl=0.5",
-            "++case.solver.cfl=0.5",
+            "++solver.cfl=0.5",
             id="a leaf of the case's finite-volume solver block",
         ),
         pytest.param("~optimizer.lr", "~optimizer.lr", id="a deletion"),
@@ -72,24 +72,24 @@ def test_a_recipe_is_the_recipe_of_the_task_being_run() -> None:
 
 def test_a_group_the_case_selects_is_overridden_at_the_case() -> None:
     selected = rewrite_overrides(["case=testing/minimal", "collision=bgk/bgk"])
-    assert selected[-1] == "collision@case.collision=bgk/bgk"
+    assert selected[-1] == "collision=bgk/bgk"
 
 
 def test_the_finite_volume_transport_a_case_selects_is_overridden_at_the_case() -> None:
     selected = rewrite_overrides(
         ["case=sod/default", "solver=finite_volume_semi_lagrangian"]
     )
-    assert selected[-1] == "solver@case.solver=finite_volume_semi_lagrangian"
+    assert selected[-1] == "solver=finite_volume_semi_lagrangian"
 
 
 def test_a_finite_volume_solver_is_added_at_a_case_that_selects_no_solver() -> None:
     added = rewrite_overrides(["case=testing/minimal", "solver=finite_volume_dugks"])
-    assert added[-1] == "+solver@case.solver=finite_volume_dugks"
+    assert added[-1] == "+solver=finite_volume_dugks"
 
 
 def test_a_group_the_case_does_not_select_is_added_at_the_case() -> None:
     added = rewrite_overrides(["case=testing/minimal", "conservation_monitor=open"])
-    assert added[-1] == "+conservation_monitor@case.conservation_monitor=open"
+    assert added[-1] == "+conservation_monitor=open"
 
 
 @pytest.mark.property

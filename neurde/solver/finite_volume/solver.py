@@ -244,7 +244,7 @@ class FiniteVolumeSolver(KineticSolver, SpatialDerivativeHost):
     With no observer, which is the default, the step takes one ``is not None`` test per hook.
 
     The solver takes the transport, the CFL number and the abort controls from
-    ``case.solver``, and the equilibria of the run from the case and the model.
+    ``solver``, and the equilibria of the run from the case and the model.
 
     Args:
         run_cfg: The composed run config.
@@ -256,7 +256,7 @@ class FiniteVolumeSolver(KineticSolver, SpatialDerivativeHost):
             ignores it.
 
     Raises:
-        TypeError: If ``case.solver`` is not a :class:`FiniteVolumeSolverConfig`.
+        TypeError: If ``solver`` is not a :class:`FiniteVolumeSolverConfig`.
         ValueError: If a semi-Lagrangian run has continuum IBM obstacles.
     """
 
@@ -1031,7 +1031,7 @@ class FiniteVolumeSolver(KineticSolver, SpatialDerivativeHost):
         Resolve the step work, the diagnostics and the frame map.
 
         Args:
-            config: The ``case.solver`` block.
+            config: The ``solver`` block.
         """
         # Collide / advect / finalize staging for the trial in flight. The step
         # produces populations and observables; this is the scaffolding it used, so it
@@ -1159,7 +1159,7 @@ class FiniteVolumeSolver(KineticSolver, SpatialDerivativeHost):
         if self.context.grid.porous_medium is None:
             if effective is not None:
                 raise ValueError(
-                    "case.subgrid.effective is the viscosity of a porous medium, and "
+                    "subgrid.effective is the viscosity of a porous medium, and "
                     "the case has none"
                 )
             return None
@@ -1169,7 +1169,7 @@ class FiniteVolumeSolver(KineticSolver, SpatialDerivativeHost):
             effective, BruggemanEffectiveViscosity
         ):
             raise ValueError(
-                f"case.subgrid.effective {effective.type!r} is a closure of the lattice "
+                f"subgrid.effective {effective.type!r} is a closure of the lattice "
                 "step; the finite-volume step takes the 'bruggeman' ratio"
             )
         return PorousViscosity(

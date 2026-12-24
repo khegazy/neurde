@@ -103,7 +103,7 @@ def physics_dimension(
 
     When no dimension is authored, the dimension defaults to the spatial grid rank and
     not to ``lattice.D``. So pseudo-1D physics on a 2-D strip stays 1-D. From config
-    alone, pass ``spatial_grid_dimension`` from ``case.discretization``. Given a built
+    alone, pass ``spatial_grid_dimension`` from ``discretization``. Given a built
     :class:`~neurde.grid.SpatialGrid`, the default is ``grid.D``.
 
     The function also checks the lattice against the grid. A streaming lattice must
@@ -192,7 +192,7 @@ def physics_dimension_from_case(case: CaseConfig) -> int:
     """
     Return the physics dimension of a case, from its config alone.
 
-    The mesh rank is that of `case.discretization`. An optimal case whose grid the
+    The mesh rank is that of `discretization`. An optimal case whose grid the
     preprocessing app has not yet derived falls back to the rank of the velocity set. A
     case with no dimension anywhere raises the `ValueError` of `physics_dimension`.
 

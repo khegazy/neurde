@@ -20,9 +20,7 @@ STEPS = 60
 
 
 def _density(*overrides: str) -> torch.Tensor:
-    run_cfg = compose_case(
-        CASE, ["case.discretization.spatial.grid=[64,64]", *overrides]
-    )
+    run_cfg = compose_case(CASE, ["discretization.spatial.grid=[64,64]", *overrides])
     solver, discretization = build_solver(run_cfg)
     _, observables = rollout_from_case_initialize(
         solver, run_cfg, discretization, steps=STEPS
@@ -41,12 +39,12 @@ def test_a_cubic_lattice_shift_tracks_the_unshifted_lattice_better_than_a_linear
     cubic Lagrange and cubic spline kernels by 0.23% and 0.24%: the rest is the shifted
     equilibrium, which no kernel changes.
     """
-    unshifted = _density("case.lattice.shifts=[0.0,0.0]")
+    unshifted = _density("lattice.shifts=[0.0,0.0]")
     pulse = float((unshifted - unshifted.mean()).abs().max())
 
     def error(family: str, degree: int) -> float:
         density = _density(
-            "case.lattice.shifts=[0.15,0.0]",
+            "lattice.shifts=[0.15,0.0]",
             f"solver.interpolation.family={family}",
             f"solver.interpolation.degree={degree}",
         )

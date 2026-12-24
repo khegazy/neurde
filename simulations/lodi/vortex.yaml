@@ -1,3 +1,4 @@
+# @package _global_
 # [@Klass2024, Sec. 4.2]: propagating thermal vortex.
 #
 # WARNING: Dual-pop D2Q9 F+G port of a single-pop multi-speed paper case —

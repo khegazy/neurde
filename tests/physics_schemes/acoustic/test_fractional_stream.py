@@ -47,8 +47,8 @@ TAU = 0.6
 def stream_of(n: float, *overrides: str, grid: str = "[40,12]"):
     solver = fresh_solver_for(
         "testing/minimal",
-        "~case.physics.forcing_term",
-        f"case.discretization.spatial.grid={grid}",
+        "~physics.forcing_term",
+        f"discretization.spatial.grid={grid}",
         uniform_medium(n),
         *overrides,
     )
@@ -135,10 +135,10 @@ def test_a_neumann_face_pulls_what_its_neighbour_pulls_by_every_tap() -> None:
         compose_case(
             "testing/minimal",
             (
-                "~case.boundary_conditions",
-                "~case.physics.forcing_term",
-                "case.discretization.spatial.grid=[12,12]",
-                "++case.boundary_conditions={x: {low: {type: neuman}, high: {type: "
+                "~boundary_conditions",
+                "~physics.forcing_term",
+                "discretization.spatial.grid=[12,12]",
+                "++boundary_conditions={x: {low: {type: neuman}, high: {type: "
                 "neuman}}, y: {low: {type: neuman}, high: {type: neuman}}}",
                 "solver.interpolation.degree=3",
                 uniform_medium(1.5),
@@ -182,8 +182,8 @@ def test_a_stencil_does_not_reach_past_an_interface() -> None:
     depth = 40
     solver = fresh_solver_for(
         "testing/minimal",
-        "~case.physics.forcing_term",
-        f"case.discretization.spatial.grid=[{depth},6]",
+        "~physics.forcing_term",
+        f"discretization.spatial.grid=[{depth},6]",
         layered(Medium(1.3), Medium(2.7), depth // 2),
         *CUBIC,
     )
@@ -215,8 +215,8 @@ def test_a_stencil_next_to_an_interface_is_centred_when_it_fits_and_quadratic_wh
     depth = 40
     solver = fresh_solver_for(
         "testing/minimal",
-        "~case.physics.forcing_term",
-        f"case.discretization.spatial.grid=[{depth},6]",
+        "~physics.forcing_term",
+        f"discretization.spatial.grid=[{depth},6]",
         layered(Medium(1.3), Medium(2.7), depth // 2),
         *CUBIC,
     )
@@ -316,8 +316,8 @@ def test_no_pull_of_a_fractional_medium_amplifies_a_mode(kernel: str, n: float) 
     thousands of steps."""
     solver = fresh_solver_for(
         "testing/minimal",
-        "~case.physics.forcing_term",
-        "case.discretization.spatial.grid=[40,12]",
+        "~physics.forcing_term",
+        "discretization.spatial.grid=[40,12]",
         uniform_medium(n),
         kernel,
     )
@@ -333,8 +333,8 @@ def test_no_pull_next_to_an_interface_amplifies_a_mode(kernel: str) -> None:
     depth = 200
     solver = fresh_solver_for(
         "testing/minimal",
-        "~case.physics.forcing_term",
-        f"case.discretization.spatial.grid=[{depth},4]",
+        "~physics.forcing_term",
+        f"discretization.spatial.grid=[{depth},4]",
         layered(Medium(1.3), Medium(2.7, 1.25), depth // 2),
         kernel,
     )

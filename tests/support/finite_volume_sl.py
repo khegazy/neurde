@@ -35,10 +35,10 @@ def reflective_walls(cells: int, length: float) -> list[str]:
     wall at both ends."""
     return [
         "boundary_conditions=open_ends",
-        "++case.boundary_conditions.x.low.type=reflective",
-        "++case.boundary_conditions.x.high.type=reflective",
-        f"++case.discretization.spatial.grid=[{cells}]",
-        f"++case.discretization.spatial.length=[{length}]",
+        "++boundary_conditions.x.low.type=reflective",
+        "++boundary_conditions.x.high.type=reflective",
+        f"++discretization.spatial.grid=[{cells}]",
+        f"++discretization.spatial.length=[{length}]",
     ]
 
 

@@ -38,11 +38,11 @@ def test_the_mhd_equilibria_have_the_lab_frame_moments(setup: str) -> None:
     grid = [GRID] * D
     solver = fresh_solver_for(
         "testing/minimal_mhd",
-        f"case.discretization.spatial.grid=[{','.join(map(str, grid))}]",
-        f"case.lattice.type={lattice}",
-        f"case.lattice.shifts={shifts}",
-        f"++case.boundary_conditions.Periodic.axes={axes}",
-        "case.physics.output_variables=[]",
+        f"discretization.spatial.grid=[{','.join(map(str, grid))}]",
+        f"lattice.type={lattice}",
+        f"lattice.shifts={shifts}",
+        f"++boundary_conditions.Periodic.axes={axes}",
+        "physics.output_variables=[]",
     )
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)

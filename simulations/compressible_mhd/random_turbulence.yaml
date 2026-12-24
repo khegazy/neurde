@@ -1,3 +1,4 @@
+# @package _global_
 # Decaying compressible MHD turbulence on a periodic box, from a random smooth plasma of
 # authored regime numbers (initial_conditions: sonic_mach, alfven_mach, mean_field,
 # compressive_fraction, cross_helicity, density_rms, k_peak, spectrum_slope, seed). One run
@@ -7,7 +8,7 @@
 # sonic_mach)^2 for the rms values. The regularized collision at relaxation_excess = 0.001
 # is the lattice setting that held Orszag-Tang best at 128^2 and 256^2 (plain BGK rings at
 # 0.0034 and stops below it). The horizon is a number of steps: the run states none of its
-# own, so a dataset sets `case.discretization.temporal.grid` from the regime (the eddy
+# own, so a dataset sets `discretization.temporal.grid` from the regime (the eddy
 # turnover time is `grid / k_peak` cells over the scaled rms speed).
 #
 # Run:

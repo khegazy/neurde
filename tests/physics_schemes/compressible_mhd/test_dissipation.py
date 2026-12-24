@@ -136,8 +136,8 @@ def physics(
     run_cfg = compose_case(
         case,
         (
-            "++case.physics.parameters.relaxation_excess=null",
-            f"case.discretization.spatial.grid={grid}",
+            "++physics.parameters.relaxation_excess=null",
+            f"discretization.spatial.grid={grid}",
             *overrides,
         ),
     )
@@ -152,18 +152,18 @@ def test_the_reynolds_numbers_are_taken_with_the_speed_and_the_longest_side() ->
     ``L`` the longest side of the domain (32 cells here, 1 on the unit box), unless
     ``reference.length`` states one (a lattice of 32 by 16 cells: the 32); and the
     numbers come back."""
-    stated = "++case.physics.parameters.reference."
+    stated = "++physics.parameters.reference."
     lattice = physics(
         CASE,
-        "++case.physics.parameters.reynolds=400.0",
-        "++case.physics.parameters.prandtl_m=2.0",
+        "++physics.parameters.reynolds=400.0",
+        "++physics.parameters.prandtl_m=2.0",
         f"{stated}velocity=0.04",
         grid="[32,16]",
     )
     boxed = physics(
         FINITE_VOLUME_CASE,
-        "++case.physics.parameters.reynolds=400.0",
-        "++case.physics.parameters.magnetic_reynolds=100.0",
+        "++physics.parameters.reynolds=400.0",
+        "++physics.parameters.magnetic_reynolds=100.0",
         f"{stated}velocity=0.04",
         f"{stated}length=2.0",
     )
@@ -205,17 +205,17 @@ def test_the_viscous_time_is_the_viscosity_over_theta_or_the_excess_of_the_step(
     """``nu / theta`` whatever the step, against ``relaxation_excess dt``; the lattice's
     one step is one unit of time, and its ``tau - 1/2`` is the same number."""
     numerical = physics(
-        FINITE_VOLUME_CASE, "++case.physics.parameters.relaxation_excess=0.04"
+        FINITE_VOLUME_CASE, "++physics.parameters.relaxation_excess=0.04"
     )
     physical = physics(
         FINITE_VOLUME_CASE,
-        "++case.physics.parameters.kinematic_viscosity=0.003",
-        "++case.physics.parameters.magnetic_resistivity=0.006",
+        "++physics.parameters.kinematic_viscosity=0.003",
+        "++physics.parameters.magnetic_resistivity=0.006",
     )
     lattice = physics(
         CASE,
-        "++case.physics.parameters.kinematic_viscosity=0.003",
-        "++case.physics.parameters.magnetic_resistivity=0.006",
+        "++physics.parameters.kinematic_viscosity=0.003",
+        "++physics.parameters.magnetic_resistivity=0.006",
     )
 
     theta = physical.theta
@@ -296,9 +296,9 @@ def finite_volume_decay(
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                "++case.physics.parameters.relaxation_excess=null",
-                f"++case.discretization.spatial.grid=[{n_x},{n_y}]",
-                f"++case.discretization.spatial.length=[1.0,{n_y / n_x}]",
+                "++physics.parameters.relaxation_excess=null",
+                f"++discretization.spatial.grid=[{n_x},{n_y}]",
+                f"++discretization.spatial.length=[1.0,{n_y / n_x}]",
                 *overrides,
             ),
             state,
@@ -328,7 +328,7 @@ def test_a_wave_decays_at_the_viscosity_or_the_resistivity_it_is_authored_with_o
     apart, so that neither can stand for the other, on the lattice's nodes
     (``tau = nu / theta``)."""
     k = 2.0 * math.pi
-    parameter = "++case.physics.parameters."
+    parameter = "++physics.parameters."
     nu, eta = 8.0e-3, 1.6e-2
 
     rate = finite_volume_decay(
@@ -354,13 +354,11 @@ def test_a_shear_wave_in_a_moving_gas_decays_slower_than_the_authored_viscosity(
     diffusion."""
     k, nu, flow = 2.0 * math.pi, 8.0e-3, 0.4
     theta = float(
-        physics(
-            FINITE_VOLUME_CASE, "++case.physics.parameters.relaxation_excess=0.04"
-        ).theta
+        physics(FINITE_VOLUME_CASE, "++physics.parameters.relaxation_excess=0.04").theta
     )
     stated = (
-        f"++case.physics.parameters.kinematic_viscosity={nu}",
-        "++case.physics.parameters.magnetic_resistivity=0.016",
+        f"++physics.parameters.kinematic_viscosity={nu}",
+        "++physics.parameters.magnetic_resistivity=0.016",
     )
 
     rate = finite_volume_decay(case, "shear", *stated, flow=flow, pressure=0.1)
@@ -430,12 +428,12 @@ def test_a_sound_wave_decays_at_the_rate_of_the_relaxation_system_of_the_lattice
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                "++case.physics.parameters.relaxation_excess=null",
-                f"++case.physics.parameters.kinematic_viscosity={nu}",
-                f"++case.physics.parameters.magnetic_resistivity={nu}",
-                "++case.physics.parameters.cleaning_speed=0.0",
-                f"++case.discretization.spatial.grid=[{n_x},{n_y}]",
-                f"++case.discretization.spatial.length=[1.0,{n_y / n_x}]",
+                "++physics.parameters.relaxation_excess=null",
+                f"++physics.parameters.kinematic_viscosity={nu}",
+                f"++physics.parameters.magnetic_resistivity={nu}",
+                "++physics.parameters.cleaning_speed=0.0",
+                f"++discretization.spatial.grid=[{n_x},{n_y}]",
+                f"++discretization.spatial.length=[1.0,{n_y / n_x}]",
             ),
             state,
             case,
@@ -476,8 +474,8 @@ def lattice_decay(mode: Literal["shear", "magnetic"], *overrides: str) -> float:
     watched = "velocity" if mode == "shear" else "magnetic_field"
     solver = fresh_solver_for(
         CASE,
-        "++case.physics.parameters.relaxation_excess=null",
-        f"++case.discretization.spatial.grid=[{n_x},{n_y}]",
+        "++physics.parameters.relaxation_excess=null",
+        f"++discretization.spatial.grid=[{n_x},{n_y}]",
         *overrides,
     )
     steps = 600
@@ -498,7 +496,7 @@ def test_a_wave_decays_at_the_viscosity_or_the_resistivity_it_is_authored_with_o
     """``nu k^2`` and ``eta k^2`` with ``tau - 1/2 = nu / theta`` (the lattice's
     ``(tau - 1/2) c_s^2``), to the order ``k^2`` the Chapman-Enskog viscosity has (0.3 %
     measured)."""
-    parameter = "++case.physics.parameters."
+    parameter = "++physics.parameters."
     nu, eta = 0.04, 0.08
     k = 2.0 * math.pi / 32.0
 
@@ -522,10 +520,10 @@ def test_the_hook_of_the_vortex_states_the_rms_speed_of_the_scaled_state() -> No
         run_cfg = compose_case(
             case,
             (
-                "++case.physics.parameters.relaxation_excess=null",
-                "++case.physics.parameters.reynolds=500.0",
-                "++case.physics.parameters.prandtl_m=1.0",
-                f"case.discretization.spatial.grid={grid}",
+                "++physics.parameters.relaxation_excess=null",
+                "++physics.parameters.reynolds=500.0",
+                "++physics.parameters.prandtl_m=1.0",
+                f"discretization.spatial.grid={grid}",
             ),
         )
         solver, _ = build_solver(run_cfg)
@@ -553,12 +551,12 @@ def test_the_hook_of_the_random_plasma_states_the_mean_rms_speed_of_the_batch() 
     run_cfg = compose_case(
         "compressible_mhd/random_turbulence",
         (
-            "++case.physics.parameters.relaxation_excess=null",
-            "++case.physics.parameters.reynolds=500.0",
-            "++case.physics.parameters.magnetic_reynolds=250.0",
-            "case.discretization.spatial.grid=[48,48]",
-            f"case.N_simulations={members}",
-            "++case.initial_conditions.seed=5",
+            "++physics.parameters.relaxation_excess=null",
+            "++physics.parameters.reynolds=500.0",
+            "++physics.parameters.magnetic_reynolds=250.0",
+            "discretization.spatial.grid=[48,48]",
+            f"N_simulations={members}",
+            "++initial_conditions.seed=5",
         ),
     )
     solver, _ = build_solver(run_cfg)
@@ -589,9 +587,9 @@ def test_a_viscosity_below_what_the_step_carries_is_warned_of() -> None:
     run diverges, and a numerical dissipation has nothing to check."""
     solver = fresh_solver_for(
         CASE,
-        "++case.physics.parameters.relaxation_excess=null",
-        "++case.physics.parameters.kinematic_viscosity=1e-5",
-        "++case.physics.parameters.magnetic_resistivity=0.03",
+        "++physics.parameters.relaxation_excess=null",
+        "++physics.parameters.kinematic_viscosity=1e-5",
+        "++physics.parameters.magnetic_resistivity=0.03",
     )
     quiet = fresh_solver_for(CASE)
     solver = kinetic_solver_of(solver)
@@ -637,9 +635,9 @@ def test_the_check_reads_the_step_the_finite_volume_solver_took(case: str) -> No
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                "++case.physics.parameters.relaxation_excess=null",
-                f"++case.physics.parameters.kinematic_viscosity={nu}",
-                "++case.physics.parameters.magnetic_resistivity=0.01",
+                "++physics.parameters.relaxation_excess=null",
+                f"++physics.parameters.kinematic_viscosity={nu}",
+                "++physics.parameters.magnetic_resistivity=0.01",
             ),
             state,
             case,

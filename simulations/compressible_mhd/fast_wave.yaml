@@ -1,3 +1,4 @@
+# @package _global_
 # A fast magnetosonic wave, linear: a plane wave of relative density 1e-3 along x, in a uniform
 # field at 35 degrees to it, plasma beta 1, gamma = 5/3. The state is scaled so that its fastest
 # wave crosses `cfl` cells a step. The reference of the group is the linear eigenmode at the

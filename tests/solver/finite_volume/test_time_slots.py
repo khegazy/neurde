@@ -25,7 +25,7 @@ from tests.support.solvers import build_finite_volume
 
 def test_finite_volume_resolve_io_time_slots_fixed_when_adaptive_off() -> None:
     """Without adaptive slots the reservation is the case's own ``temporal.grid``."""
-    overrides = ("case.discretization.temporal.grid=42",)
+    overrides = ("discretization.temporal.grid=42",)
     solver = finite_volume_solver(
         build_finite_volume(compose_case("sod/default", overrides))
     )
@@ -57,8 +57,8 @@ def time_of(case: str, *overrides: str) -> TimeAxis:
 
 def test_the_estimate_for_a_short_sod_run_stays_under_the_yaml_step_cap() -> None:
     overrides = (
-        "case.discretization.spatial.grid=[32]",
-        "case.discretization.temporal.length=0.05",
+        "discretization.spatial.grid=[32]",
+        "discretization.temporal.length=0.05",
     )
     run_cfg = compose_case("sod/default", overrides)
     solver = finite_volume_solver(build_finite_volume(run_cfg))

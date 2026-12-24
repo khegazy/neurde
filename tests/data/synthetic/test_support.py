@@ -40,7 +40,7 @@ def _dataset(
     run_cfg = compose_synthetic(
         "testing/minimal_compressible",
         sampling,
-        f"++case.equilibrium_closure.G={closure}",
+        f"++equilibrium_closure.G={closure}",
         "task.train.dataset.target_dists=[Geq]",
         *overrides,
         population="G",
@@ -178,7 +178,7 @@ def test_a_support_block_is_refused_in_mesoscopic_mode() -> None:
     run_cfg = compose_synthetic(
         "testing/minimal",
         "mhd_meso",
-        "++case.equilibrium_closure.F=polynomial",
+        "++equilibrium_closure.F=polynomial",
         "++sampling.support.max_edge_ratio=0.9",
     )
 

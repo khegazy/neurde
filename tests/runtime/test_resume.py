@@ -122,7 +122,7 @@ def test_boundary_conditions_enrichment_is_not_invariant() -> None:
         "boundary_conditions": {"x": {"high": {"type": "inlet"}}},
     }
     warnings = assert_resume_compatible(stored, current, DEFAULT_TRAIN_POLICY)
-    assert any("case.boundary_conditions" in item for item in warnings)
+    assert any("boundary_conditions" in item for item in warnings)
 
 
 def test_scheduler_change_is_blocked_while_the_scheduler_is_resumed() -> None:

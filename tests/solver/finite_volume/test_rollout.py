@@ -27,7 +27,7 @@ from tests.support.finite_volume_solver import ensure_trial_clock, finite_volume
 from tests.support.solvers import build_finite_volume
 
 RAW_SOD = "testing/finite_volume_raw_sod"
-SMALL_SOD = "case.discretization.spatial.grid=[32]"
+SMALL_SOD = "discretization.spatial.grid=[32]"
 
 
 @pytest.mark.parametrize(
@@ -38,7 +38,7 @@ SMALL_SOD = "case.discretization.spatial.grid=[32]"
 def test_a_raw_finite_volume_rollout_takes_the_accepted_steps_it_was_asked_for(
     start: Callable[[NeurdeRunConfig, BaseSolver], Fields],
 ) -> None:
-    run_cfg = compose_case(RAW_SOD, ["case.discretization.spatial.grid=[64]"])
+    run_cfg = compose_case(RAW_SOD, ["discretization.spatial.grid=[64]"])
     solver = build_finite_volume(run_cfg)
     solver = finite_volume_solver(solver)
     assert type(solver) is FiniteVolumeSolver
@@ -65,7 +65,7 @@ def test_a_3d_finite_volume_uniform_rollout_completes() -> None:
 
 def test_a_3d_finite_volume_sod_rollout_completes() -> None:
     run_cfg = compose_case(
-        "sod/finite_volume_3d", ["case.discretization.spatial.grid=[16,4,4]"]
+        "sod/finite_volume_3d", ["discretization.spatial.grid=[16,4,4]"]
     )
     solver = build_finite_volume(run_cfg)
 
@@ -79,7 +79,7 @@ def test_a_3d_finite_volume_sod_rollout_completes() -> None:
 
 def test_a_refused_trial_is_counted_and_the_rollout_still_completes() -> None:
     """The raw Sod IC at a CFL number past the stability limit refuses trials."""
-    run_cfg = compose_case(RAW_SOD, [SMALL_SOD, "case.solver.cfl=8.0"])
+    run_cfg = compose_case(RAW_SOD, [SMALL_SOD, "solver.cfl=8.0"])
     solver = build_finite_volume(run_cfg)
     solver = finite_volume_solver(solver)
 
@@ -98,7 +98,7 @@ def test_a_refused_trial_is_counted_and_the_rollout_still_completes() -> None:
 
 
 def test_a_fixed_step_rollout_accumulates_the_clock() -> None:
-    run_cfg = compose_case("sod/default", ["case.discretization.spatial.grid=[64]"])
+    run_cfg = compose_case("sod/default", ["discretization.spatial.grid=[64]"])
     solver = build_finite_volume(run_cfg)
 
     with torch.no_grad():
@@ -111,7 +111,7 @@ def test_a_fixed_step_rollout_accumulates_the_clock() -> None:
 def test_a_time_bounded_rollout_states_to_t_end() -> None:
     t_end = 0.01
     run_cfg = compose_case(
-        "sod/default", [SMALL_SOD, f"case.discretization.temporal.length={t_end}"]
+        "sod/default", [SMALL_SOD, f"discretization.temporal.length={t_end}"]
     )
     solver = build_finite_volume(run_cfg)
 
@@ -132,7 +132,7 @@ def test_a_fixed_step_rollout_records_the_saved_cadence_frames(tmp_path: Path) -
     run_cfg = compose_case(
         RAW_SOD,
         [
-            "case.discretization.spatial.grid=[16]",
+            "discretization.spatial.grid=[16]",
             "++io.async_writer=false",
             "++io.save_every_n=2",
             "++io.use_fill_value=true",
@@ -160,7 +160,7 @@ def test_a_fixed_step_rollout_records_the_saved_cadence_frames(tmp_path: Path) -
 
 def test_a_rollout_with_no_file_keeps_the_forecast_in_memory_when_asked() -> None:
     """``record_forecast`` keeps one frame for each step, or for each step listed."""
-    run_cfg = compose_case(RAW_SOD, ["case.discretization.spatial.grid=[16]"])
+    run_cfg = compose_case(RAW_SOD, ["discretization.spatial.grid=[16]"])
     solver = build_finite_volume(run_cfg)
 
     with torch.no_grad():
@@ -195,7 +195,7 @@ def test_a_finite_volume_run_writes_the_convective_clock_beside_the_physical_one
     tmp_path: Path,
 ) -> None:
     run_cfg = compose_case(
-        RAW_SOD, ["case.discretization.spatial.grid=[16]", "++io.async_writer=false"]
+        RAW_SOD, ["discretization.spatial.grid=[16]", "++io.async_writer=false"]
     )
     solver = build_finite_volume(run_cfg)
     path = tmp_path / "rollout.h5"
@@ -331,7 +331,7 @@ def test_a_finite_volume_rollout_records_the_convective_clock_against_the_domain
 ):
     """The crossing time is the domain's length over the reference speed, not its cell
     count: 64 cells over a length of 1."""
-    run_cfg = compose_case(RAW_SOD, ["case.discretization.spatial.grid=[64]"])
+    run_cfg = compose_case(RAW_SOD, ["discretization.spatial.grid=[64]"])
     solver = build_finite_volume(run_cfg)
     solver = finite_volume_solver(solver)
     (length,) = solver.context.grid.lengths

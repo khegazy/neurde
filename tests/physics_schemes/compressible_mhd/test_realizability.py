@@ -37,7 +37,7 @@ def state_of() -> tuple[
     lattice."""
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{N},{N}]",),
+            (f"++discretization.spatial.grid=[{N},{N}]",),
             psi_state(N),
         )
         realizability = solver.physics.realizability()

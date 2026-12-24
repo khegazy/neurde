@@ -189,9 +189,7 @@ def test_a_set_below_the_hermite_order_of_the_model_is_refused() -> None:
     """D2Q9 (order 3) steps the isothermal population and not the ideal gas's."""
     assert finite_volume_solver(solver_for(CASE)).lattice.hermite_order == 3
     with pytest.raises(ValueError, match="hermite_order=3; need >= 4"):
-        fresh_solver_for(
-            "testing/finite_volume_2d_uniform", "lattice@case.lattice=d2q9"
-        )
+        fresh_solver_for("testing/finite_volume_2d_uniform", "lattice=d2q9")
 
 
 def test_the_ghost_layer_equilibrium_a_step_rebuilds_is_given_the_velocity() -> None:

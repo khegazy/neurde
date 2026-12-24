@@ -48,27 +48,27 @@ from tests.support.solvers import (
 CASE = "doubly_periodic/shear_layer"
 """A periodic double shear layer, the entropic collision and closure by default."""
 POLYNOMIAL = (
-    "collision@case.collision=bgk/bgk",
-    "++case.equilibrium_closure.F=polynomial",
+    "collision=bgk/bgk",
+    "++equilibrium_closure.F=polynomial",
 )
 KBC = (
-    "++case.equilibrium_closure.F=entropic",
-    "collision@case.collision=kbc/numeric/closed_form",
+    "++equilibrium_closure.F=entropic",
+    "collision=kbc/numeric/closed_form",
 )
 COLLISIONS = {"bgk": POLYNOMIAL, "entropic_bgk": (), "kbc": KBC}
 """The overrides that put each collision, with the closure it works on, on the case."""
 EVERY_COLLISION = {
     **COLLISIONS,
-    "mrt": ("collision@case.collision=mrt/mrt", *POLYNOMIAL[1:]),
-    "regularized": ("collision@case.collision=mrt/regularized", *POLYNOMIAL[1:]),
+    "mrt": ("collision=mrt/mrt", *POLYNOMIAL[1:]),
+    "regularized": ("collision=mrt/regularized", *POLYNOMIAL[1:]),
     "recursive_regularized": (
-        "collision@case.collision=mrt/recursive_regularized",
+        "collision=mrt/recursive_regularized",
         *POLYNOMIAL[1:],
     ),
-    "hrr": ("collision@case.collision=mrt/hrr", *POLYNOMIAL[1:]),
+    "hrr": ("collision=mrt/hrr", *POLYNOMIAL[1:]),
     "kbc_central": (
-        "++case.equilibrium_closure.F=entropic",
-        "collision@case.collision=kbc/numeric/closed_form_central",
+        "++equilibrium_closure.F=entropic",
+        "collision=kbc/numeric/closed_form_central",
     ),
 }
 """Every collision that relaxes the departure from an equilibrium, for the fixed
@@ -86,8 +86,8 @@ def medium_solver(
     run_cfg = compose_case(
         CASE,
         [
-            f"case.discretization.spatial.grid=[{grid},{grid}]",
-            f"++case.porous_medium={{value: {eps}}}",
+            f"discretization.spatial.grid=[{grid},{grid}]",
+            f"++porous_medium={{value: {eps}}}",
             *extra,
         ],
     )
@@ -137,11 +137,11 @@ def test_a_uniform_flow_in_a_uniform_medium_is_a_fixed_point_of_every_collision(
         CASE,
         [
             *EVERY_COLLISION[collision],
-            f"case.discretization.spatial.grid=[{n},{n}]",
-            f"case.discretization.temporal.grid={steps}",
-            "case.physics.parameters.mach=0.1",
-            "++case.initial_conditions.lambda=30",
-            "++case.porous_medium={value: 0.5}",
+            f"discretization.spatial.grid=[{n},{n}]",
+            f"discretization.temporal.grid={steps}",
+            "physics.parameters.mach=0.1",
+            "++initial_conditions.lambda=30",
+            "++porous_medium={value: 0.5}",
         ],
     )
     solver, discretization = build_solver(run_cfg)
@@ -197,7 +197,7 @@ def test_a_clear_run_has_no_state_equilibrium() -> None:
 
     there is nothing to hand a collision.
     """
-    run_cfg = compose_case(CASE, [f"case.discretization.spatial.grid=[{GRID},{GRID}]"])
+    run_cfg = compose_case(CASE, [f"discretization.spatial.grid=[{GRID},{GRID}]"])
     solver, _ = build_solver(run_cfg)
     solver = lbm_solver(solver)
     with torch.no_grad(), solver_default_dtype(solver):
@@ -214,7 +214,7 @@ def test_a_medium_is_refused_by_a_physics_with_no_porous_variant(case: str) -> N
 
     the run is refused at build, saying why.
     """
-    run_cfg = compose_case(case, ["++case.porous_medium={value: 0.5}"])
+    run_cfg = compose_case(case, ["++porous_medium={value: 0.5}"])
     with pytest.raises(ValueError, match="has no porous variant"):
         build_solver(run_cfg)
 
@@ -268,12 +268,12 @@ def double_shear(
         CASE,
         [
             *collision,
-            f"case.discretization.spatial.grid=[{n},{n}]",
-            f"case.discretization.temporal.grid={steps}",
-            "case.physics.parameters.mach=0.05",
-            f"case.physics.parameters.reynolds={reynolds}",
-            "++case.initial_conditions.lambda=30",
-            f"++case.porous_medium={medium}",
+            f"discretization.spatial.grid=[{n},{n}]",
+            f"discretization.temporal.grid={steps}",
+            "physics.parameters.mach=0.05",
+            f"physics.parameters.reynolds={reynolds}",
+            "++initial_conditions.lambda=30",
+            f"++porous_medium={medium}",
         ],
     )
     solver, discretization = build_solver(run_cfg)

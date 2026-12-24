@@ -1,3 +1,4 @@
+# @package _global_
 # [@Klass2024, Sec. 4.1] — 1D temperature step (thermal pulse train).
 #
 # WARNING: Dual-pop D2Q9 F+G port of a single-pop multi-speed paper case —

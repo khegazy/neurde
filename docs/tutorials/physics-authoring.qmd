@@ -274,7 +274,7 @@ way.
    ```bash
    python -m neurde.apps.check case=<group>/<case> task=simulate check_yes=true
    python -m neurde.apps.simulate case=<group>/<case> launch.device=cpu \
-     case.discretization.temporal.grid=100
+     discretization.temporal.grid=100
    ```
 
 5. Optional: `optimize_grid.py` + case `discretization.optimal` block — see

@@ -92,7 +92,7 @@ class NeurdeContext:
             of a pressure field is the reference pressure). Empty for a mesh with no
             case behind it. A physics keeps its own copy, which a runtime-control track
             can drive.
-        assets: The case's external files, by the names ``case.assets`` gives them, as
+        assets: The case's external files, by the names ``assets`` gives them, as
             paths in the cache (`neurde.context.assets.fetch`). A physics reads them to
             pose a medium from data. Empty for a case with none.
     """

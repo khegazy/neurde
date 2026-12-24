@@ -42,9 +42,9 @@ def asset_overrides(directory: Path, **arrays: np.ndarray) -> list[str]:
         np.save(file, array)
         spec = asset_spec_for(file)
         overrides += [
-            f"++case.assets.{name}.url='{spec.url}'",
-            f"++case.assets.{name}.sha256={spec.sha256}",
-            f"++case.assets.{name}.citation='a test'",
+            f"++assets.{name}.url='{spec.url}'",
+            f"++assets.{name}.sha256={spec.sha256}",
+            f"++assets.{name}.citation='a test'",
         ]
     return overrides
 
@@ -65,12 +65,12 @@ def field_physics(
     run_cfg = compose_case(
         "testing/minimal",
         [
-            "~case.physics.forcing_term",
-            f"case.discretization.spatial.grid={list(grid or density.shape)}",
-            f"case.discretization.temporal.grid={steps}",
-            "~case.physics.parameters.kinematic_viscosity",
+            "~physics.forcing_term",
+            f"discretization.spatial.grid={list(grid or density.shape)}",
+            f"discretization.temporal.grid={steps}",
+            "~physics.parameters.kinematic_viscosity",
             *asset_overrides(directory, density=density, sound_speed=sound_speed),
-            "++case.physics.parameters.medium={"
+            "++physics.parameters.medium={"
             "sound_speed: {asset: sound_speed}, "
             f"density: {{asset: {density_asset}}}, "
             f"source_spacing: {spacing!r}, time_scale: {TAU!r}{recipe}}}",
@@ -268,7 +268,7 @@ def test_a_field_of_another_dimension_than_the_grid_is_refused(tmp_path: Path) -
 
 
 def test_a_field_that_names_an_asset_the_case_lacks_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="does not list under case.assets"):
+    with pytest.raises(ValueError, match="does not list under assets"):
         field_physics(
             tmp_path,
             np.ones((20, 10)),
@@ -293,7 +293,7 @@ def test_a_field_that_varies_along_one_axis_is_the_layered_ramp(
     n_field = np.broadcast_to(n.reshape(shape), grid).copy()
     rho_field = np.broadcast_to(rho.reshape(shape), grid).copy()
     layers = (
-        f"++case.physics.parameters.medium={{axis: {axis}, "
+        f"++physics.parameters.medium={{axis: {axis}, "
         f"interfaces: [{first}, {last}], layers: ["
         f"{{fluid_sound_speed: {SOUND_SPEED!r}, density: 1.0}}, "
         f"{{fluid_sound_speed: {SOUND_SPEED!r}, density: 1.0, "
@@ -303,10 +303,10 @@ def test_a_field_that_varies_along_one_axis_is_the_layered_ramp(
     run_cfg = compose_case(
         "testing/minimal",
         [
-            "~case.physics.forcing_term",
-            f"case.discretization.spatial.grid={list(grid)}",
-            "case.discretization.temporal.grid=4",
-            f"++case.physics.parameters.kinematic_viscosity={viscous_time_of(TAU) * THETA_0!r}",
+            "~physics.forcing_term",
+            f"discretization.spatial.grid={list(grid)}",
+            "discretization.temporal.grid=4",
+            f"++physics.parameters.kinematic_viscosity={viscous_time_of(TAU) * THETA_0!r}",
             layers,
             "solver.interpolation.degree=3",
         ],
@@ -396,13 +396,13 @@ def pulse_pressure(
     run_cfg = compose_case(
         "testing/minimal",
         [
-            "~case.physics.forcing_term",
+            "~physics.forcing_term",
             f"lattice=d{len(grid)}q{9 if len(grid) == 2 else 27}",
-            f"case.discretization.spatial.grid={grid}",
-            f"case.discretization.temporal.grid={steps}",
-            "~case.physics.parameters.kinematic_viscosity",
+            f"discretization.spatial.grid={grid}",
+            f"discretization.temporal.grid={steps}",
+            "~physics.parameters.kinematic_viscosity",
             *asset_overrides(run_directory, density=rho, sound_speed=SOUND_SPEED * n),
-            "++case.physics.parameters.medium={"
+            "++physics.parameters.medium={"
             "sound_speed: {asset: sound_speed}, density: {asset: density}, "
             f"source_spacing: 1.0, time_scale: {TAU!r}}}",
             "solver.interpolation.degree=3",

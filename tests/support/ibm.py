@@ -52,23 +52,19 @@ def cylinder_ibm_solver(
     # from the corner of the box, half a cell on from the cell index it is given as.
     if all(float(c) == int(c) for c in middle):
         place = (
-            f"case.obstacles.0.center={{cell:{[int(c) for c in middle]}}}".replace(
-                " ", ""
-            ),
+            f"obstacles.0.center={{cell:{[int(c) for c in middle]}}}".replace(" ", ""),
         )
     else:
         place = (
-            "~case.obstacles.0.center",
-            f"+case.obstacles.0.center={[float(c) + 0.5 for c in middle]}".replace(
-                " ", ""
-            ),
+            "~obstacles.0.center",
+            f"+obstacles.0.center={[float(c) + 0.5 for c in middle]}".replace(" ", ""),
         )
     return fresh_solver_for(
         case,
-        f"case.discretization.spatial.grid={grid_text}",
+        f"discretization.spatial.grid={grid_text}",
         *place,
-        f"case.obstacles.0.radius={radius}",
-        *(f"++case.obstacles.0.ibm.{setting}" for setting in ibm),
+        f"obstacles.0.radius={radius}",
+        *(f"++obstacles.0.ibm.{setting}" for setting in ibm),
         *extra,
     )
 
@@ -185,7 +181,7 @@ def quiescent_cylinder_solver(
     )
     return fresh_solver_for(
         QUIESCENT_BOX,
-        f"case.discretization.spatial.grid=[{grid},{grid}]",
-        "case.solver.cfl=0.1",
-        f"+case.obstacles=[{obstacle}]",
+        f"discretization.spatial.grid=[{grid},{grid}]",
+        "solver.cfl=0.1",
+        f"+obstacles=[{obstacle}]",
     )

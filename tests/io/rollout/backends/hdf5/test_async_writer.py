@@ -151,7 +151,7 @@ def test_a_slurm_preempt_stops_an_async_rollout_with_a_checkpoint_to_resume(
 
     rollout = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         steps=STEPS,
         io={"async_writer": True},
@@ -170,7 +170,7 @@ def test_a_rollout_that_fails_leaves_no_writer_thread_and_a_failed_file(
     with pytest.raises(ConnectionError):
         written_rollout(
             "testing/minimal",
-            "case.discretization.spatial.grid=[4,4]",
+            "discretization.spatial.grid=[4,4]",
             tmp_path=tmp_path,
             steps=STEPS,
             io={"async_writer": True},

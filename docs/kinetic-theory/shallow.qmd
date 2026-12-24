@@ -506,7 +506,7 @@ place for. The other split is refused at validation. There is no half-force conv
 
 `simulations/shallow_water/finite_volume_wave.yaml` and `finite_volume_dam.yaml` are the cases.
 `tests/physics_schemes/shallow_water/test_finite_volume.py` pins them (CPU, fp64), on the face-flux transport and on the
-semi-Lagrangian one (`~case.solver.transport` and `++case.solver.transport={type: semi_lagrangian}`). Every number below holds on both
+semi-Lagrangian one (`~solver.transport` and `++solver.transport={type: semi_lagrangian}`). Every number below holds on both
 unless it says otherwise. The wave crosses zero at 0.9984 $ck$. The dam break has the plateau 1.23669 and the
 mean error $4.6\times10^{-3}$. The lake at rest has $\lvert u\rvert = 1.1\times10^{-4}$ and $\lvert h + z_b - 1\rvert = 7\times10^{-4}$ against the
 face-flux step's $1.1\times10^{-4}$ and $6\times10^{-4}$. The measurements are:

@@ -106,7 +106,7 @@ def test_a_stated_reynolds_length_is_the_derived_domain_and_the_runs(
     """The optimizer sizes the grid for a Reynolds number measured on
     ``reference.length`` and covers that length; the run measures the Reynolds number on
     the same one, so the relaxation time it realizes is the planned one."""
-    length = "++case.physics.parameters.reference.length=2.0"
+    length = "++physics.parameters.reference.length=2.0"
     derive_optimal_grid_file(
         OPTIMAL_CASE, tmp_path, logger=LOG, extra_overrides=(length,)
     )
@@ -127,7 +127,7 @@ def test_a_stated_rectangle_is_the_derived_domain_and_the_runs_reynolds_length(
     """The derived grid covers ``discretization.spatial.length`` (a rectangle here), and
     the run measures the Reynolds number on its first side, as the derivation did, so
     the relaxation time it realizes is the planned one."""
-    domain = "++case.discretization.spatial.length=[2.0,1.0]"
+    domain = "++discretization.spatial.length=[2.0,1.0]"
     plan, _ = derive_optimal_grid_file(
         OPTIMAL_CASE, tmp_path, logger=LOG, extra_overrides=(domain,)
     )
@@ -146,8 +146,8 @@ def test_a_stated_rectangle_is_the_derived_domain_and_the_runs_reynolds_length(
 @pytest.mark.parametrize(
     ("override", "axis"),
     [
-        ("++case.discretization.spatial.resolution=0.01", "spatial"),
-        ("++case.discretization.temporal.resolution=0.001", "temporal"),
+        ("++discretization.spatial.resolution=0.01", "spatial"),
+        ("++discretization.temporal.resolution=0.001", "temporal"),
     ],
 )
 def test_an_authored_resolution_beside_a_derived_one_is_refused(
@@ -166,8 +166,8 @@ def test_a_temporal_length_sets_the_step_count(tmp_path: Path) -> None:
         OPTIMAL_CASE,
         "simulate",
         tmp_path,
-        "~case.discretization.temporal.grid",
-        f"++case.discretization.temporal.length={length}",
+        "~discretization.temporal.grid",
+        f"++discretization.temporal.length={length}",
     )
     temporal = run_cfg.case.discretization.temporal
     assert temporal.length == pytest.approx(length)
@@ -189,11 +189,11 @@ def test_stale_file_is_refused(tmp_path: Path) -> None:
 
 
 def test_changing_the_physics_on_the_cli_is_refused(tmp_path: Path) -> None:
-    """A `case.*` override that moves the physics leaves the derived file stale."""
+    """An override that moves the physics leaves the derived file stale."""
     derive_optimal_grid_file(OPTIMAL_CASE, tmp_path, logger=LOG)
     with pytest.raises(ValueError, match="Re-run"):
         compose_after_optimal_derived(
-            OPTIMAL_CASE, "simulate", tmp_path, "++case.physics.parameters.reynolds=200"
+            OPTIMAL_CASE, "simulate", tmp_path, "++physics.parameters.reynolds=200"
         )
 
 
@@ -208,14 +208,14 @@ def test_a_grid_stated_beside_the_derived_one_is_refused(tmp_path: Path) -> None
             OPTIMAL_CASE,
             "simulate",
             tmp_path,
-            "++case.discretization.spatial.grid=[8,8]",
+            "++discretization.spatial.grid=[8,8]",
         )
 
 
 def test_changing_the_duration_is_not_a_physics_change(tmp_path: Path) -> None:
     derive_optimal_grid_file(OPTIMAL_CASE, tmp_path, logger=LOG)
     run_cfg = compose_after_optimal_derived(
-        OPTIMAL_CASE, "simulate", tmp_path, "++case.discretization.temporal.grid=5"
+        OPTIMAL_CASE, "simulate", tmp_path, "++discretization.temporal.grid=5"
     )
     assert run_cfg.case.discretization.temporal.grid == 5
 
@@ -230,7 +230,7 @@ def test_a_derived_file_is_current_until_the_physics_or_the_schema_moves(
     _, path = derive_optimal_grid_file(OPTIMAL_CASE, tmp_path, logger=LOG)
     assert optimal_grid_is_current(marker)
 
-    moved = compose_cfg([*overrides, "++case.physics.parameters.reynolds=200"])
+    moved = compose_cfg([*overrides, "++physics.parameters.reynolds=200"])
     assert not optimal_grid_is_current(moved[MARKER_KEY])
 
     document = yaml.safe_load(path.read_text())

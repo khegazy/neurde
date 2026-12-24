@@ -983,7 +983,7 @@ def test_missing_inputs_are_all_named(tmp_path: Path) -> None:
 
 def test_lattice_units_are_refused(tmp_path: Path) -> None:
     run_cfg = compose_after_optimal_derived(
-        OPTIMAL_CASE, "optimize_grid", tmp_path, "++case.units=lattice"
+        OPTIMAL_CASE, "optimize_grid", tmp_path, "++units=lattice"
     )
     with pytest.raises(ValueError, match="physical unit system"):
         optimize_grid_for_run(run_cfg, logger=LOG)
@@ -1008,5 +1008,5 @@ def test_a_failing_derived_setup_is_stopped_by_strict_validation(
             OPTIMAL_CASE,
             tmp_path,
             logger=LOG,
-            extra_overrides=("++case.physics.parameters.mach=1.3",),
+            extra_overrides=("++physics.parameters.mach=1.3",),
         )

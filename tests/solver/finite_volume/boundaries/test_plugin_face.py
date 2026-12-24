@@ -65,9 +65,9 @@ STEPS = 4
 TRANSPORTS = {
     "face_flux": [],
     "semi_lagrangian": [
-        "~case.solver.transport",
-        "++case.solver.transport={type: semi_lagrangian, reconstruction: mp5}",
-        "case.solver.cfl=0.5",
+        "~solver.transport",
+        "++solver.transport={type: semi_lagrangian, reconstruction: mp5}",
+        "solver.cfl=0.5",
     ],
 }
 STATE = (1.1, 0.05, 0.02, 1.2)
@@ -178,18 +178,18 @@ def _split(below: str) -> str:
 
 def _faces(low: str, transport: str) -> list[str]:
     return [
-        f"case.discretization.spatial.grid=[{CELLS},{CELLS}]",
-        f"case.discretization.spatial.length=[{CELLS}.0,{CELLS}.0]",
+        f"discretization.spatial.grid=[{CELLS},{CELLS}]",
+        f"discretization.spatial.length=[{CELLS}.0,{CELLS}.0]",
         *TRANSPORTS[transport],
-        "++case.boundary_conditions.Periodic.axes=[y]",
-        f"++case.boundary_conditions.x={{low: {low}, high: {{type: outflow}}}}",
+        "++boundary_conditions.Periodic.axes=[y]",
+        f"++boundary_conditions.x={{low: {low}, high: {{type: outflow}}}}",
     ]
 
 
 def _rollout(overrides: list[str]) -> dict[str, Tensor]:
     """The recorded observables after a few steps of the gas at rest."""
     run_cfg = compose_case(
-        CASE, [*overrides, f"++case.discretization.temporal.grid={STEPS}"]
+        CASE, [*overrides, f"++discretization.temporal.grid={STEPS}"]
     )
     solver = build_finite_volume(run_cfg)
     solver = finite_volume_solver(solver)

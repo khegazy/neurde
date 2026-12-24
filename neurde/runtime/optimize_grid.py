@@ -126,8 +126,8 @@ def optimize_grid_for_run(
         raise ValueError(
             f"optimize_grid: {physics_type} cannot derive a grid for case "
             f"{run_cfg.case_path}; missing: {', '.join(missing)}. Author them under "
-            "case.physics.parameters (reference.* under "
-            "parameters.reference) or case.discretization.optimal."
+            "physics.parameters (reference.* under "
+            "parameters.reference) or discretization.optimal."
         )
 
     lattice = get_lattice(

@@ -31,7 +31,7 @@ def _spec(tmp_path: Path) -> Path:
                 "case": "testing/minimal",
                 "task": "simulate",
                 "fixed_overrides": ["io.save_results=false"],
-                "axes": [{"case.discretization.temporal.grid": [3, 5]}],
+                "axes": [{"discretization.temporal.grid": [3, 5]}],
                 "run_root": str(tmp_path / "runs"),
                 "report": ["accepted_steps"],
             }
@@ -54,7 +54,7 @@ def test_the_simulate_template_launches_one_simulation_per_point(
 
     assert lines[0] == "3 points: 0 complete, 0 failed, 0 submitted, 3 pending"
     commands = [shlex.split(line) for line in lines[1:]]
-    prefix = "collision@case.collision="
+    prefix = "collision="
     assert [
         item.removeprefix(prefix)
         for command in commands

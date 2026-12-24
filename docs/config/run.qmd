@@ -138,7 +138,7 @@ torchrun --nnodes=1 --nproc_per_node=4 -m neurde.apps.simulate \
 
 `async_drain.yaml` in the same directory is a fragment that the presets above compose as `io.async_drain`. It is not a preset to select.
 
-Finite-volume cases select `io: finite_volume_hdf5` in their `defaults:` list. Cases can also override IO through `case.io` (`fold_case_blocks` merges it) and `case.runtime_logging` (compose merges it into the root `runtime_logging` block).
+Finite-volume cases select `io: finite_volume_hdf5` in their `defaults:` list. Cases can also override IO through `io` (`fold_case_blocks` merges it) and `runtime_logging` (compose merges it into the root `runtime_logging` block).
 
 Key IO knobs:
 
@@ -173,7 +173,7 @@ runtime_logging:
 Hydra's `hydra.run.dir` sets the output directory:
 
 ```
-outputs/<case.group>/<case.id>/<task.name>/job_<STAMP>/
+outputs/<group>/<id>/<task.name>/job_<STAMP>/
 ```
 
 Inside the run dir:
@@ -191,7 +191,7 @@ Inside the run dir:
 
 - **`paths.data_root`** (default `./datasets`): root for all simulation HDF5.
 - **`paths.dataset_path`**: explicit override to a single HDF5 file (useful for eval).
-- **`data_tier`**: `null` means full resolution, and an int (for example `64`) selects a coarse-grained tier under `tiers/<N>/rollout.h5`. Use the root override `data_tier=64` (`case.data_tier` and `task.train.dataset.data_tier` also work).
+- **`data_tier`**: `null` means full resolution, and an int (for example `64`) selects a coarse-grained tier under `tiers/<N>/rollout.h5`. Use the root override `data_tier=64` (`data_tier` and `task.train.dataset.data_tier` also work).
 - **`simulation_subdir`**: `Identity.key`, a digest of the physics, numerics, generator and runtime control of the run, and not the case folder name. Compose never sets `file_name`. Training and eval resolve paths from `data_tier`, `manifest.yaml`, then tier slots.
 
 #### What names a dataset directory {#identity-key}
@@ -222,7 +222,7 @@ Re-record datasets written under an older schema.
 
 Compose turns root `data_tier=N` into:
 
-1. `case.data_tier=N`
+1. `data_tier=N`
 2. `task.train.dataset.spatial_resolution=[N, N]` (and matching `model_discretization` grid)
 3. `task.train.dataset.data_tier=N` (kept for the file resolver, while compose strips the root `data_tier` before `NeurdeRunConfig`)
 

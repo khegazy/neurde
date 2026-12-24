@@ -4,5 +4,5 @@
 # parameter is the test-filter ratio (2), fixed in the code. Differences the velocity:
 # periodic, undecomposed domains without obstacles only.
 #
-# Selected via: +subgrid/eddy@case.subgrid.eddy=dynamic_gradient_smagorinsky
+# Selected via: +subgrid/eddy@subgrid.eddy=dynamic_gradient_smagorinsky
 type: dynamic_gradient_smagorinsky

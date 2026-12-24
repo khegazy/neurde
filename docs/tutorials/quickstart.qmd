@@ -207,8 +207,8 @@ Ad-hoc overrides use Hydra dot syntax:
 
 ```bash
 python -m neurde.apps.simulate case=acoustic/mvp \
-    case.discretization.spatial.grid=[64,64] \
-    case.discretization.temporal.grid=200
+    discretization.spatial.grid=[64,64] \
+    discretization.temporal.grid=200
 
 python -m neurde.apps.train 'data=[acoustic/mvp]' model=learned_closure_mlp_f task=train_solver \
     optimizer=lion optimizer.lr=2e-4
@@ -511,14 +511,14 @@ This page does not cover these step by step:
 ```bash
 python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal
 python -m neurde.apps.simulate case=testing/minimal_weakly_optimal \
-    ++case.discretization.temporal.grid=5 launch.device=cpu
+    ++discretization.temporal.grid=5 launch.device=cpu
 ```
 
 **Local debug train** (on a short simulated dataset):
 
 ```bash
 python -m neurde.apps.simulate case=testing/minimal \
-    case.discretization.temporal.grid=40 launch=local_cuda
+    discretization.temporal.grid=40 launch=local_cuda
 python -m neurde.apps.train 'data=[testing/minimal]' model=learned_closure_mlp_f task=train_solver \
     launch=local_cuda
 ```

@@ -1,13 +1,13 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Effective-viscosity closures of a homogenized medium (``case.subgrid.effective``).
+Effective-viscosity closures of a homogenized medium (``subgrid.effective``).
 
 Volume-averaging a flow through a medium whose grains the grid does not resolve leaves
 three terms. They are the drag of the solid (a forcing law, ``darcy_forchheimer``), the
 porosity in the inertia, and an effective viscosity in the viscous term. A closure here
 supplies the last. It gives a viscosity ratio per cell from the ``porosity`` of
-``case.porous_medium``, applied to the relaxation time of the population the collision
+``porous_medium``, applied to the relaxation time of the population the collision
 relaxes. It is not a collision, because it scales the relaxation time that every
 collision reads. It is not an eddy closure, because those add what eddies dissipate. It sits beside both,
 and the three compose. The package offers ``get_effective_viscosity``, which builds the

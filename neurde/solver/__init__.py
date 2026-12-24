@@ -10,7 +10,7 @@ builds the context, asks the class that this lookup returns for the solver and b
 solver to the run.
 
 The ``finite_volume`` type names :class:`~neurde.solver.finite_volume.solver.FiniteVolumeSolver`.
-Its transport and reconstruction come from ``case.solver`` (``docs/finite-volume/solver.qmd``).
+Its transport and reconstruction come from ``solver`` (``docs/finite-volume/solver.qmd``).
 Every family is built the same way. The class of a family states what the family needs
 beyond the context (:meth:`~neurde.solver.base.solver.BaseSolver.from_run`).
 """

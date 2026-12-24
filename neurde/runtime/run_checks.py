@@ -110,7 +110,7 @@ def _a_lattice_run_states_a_closure_for_each_population(
         raise ValueError(
             f"case {run_cfg.case.id!r} states no equilibrium closure for the populations "
             f"{missing} of {run_cfg.case.physics.type!r}, and the lattice Boltzmann step "
-            "relaxes each population toward one. Set case.equilibrium_closure "
+            "relaxes each population toward one. Set equilibrium_closure "
             "(config key `equilibrium_closure`) with one entry per population "
             f"{labels}, for example `equilibrium_closure: "
             f"{{{missing[0]}: polynomial}}`."

@@ -73,12 +73,12 @@ turns it into the middle of that cell (`docs/config/case-blocks.qmd`, "Where thi
 
 **Finite-volume config names (easy to conflate):**
 
-| Name                                       | Where                                                 | Role                                                                                                                                                                                                                                                  |
-| ------------------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `defaults: [/solver: finite_volume_dugks]` | case YAML → `configs/solver/finite_volume_dugks.yaml` | Sets `solver.type = "finite_volume"` and the DUGKS transport preset (CFL, `transport:` reconstruction, diagnostics) → `case.solver`; `/solver: finite_volume_semi_lagrangian` (also `finite_volume_semi_lagrangian_tvd`) are the semi-Lagrangian ones |
-| `solver:` on the case YAML                 | inline                                                | Per-case transport and policy overrides (CFL, `transport:` knobs, `vacuum_density`); a case's block overrides what differs for it                                                                                                                     |
+| Name                                       | Where                                                 | Role                                                                                                                                                                                                                                             |
+| ------------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `defaults: [/solver: finite_volume_dugks]` | case YAML → `configs/solver/finite_volume_dugks.yaml` | Sets `solver.type = "finite_volume"` and the DUGKS transport preset (CFL, `transport:` reconstruction, diagnostics) → `solver`; `/solver: finite_volume_semi_lagrangian` (also `finite_volume_semi_lagrangian_tvd`) are the semi-Lagrangian ones |
+| `solver:` on the case YAML                 | inline                                                | Per-case transport and policy overrides (CFL, `transport:` knobs, `vacuum_density`); a case's block overrides what differs for it                                                                                                                |
 
-Hydra merges the solver preset + inline into composed `case.solver`.
+Hydra merges the solver preset + inline into composed `solver`.
 
 **Finite-volume validation smoke cases** (`simulations/testing/`):
 

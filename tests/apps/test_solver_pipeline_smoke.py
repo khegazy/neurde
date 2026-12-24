@@ -31,7 +31,7 @@ from tests.support.apps import launch_app, run_app
 CASE = "testing/minimal_compressible"
 # The identity key names the simulation directory and the grid is part of it, so every
 # app in the pipeline has to compose the same one.
-STEPS = "++case.discretization.temporal.grid=12"
+STEPS = "++discretization.temporal.grid=12"
 
 pytestmark = pytest.mark.slow
 

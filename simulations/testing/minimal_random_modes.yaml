@@ -1,3 +1,4 @@
+# @package _global_
 # A tiny stateful-forcing case: a random-modes (Ornstein-Uhlenbeck) acceleration.
 #
 # The forcing law carries a state across steps (its mode coefficients and generator),

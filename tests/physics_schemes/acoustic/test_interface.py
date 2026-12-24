@@ -259,7 +259,7 @@ def test_a_layer_thinner_than_a_step_of_its_neighbour_is_refused() -> None:
     apply: the layer is refused at build, not run as something else."""
     fast = SOUND_SPEED * 3
     medium = (
-        "++case.physics.parameters.medium={axis: 0, interfaces: [20, 22], layers: ["
+        "++physics.parameters.medium={axis: 0, interfaces: [20, 22], layers: ["
         f"{{fluid_sound_speed: {SOUND_SPEED!r}}}, {{fluid_sound_speed: {fast!r}}}, "
         f"{{fluid_sound_speed: {SOUND_SPEED!r}}}]}}"
     )
@@ -267,8 +267,8 @@ def test_a_layer_thinner_than_a_step_of_its_neighbour_is_refused() -> None:
     with pytest.raises(NotImplementedError, match="thinner than a step"):
         fresh_solver_for(
             "testing/minimal",
-            "~case.physics.forcing_term",
-            "case.discretization.spatial.grid=[60,4]",
+            "~physics.forcing_term",
+            "discretization.spatial.grid=[60,4]",
             medium,
         )
 
@@ -283,8 +283,8 @@ def test_an_interface_on_a_decomposed_grid_is_refused() -> None:
     ):
         fresh_solver_for(
             "testing/minimal",
-            "~case.physics.forcing_term",
-            "case.discretization.spatial.grid=[40,4]",
+            "~physics.forcing_term",
+            "discretization.spatial.grid=[40,4]",
             layered(upper, lower, 10),
             domain=sharded_domain([40, 4], mesh_shape=(2, 1), halo_width=1),
         )
@@ -360,8 +360,8 @@ def test_the_two_terms_of_a_gap_correction_are_one_density_for_a_plane_wave() ->
     depth = 40
     solver = fresh_solver_for(
         "testing/minimal",
-        "~case.physics.forcing_term",
-        f"case.discretization.spatial.grid=[{depth},6]",
+        "~physics.forcing_term",
+        f"discretization.spatial.grid=[{depth},6]",
         layered(Medium(1.3, 2.0), Medium(2.6, 1.0), depth // 2),
         *CUBIC,
     )

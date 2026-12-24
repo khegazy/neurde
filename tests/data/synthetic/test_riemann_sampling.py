@@ -32,7 +32,7 @@ def _dataset(
     run_cfg = compose_synthetic(
         "testing/minimal_compressible",
         sampling,
-        "++case.equilibrium_closure.G=levermore",
+        "++equilibrium_closure.G=levermore",
         "task.train.dataset.target_dists=[Geq]",
         *overrides,
         population="G",
@@ -142,13 +142,13 @@ def test_the_gas_of_each_sample_sets_the_temperature() -> None:
     larger sound speed at a temperature, widens the fan and changes the states."""
     low = _observables(
         _dataset(
-            "compressible_riemann", "++case.physics.parameters.specific_heat_ratio=1.2"
+            "compressible_riemann", "++physics.parameters.specific_heat_ratio=1.2"
         ).get_chunk(0)
     )
     high = _observables(
         _dataset(
             "compressible_riemann",
-            "++case.physics.parameters.specific_heat_ratio=1.667",
+            "++physics.parameters.specific_heat_ratio=1.667",
         ).get_chunk(0)
     )
 
@@ -159,7 +159,7 @@ def test_a_randomized_ratio_of_specific_heats_reaches_the_states() -> None:
     run_cfg = compose_synthetic(
         "testing/minimal_compressible",
         "compressible_riemann",
-        "++case.equilibrium_closure.G=levermore",
+        "++equilibrium_closure.G=levermore",
         "task.train.dataset.target_dists=[Geq]",
         "++sampling.parameters.specific_heat_ratio.distribution=uniform",
         "++sampling.parameters.specific_heat_ratio.low=1.2",

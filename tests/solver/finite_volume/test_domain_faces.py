@@ -28,8 +28,8 @@ WEAKLY_COMPRESSIBLE = "testing/finite_volume_weakly_compressible_2d"
 GAS = "testing/finite_volume_2d_uniform"
 GAS_3D = "testing/finite_volume_3d_uniform"
 SEMI_LAGRANGIAN = [
-    "~case.solver.transport",
-    "++case.solver.transport={type: semi_lagrangian}",
+    "~solver.transport",
+    "++solver.transport={type: semi_lagrangian}",
 ]
 TRANSPORTS = {"face_flux": [], "semi_lagrangian": SEMI_LAGRANGIAN}
 OPEN = "{low: {type: outflow}, high: {type: outflow}}"
@@ -42,7 +42,7 @@ def rollout(case: str, overrides: list[str], observables, steps: int):
     primitives *observables* (a function of the run's solver, ``(density, velocity,
     temperature)``)."""
     run_cfg = compose_case(
-        case, [*overrides, f"++case.discretization.temporal.grid={steps}"]
+        case, [*overrides, f"++discretization.temporal.grid={steps}"]
     )
     solver = build_finite_volume(run_cfg)
     solver = finite_volume_solver(solver)
@@ -78,19 +78,15 @@ def test_a_shear_flowing_out_of_open_faces_is_the_shear_of_a_periodic_box(
     face)."""
     case = WEAKLY_COMPRESSIBLE if physics == "weakly_compressible" else GAS
     base = [
-        f"case.discretization.spatial.grid=[{ALONG},{ACROSS}]",
-        f"case.discretization.spatial.length=[{ALONG}.0,{ACROSS}.0]",
+        f"discretization.spatial.grid=[{ALONG},{ACROSS}]",
+        f"discretization.spatial.length=[{ALONG}.0,{ACROSS}.0]",
         *TRANSPORTS[transport],
-        *(
-            ["++case.initial_conditions.k=0"]
-            if physics == "weakly_compressible"
-            else []
-        ),
+        *(["++initial_conditions.k=0"] if physics == "weakly_compressible" else []),
     ]
     open_x = [
         *base,
-        "++case.boundary_conditions.Periodic.axes=[y]",
-        "++case.boundary_conditions.x=" + OPEN,
+        "++boundary_conditions.Periodic.axes=[y]",
+        "++boundary_conditions.x=" + OPEN,
     ]
 
     def primitives(solver):
@@ -148,12 +144,12 @@ def test_a_force_along_the_normal_of_a_closed_box_moves_no_mass_through_its_wall
     recorded = rollout(
         GAS,
         [
-            f"case.discretization.spatial.grid=[{CELLS},{CELLS // 4}]",
-            "case.discretization.spatial.length=[32.0,8.0]",
-            "++case.boundary_conditions.Periodic.axes=[y]",
-            "++case.boundary_conditions.x=" + REFLECTIVE,
-            "++case.solver.transport.reconstruction.muscl=true",
-            "++case.physics.forcing_term={type: constant, force: [" + f"{g}, 0.0]"
+            f"discretization.spatial.grid=[{CELLS},{CELLS // 4}]",
+            "discretization.spatial.length=[32.0,8.0]",
+            "++boundary_conditions.Periodic.axes=[y]",
+            "++boundary_conditions.x=" + REFLECTIVE,
+            "++solver.transport.reconstruction.muscl=true",
+            "++physics.forcing_term={type: constant, force: [" + f"{g}, 0.0]"
             f", force_centering: {centering}}}",
         ],
         primitives,
@@ -198,15 +194,15 @@ def test_a_slip_walled_box_in_three_dimensions_is_the_half_of_the_periodic_box_t
         others = [AXES[a] for a in range(3) if a != axis]
         overrides = [
             f"lattice={lattice}",
-            "boundary_conditions@case.boundary_conditions=periodic_3d",
-            f"case.discretization.spatial.grid={dims}".replace(" ", ""),
-            f"case.discretization.spatial.length={[float(d) for d in dims]}".replace(
+            "boundary_conditions=periodic_3d",
+            f"discretization.spatial.grid={dims}".replace(" ", ""),
+            f"discretization.spatial.length={[float(d) for d in dims]}".replace(
                 " ", ""
             ),
             *(
                 [
-                    "++case.initial_conditions.k=0",
-                    "++case.physics.parameters.reynolds="
+                    "++initial_conditions.k=0",
+                    "++physics.parameters.reynolds="
                     f"{10 * cells // N3 if axis == 0 else 10}",
                 ]
                 if physics == "weakly_compressible"
@@ -216,8 +212,8 @@ def test_a_slip_walled_box_in_three_dimensions_is_the_half_of_the_periodic_box_t
                 []
                 if faces is None
                 else [
-                    f"++case.boundary_conditions.Periodic.axes=[{others[0]},{others[1]}]",
-                    f"++case.boundary_conditions.{AXES[axis]}={faces}",
+                    f"++boundary_conditions.Periodic.axes=[{others[0]},{others[1]}]",
+                    f"++boundary_conditions.{AXES[axis]}={faces}",
                 ]
             ),
         ]
@@ -329,10 +325,10 @@ def test_a_uniform_flow_is_not_disturbed_by_faces_that_state_it(
     recorded = rollout(
         GAS,
         [
-            "case.discretization.spatial.grid=[16,8]",
-            "case.discretization.spatial.length=[16.0,8.0]",
-            "++case.boundary_conditions.Periodic.axes=[y]",
-            f"++case.boundary_conditions.x={{low: {spec}, high: {spec}}}",
+            "discretization.spatial.grid=[16,8]",
+            "discretization.spatial.length=[16.0,8.0]",
+            "++boundary_conditions.Periodic.axes=[y]",
+            f"++boundary_conditions.x={{low: {spec}, high: {spec}}}",
             *TRANSPORTS[transport],
         ],
         primitives,
@@ -394,10 +390,10 @@ def test_a_face_that_states_a_place_acts_on_the_cells_there(
     recorded = rollout(
         GAS,
         [
-            "case.discretization.spatial.grid=[12,12]",
-            "case.discretization.spatial.length=[12.0,12.0]",
-            "++case.boundary_conditions.Periodic.axes=[x]",
-            "++case.boundary_conditions.y={low: " + face + ", high: {type: outflow}}",
+            "discretization.spatial.grid=[12,12]",
+            "discretization.spatial.length=[12.0,12.0]",
+            "++boundary_conditions.Periodic.axes=[x]",
+            "++boundary_conditions.y={low: " + face + ", high: {type: outflow}}",
             *TRANSPORTS[transport],
         ],
         primitives,
@@ -445,13 +441,13 @@ def test_a_face_that_varies_along_its_tangent_varies_along_the_lowest_other_axis
             GAS_3D,
             [
                 "lattice=d3q64",
-                "boundary_conditions@case.boundary_conditions=periodic_3d",
-                f"case.discretization.spatial.grid={dims}".replace(" ", ""),
-                f"case.discretization.spatial.length={[float(d) for d in dims]}".replace(
+                "boundary_conditions=periodic_3d",
+                f"discretization.spatial.grid={dims}".replace(" ", ""),
+                f"discretization.spatial.length={[float(d) for d in dims]}".replace(
                     " ", ""
                 ),
-                f"++case.boundary_conditions.Periodic.axes=[{AXES[others[0]]},{AXES[others[1]]}]",
-                f"++case.boundary_conditions.{AXES[axis]}="
+                f"++boundary_conditions.Periodic.axes=[{AXES[others[0]]},{AXES[others[1]]}]",
+                f"++boundary_conditions.{AXES[axis]}="
                 f"{{low: {face}, high: {{type: outflow}}}}",
                 *TRANSPORTS[transport],
             ],

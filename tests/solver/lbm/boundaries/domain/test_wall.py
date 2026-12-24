@@ -67,9 +67,9 @@ def test_a_wall_face_returns_what_left_through_it_and_touches_nothing_else(
 def test_a_wall_goes_after_the_other_faces_so_a_corner_stays_a_wall() -> None:
     solver = fresh_solver_for(
         CASE,
-        f"case.discretization.spatial.grid={list(GRID)}".replace(" ", ""),
-        "~case.boundary_conditions",
-        "+case.boundary_conditions={x: {low: {type: wall}, high: {type: wall}}, "
+        f"discretization.spatial.grid={list(GRID)}".replace(" ", ""),
+        "~boundary_conditions",
+        "+boundary_conditions={x: {low: {type: wall}, high: {type: wall}}, "
         "y: {low: {type: neuman}, high: {type: neuman}}}",
     )
     wrapper = kinetic_solver_of(solver).boundary_conditions
@@ -100,5 +100,5 @@ def test_a_wall_face_refuses_a_shifted_lattice(shifts: str) -> None:
             axis="y",
             side="low",
             case=CASE,
-            overrides=(f"case.lattice.shifts={shifts}",),
+            overrides=(f"lattice.shifts={shifts}",),
         )

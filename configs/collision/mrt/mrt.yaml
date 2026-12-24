@@ -3,7 +3,7 @@
 # heat-flux modes. The stress modes keep the physics' relaxation time: the viscosity is BGK's.
 # In the frame of the lattice, like regularized.
 #
-# Selected via: collision@case.collision=mrt/mrt
+# Selected via: collision=mrt/mrt
 type: MRT
 basis: orthogonal
 rates:

@@ -73,7 +73,7 @@ python -m neurde.apps.simulate case=flow_around_objects/cylinder launch.device=c
 python -m neurde.apps.simulate case=sod/default launch.device=cuda
 # Short smoke: cap accepted steps
 python -m neurde.apps.simulate case=sod/default launch.device=cuda \
-  case.discretization.temporal.grid=1000
+  discretization.temporal.grid=1000
 ```
 
 IO backend, async writer, compression, save cadence, and runtime logging are in
@@ -85,7 +85,7 @@ preset (`/solver: finite_volume_dugks`), physics, lattice and IO presets in the 
 `defaults:` list. IC code stays in `simulations/<group>/initialize.py`. Compose with
 `case=<group>/default` (app CLI or `compose_run_config`).
 
-`case.solver` is a union on `type` (`neurde/config/components/solver.py`):
+`solver` is a union on `type` (`neurde/config/components/solver.py`):
 `LBMSolverConfig`, `FiniteVolumeSolverConfig` and `SurrogateSolverConfig`, each of which refuses the
 keys of the others. A finite-volume case states `solver.cfl`, which has no default, and the command
 line spells it `solver.cfl=0.5` (`solver=finite_volume_semi_lagrangian` swaps the transport preset).
@@ -118,7 +118,7 @@ preprocessing app, never inside a run:
 
 ```bash
 python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal
-python -m neurde.apps.optimize_grid case=<group>/<case> ++case.discretization.optimal.tau_target=0.7
+python -m neurde.apps.optimize_grid case=<group>/<case> ++discretization.optimal.tau_target=0.7
 python -m neurde.apps.optimize_grid case=<group>/<case> paths.preprocessing_dir=$SCRATCH/pre
 ```
 
@@ -312,7 +312,7 @@ benchmarks. Learned LBM components are typically trained in sequence
 | Collisions           | `neurde/solver/lbm/collisions/`          | One folder per collision `type` (`bgk/`, `mrt/`, `entropic/`, `kbc/`, `learned/` for Corbetta, `learned_relaxation_rate/` for TauNet), `common/` for what they share and the registry `common/collision_registry.py` (keyed by `(type, method)`) |
 | Equilibrium closures | `neurde/equilibrium_closures/`           | `numeric/` (closed-form, solved) or `learned/` (learned closure)                                                                                                                                                                                 |
 | Nonlinear solves     | `neurde/utils/newton/`                   | The chunked per-cell Newton loop (sets finished cells aside), the Newton direction, warm starts; the solves are with what they solve: `equilibrium_closures/numeric/maxent_solve.py`, `solver/lbm/collisions/entropic/numeric/entropy_root.py`   |
-| Realizations         | `neurde/solver/lbm/collisions/`          | The class of a `(type, method)` pair, which sets the scale a collision relaxes with (numeric or learned), in its family's folder (`entropic/{numeric,learned}/`, `kbc/{numeric,learned}/`): `case.collision` / `model.collision`                 |
+| Realizations         | `neurde/solver/lbm/collisions/`          | The class of a `(type, method)` pair, which sets the scale a collision relaxes with (numeric or learned), in its family's folder (`entropic/{numeric,learned}/`, `kbc/{numeric,learned}/`): `collision` / `model.collision`                      |
 | Stream / BCs         | `neurde/solver/lbm/{stream,boundaries}/` | Streaming, domain BCs, obstacle wall conditions                                                                                                                                                                                                  |
 | Obstacles            | `neurde/obstacles/`                      | The case's obstacles: geometry, pose and motion, mesh assets, `CaseObstacles` (the solver's `Obstacles` handle is `solver/base/obstacles.py`)                                                                                                    |
 | Immersed boundary    | `neurde/ibm/`                            | Continuum IBM operators shared by LBM and the finite-volume solver: markers, delta kernels, the manager, fixed regions                                                                                                                           |

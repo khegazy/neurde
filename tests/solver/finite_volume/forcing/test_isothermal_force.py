@@ -19,8 +19,8 @@ from tests.support.solvers import build_finite_volume, solver_default_dtype
 
 CASE = "testing/finite_volume_weakly_compressible_2d"
 GRID = (
-    "case.discretization.spatial.grid=[8,8]",
-    "case.discretization.spatial.length=[8.0,8.0]",
+    "discretization.spatial.grid=[8,8]",
+    "discretization.spatial.length=[8.0,8.0]",
 )
 CENTERINGS = (
     "explicit",
@@ -43,7 +43,7 @@ def test_a_box_of_the_isothermal_fluid_under_a_constant_force_gains_the_force_an
         CASE,
         (
             *GRID,
-            f"+case.physics.forcing_term={{type: constant, force: [{acceleration}, 0.0], "
+            f"+physics.forcing_term={{type: constant, force: [{acceleration}, 0.0], "
             f"force_centering: {centering}}}",
         ),
     )
@@ -75,7 +75,7 @@ def test_an_energy_source_on_a_model_with_no_gas_energy_is_refused_at_build() ->
     with pytest.raises(ValueError, match="carry no gas energy") as refusal:
         compose_case(
             CASE,
-            (*GRID, "+case.physics.forcing_term={type: uniform_energy, rate: 0.01}"),
+            (*GRID, "+physics.forcing_term={type: uniform_energy, rate: 0.01}"),
         )
 
     assert "WeaklyCompressibleIsothermalFluids" in str(refusal.value)

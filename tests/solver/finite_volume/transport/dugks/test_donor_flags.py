@@ -26,10 +26,10 @@ def jump_stencil(scheme: str, axis: int):
     run_cfg = compose_case(
         "testing/finite_volume_2d_uniform",
         [
-            f"case.discretization.spatial.grid=[{NX},{NY}]",
-            f"case.discretization.spatial.length=[{float(NX)},{float(NY)}]",
-            "case.solver.transport.reconstruction.muscl=true",
-            f"++case.solver.transport.reconstruction.scheme={scheme}",
+            f"discretization.spatial.grid=[{NX},{NY}]",
+            f"discretization.spatial.length=[{float(NX)},{float(NY)}]",
+            "solver.transport.reconstruction.muscl=true",
+            f"++solver.transport.reconstruction.scheme={scheme}",
         ],
     )
     solver = build_finite_volume(run_cfg)

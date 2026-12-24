@@ -22,6 +22,7 @@ from typing import Any
 
 from omegaconf import DictConfig, OmegaConf, open_dict
 
+from neurde.config.case_models import SIMULATION_KEYS
 from neurde.config.task_models import TRAIN_TASKS
 from neurde.io.dataset.index import CONFIG_FILENAME
 from neurde.io.dataset.manifest import simulation_complete
@@ -138,15 +139,16 @@ def apply_recorded_case(cfg: DictConfig) -> None:
         ValueError: If a training run names no dataset or chose a case file, or an entry
             of ``data`` names no dataset or several.
     """
-    # A flat config file has no case block.
-    block = cfg.get("case")
-    typed = OmegaConf.to_container(block, resolve=False) if block else {}
-    assert isinstance(typed, dict)
-    changes = typed.pop(NO_CASE_FILE, None)
-    no_case_file = changes is not None
+    no_case_file = NO_CASE_FILE in cfg
+    changes = list(cfg[NO_CASE_FILE]) if no_case_file else []
     if no_case_file:
         with open_dict(cfg):
-            del cfg.case[NO_CASE_FILE]
+            del cfg[NO_CASE_FILE]
+    composed = OmegaConf.to_container(cfg, resolve=False)
+    assert isinstance(composed, dict)
+    typed = {str(k): v for k, v in composed.items() if k in SIMULATION_KEYS}
+    if typed.get("data_tier") is None:
+        typed.pop("data_tier", None)
     if cfg.task.name not in TRAIN_TASKS or typed.get("simulation_subdir"):
         # A config that already holds its record passes through, as on a resume.
         return
@@ -155,10 +157,10 @@ def apply_recorded_case(cfg: DictConfig) -> None:
         if no_case_file:
             raise ValueError("a synthetic stream has no dataset: it takes case=")
         return
-    if typed and not no_case_file:
+    if typed.keys() - {"data_tier"} and not no_case_file:
         raise ValueError(
             f"{cfg.task.name} takes no case=: name its datasets (data=[group/case]), "
-            "which record their case. To change one value, set case.<key>=<value>"
+            "which record their case. To change one value, set <key>=<value>"
         )
     data = cfg.get("data")
     if not data:
@@ -177,7 +179,6 @@ def apply_recorded_case(cfg: DictConfig) -> None:
     # The record holds the grid that was derived, so nothing is left to derive.
     if "discretization" in recorded:
         recorded.discretization.pop("optimal", None)
-    changes = changes or []
     with open_dict(cfg):
         replaced = {change[1:] for change in changes if change.startswith("+")}
         # A whole block of another type or method also replaces the recorded one.
@@ -189,15 +190,18 @@ def apply_recorded_case(cfg: DictConfig) -> None:
                         replaced.add(name)
         for name in replaced & set(recorded.keys()):
             del recorded[name]
-        cfg.case = OmegaConf.merge(recorded, typed)
+        case = OmegaConf.merge(recorded, typed)
+        assert isinstance(case, DictConfig)
         for path in (change[1:] for change in changes if change.startswith("-")):
             parent, _, name = path.rpartition(".")
-            block = OmegaConf.select(cfg.case, parent) if parent else cfg.case
+            block = OmegaConf.select(case, parent) if parent else case
             if block is not None and name in block:
                 del block[name]
             elif path.partition(".")[0] not in replaced:
-                raise ValueError(f"~case.{path}: the recorded case has no such key")
-        cfg.case.simulation_subdir = directory.relative_to(data_root).as_posix()
+                raise ValueError(f"~{path}: the recorded case has no such key")
+        case.simulation_subdir = directory.relative_to(data_root).as_posix()
+        for key in case:
+            cfg[key] = case._get_node(key)
 
 
 __all__ = [

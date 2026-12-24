@@ -3,7 +3,7 @@
 #
 #   python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml \
 #       case=doubly_periodic/shear_layer \
-#       "++case.discretization.spatial.grid=[32,32]"
+#       "++discretization.spatial.grid=[32,32]"
 #
 # Each point is a `neurde.apps.simulate` run that writes metrics/run_result.json (stop
 # reason, accepted steps, rejects, wall time), so a point that diverges is a row of the
@@ -26,6 +26,6 @@ fixed_overrides:
   - io.save_results=false
 
 axes:
-  - collision@case.collision: [bgk/bgk, mrt/regularized, mrt/recursive_regularized]
+  - collision: [bgk/bgk, mrt/regularized, mrt/recursive_regularized]
 
 report: [stop_reason, accepted_steps, rejects, wall_time_s]

@@ -30,12 +30,12 @@ CASE = "flow_around_objects/naca0012_laminar"
 MACH, REYNOLDS = 0.1, 100.0
 SPEED = MACH / math.sqrt(3.0)
 SMALL = [
-    "case.discretization.spatial.grid=[96,48]",
-    "++case.obstacles.0.chord=24",
-    "++case.obstacles.0.leading_edge=[24.5,24.0]",
-    "++case.physics.parameters.reference.length=24.0",
+    "discretization.spatial.grid=[96,48]",
+    "++obstacles.0.chord=24",
+    "++obstacles.0.leading_edge=[24.5,24.0]",
+    "++physics.parameters.reference.length=24.0",
 ]
-PLAIN_BGK = ["collision@case.collision=bgk/bgk"]
+PLAIN_BGK = ["collision=bgk/bgk"]
 BASE_THICKNESS = 0.14
 
 
@@ -47,7 +47,7 @@ def x_momentum(delta: float, *wall: str, steps: int = 240) -> tuple[float, int]:
         [
             *SMALL,
             *PLAIN_BGK,
-            f"++case.obstacles.0.thickness={BASE_THICKNESS + delta}",
+            f"++obstacles.0.thickness={BASE_THICKNESS + delta}",
             *wall,
         ],
     )
@@ -114,7 +114,7 @@ def test_with_exact_link_fractions_the_flow_changes_in_proportion_to_the_thickne
     A step of 1e-7 of the thickness moves the wall by 2e-6 of a cell, so the differences
     are far below any threshold of the solver and the ratio is the derivative.
     """
-    bouzidi = "++case.obstacles.0.wall.geometry=bouzidi"
+    bouzidi = "++obstacles.0.wall.geometry=bouzidi"
     base, cells = x_momentum(0.0, bouzidi)
 
     ratios = []

@@ -74,7 +74,7 @@ physics:
 Rules the config enforces:
 
 - There is no spatial grid to write. The config refuses a case that states one, and it refuses
-  a `case.discretization.spatial.grid` override. The derived grid would replace it.
+  a `discretization.spatial.grid` override. The derived grid would replace it.
 - The config refuses `temporal.type: adaptive` together with `optimal`. The derivation
   produces a fixed dt, and adaptive stepping chooses a dt for each step.
 - Per-axis `type: optimal` no longer exists. The block is the only spelling.
@@ -194,8 +194,8 @@ of what the app derives:
 ```bash
 # Try another tau target and Reynolds number
 python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal \
-    ++case.discretization.optimal.tau_target=0.7 \
-    ++case.physics.parameters.reynolds=300
+    ++discretization.optimal.tau_target=0.7 \
+    ++physics.parameters.reynolds=300
 
 # Write somewhere other than simulations/ (scratch, sweeps, tests)
 python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal \
@@ -286,10 +286,10 @@ source:
   fingerprint: 60bbe30d2341b0d2  # hash of the physics below; what compose checks
   generated_at: '2026-09-28T13:54:28+00:00'
   git_sha: a4a9d1d6…
-discretization:               # merged into case.discretization
+discretization:               # merged into discretization
   spatial: {type: provided, grid: [179, 179], resolution: 0.005586…, unit: m}
   temporal: {type: provided, resolution: 0.0003225…, unit: s}
-units:                        # merged into case.units
+units:                        # merged into units
   characteristic_scales: {density: 1.0, temperature: 300.0}
 lattice_block: {u_l: 0.0577…, nu_l: 0.1033…, tau1: 0.8100…, reference_temperature: 0.3333…}
 similarity: {reynolds: 100.0, mach: 0.1, knudsen: 0.001}
@@ -322,7 +322,7 @@ You can still override the duration for each run, for example for a short smoke 
 
 ```bash
 python -m neurde.apps.simulate case=testing/minimal_weakly_optimal \
-    ++case.discretization.temporal.grid=5 launch.device=cpu
+    ++discretization.temporal.grid=5 launch.device=cpu
 ```
 
 **Compose refuses a stale file.** The fingerprint covers

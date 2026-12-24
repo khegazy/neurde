@@ -41,11 +41,11 @@ from neurde.campaigns.common.launchers import TrialRunner
 from neurde.campaigns.grid.manifest import GridManifest
 from neurde.campaigns.grid.plan import plan_pipeline
 from neurde.campaigns.grid.schema import PipelineConfig, load_pipeline
+from neurde.config.case_models import SIMULATION_KEYS
 from neurde.config.project import Project
 from neurde.runtime.hydra.compose import (
     compose_hydra,
     finalize_composed_cfg,
-    fold_case_blocks,
 )
 from neurde.runtime.hydra.paths import ensure_hydra_env
 from neurde.runtime.hydra.recorded_case import NO_CASE_FILE, planned_datasets
@@ -242,12 +242,12 @@ def drop_case_block(cfg: DictConfig) -> None:
     Raises:
         ValueError: If the run changes the recorded case, which the file cannot hold.
     """
-    fold_case_blocks(cfg)
-    with open_dict(cfg):
-        case = cfg.pop("case")
-    changes = sorted(set(case) - {"group", "id"} - {NO_CASE_FILE})
-    if changes or case.get(NO_CASE_FILE):
+    changes = sorted(SIMULATION_KEYS & set(cfg) - {"group", "id", "data_tier"})
+    if changes or cfg.get(NO_CASE_FILE):
         raise ValueError(f"a flat run cannot change its recorded case: {changes}")
+    with open_dict(cfg):
+        for key in ("group", "id", NO_CASE_FILE):
+            cfg.pop(key, None)
 
 
 def flat_run(experiment: str) -> str:
@@ -282,7 +282,7 @@ def flat_run(experiment: str) -> str:
         drop_case_block(raw)
     run_dir = yaml.safe_load((Project.current().configs / "config.yaml").read_text())[
         "hydra"
-    ]["run"]["dir"].replace("${case.group}/${case.id}", "${data.0}")
+    ]["run"]["dir"].replace("${group}/${id}", "${data.0}")
 
     chosen = ", ".join(f"{key}={value}" for key, value in run.point.items())
     lines = [

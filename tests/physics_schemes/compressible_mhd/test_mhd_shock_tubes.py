@@ -40,8 +40,8 @@ def small(case: str, n: int, steps: int, *extra: str):
     run_cfg = compose_case(
         f"{GROUP}/{case}",
         (
-            f"case.discretization.spatial.grid=[{n},{ROWS}]",
-            f"case.discretization.temporal.grid={steps}",
+            f"discretization.spatial.grid=[{n},{ROWS}]",
+            f"discretization.temporal.grid={steps}",
             *extra,
         ),
     )
@@ -144,7 +144,7 @@ def test_the_reference_at_a_later_time_is_the_exact_solution_at_each_interface(
 
 
 def test_a_tube_without_the_out_of_plane_components_is_refused() -> None:
-    run_cfg, solver = small("ryu_jones_2a", 16, 2, "~case.physics.parameters.dimension")
+    run_cfg, solver = small("ryu_jones_2a", 16, 2, "~physics.parameters.dimension")
 
     with pytest.raises(ValueError, match="dimension: 3"):
         rollout_from_case_initialize(

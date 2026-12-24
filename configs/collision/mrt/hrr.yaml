@@ -5,7 +5,7 @@
 # viscous one. sigma = 0.98 is ours, inside the 0.97 to 0.99 the paper runs. Takes a
 # periodic domain without obstacles and a single isothermal population.
 #
-# Selected via: collision@case.collision=mrt/hrr
+# Selected via: collision=mrt/hrr
 type: MRT
 basis: central_hermite
 sigma: 0.98

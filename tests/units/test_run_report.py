@@ -33,8 +33,8 @@ from tests.support.solvers import (
     startup_validation_report,
 )
 
-GRID = "++case.discretization.spatial.grid=[16,16]"
-STEPS = "++case.discretization.temporal.grid=2"
+GRID = "++discretization.spatial.grid=[16,16]"
+STEPS = "++discretization.temporal.grid=2"
 THETA = 1.0 / 3.0
 CS = math.sqrt(THETA)
 
@@ -92,7 +92,7 @@ def test_a_stated_mach_past_a_limit_is_reported_at_startup(
     """Mach 0.3 is a density variation of 4.5 %, over the 0.5 % tolerance; at Mach 0.8
     the lattice speed 0.46 is past the stable speed 0.4226 of the equilibrium."""
     solver = solver_for(
-        CASE_TGV_RE50K, GRID, STEPS, f"++case.physics.parameters.mach={mach}"
+        CASE_TGV_RE50K, GRID, STEPS, f"++physics.parameters.mach={mach}"
     )
     assert rows(solver)["u_l"] == status
 
@@ -154,7 +154,7 @@ def test_a_weakly_compressible_rollout_checks_its_fastest_speed(
     Mach 0.1 is a density variation of exactly the 0.5 % tolerance, which is within it.
     """
     run_cfg = compose_case(
-        CASE_TGV_RE50K, [GRID, STEPS, f"++case.physics.parameters.mach={mach}"]
+        CASE_TGV_RE50K, [GRID, STEPS, f"++physics.parameters.mach={mach}"]
     )
     solver, _ = build_solver(run_cfg)
     fields = initial_fields(run_cfg, solver)

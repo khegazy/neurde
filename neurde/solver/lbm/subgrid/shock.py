@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Shock viscosity switched on by a flow sensor (``case.subgrid.shock``).
+Shock viscosity switched on by a flow sensor (``subgrid.shock``).
 
 The file holds ``ShockViscosity``, the closure that adds the viscosity of a sensor to
 the relaxation time of a population. The collision relaxes with ``tau_eff = tau + mu* / p``.

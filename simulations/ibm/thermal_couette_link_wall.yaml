@@ -1,3 +1,4 @@
+# @package _global_
 # Matched link-wall twin of ibm/thermal_couette (dual-pop isolation).
 #
 # Same grid, Ma/Re/Pr, plate AABB, and analytic hold seed — only enforcement

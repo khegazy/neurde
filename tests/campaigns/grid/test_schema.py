@@ -74,11 +74,11 @@ def test_an_explicit_list_of_points_is_one_factor() -> None:
 
 
 def test_a_value_may_be_a_list() -> None:
-    grid = _grid([{"case.discretization.spatial.grid": [[32, 32], [64, 64]]}])
+    grid = _grid([{"discretization.spatial.grid": [[32, 32], [64, 64]]}])
 
     assert grid.points() == [
-        {"case.discretization.spatial.grid": [32, 32]},
-        {"case.discretization.spatial.grid": [64, 64]},
+        {"discretization.spatial.grid": [32, 32]},
+        {"discretization.spatial.grid": [64, 64]},
     ]
 
 

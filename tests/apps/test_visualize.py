@@ -25,7 +25,7 @@ from tests.support.rollout_files import written_rollout
 def rollout(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[6,4]",
+        "discretization.spatial.grid=[6,4]",
         tmp_path=tmp_path_factory.mktemp("visualize_rollout"),
         steps=3,
     )

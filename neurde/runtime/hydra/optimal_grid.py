@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 import yaml
 from omegaconf import DictConfig, OmegaConf, open_dict
 
+from neurde.config.case_models import SIMULATION_KEYS
 from neurde.config.common.discretization import DiscretizationConfig
 from neurde.config.hashing import get_config_hash
 from neurde.config.plain import to_plain_dict
@@ -110,7 +111,7 @@ def _optimal_grid_fingerprint_dimension(case: Mapping[str, Any]) -> int:
         if lattice_cfg is None:
             raise ValueError(
                 "Cannot fingerprint an optimal case without a spatial grid: declare "
-                "case.lattice or physics.parameters.dimension."
+                "lattice or physics.parameters.dimension."
             )
         return get_velocity_set(LatticeConfig.model_validate(lattice_cfg)).D
     mesh_dim = spatial_grid_dimension_from_config(
@@ -362,17 +363,19 @@ def apply_optimal_grid(cfg: DictConfig) -> None:
             or its duration twice. Also if the file is missing, has another schema
             version or is stale, which an override that changes the physics causes.
     """
-    optimal = OmegaConf.select(cfg, "case.discretization.optimal")
+    optimal = OmegaConf.select(cfg, "discretization.optimal")
     if optimal is None:
         return
-    case_path = (
-        f"{OmegaConf.select(cfg, 'case.group')}/{OmegaConf.select(cfg, 'case.id')}"
-    )
-    case = to_plain_dict(cfg.case)
+    case_path = f"{OmegaConf.select(cfg, 'group')}/{OmegaConf.select(cfg, 'id')}"
+    case = to_plain_dict({key: cfg[key] for key in SIMULATION_KEYS if key in cfg})
+    # The root block has a default with no tracks, which the grid does not depend on.
+    control = OmegaConf.select(cfg, "runtime_control")
+    if control is not None and (control.get("tracks") or control.get("bindings")):
+        case["runtime_control"] = to_plain_dict(control)
     if (case["discretization"].get("spatial") or {}).get("grid") is not None:
         raise ValueError(
             f"case {case_path} derives its grid from discretization.optimal, so a "
-            "spatial grid (authored, or a case.discretization.spatial.grid override) "
+            "spatial grid (authored, or a discretization.spatial.grid override) "
             "would be replaced by the derived one. Remove it, or change "
             f"discretization.optimal.* and re-run: {_run_hint(case_path)}"
         )
@@ -425,9 +428,9 @@ def apply_optimal_grid(cfg: DictConfig) -> None:
     )
 
     with open_dict(cfg):
-        cfg.case.discretization.spatial = OmegaConf.create(dict(derived["spatial"]))
-        cfg.case.discretization.temporal = OmegaConf.create(temporal)
-        cfg.case.units = OmegaConf.create(units_block)
+        cfg.discretization.spatial = OmegaConf.create(dict(derived["spatial"]))
+        cfg.discretization.temporal = OmegaConf.create(temporal)
+        cfg.units = OmegaConf.create(units_block)
         cfg[MARKER_KEY] = {"file": str(path), "fingerprint": fingerprint}
     _log().info(
         f"optimize_grid: case {case_path} runs on the grid derived in {path} "

@@ -2,6 +2,6 @@
 # velocity gradient, which vanishes in a laminar shear and goes as y^3 at a wall.
 # Differences the velocity: periodic, undecomposed domains without obstacles only.
 #
-# Selected via: +subgrid/eddy@case.subgrid.eddy=wale
+# Selected via: +subgrid/eddy@subgrid.eddy=wale
 type: wale
 constant: 0.5

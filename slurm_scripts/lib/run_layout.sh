@@ -58,8 +58,8 @@ if "/" in case_path:
     group, case_id = case_path.rsplit("/", 1)
 else:
     group = case_id = case_path
-out = template.replace("${case.group}", group)
-out = out.replace("${case.id}", case_id)
+out = template.replace("${group}", group)
+out = out.replace("${id}", case_id)
 out = out.replace("${task.name}", task)
 if paths_run_dir:
     out = out.replace("${paths.run_dir}", paths_run_dir.rstrip("/"))

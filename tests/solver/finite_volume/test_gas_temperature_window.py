@@ -33,8 +33,8 @@ if TYPE_CHECKING:
     from neurde.solver.base import BaseSolver
 
 SEMI_LAGRANGIAN = [
-    "~case.solver.transport",
-    "++case.solver.transport={type: semi_lagrangian}",
+    "~solver.transport",
+    "++solver.transport={type: semi_lagrangian}",
 ]
 TRANSPORTS = {"face_flux": [], "semi_lagrangian": SEMI_LAGRANGIAN}
 
@@ -51,7 +51,7 @@ def sod_density_error(transport: str) -> float:
     run_cfg = compose_case(
         "sod/default",
         [
-            f"case.discretization.spatial.grid=[{CELLS}]",
+            f"discretization.spatial.grid=[{CELLS}]",
             *TRANSPORTS[transport],
         ],
     )

@@ -66,7 +66,7 @@ def finite_volume_final(
 ) -> tuple[dict[str, torch.Tensor], float]:
     """The carrier a finite-volume case ends at time *end* with, and that time."""
     run_cfg = compose_case(
-        case, (f"case.discretization.temporal.length={end!r}", *overrides)
+        case, (f"discretization.temporal.length={end!r}", *overrides)
     )
     solver = build_finite_volume(run_cfg)
     with torch.no_grad(), solver_default_dtype(solver):
@@ -205,8 +205,8 @@ def test_the_speed_of_a_turning_current_does_not_depend_on_the_collision_regime(
     run_cfg = compose_case(
         "shallow_water/finite_volume_inertial",
         (
-            "case.discretization.temporal.length=60.0",
-            f"case.physics.parameters.kinematic_viscosity={viscosity}",
+            "discretization.temporal.length=60.0",
+            f"physics.parameters.kinematic_viscosity={viscosity}",
             *transport,
         ),
     )
@@ -257,6 +257,6 @@ def test_a_rotating_plane_is_a_two_dimensional_one() -> None:
     with pytest.raises(ValueError, match="two horizontal velocity components"):
         fresh_solver_for(
             "shallow_water/lbm_inertial",
-            "lattice@case.lattice=d1q3",
-            "case.discretization.spatial.grid=[64]",
+            "lattice=d1q3",
+            "discretization.spatial.grid=[64]",
         )

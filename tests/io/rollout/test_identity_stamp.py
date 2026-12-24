@@ -24,8 +24,8 @@ from tests.support.recorders import adios2_metadata, open_recording, recorder_fo
 from tests.support.rollout_files import written_rollout
 from tests.support.solvers import fresh_solver_for
 
-LBM = ("testing/minimal", "case.discretization.spatial.grid=[4,4]")
-FINITE_VOLUME = ("sod/default", "case.discretization.spatial.grid=[8]")
+LBM = ("testing/minimal", "discretization.spatial.grid=[4,4]")
+FINITE_VOLUME = ("sod/default", "discretization.spatial.grid=[8]")
 DIRECTORY_OF_KEY = 2
 """``<group>/<case>/<key>/tiers/full/rollout.h5``: the key is two levels up from
 ``tiers/full``."""

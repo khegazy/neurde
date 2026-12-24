@@ -81,7 +81,7 @@ def test_a_written_rollout_holds_its_time_series_in_a_few_chunks(
     steps = 40
     path = written_rollout(
         "sod/default",
-        "case.discretization.spatial.grid=[16]",
+        "discretization.spatial.grid=[16]",
         tmp_path=tmp_path,
         steps=steps,
     )
@@ -117,7 +117,7 @@ def test_rechunking_blocks_the_series_and_keeps_values_and_attributes(
 ) -> None:
     path = written_rollout(
         "sod/default",
-        "case.discretization.spatial.grid=[16]",
+        "discretization.spatial.grid=[16]",
         tmp_path=tmp_path,
         steps=12,
     )

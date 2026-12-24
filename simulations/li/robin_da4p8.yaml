@@ -1,3 +1,4 @@
+# @package _global_
 # [@Li2026, Sec. 5.3] — Robin top wall, Da ≈ 4.8 (adapted).
 #
 # WARNING: Dual-pop D2Q9 F+G port — not paper D2Q5 tables.

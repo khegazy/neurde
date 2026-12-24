@@ -168,7 +168,7 @@ def scaled_solver() -> Any:
 def test_a_solver_that_a_project_registers_is_what_a_case_names() -> None:
     run_cfg = compose_case(
         "testing/minimal_compressible",
-        ["++case.solver={type: scaled_for_test, factor: 2.0}"],
+        ["++solver={type: scaled_for_test, factor: 2.0}"],
     )
 
     solver = narrow(run_cfg.case.solver, ScaledSolverConfig)
@@ -181,7 +181,7 @@ def test_a_solver_that_a_project_registers_is_what_a_case_names() -> None:
 def test_a_solver_that_a_project_registers_is_built_for_the_case() -> None:
     run_cfg = compose_case(
         "testing/minimal_compressible",
-        ["++case.solver={type: scaled_for_test, factor: 2.0}"],
+        ["++solver={type: scaled_for_test, factor: 2.0}"],
     )
 
     solver = build_solver(

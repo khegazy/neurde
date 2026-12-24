@@ -1,3 +1,4 @@
+# @package _global_
 # Finite-volume strong shock tube (the strong_shock states: a pressure ratio of 1e5) at 45 degrees to
 # the mesh — 2D, gamma=1.4, mu=1e-3. It runs a third of the 1-D case's time: the fastest
 # signal is 53 (the shock goes at 23), so at t = 0.012 the faces would reach the whole box and
@@ -8,8 +9,8 @@ defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: open_2d
+  - override /io: finite_volume_hdf5
 
 id: strong_shock
 group: oblique_riemann

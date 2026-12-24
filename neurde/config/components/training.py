@@ -359,7 +359,7 @@ class DatasetTrainConfig(EvalDatasetBaseConfig):
     # for the system parameters, ``mesoscopic`` for the mesoscopic mode.
     sampling: dict[str, Any] | None = None
     # The physics block of the case, as a dict. The run's dataset enrichment sets it
-    # from ``case.physics``. Its ``parameters`` supply ``conditions``.
+    # from ``physics``. Its ``parameters`` supply ``conditions``.
     physics_config: dict[str, Any] | None = None
     # Solver steps between an input and its target, for a model that maps a fixed
     # number of them (a block surrogate's ``block_size``). Only frame pairs that span

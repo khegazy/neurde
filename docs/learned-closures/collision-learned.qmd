@@ -23,7 +23,7 @@ The first command trains the learned collision alone, on a recorded rollout.
 
 ```bash
 python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' model=entropic_deq_fneq \
-  "case.discretization.spatial.grid=[256,256]" case.discretization.temporal.grid=10000 \
+  "discretization.spatial.grid=[256,256]" discretization.temporal.grid=10000 \
   task=train_component task.target=collision
 ```
 
@@ -31,7 +31,7 @@ To train the solver with a pretrained collision checkpoint, name the run directo
 
 ```bash
 python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' model=entropic_deq_fneq \
-  "case.discretization.spatial.grid=[256,256]" case.discretization.temporal.grid=10000 \
+  "discretization.spatial.grid=[256,256]" discretization.temporal.grid=10000 \
   task=train_solver weights.collision=<run directory of the train_component run>
 ```
 
@@ -344,7 +344,7 @@ preset therefore sets `min_time_index: 20` (absolute input-index floor after
 
 ```bash
 python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' model=entropic_deq_fneq \
-  "case.discretization.spatial.grid=[256,256]" case.discretization.temporal.grid=10000 \
+  "discretization.spatial.grid=[256,256]" discretization.temporal.grid=10000 \
   task=train_component task.target=collision task.train.dataset.min_time_index=50
 ```
 

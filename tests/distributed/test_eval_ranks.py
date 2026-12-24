@@ -19,7 +19,7 @@ from tests.support.rollout_files import written_rollout
 
 CASE = "testing/minimal"
 SELFTEST = Path(__file__).resolve().parent / "eval_write_selftest.py"
-STEPS = "++case.discretization.temporal.grid=60"
+STEPS = "++discretization.temporal.grid=60"
 
 
 @pytest.mark.distributed

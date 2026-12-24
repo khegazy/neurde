@@ -69,7 +69,7 @@ def named(*fields: str) -> list[str]:
     """The overrides that make the collision of the case the project's, with *fields*
     (``"key: value"``) added to its block."""
     block = ", ".join((f"type: {TAG}", f"factor: {FACTOR}", *fields))
-    return ["++case.collision=null", f"++case.collision={{{block}}}"]
+    return ["++collision=null", f"++collision={{{block}}}"]
 
 
 @pytest.mark.usefixtures("scaled_bgk")

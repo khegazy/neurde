@@ -38,7 +38,7 @@ NU = 0.0003333333333333337
 
 def dipping(dip: float, plane: float, density: float = DENSITY) -> str:
     return (
-        f"++case.physics.parameters.medium={{axis: 0, dip: {dip!r}, interfaces: [{plane!r}], "
+        f"++physics.parameters.medium={{axis: 0, dip: {dip!r}, interfaces: [{plane!r}], "
         f"layers: [{{fluid_sound_speed: {SOUND_SPEED!r}, density: 1.0}}, "
         f"{{fluid_sound_speed: {SOUND_SPEED!r}, density: {density!r}}}]}}"
     )
@@ -48,9 +48,9 @@ def acoustic(*overrides: str) -> Acoustic:
     run_cfg = compose_case(
         "testing/minimal",
         [
-            "~case.physics.forcing_term",
-            f"case.discretization.spatial.grid=[{GRID},{GRID}]",
-            f"++case.physics.parameters.kinematic_viscosity={NU!r}",
+            "~physics.forcing_term",
+            f"discretization.spatial.grid=[{GRID},{GRID}]",
+            f"++physics.parameters.kinematic_viscosity={NU!r}",
             *overrides,
         ],
     )
@@ -70,10 +70,10 @@ def pressure(dip: float, plane: float, *, uniform: bool) -> np.ndarray:
     run_cfg = compose_case(
         "testing/minimal",
         [
-            "~case.physics.forcing_term",
-            f"case.discretization.spatial.grid=[{GRID},{GRID}]",
-            f"case.discretization.temporal.grid={STEPS}",
-            f"++case.physics.parameters.kinematic_viscosity={NU!r}",
+            "~physics.forcing_term",
+            f"discretization.spatial.grid=[{GRID},{GRID}]",
+            f"discretization.temporal.grid={STEPS}",
+            f"++physics.parameters.kinematic_viscosity={NU!r}",
             "solver.interpolation.degree=3",
             *medium,
         ],
@@ -164,7 +164,7 @@ def test_a_dip_of_zero_is_the_layers_across_the_axis() -> None:
     plane = 90.0
     tilted = acoustic(dipping(0.0, plane)).medium
     plain = acoustic(
-        f"++case.physics.parameters.medium={{axis: 0, interfaces: [{plane!r}], layers: ["
+        f"++physics.parameters.medium={{axis: 0, interfaces: [{plane!r}], layers: ["
         f"{{fluid_sound_speed: {SOUND_SPEED!r}, density: 1.0}}, "
         f"{{fluid_sound_speed: {SOUND_SPEED!r}, density: {DENSITY!r}}}]}}"
     ).medium
@@ -179,9 +179,9 @@ def test_a_dip_is_refused_off_a_plane_of_two_dimensions() -> None:
     run_cfg = compose_case(
         "testing/minimal",
         [
-            "~case.physics.forcing_term",
+            "~physics.forcing_term",
             "lattice=d3q27",
-            "case.discretization.spatial.grid=[16,16,16]",
+            "discretization.spatial.grid=[16,16,16]",
             dipping(10.0, 8.0),
         ],
     )

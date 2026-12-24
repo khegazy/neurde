@@ -122,7 +122,7 @@ def build_solver(
     """
     Build the solver of a run, which is also its host: it rolls the run out.
 
-    The case names the solver in ``case.solver.type``, which is ``lbm``, ``finite_volume`` or
+    The case names the solver in ``solver.type``, which is ``lbm``, ``finite_volume`` or
     ``surrogate``. Stages 1 to 4
     then happen once in ``build_context`` (see :func:`_build_run_context`). The solver
     is constructed on the result as stage 5, with every submodel, on the obstacles of

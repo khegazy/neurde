@@ -42,7 +42,7 @@ from tests.support.rollout_files import written_rollout
 from tests.support.solvers import fresh_solver_for, solver_for
 
 COMPRESSIBLE = "testing/minimal_compressible"
-GRID = "case.discretization.spatial.grid=[4,4]"
+GRID = "discretization.spatial.grid=[4,4]"
 STEPS = 3
 
 
@@ -375,7 +375,7 @@ def test_a_rank_creates_the_global_dataset_for_its_local_slab(tmp_path: Path) ->
     with single_rank_process_group():
         solver = fresh_solver_for(
             COMPRESSIBLE,
-            "case.discretization.spatial.grid=[4,2]",
+            "discretization.spatial.grid=[4,2]",
             domain=sharded_domain(GLOBAL, mesh_shape=MESH, rank=1),
         )
         fields = uniform_lbm_fields(solver, temperature=1.0)
@@ -395,7 +395,7 @@ def test_a_rank_writes_only_the_hyperslab_it_owns(tmp_path: Path) -> None:
     with single_rank_process_group():
         solver = fresh_solver_for(
             COMPRESSIBLE,
-            "case.discretization.spatial.grid=[4,2]",
+            "discretization.spatial.grid=[4,2]",
             domain=sharded_domain(GLOBAL, mesh_shape=MESH, rank=1),
         )
         fields = uniform_lbm_fields(solver, density=2.0, temperature=1.0)
@@ -425,7 +425,7 @@ def test_a_sharded_axis_is_chunked_by_the_ceiling_of_its_share(
     with single_rank_process_group(), tempfile.TemporaryDirectory() as directory:
         solver = fresh_solver_for(
             COMPRESSIBLE,
-            f"case.discretization.spatial.grid=[{n},2]",
+            f"discretization.spatial.grid=[{n},2]",
             domain=sharded_domain([n, 2], mesh_shape=(mesh, 1), rank=0),
         )
         fields = uniform_lbm_fields(solver, temperature=1.0)

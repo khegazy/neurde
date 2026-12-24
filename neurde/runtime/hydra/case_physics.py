@@ -28,7 +28,7 @@ from neurde.config.plugins import load_external_plugins
 
 def _lattice_q_from_compose(cfg: DictConfig) -> int | None:
     """The velocity-set size for surrogate channel counting, or ``None`` if unknown."""
-    lattice_block = OmegaConf.select(cfg, "case.lattice")
+    lattice_block = OmegaConf.select(cfg, "lattice")
     if lattice_block is None:
         return None
     if isinstance(lattice_block, (DictConfig, ListConfig)):
@@ -61,7 +61,7 @@ def _merge_surrogate_model_into_solver(cfg: DictConfig, solver: dict[str, Any]) 
 
     Args:
         cfg: The composed root config.
-        solver: The plain ``case.solver`` mapping, which the function updates in place.
+        solver: The plain ``solver`` mapping, which the function updates in place.
 
     Raises:
         ValueError: If a ``surrogate`` preset is set and ``solver.type`` is not
@@ -80,7 +80,7 @@ def _merge_surrogate_model_into_solver(cfg: DictConfig, solver: dict[str, Any]) 
         )
     model = to_plain_dict(surrogate)
     model_type = str(model.setdefault("type", "fno"))
-    spatial_grid = OmegaConf.select(cfg, "case.discretization.spatial.grid")
+    spatial_grid = OmegaConf.select(cfg, "discretization.spatial.grid")
     n_dim = len(spatial_grid) if OmegaConf.is_list(spatial_grid) else 1
     model.setdefault("n_dim", n_dim)
     lattice_q = _lattice_q_from_compose(cfg)
@@ -100,7 +100,7 @@ def _merge_surrogate_model_into_solver(cfg: DictConfig, solver: dict[str, Any]) 
         get_physics_variables,
     )
 
-    physics_type = OmegaConf.select(cfg, "case.physics.type")
+    physics_type = OmegaConf.select(cfg, "physics.type")
     declared = get_physics_variables(physics_type, n_dim)
 
     def observable_channels(names: list[str]) -> int:
@@ -121,7 +121,7 @@ def _merge_surrogate_model_into_solver(cfg: DictConfig, solver: dict[str, Any]) 
             model["channels"] = int(model.get("history") or 1) * width
     if model.get("observables") is None:
         output = OmegaConf.select(
-            cfg, "case.physics.output_variables"
+            cfg, "physics.output_variables"
         ) or get_physics_core_observables(physics_type, n_dim)
         if output:
             model.setdefault("output_variables", list(output))
@@ -135,12 +135,12 @@ def _merge_surrogate_model_into_solver(cfg: DictConfig, solver: dict[str, Any]) 
 
 def apply_case_physics(cfg: DictConfig) -> None:
     """
-    Settle ``case.solver`` and the convection selector of ``case.physics`` on the case.
+    Settle ``solver`` and the convection selector of ``physics`` on the case.
 
     A solver block that states no ``type`` is an LBM one, as a case with no block is. The
     block can come from a case that states a setting without selecting a solver, or from
     ``solver.interpolation.degree=3`` on the command line. A surrogate gets its
-    architecture folded into ``case.solver``. The task ``train_surrogate`` needs a
+    architecture folded into ``solver``. The task ``train_surrogate`` needs a
     surrogate solver, and a case cannot select one by
     accident. So the function refuses the task here and not at build time.
 
@@ -153,12 +153,12 @@ def apply_case_physics(cfg: DictConfig) -> None:
         cfg: The composed root config. The function updates its ``case`` in place.
 
     Raises:
-        ValueError: If the task is ``train_surrogate`` and ``case.solver.type`` is not
+        ValueError: If the task is ``train_surrogate`` and ``solver.type`` is not
             ``surrogate``.
     """
     from neurde.units.convection import resolve_physics_convection_velocity_at_compose
 
-    case = cfg.case
+    case = cfg
     solver = to_plain_dict(OmegaConf.select(case, "solver"))
     if solver:
         solver.setdefault("type", "lbm")

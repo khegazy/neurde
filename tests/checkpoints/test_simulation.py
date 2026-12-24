@@ -49,7 +49,7 @@ def solver_with_ambient(p_ref: float) -> BaseSolver:
     """A private SI build of a case whose ambient pressure the units table offsets
     by."""
     return fresh_solver_for(
-        AMBIENT_CASE, f"++case.physics.parameters.p_ref={p_ref!r}", variant="SI"
+        AMBIENT_CASE, f"++physics.parameters.p_ref={p_ref!r}", variant="SI"
     )
 
 
@@ -156,14 +156,14 @@ def test_a_checkpoint_resumes_under_the_signature_it_was_written_with(
         pytest.param(
             "testing/minimal_weakly",
             (
-                "++case.units.system=SI",
-                "++case.units.characteristic_scales.density=2.0",
+                "++units.system=SI",
+                "++units.characteristic_scales.density=2.0",
             ),
             id="different_density_gauge",
         ),
         pytest.param(
             "testing/minimal_weakly",
-            ("++case.units.system=SI", "++case.discretization.temporal.resolution=0.5"),
+            ("++units.system=SI", "++discretization.temporal.resolution=0.5"),
             id="different_time_scale",
         ),
         pytest.param("testing/finite_volume_3d_uniform", (), id="different_dimension"),
@@ -206,7 +206,7 @@ def test_a_checkpoint_without_a_signature_is_accepted(
 
 # ----------------------- a checkpoint a real interrupted run wrote ----------------------- #
 
-STATEFUL = ("testing/minimal_random_modes", "case.discretization.spatial.grid=[8,8]")
+STATEFUL = ("testing/minimal_random_modes", "discretization.spatial.grid=[8,8]")
 
 
 @pytest.mark.property
@@ -401,9 +401,7 @@ def test_an_interrupted_rollout_checkpoints_at_its_global_step_in_the_checkpoint
     tmp_path: Path,
 ) -> None:
     checkpoint_dir = tmp_path / "dataset" / "sim_checkpoints"
-    solver = fresh_solver_for(
-        "testing/minimal", "case.discretization.spatial.grid=[4,4]"
-    )
+    solver = fresh_solver_for("testing/minimal", "discretization.spatial.grid=[4,4]")
     solver.rollout_state = RolloutState.open(solver)
     solver.rollout_state.recorder.save_dir = checkpoint_dir.parent
     fields = Fields.ephemeral(
@@ -433,9 +431,7 @@ def test_a_control_requested_checkpoint_is_written_at_the_global_step(
     tmp_path: Path,
 ) -> None:
     checkpoint_dir = tmp_path / "sim_checkpoints"
-    solver = fresh_solver_for(
-        "testing/minimal", "case.discretization.spatial.grid=[4,4]"
-    )
+    solver = fresh_solver_for("testing/minimal", "discretization.spatial.grid=[4,4]")
     solver.rollout_state = RolloutState.open(solver)
     solver.rollout_state.recorder.save_dir = checkpoint_dir.parent
     fields = Fields.ephemeral(

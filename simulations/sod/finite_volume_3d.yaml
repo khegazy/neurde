@@ -1,3 +1,4 @@
+# @package _global_
 # 3D Sod shock tube — planar Riemann along x, periodic y/z.
 #
 # Extruded classic Sod IC (gamma=1.4, mu=1e-5). Transverse faces are periodic
@@ -9,8 +10,8 @@ defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids
   - /lattice: d3q64
-  - /io: finite_volume_hdf5
   - /boundary_conditions: sod_3d
+  - override /io: finite_volume_hdf5
 
 id: finite_volume_3d
 group: sod

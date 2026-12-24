@@ -50,7 +50,7 @@ def test_hydra_apps_default_to_expandable_cuda_segments() -> None:
             [
                 "neurde.apps.check",
                 CASE,
-                "case.discretization.temporal.grid=100",
+                "discretization.temporal.grid=100",
                 "+case.problem.foo=bar",
                 "optimizer=muon",
                 "optimizer.type=Lion",
@@ -61,7 +61,7 @@ def test_hydra_apps_default_to_expandable_cuda_segments() -> None:
             [
                 "neurde.apps.check",
                 CASE,
-                "++case.discretization.temporal.grid=100",
+                "++discretization.temporal.grid=100",
                 "++case.problem.foo=bar",
                 "optimizer=muon",
                 "++optimizer.type=Lion",

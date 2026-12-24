@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from tests.support.cases import compose_case
 
 CASE = "testing/minimal_weakly"
-PATCH = "++case.refinement={lo: [2, 0], hi: [6, 8], ratio: 2}"
+PATCH = "++refinement={lo: [2, 0], hi: [6, 8], ratio: 2}"
 
 
 @pytest.mark.parametrize(
@@ -54,8 +54,8 @@ def test_a_case_without_the_block_keeps_its_key_and_the_block_moves_it() -> None
 
     plain = key()
     refined = key(PATCH)
-    finer = key("++case.refinement={lo: [2, 0], hi: [6, 8], ratio: 4}")
-    wider = key("++case.refinement={lo: [1, 0], hi: [6, 8], ratio: 2}")
+    finer = key("++refinement={lo: [2, 0], hi: [6, 8], ratio: 4}")
+    wider = key("++refinement={lo: [1, 0], hi: [6, 8], ratio: 2}")
 
     assert len({plain, refined, finer, wider}) == 4
     assert key() == plain

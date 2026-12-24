@@ -35,7 +35,7 @@ from tests.support.datasets import rollout_dataset, tiny_dataset
 from tests.support.rollout_files import written_rollout
 
 FRAMES = 40
-GRID = "case.discretization.spatial.grid=[4,4]"
+GRID = "discretization.spatial.grid=[4,4]"
 RECONSTRUCT_FEQ = {"Feq": {"type": "extended"}}
 
 
@@ -274,7 +274,7 @@ def test_the_spatial_layout_is_the_grid_the_file_records(
     tmp_path: Path, case: str, grid: list[int], dists: tuple[str, ...]
 ) -> None:
     path = written_rollout(
-        case, f"case.discretization.spatial.grid={grid}", tmp_path=tmp_path, steps=3
+        case, f"discretization.spatial.grid={grid}", tmp_path=tmp_path, steps=3
     )
 
     dataset = rollout_dataset(
@@ -399,9 +399,9 @@ def test_an_obstacle_at_rest_gives_every_frame_the_fluid_cells_of_its_geometry(
 ) -> None:
     path = written_rollout(
         "flow_around_objects/cylinder",
-        "case.discretization.spatial.grid=[24,16]",
-        "case.obstacles.0.center={cell:[12,8]}",
-        "case.obstacles.0.radius=4",
+        "discretization.spatial.grid=[24,16]",
+        "obstacles.0.center={cell:[12,8]}",
+        "obstacles.0.radius=4",
         tmp_path=tmp_path,
         steps=4,
     )
@@ -479,7 +479,7 @@ def test_a_dataset_serves_targets_at_increasing_steps_ending_at_the_horizon(
     targets cover the horizon."""
     dataset = tiny_dataset(
         "testing/minimal",
-        "case.discretization.spatial.grid=[8,8]",
+        "discretization.spatial.grid=[8,8]",
         steps=40,
         tmp_path=tmp_path,
         pred_length=pred_length,
@@ -825,7 +825,7 @@ def periodic_rollout(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A 16 x 16 periodic box of the weakly compressible physics, 6 steps."""
     return written_rollout(
         PERIODIC,
-        "case.discretization.spatial.grid=[16,16]",
+        "discretization.spatial.grid=[16,16]",
         tmp_path=tmp_path_factory.mktemp("neurde_dataset_periodic"),
         steps=6,
     )

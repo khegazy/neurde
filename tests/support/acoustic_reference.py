@@ -105,13 +105,13 @@ def acoustic_ricker_monopole(
     run_cfg = compose_case(
         "acoustic/dipole",
         [
-            f"case.discretization.spatial.grid=[{grid},{grid}]",
-            f"case.discretization.temporal.grid={steps}",
+            f"discretization.spatial.grid=[{grid},{grid}]",
+            f"discretization.temporal.grid={steps}",
             *(
                 []
                 if tau is None
                 else [
-                    "++case.physics.parameters.kinematic_viscosity="
+                    "++physics.parameters.kinematic_viscosity="
                     f"{viscous_time_of(tau) * THETA_0!r}"
                 ]
             ),

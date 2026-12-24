@@ -205,8 +205,8 @@ class GridConfig(BaseModel):
     One case and task run for each point of a design.
 
     The points are the product of the ``axes`` factors, less the ``exclude`` entries. A
-    key is a Hydra override path, as in a sweep (``collision@case.collision``,
-    ``++case.x.y``). ``case`` can be null in the template and set on the command line.
+    key is a Hydra override path, as in a sweep (``collision``,
+    ``++physics.x``). ``case`` can be null in the template and set on the command line.
     It can also be an axis key of its own (``case: [group/a, group/b]``).
     """
 

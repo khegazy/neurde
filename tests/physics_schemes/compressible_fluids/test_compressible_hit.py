@@ -37,9 +37,9 @@ def small(case: str, steps: int):
     run_cfg = compose_case(
         f"{GROUP}/compressible_decay_{case}",
         (
-            f"case.discretization.spatial.grid={GRIDS[case]}",
-            f"case.discretization.temporal.grid={steps}",
-            f"case.physics.parameters.mach={MACH}",
+            f"discretization.spatial.grid={GRIDS[case]}",
+            f"discretization.temporal.grid={steps}",
+            f"physics.parameters.mach={MACH}",
         ),
     )
     return run_cfg, build_solver(run_cfg)[0]

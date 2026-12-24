@@ -44,7 +44,7 @@ from tests.support.porous import (
 
 def drag(grain: float, force: float, *, forchheimer: bool = False) -> str:
     return (
-        f"++case.physics.forcing_term={{type: darcy_forchheimer, grain_diameter: {grain}, "
+        f"++physics.forcing_term={{type: darcy_forchheimer, grain_diameter: {grain}, "
         f"forchheimer: {str(forchheimer).lower()}, force: [{force}, 0.0]}}"
     )
 
@@ -64,8 +64,8 @@ def test_a_linear_drag_in_a_uniform_medium_relaxes_at_its_rate(
         tmp_path,
         field,
         drag(grain, force),
-        "++case.physics.parameters.reynolds=10",
-        "++case.physics.parameters.mach=0.02",
+        "++physics.parameters.reynolds=10",
+        "++physics.parameters.mach=0.02",
         horizon=horizon,
     )
     solver = finite_volume_solver(solver)
@@ -90,8 +90,8 @@ def test_a_quadratic_drag_in_a_uniform_medium_decays_as_its_riccati_equation(
         tmp_path,
         field,
         drag(grain, 0.0, forchheimer=True),
-        "++case.physics.parameters.reynolds=10",
-        "++case.physics.parameters.mach=0.02",
+        "++physics.parameters.reynolds=10",
+        "++physics.parameters.mach=0.02",
         horizon=horizon,
     )
     solver = finite_volume_solver(solver)
@@ -130,7 +130,7 @@ def test_a_drag_in_a_medium_keeps_the_flux_of_darcys_law_through_layers_in_serie
         tmp_path,
         field,
         drag(grain, force),
-        "++case.physics.parameters.mach=0.02",
+        "++physics.parameters.mach=0.02",
         horizon=horizon,
     )
     solver = finite_volume_solver(solver)
@@ -165,9 +165,9 @@ def test_a_drag_and_the_bruggeman_viscosity_keep_the_brinkman_profile_along_laye
     field = np.ones((nx, 1)) * porosity[None, :]
     overrides = [
         drag(grain, force),
-        "++case.physics.parameters.reynolds=0.5",
-        "++case.physics.parameters.mach=0.02",
-        f"++case.subgrid.effective={{type: bruggeman, exponent: {exponent}}}",
+        "++physics.parameters.reynolds=0.5",
+        "++physics.parameters.mach=0.02",
+        f"++subgrid.effective={{type: bruggeman, exponent: {exponent}}}",
     ]
     solver, run_cfg = medium_run(tmp_path, field, *overrides, horizon=horizon)
     solver = finite_volume_solver(solver)
@@ -205,6 +205,6 @@ def test_a_drag_is_refused_a_centering_that_reads_the_force_at_a_predicted_state
         medium_run(
             tmp_path,
             np.full((8, 8), 0.5),
-            "++case.physics.forcing_term={type: darcy_forchheimer, grain_diameter: 8, "
+            "++physics.forcing_term={type: darcy_forchheimer, grain_diameter: 8, "
             "force_centering: midpoint}",
         )

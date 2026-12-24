@@ -82,7 +82,7 @@ def test_every_config_tag_has_a_registered_calculator_and_back() -> None:
 @pytest.fixture(scope="module")
 def fields_and_solver() -> tuple[Fields, Any]:
     solver = solver_for(
-        "testing/minimal_mhd", f"case.discretization.spatial.grid=[{NX},{NY}]"
+        "testing/minimal_mhd", f"discretization.spatial.grid=[{NX},{NY}]"
     )
     d2q9 = lattice("D2Q9")
     generator = torch.Generator().manual_seed(0)

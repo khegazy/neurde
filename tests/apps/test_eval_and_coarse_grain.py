@@ -20,7 +20,7 @@ from neurde.runtime.hydra.compose import compose_run_config
 from tests.support.apps import launch_app, run_app
 
 CASE = "testing/minimal"
-STEPS = "++case.discretization.temporal.grid=6"
+STEPS = "++discretization.temporal.grid=6"
 
 
 def test_an_evaluation_that_cannot_start_is_a_failed_trial_with_the_reason(

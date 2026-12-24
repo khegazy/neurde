@@ -216,11 +216,11 @@ def test_the_case_scales_each_member_to_the_lattice_and_keeps_the_regime_numbers
     run_cfg = compose_case(
         CASE,
         (
-            "case.discretization.spatial.grid=[32,32]",
-            f"case.N_simulations={members}",
-            "++case.initial_conditions.sonic_mach=0.6",
-            "++case.initial_conditions.alfven_mach=2.0",
-            "++case.initial_conditions.seed=11",
+            "discretization.spatial.grid=[32,32]",
+            f"N_simulations={members}",
+            "++initial_conditions.sonic_mach=0.6",
+            "++initial_conditions.alfven_mach=2.0",
+            "++initial_conditions.seed=11",
         ),
     )
     solver, _ = build_solver(run_cfg)
@@ -260,9 +260,7 @@ def relative_lattice_divergence(field: torch.Tensor) -> float:
 def lattice_initial_fields(
     overrides: tuple[str, ...] = (),
 ) -> tuple[BaseSolver, Fields]:
-    run_cfg = compose_case(
-        CASE, ("case.discretization.spatial.grid=[48,48]", *overrides)
-    )
+    run_cfg = compose_case(CASE, ("discretization.spatial.grid=[48,48]", *overrides))
     solver, _ = build_solver(run_cfg)
     solver = kinetic_solver_of(solver)
     fields = load_case_initialize(run_cfg)(
@@ -292,7 +290,7 @@ def test_a_finite_volume_field_has_no_divergence_in_the_central_difference() -> 
     curl, and the lattice stencil does not vanish on it."""
     run_cfg = compose_case(
         "testing/minimal_compressible_mhd_finite_volume",
-        ("case.discretization.spatial.grid=[32,32]",),
+        ("discretization.spatial.grid=[32,32]",),
     )
     solver, _ = build_solver(run_cfg)
     physics = CompressibleMhd.require(kinetic_solver_of(solver).physics, reader="test")
@@ -328,7 +326,7 @@ def test_a_lattice_run_keeps_the_field_made_for_it_free_of_divergence() -> None:
     order of magnitude below (what it has after a step is the non-equilibrium part of
     the populations, which the first moment of the observables does not see)."""
     solver, fields = lattice_initial_fields(
-        ("++case.physics.parameters.relaxation_excess=0.01",)
+        ("++physics.parameters.relaxation_excess=0.01",)
     )
     observables = {name: value.clone() for name, value in fields.observables.items()}
     own = observables["magnetic_field"][0]
@@ -362,7 +360,7 @@ def test_the_start_of_a_finite_volume_case_has_no_cleaning_scalar_and_its_intern
     """``psi`` starts at zero where the field has no divergence, and the internal energy
     is ``p / (gamma - 1)``: what the populations of the solver carry beside the
     state."""
-    run_cfg = compose_case(case, ("case.discretization.spatial.grid=[16,16]",))
+    run_cfg = compose_case(case, ("discretization.spatial.grid=[16,16]",))
     solver, _ = build_solver(run_cfg)
     solver = kinetic_solver_of(solver)
 

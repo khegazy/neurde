@@ -33,15 +33,15 @@ def growth(closure: str, temperature: float = TEMPERATURE) -> float:
     the noise it started from."""
     solver = fresh_solver_for(
         "testing/minimal_compressible",
-        f"case.discretization.spatial.grid=[{N_X},{N_Y}]",
-        f"++case.discretization.temporal.grid={STEPS}",
-        "~case.boundary_conditions",
-        "++case.boundary_conditions={Periodic: {axes: [x, y]}}",
-        "case.lattice.shifts=[0.0,0.0]",
-        f"case.physics.parameters.dynamic_viscosity={VISCOSITY}",
-        "collision@case.collision=bgk/bgk",
+        f"discretization.spatial.grid=[{N_X},{N_Y}]",
+        f"++discretization.temporal.grid={STEPS}",
+        "~boundary_conditions",
+        "++boundary_conditions={Periodic: {axes: [x, y]}}",
+        "lattice.shifts=[0.0,0.0]",
+        f"physics.parameters.dynamic_viscosity={VISCOSITY}",
+        "collision=bgk/bgk",
         # A closure with a setting is a block; one without is its type.
-        "++case.equilibrium_closure.G="
+        "++equilibrium_closure.G="
         + ("{type: levermore, atol: 1e-13}" if closure == "levermore" else closure),
     )
     generator = torch.Generator().manual_seed(0)

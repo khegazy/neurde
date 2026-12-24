@@ -86,7 +86,7 @@ def test_the_scale_report_uses_the_physics_dimension() -> None:
 
 def test_a_standalone_closure_gets_the_physics_s_offsets() -> None:
     """A standalone closure converts pressure by the same offset as the embedded one."""
-    ambient = "++case.physics.parameters.p_ref=101325.0"
+    ambient = "++physics.parameters.p_ref=101325.0"
     run_cfg = compose_case("acoustic/long_quadrupole", (*UNIT_VARIANTS["SI"], ambient))
     embedded = solver_for(
         "acoustic/long_quadrupole", ambient, variant="SI"
@@ -114,7 +114,7 @@ def test_a_mesh_context_holds_one_physics_dimension() -> None:
     can be, since the physics dimension may not exceed the grid's.
     """
     solver = finite_volume_solver(
-        solver_for("sod/default", "case.discretization.spatial.grid=[32]")
+        solver_for("sod/default", "discretization.spatial.grid=[32]")
     )
     ctx = solver.context
     assert solver.lattice.D == 2

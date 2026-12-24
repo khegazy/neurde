@@ -1,3 +1,4 @@
+# @package _global_
 # Planar box face as a piston — parametric ``high.x`` + auto wall velocity.
 #
 # Quiescent ambient. Box ``piston`` right face advances via

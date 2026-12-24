@@ -30,11 +30,11 @@ def ramp_stencil(scheme: str):
     run_cfg = compose_case(
         "testing/finite_volume_2d_uniform",
         [
-            f"case.discretization.spatial.grid=[{NX},{NY}]",
-            f"case.discretization.spatial.length=[{float(NX)},{float(NY)}]",
-            f"++case.obstacles=[{SLAB}]",
-            "case.solver.transport.reconstruction.muscl=true",
-            f"++case.solver.transport.reconstruction.scheme={scheme}",
+            f"discretization.spatial.grid=[{NX},{NY}]",
+            f"discretization.spatial.length=[{float(NX)},{float(NY)}]",
+            f"++obstacles=[{SLAB}]",
+            "solver.transport.reconstruction.muscl=true",
+            f"++solver.transport.reconstruction.scheme={scheme}",
         ],
     )
     solver = build_finite_volume(run_cfg)

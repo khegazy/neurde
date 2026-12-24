@@ -34,7 +34,7 @@ DT = torch.float64
 
 def _equilibrium(label: str) -> BaseEquilibrium[Any]:
     solver = fresh_solver_for(
-        "testing/minimal_compressible", "case.discretization.spatial.grid=[16,16]"
+        "testing/minimal_compressible", "discretization.spatial.grid=[16,16]"
     )
     return kinetic_solver_of(solver).equilibria[label]
 
@@ -176,7 +176,7 @@ def test_every_cell_local_closure_gives_on_its_cells_what_the_grid_gives_there(
 ) -> None:
     """Each closure that says its value in a cell is a function of that cell's observables is
     asked on the cells only, and agrees with the solve on the grid."""
-    grid = "case.discretization.spatial.grid=[16,16]"
+    grid = "discretization.spatial.grid=[16,16]"
     alone = kinetic_solver_of(fresh_solver_for(case, grid)).equilibria[label]
     on_grid = kinetic_solver_of(fresh_solver_for(case, grid)).equilibria[label]
     cells = _cells()

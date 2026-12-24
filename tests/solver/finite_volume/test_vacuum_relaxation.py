@@ -23,9 +23,9 @@ from tests.support.solvers import (
 )
 
 RAREFACTION = "double_rarefaction/default"
-SMALL = "case.discretization.spatial.grid=[64]"
-VACUUM = "case.solver.vacuum_density=1.0e-2"
-NONE = "case.solver.vacuum_density=null"
+SMALL = "discretization.spatial.grid=[64]"
+VACUUM = "solver.vacuum_density=1.0e-2"
+NONE = "solver.vacuum_density=null"
 
 
 def test_a_run_that_states_no_vacuum_density_has_no_vacuum() -> None:
@@ -58,7 +58,7 @@ def test_the_vacuum_is_the_density_and_the_smallest_spacing_of_the_grid() -> Non
 def test_the_vacuum_of_a_two_dimensional_grid_has_its_spacing() -> None:
     solver = finite_volume_solver(
         fresh_solver_for(
-            "testing/finite_volume_2d_uniform", "case.solver.vacuum_density=1.0e-4"
+            "testing/finite_volume_2d_uniform", "solver.vacuum_density=1.0e-4"
         )
     )
 

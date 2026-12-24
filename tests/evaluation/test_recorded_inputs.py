@@ -23,10 +23,10 @@ from tests.support.training import trainer_for
 
 CASE = "testing/minimal_weakly"
 GRID = (
-    "case.discretization.spatial.grid=[8,8]",
-    "case.discretization.temporal.grid=24",
+    "discretization.spatial.grid=[8,8]",
+    "discretization.temporal.grid=24",
 )
-VORTICITY = "case.physics.output_variables=[vorticity]"
+VORTICITY = "physics.output_variables=[vorticity]"
 
 
 def _weights(tmp_path: Path) -> Path:

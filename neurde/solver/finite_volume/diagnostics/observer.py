@@ -106,7 +106,7 @@ class StepObserver(Protocol):
         When the trial is refused, ``fields`` is restored to ``t^n`` and the CFL number
         has been halved. Then *failure* is the cell that the trial failed in. It is
         ``None`` when the run does not capture failures
-        (``case.solver.stabilizer_telemetry``).
+        (``solver.stabilizer_telemetry``).
 
         Args:
             fields: The solver's carrier.

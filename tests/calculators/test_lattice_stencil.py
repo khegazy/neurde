@@ -131,7 +131,7 @@ def test_a_neumann_face_leaves_the_derivative_of_a_derived_field_alone() -> None
     solver = lbm_solver(
         solver_for(
             "testing/minimal",
-            "+case.boundary_conditions={Periodic: {axes: [y]}, "
+            "+boundary_conditions={Periodic: {axes: [y]}, "
             "x: {low: {type: neuman}, high: {type: neuman}}}",
         )
     )

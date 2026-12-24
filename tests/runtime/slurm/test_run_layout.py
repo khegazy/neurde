@@ -65,7 +65,7 @@ def test_hydra_run_dir_static_expands_case_fields() -> None:
         [
             "case=flow_around_objects/cylinder",
             "task=train_solver",
-            "hydra.run.dir=outputs/${case.group}/${case.id}/${task.name}/static_job",
+            "hydra.run.dir=outputs/${group}/${id}/${task.name}/static_job",
         ]
     )
     assert code == 0

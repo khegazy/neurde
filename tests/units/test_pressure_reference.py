@@ -33,7 +33,7 @@ from tests.support.solvers import solver_for
 from tests.support.units import identity_conversion, physics_table
 
 CASE = "acoustic/long_quadrupole"
-AMBIENT = "++case.physics.parameters.p_ref=101325.0"
+AMBIENT = "++physics.parameters.p_ref=101325.0"
 
 
 def test_the_reference_pressure_is_one_number() -> None:
@@ -58,7 +58,7 @@ def test_the_reference_pressure_is_one_number() -> None:
 
 
 WC_CASE = "testing/minimal_weakly"
-P = "++case.physics.parameters."
+P = "++physics.parameters."
 
 
 @pytest.mark.parametrize(
@@ -66,13 +66,13 @@ P = "++case.physics.parameters."
     [
         pytest.param((P + "p_ref=101325.0",), 101325.0, "config", id="config"),
         pytest.param(
-            ("++case.initial_conditions.pressure=150000.0",),
+            ("++initial_conditions.pressure=150000.0",),
             150000.0,
             "ic_mean",
             id="ic-mean",
         ),
         pytest.param(
-            (P + "p_ref=7.0", "++case.initial_conditions.pressure=150000.0"),
+            (P + "p_ref=7.0", "++initial_conditions.pressure=150000.0"),
             7.0,
             "config",
             id="config-beats-ic",

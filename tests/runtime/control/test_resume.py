@@ -39,7 +39,7 @@ FORCING_RAMP = "testing/control_forcing_ramp"
 FORCING_PULSE = "testing/control_forcing_pulse"
 SOURCE_DRIVE = "testing/control_source_drive"
 STEADY_STOP = "testing/control_steady_stop"
-SMALL_GRID = "case.discretization.spatial.grid=[8,8]"
+SMALL_GRID = "discretization.spatial.grid=[8,8]"
 
 STEADY_HOLD = RuntimeControlConfig.model_validate(
     {
@@ -128,8 +128,8 @@ def test_a_run_with_obstacles_and_no_control_has_no_slice_because_nothing_moves_
     def build() -> BaseSolver:
         return fresh_solver_for(
             "testing/finite_volume_2d_uniform",
-            "case.discretization.spatial.grid=[16,16]",
-            "++case.obstacles=[{kind: Box, enforcement: link_wall, control_id: piston, "
+            "discretization.spatial.grid=[16,16]",
+            "++obstacles=[{kind: Box, enforcement: link_wall, control_id: piston, "
             "low: [0.0, 0.0], high: [0.25, 0.9375], "
             "wall: {type: solid_wall, reconstruction: grad}}]",
         )

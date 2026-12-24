@@ -128,8 +128,8 @@ SWE_GRID = (12, 10)
 def swe_solver(*extra: str):
     return fresh_solver_for(
         "testing/minimal_swe",
-        f"case.physics.parameters.gravity={GRAVITY}",
-        f"case.discretization.spatial.grid=[{SWE_GRID[0]},{SWE_GRID[1]}]",
+        f"physics.parameters.gravity={GRAVITY}",
+        f"discretization.spatial.grid=[{SWE_GRID[0]},{SWE_GRID[1]}]",
         *extra,
     )
 
@@ -150,7 +150,7 @@ def test_one_collision_delivers_exactly_the_pressure_force(split: str) -> None:
     if the seed carries the ``-(f* - f_eq) / 2`` shift and the source carries
     ``1 - 1 / (2 tau)`` ([@Hosseini2025, Eqs. 43, 48]), with ``tau`` per cell for Case B.
     """
-    solver = swe_solver(f"+case.physics.parameters.pressure_split={split}")
+    solver = swe_solver(f"+physics.parameters.pressure_split={split}")
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)
     height, velocity = swe_state()
@@ -177,7 +177,7 @@ def test_one_collision_delivers_exactly_the_pressure_force(split: str) -> None:
 @pytest.mark.parametrize("split", ["lattice", "hydrostatic"])
 def test_a_fresh_seed_reports_the_stated_velocity(split: str) -> None:
     """``(sum c f + F / 2) / h`` of the seeded populations is the initial velocity."""
-    solver = swe_solver(f"+case.physics.parameters.pressure_split={split}")
+    solver = swe_solver(f"+physics.parameters.pressure_split={split}")
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)
     height, velocity = swe_state()
@@ -197,7 +197,7 @@ def test_a_fresh_seed_reports_the_stated_velocity(split: str) -> None:
 def test_the_hydrostatic_split_relaxes_by_the_viscosity_per_cell() -> None:
     """``tau = 1/2 + nu / (P0 / h)`` with ``P0 / h = g h / 2``: the viscosity is
     constant."""
-    physics = swe_solver("+case.physics.parameters.pressure_split=hydrostatic").physics
+    physics = swe_solver("+physics.parameters.pressure_split=hydrostatic").physics
     assert isinstance(physics, ShallowWater)
     assert physics.kinematic_viscosity_lattice is not None
     nu = float(physics.kinematic_viscosity_lattice)
@@ -214,7 +214,7 @@ def test_the_hydrostatic_split_floors_a_negative_viscosity_in_every_cell() -> No
     """The per-cell time ``nu / (g h / 2)`` is the physics' own statement, so the floor
     that keeps it valid is where the lattice reads it: a negative viscosity
     collides every cell at ``tau = 1/2 + eps``, whatever its depth."""
-    solver = swe_solver("+case.physics.parameters.pressure_split=hydrostatic")
+    solver = swe_solver("+physics.parameters.pressure_split=hydrostatic")
     physics = solver.physics
     assert isinstance(physics, ShallowWater)
     height = torch.tensor([0.5, 1.0, 2.0], dtype=torch.float64).view(1, 1, 3, 1)
@@ -273,7 +273,7 @@ def test_the_physics_differences_with_the_stencil_of_its_solver() -> None:
 
 def test_the_physics_refuses_a_shifted_lattice() -> None:
     with pytest.raises(NotImplementedError, match="shift"):
-        swe_solver("case.lattice.shifts=[0.1,0.0]")
+        swe_solver("lattice.shifts=[0.1,0.0]")
 
 
 def test_a_pressure_split_is_one_of_the_two_cases() -> None:
@@ -294,7 +294,7 @@ def test_a_bulk_viscosity_ratio_is_not_negative() -> None:
 def test_one_collision_delivers_the_bed_slope_force_too(split: str) -> None:
     """``sum c (f' - f) = -∇(P - P0) - g h ∇z_b`` with the bed the initial condition gives
     ([@Hosseini2025, Eqs. 5, 6, 25]); ``h`` is the depth over the bed."""
-    solver = swe_solver(f"+case.physics.parameters.pressure_split={split}")
+    solver = swe_solver(f"+physics.parameters.pressure_split={split}")
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)
     height, velocity = swe_state()
@@ -352,9 +352,9 @@ def test_a_shallow_water_run_is_monitored_in_its_height() -> None:
     run_cfg = compose_case(
         "testing/minimal_swe",
         [
-            "+conservation_monitor@case.conservation_monitor=closed",
-            "++case.conservation_monitor.action=fail",
-            f"case.discretization.temporal.grid={steps}",
+            "+conservation_monitor=closed",
+            "++conservation_monitor.action=fail",
+            f"discretization.temporal.grid={steps}",
         ],
     )
     solver, discretization = build_solver(run_cfg)

@@ -1,3 +1,4 @@
+# @package _global_
 # A packed channel of 365 no-slip disks, driven by a uniform inflow into a pressure outlet:
 # the LBM counterpart of the chombo-crunch trajectories in `neurde-porosity`
 # (`neurde-porosity/REPORT.md`).
@@ -30,7 +31,7 @@
 #
 # Run (one trajectory; the file sets both the geometry and the first frame):
 #   python -m neurde.apps.simulate case=porosity/packed_channel \
-#       ++case.initial_conditions.path=<trajectory file>.h5
+#       ++initial_conditions.path=<trajectory file>.h5
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: bgk/bgk
@@ -82,7 +83,7 @@ obstacles:
   - kind: Mask
     enforcement: link_wall
     control_id: disks
-    path: ${case.initial_conditions.path}
+    path: ${initial_conditions.path}
     wall:
       type: solid_wall
       momentum: stationary_noslip

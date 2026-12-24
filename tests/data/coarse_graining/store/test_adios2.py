@@ -21,7 +21,7 @@ def test_a_rollout_coarsens_into_a_bp_stream_of_the_hdf5_means(
     differs: the ADIOS2 stream holds the block means the HDF5 file holds."""
     rollout = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[16,16]",
+        "discretization.spatial.grid=[16,16]",
         tmp_path=tmp_path / "rollout",
         steps=9,
     )
@@ -52,7 +52,7 @@ def test_a_rollout_coarsens_into_a_bp_stream_of_the_hdf5_means(
 def test_a_bp_rollout_coarsens_into_a_bp_stream(tmp_path: Path) -> None:
     rollout = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[16,16]",
+        "discretization.spatial.grid=[16,16]",
         tmp_path=tmp_path / "rollout",
         steps=9,
         backend="adios2",
@@ -85,7 +85,7 @@ def test_a_bp_stream_carries_the_initial_condition_group_an_hdf5_file_does(
     HDF5 file, the vorticity recomputed from the filtered velocity included."""
     rollout = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[16,16]",
+        "discretization.spatial.grid=[16,16]",
         tmp_path=tmp_path / "rollout",
         steps=8,
     )
@@ -137,7 +137,7 @@ def test_the_geometry_masks_of_a_bp_stream_are_on_the_coarse_grid(
     """The masks describe the cells of the fields, so they follow the fields."""
     rollout = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[16,16]",
+        "discretization.spatial.grid=[16,16]",
         tmp_path=tmp_path / "rollout",
         steps=9,
     )

@@ -22,7 +22,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from omegaconf import DictConfig, OmegaConf, open_dict
+from omegaconf import DictConfig, ListConfig, OmegaConf, open_dict
+
+from neurde.config.case_models import SIMULATION_KEYS
 
 ADDRESS_KEY = "cell"
 
@@ -41,7 +43,7 @@ def cell_size(cfg: DictConfig) -> float | None:
         The cell length, or ``None`` when the case states none, as with a grid that
         comes from data.
     """
-    spatial = OmegaConf.select(cfg, "case.discretization.spatial")
+    spatial = OmegaConf.select(cfg, "discretization.spatial")
     if spatial is None:
         return None
     resolution = spatial.get("resolution")
@@ -79,9 +81,6 @@ def resolve_cell_addresses(cfg: DictConfig) -> None:
     Args:
         cfg: The composed root config.
     """
-    case = cfg.get("case")
-    if case is None:
-        return
     dx = cell_size(cfg)
 
     def rewritten(node: object) -> object:
@@ -103,11 +102,15 @@ def resolve_cell_addresses(cfg: DictConfig) -> None:
             return [rewritten(value) for value in node]
         return node
 
-    plain = OmegaConf.to_container(case, resolve=False)
-    resolved = rewritten(plain)
-    if isinstance(resolved, dict) and resolved != plain:
-        with open_dict(cfg):
-            cfg.case = OmegaConf.create(resolved)
+    for key in [key for key in cfg if key in SIMULATION_KEYS]:
+        block = cfg._get_node(key)
+        if not isinstance(block, DictConfig | ListConfig):
+            continue
+        plain = OmegaConf.to_container(block, resolve=False)
+        resolved = rewritten(plain)
+        if resolved != plain:
+            with open_dict(cfg):
+                cfg[key] = resolved
 
 
 __all__ = ["ADDRESS_KEY", "cell_size", "middle_of", "resolve_cell_addresses"]

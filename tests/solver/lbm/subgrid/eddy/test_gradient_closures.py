@@ -220,10 +220,10 @@ def vortex_fields(
     grid = SPATIAL[0], SPATIAL[1]
     solver = fresh_solver_for(
         "testing/minimal_weakly",
-        f"case.discretization.spatial.grid=[{grid[0]},{grid[1]}]",
-        "collision@case.collision=bgk/bgk",
-        f"+subgrid/eddy@case.subgrid.eddy={name}",
-        f"++case.subgrid.eddy.constant={CONSTANT}",
+        f"discretization.spatial.grid=[{grid[0]},{grid[1]}]",
+        "collision=bgk/bgk",
+        f"+subgrid/eddy@subgrid.eddy={name}",
+        f"++subgrid.eddy.constant={CONSTANT}",
     )
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)
@@ -299,13 +299,13 @@ def test_a_shear_wave_decays_at_the_viscosity_alone(name: str) -> None:
     """A sine shear wave is a pure shear cell by cell: the closure takes nothing from it,
     where Smagorinsky takes a visible part (the same wave, same solver)."""
     start, closed_end, _ = shear_wave_amplitudes(
-        f"+subgrid/eddy@case.subgrid.eddy={name}",
-        f"++case.subgrid.eddy.constant={CONSTANT}",
+        f"+subgrid/eddy@subgrid.eddy={name}",
+        f"++subgrid.eddy.constant={CONSTANT}",
     )
     _, open_end, _ = shear_wave_amplitudes()
     _, smagorinsky_end, _ = shear_wave_amplitudes(
-        "+subgrid/eddy@case.subgrid.eddy=smagorinsky",
-        f"++case.subgrid.eddy.constant={CONSTANT}",
+        "+subgrid/eddy@subgrid.eddy=smagorinsky",
+        f"++subgrid.eddy.constant={CONSTANT}",
     )
 
     assert closed_end / start == pytest.approx(open_end / start, abs=2e-4)
@@ -360,12 +360,12 @@ def test_a_physics_that_is_not_one_isothermal_population_refuses_the_closure(
     name: str, case: str
 ) -> None:
     with pytest.raises(ValueError, match="single isothermal population"):
-        fresh_solver_for(case, f"+subgrid/eddy@case.subgrid.eddy={name}")
+        fresh_solver_for(case, f"+subgrid/eddy@subgrid.eddy={name}")
 
 
 def test_a_domain_with_obstacles_refuses_the_closure() -> None:
     with pytest.raises(ValueError, match="periodic domain"):
-        fresh_solver_for("ibm/sphere_link_wall", "+subgrid/eddy@case.subgrid.eddy=wale")
+        fresh_solver_for("ibm/sphere_link_wall", "+subgrid/eddy@subgrid.eddy=wale")
 
 
 @pytest.mark.parametrize("name", MODELS)
@@ -376,9 +376,9 @@ def test_a_continuum_ibm_obstacle_is_not_a_solid_cell_and_does_not_refuse_the_cl
     an immersed obstacle are not."""
     solver = fresh_solver_for(
         "testing/minimal_weakly",
-        f"+subgrid/eddy@case.subgrid.eddy={name}",
-        "case.discretization.spatial.grid=[16,16]",
-        "++case.obstacles=[{kind: Cylinder, enforcement: continuum_ibm, "
+        f"+subgrid/eddy@subgrid.eddy={name}",
+        "discretization.spatial.grid=[16,16]",
+        "++obstacles=[{kind: Cylinder, enforcement: continuum_ibm, "
         "control_id: body, center: [8.0, 8.0], radius: 3.0, "
         "ibm: {thermal: none, marker_spacing: 1.0}}]",
     )
@@ -393,10 +393,10 @@ def test_each_closure_and_its_constant_move_the_identity_key() -> None:
 
     keys = {
         key(),
-        key("+subgrid/eddy@case.subgrid.eddy=smagorinsky"),
-        key("+subgrid/eddy@case.subgrid.eddy=wale"),
-        key("+subgrid/eddy@case.subgrid.eddy=vreman"),
-        key("+subgrid/eddy@case.subgrid.eddy=wale", "++case.subgrid.eddy.constant=0.3"),
+        key("+subgrid/eddy@subgrid.eddy=smagorinsky"),
+        key("+subgrid/eddy@subgrid.eddy=wale"),
+        key("+subgrid/eddy@subgrid.eddy=vreman"),
+        key("+subgrid/eddy@subgrid.eddy=wale", "++subgrid.eddy.constant=0.3"),
     }
 
     assert len(keys) == 5
@@ -410,10 +410,10 @@ def test_every_collision_carries_the_closure(name: str, collision: str) -> None:
     steps = 60
     solver = fresh_solver_for(
         "testing/minimal_weakly",
-        f"case.discretization.spatial.grid=[{SPATIAL[0] * 6},{SPATIAL[1] * 6}]",
-        f"case.discretization.temporal.grid={steps}",
-        f"collision@case.collision={collision}",
-        f"+subgrid/eddy@case.subgrid.eddy={name}",
+        f"discretization.spatial.grid=[{SPATIAL[0] * 6},{SPATIAL[1] * 6}]",
+        f"discretization.temporal.grid={steps}",
+        f"collision={collision}",
+        f"+subgrid/eddy@subgrid.eddy={name}",
     )
     solver = kinetic_solver_of(solver)
     nx, ny = SPATIAL[0] * 6, SPATIAL[1] * 6

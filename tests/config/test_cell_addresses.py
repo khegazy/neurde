@@ -12,9 +12,7 @@ from tests.support.cases import compose_case
 
 
 def case_of(spatial: dict[str, object], **blocks: object) -> DictConfig:
-    return OmegaConf.create(
-        {"case": {"discretization": {"spatial": spatial}, **blocks}}
-    )
+    return OmegaConf.create({"discretization": {"spatial": spatial}, **blocks})
 
 
 def test_a_cell_is_the_position_of_its_middle() -> None:
@@ -25,7 +23,7 @@ def test_a_cell_is_the_position_of_its_middle() -> None:
 
     resolve_cell_addresses(cfg)
 
-    assert OmegaConf.to_container(cfg.case.obstacles) == [
+    assert OmegaConf.to_container(cfg.obstacles) == [
         {"center": [0.875, 1.125], "radius": 1.0}
     ]
 
@@ -40,7 +38,7 @@ def test_the_cell_size_is_the_length_over_the_count_when_no_resolution_is_stated
 
     resolve_cell_addresses(cfg)
 
-    assert OmegaConf.to_container(cfg.case.physics) == {
+    assert OmegaConf.to_container(cfg.physics) == {
         "sources": [{"position": [0.25, 0.25]}]
     }
 

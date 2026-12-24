@@ -246,8 +246,8 @@ def test_collide_energy_relaxation_uses_stabilized_tau() -> None:
     """
     solver = fresh_solver_for(
         "testing/minimal_compressible",
-        "++case.discretization.spatial.grid=[8,8]",
-        "++case.discretization.temporal.grid=2",
+        "++discretization.spatial.grid=[8,8]",
+        "++discretization.temporal.grid=2",
     )
     solver = kinetic_solver_of(solver)
     generator = torch.Generator().manual_seed(11)
@@ -302,8 +302,8 @@ def _collided_stressed_state(
     *scale_calls*."""
     solver = fresh_solver_for(
         "testing/minimal_compressible",
-        "++case.discretization.spatial.grid=[8,8]",
-        "++case.discretization.temporal.grid=2",
+        "++discretization.spatial.grid=[8,8]",
+        "++discretization.temporal.grid=2",
     )
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)

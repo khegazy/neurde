@@ -36,7 +36,7 @@ def test_sod_finite_volume_3d_is_open_along_x_and_periodic_across() -> None:
 
 
 def test_sod_finite_volume_3d_starts_with_the_dense_gas_on_the_low_x_side() -> None:
-    overrides = ("case.discretization.spatial.grid=[16,4,4]",)
+    overrides = ("discretization.spatial.grid=[16,4,4]",)
     run_cfg = compose_case("sod/finite_volume_3d", overrides)
     solver = build_finite_volume(run_cfg)
     nx, ny, nz = finite_volume_solver(solver).context.grid.counts
@@ -73,9 +73,9 @@ def test_the_3d_uniform_case_starts_with_populations_on_every_cell() -> None:
 
 
 SEMI_LAGRANGIAN = (
-    "~case.solver.transport",
-    "++case.solver.transport={type: semi_lagrangian}",
-    "++case.solver.cfl=0.2",
+    "~solver.transport",
+    "++solver.transport={type: semi_lagrangian}",
+    "++solver.cfl=0.2",
 )
 
 
@@ -93,7 +93,7 @@ def test_the_vortex_is_carried_to_where_the_exact_solution_has_it(
     the wrong way is 10 times off)."""
     elapsed, exact, observables = exact_at(
         "isentropic_vortex/default",
-        ("case.discretization.spatial.grid=[32,32]", *transport),
+        ("discretization.spatial.grid=[32,32]", *transport),
         steps=20,
     )
 
@@ -115,7 +115,7 @@ def test_the_oblique_shock_tube_is_where_the_exact_solution_has_it(
     ten times off)."""
     elapsed, exact, observables = exact_at(
         "oblique_riemann/default",
-        ("case.discretization.spatial.grid=[48,48]", *transport),
+        ("discretization.spatial.grid=[48,48]", *transport),
         steps=30,
     )
 

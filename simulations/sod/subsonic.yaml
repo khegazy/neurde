@@ -1,3 +1,4 @@
+# @package _global_
 # Sod shock tube — subsonic regime.
 #
 # Compressible_fluids with the entropic collision by the piecewise method, and a learned

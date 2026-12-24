@@ -199,8 +199,8 @@ def test_the_isothermal_polynomial_equilibrium_expands_the_mass_its_physics_name
     with mass_named_physics():
         solver = fresh_solver_for(
             "testing/minimal_weakly",
-            "++case.discretization.spatial.grid=[16,16]",
-            "++case.equilibrium_closure.F=polynomial",
+            "++discretization.spatial.grid=[16,16]",
+            "++equilibrium_closure.F=polynomial",
             "collision=bgk/bgk",
         )
         solver = kinetic_solver_of(solver)
@@ -235,5 +235,5 @@ def test_the_isothermal_polynomial_equilibrium_is_refused_on_a_layer() -> None:
     with pytest.raises(ValueError, match="celerity"):
         solver_for(
             "testing/minimal_swe",
-            "++case.equilibrium_closure.F.physics_type=null",
+            "++equilibrium_closure.F.physics_type=null",
         )

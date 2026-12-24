@@ -27,8 +27,8 @@ RE_5K = "testing/minimal_weakly_re5000"
 RE_10K = "testing/minimal_weakly_re10000"
 TASK = "train_collision"
 SMALL = [
-    "case.discretization.spatial.grid=[8,8]",
-    "case.discretization.temporal.grid=20",
+    "discretization.spatial.grid=[8,8]",
+    "discretization.temporal.grid=20",
 ]
 
 
@@ -44,7 +44,7 @@ def root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     path = tmp_path_factory.mktemp("datasets")
     for case in (RE_1K, RE_5K, RE_10K):
         written_rollout(
-            case, "case.discretization.spatial.grid=[8,8]", tmp_path=path, steps=4
+            case, "discretization.spatial.grid=[8,8]", tmp_path=path, steps=4
         )
     return path
 
@@ -61,9 +61,9 @@ def _mixed(
 def test_data_alone_composes_no_case_file() -> None:
     assert rewrite_overrides([f"data=[{RE_1K},{RE_5K}]", "task=train_collision"]) == [
         "~case",
-        "++case.group=testing",
-        "++case.id=minimal_weakly",
-        "++case.no_case_file=[]",
+        "++group=testing",
+        "++id=minimal_weakly",
+        "++no_case_file=[]",
         f"++data=[{RE_1K},{RE_5K}]",
         "task=train_collision",
     ]
@@ -99,7 +99,7 @@ def test_an_entry_can_name_the_dataset_directory(root: Path) -> None:
 
 
 def test_what_is_typed_under_case_goes_on_top_of_every_record(root: Path) -> None:
-    run_cfg = _mixed(root, [RE_1K, RE_5K], "case.discretization.temporal.grid=2")
+    run_cfg = _mixed(root, [RE_1K, RE_5K], "discretization.temporal.grid=2")
 
     (other,) = run_cfg.other_simulations
     assert run_cfg.case.discretization.temporal.grid == 2
@@ -151,9 +151,7 @@ def test_only_training_reads_a_mixture(task: str) -> None:
 def test_how_many_steps_a_rollout_ran_is_not_a_difference() -> None:
     """A model is built for the grid, not for the length of the run that wrote it."""
     a = compose_case(RE_1K, SMALL, task=TASK)
-    longer = compose_case(
-        RE_5K, [*SMALL, "case.discretization.temporal.grid=40"], task=TASK
-    )
+    longer = compose_case(RE_5K, [*SMALL, "discretization.temporal.grid=40"], task=TASK)
 
     mixed = with_members(a, [longer])
 
@@ -170,9 +168,9 @@ def test_cases_of_different_physics_are_not_mixed() -> None:
 
 
 PHYSICAL = [
-    "case.units=SI",
-    "case.discretization.temporal.resolution=0.001",
-    "case.discretization.spatial.grid=null",
+    "units=SI",
+    "discretization.temporal.resolution=0.001",
+    "discretization.spatial.grid=null",
 ]
 
 
@@ -181,8 +179,8 @@ def _physical(length: float, dx: float) -> NeurdeRunConfig:
         RE_1K,
         [
             *PHYSICAL,
-            f"case.discretization.spatial.length=[{length},{length}]",
-            f"case.discretization.spatial.resolution={dx}",
+            f"discretization.spatial.length=[{length},{length}]",
+            f"discretization.spatial.resolution={dx}",
         ],
         task=TASK,
     )

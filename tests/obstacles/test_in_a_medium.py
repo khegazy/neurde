@@ -18,7 +18,7 @@ from tests.support.solvers import build_solver
 
 LBM = "doubly_periodic/shear_layer"
 FINITE_VOLUME = "testing/finite_volume_weakly_compressible_2d"
-MEDIUM = "++case.porous_medium={value: 0.5}"
+MEDIUM = "++porous_medium={value: 0.5}"
 WALL = (
     "{kind: Cylinder, enforcement: link_wall, control_id: body, center: [16.0, 16.0], "
     "radius: 4.0, wall: {type: solid_wall}}"
@@ -33,15 +33,13 @@ FAMILIES = pytest.mark.parametrize(
 
 
 def grid(case: str) -> tuple[str, ...]:
-    return ("case.discretization.spatial.grid=[32,32]",) if case == LBM else ()
+    return ("discretization.spatial.grid=[32,32]",) if case == LBM else ()
 
 
 @FAMILIES
 @pytest.mark.parametrize("obstacle", [WALL, IMMERSED], ids=("link wall", "immersed"))
 def test_an_obstacle_at_rest_is_built_in_a_medium(case: str, obstacle: str) -> None:
-    run_cfg = compose_case(
-        case, [*grid(case), MEDIUM, f"++case.obstacles=[{obstacle}]"]
-    )
+    run_cfg = compose_case(case, [*grid(case), MEDIUM, f"++obstacles=[{obstacle}]"])
 
     solver, _ = build_solver(run_cfg)
 
@@ -55,9 +53,9 @@ def test_an_obstacle_at_rest_is_built_in_a_medium(case: str, obstacle: str) -> N
         (
             WALL,
             [
-                "++case.runtime_control.tracks.x={type: linear, time: accepted_step, "
+                "++runtime_control.tracks.x={type: linear, time: accepted_step, "
                 "t0: 0, t1: 4, y0: 16.0, y1: 17.0}",
-                "++case.runtime_control.bindings=[{track: x, "
+                "++runtime_control.bindings=[{track: x, "
                 "target: obstacles.body.pose.center.x}]",
             ],
             "obstacles.body.pose.center.x",
@@ -65,9 +63,9 @@ def test_an_obstacle_at_rest_is_built_in_a_medium(case: str, obstacle: str) -> N
         (
             IMMERSED,
             [
-                "++case.runtime_control.tracks.r={type: linear, time: accepted_step, "
+                "++runtime_control.tracks.r={type: linear, time: accepted_step, "
                 "t0: 0, t1: 4, y0: 4.0, y1: 5.0}",
-                "++case.runtime_control.bindings=[{track: r, "
+                "++runtime_control.bindings=[{track: r, "
                 "target: geometry.body.params.radius}]",
             ],
             "geometry.body.params.radius",
@@ -99,7 +97,7 @@ def test_an_obstacle_that_moves_or_holds_a_state_is_refused_in_a_medium(
     case: str, obstacle: str, bindings: list[str], reason: str
 ) -> None:
     run_cfg = compose_case(
-        case, [*grid(case), MEDIUM, f"++case.obstacles=[{obstacle}]", *bindings]
+        case, [*grid(case), MEDIUM, f"++obstacles=[{obstacle}]", *bindings]
     )
 
     with pytest.raises(ValueError, match=reason):
@@ -111,10 +109,10 @@ def test_the_same_obstacles_are_built_in_a_clear_fluid() -> None:
     run_cfg = compose_case(
         FINITE_VOLUME,
         [
-            f"++case.obstacles=[{WALL}]",
-            "++case.runtime_control.tracks.x={type: linear, time: accepted_step, "
+            f"++obstacles=[{WALL}]",
+            "++runtime_control.tracks.x={type: linear, time: accepted_step, "
             "t0: 0, t1: 4, y0: 16.0, y1: 17.0}",
-            "++case.runtime_control.bindings=[{track: x, "
+            "++runtime_control.bindings=[{track: x, "
             "target: obstacles.body.pose.center.x}]",
         ],
     )

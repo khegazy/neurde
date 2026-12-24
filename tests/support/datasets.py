@@ -50,7 +50,7 @@ def tiny_dataset(
     A temporal solver `NeurdeDataset` over a *steps*-step rollout of *case*.
 
     The production driver writes the rollout under *tmp_path* (`written_rollout`; pass
-    a small ``case.discretization.spatial.grid`` in *overrides* to keep it light), and
+    a small ``discretization.spatial.grid`` in *overrides* to keep it light), and
     the dataset reads density and velocity from it one step ahead, whole file, float64.
     Its length is the number of ``(rollout, step)`` pairs the file holds, so a longer
     *steps* is a longer dataset.

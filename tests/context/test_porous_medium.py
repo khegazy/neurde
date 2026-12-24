@@ -189,12 +189,12 @@ def test_a_state_that_brings_its_own_porosity_keeps_it() -> None:
 
 
 def overrides(*closure: str) -> list[str]:
-    block = [f"+case.subgrid.effective={body}" for body in closure]
+    block = [f"+subgrid.effective={body}" for body in closure]
     return [
-        "++case.physics.parameters.reference.density=2.0",
-        "collision@case.collision=bgk/bgk",
-        "++case.discretization.spatial.grid=[16,16]",
-        "++case.discretization.temporal.grid=20",
+        "++physics.parameters.reference.density=2.0",
+        "collision=bgk/bgk",
+        "++discretization.spatial.grid=[16,16]",
+        "++discretization.temporal.grid=20",
         *block,
     ]
 
@@ -229,9 +229,7 @@ def test_a_closure_that_reads_the_porosity_needs_a_medium_to_read_it_from() -> N
 
 def test_the_porosity_of_the_case_scales_the_viscosity_of_its_closure() -> None:
     plain = compose_case(CASE, overrides())
-    closed = compose_case(
-        CASE, [*overrides(BRUGGEMAN), "++case.porous_medium={value: 0.5}"]
-    )
+    closed = compose_case(CASE, [*overrides(BRUGGEMAN), "++porous_medium={value: 0.5}"])
 
     physical, _ = first_viscous_time(plain)
     scaled, observables = first_viscous_time(closed)
@@ -247,7 +245,7 @@ def test_the_porosity_of_the_case_scales_the_viscosity_of_its_closure() -> None:
 def test_the_grid_holds_the_medium_in_both_units() -> None:
     """The medium is a fact of the grid: the bracket's grid is the same medium."""
     run_cfg = compose_case(
-        CASE, [*UNIT_VARIANTS["SI_scaled"], "++case.porous_medium={value: 0.5}"]
+        CASE, [*UNIT_VARIANTS["SI_scaled"], "++porous_medium={value: 0.5}"]
     )
     context = case_context(run_cfg)
     medium = context.grid.porous_medium

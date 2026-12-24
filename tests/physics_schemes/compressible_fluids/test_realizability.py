@@ -25,7 +25,7 @@ def gas() -> tuple[GasRealizability, dict[str, torch.Tensor]]:
     """The realizability of a two-dimensional gas, and a state of it that varies from cell
     to cell: positive density, a velocity, a pressure."""
     solver = solver_for(
-        "testing/finite_volume_2d_uniform", "case.discretization.spatial.grid=[4,4]"
+        "testing/finite_volume_2d_uniform", "discretization.spatial.grid=[4,4]"
     )
     realizability = finite_volume_solver(solver).physics.realizability()
     assert isinstance(realizability, GasRealizability)

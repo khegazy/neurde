@@ -162,7 +162,7 @@ class SolverRunConfig(BaseModel):
                 )
             if self.case.refinement is not None:
                 raise ValueError(
-                    "case.refinement is not supported with domain_decomposition: a "
+                    "refinement is not supported with domain_decomposition: a "
                     "patch is one block on one rank"
                 )
         if self.case.refinement is not None and self.runtime_control not in (
@@ -170,7 +170,7 @@ class SolverRunConfig(BaseModel):
             RuntimeControlConfig(),
         ):
             raise ValueError(
-                "case.refinement is not supported with runtime control: its tracks "
+                "refinement is not supported with runtime control: its tracks "
                 "drive the coarse level only"
             )
         return self
@@ -267,7 +267,7 @@ class SolverRunConfig(BaseModel):
             if closure is not None
         ]:
             raise ValueError(
-                f"case.subgrid.{active[0]} adds to the relaxation time, which a "
+                f"subgrid.{active[0]} adds to the relaxation time, which a "
                 "learned collision does not read: it would have no effect"
             )
         return self
@@ -377,11 +377,11 @@ class NeurdeRunConfig(SolverRunConfig):
             The config itself.
 
         Raises:
-            ValueError: If ``case.refinement`` is set and the task is not ``simulate``.
+            ValueError: If ``refinement`` is set and the task is not ``simulate``.
         """
         if self.case.refinement is not None and self.task.name != "simulate":
             raise ValueError(
-                f"case.refinement refines the grid of a simulation, and {self.task.name} "
+                f"refinement refines the grid of a simulation, and {self.task.name} "
                 "reads no patch: take it off the case or run task=simulate"
             )
         return self

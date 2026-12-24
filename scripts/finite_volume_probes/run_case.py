@@ -61,7 +61,7 @@ from neurde.utils.tensor import default_dtype
 type ObserverFactory = Callable[[FiniteVolumeSolver, NeurdeProcessLog], StepObserver]
 """An observer to install, built from the solver it will read and the run's logger."""
 
-TELEMETRY = "++case.solver.stabilizer_telemetry=true"
+TELEMETRY = "++solver.stabilizer_telemetry=true"
 """Needed for a refused trial to carry the cell it failed in."""
 
 
@@ -255,7 +255,7 @@ def run(
     Run a case for a number of accepted steps and return the report.
 
     The function composes the case with the test compose and installs ``observer`` on
-    the solver. It adds ``++case.solver.stabilizer_telemetry=true`` so that a
+    the solver. It adds ``++solver.stabilizer_telemetry=true`` so that a
     refused trial carries the cell it failed in. The report holds the counters of the
     rollout, the extrema of the final state and the refused trials. With ``compare`` it
     also holds the error against the exact reference.

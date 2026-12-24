@@ -20,9 +20,9 @@ from tests.support.solvers import build_finite_volume, solver_for
 
 RAW_SOD = "testing/finite_volume_raw_sod"
 DUAL_LATTICE = (
-    "++case.physics.population_lattices.g.type=D2Q9",
-    "++case.physics.population_lattices.g.shifts=[0.0,0.0]",
-    "++case.physics.population_lattices.g.use_static_weights=true",
+    "++physics.population_lattices.g.type=D2Q9",
+    "++physics.population_lattices.g.shifts=[0.0,0.0]",
+    "++physics.population_lattices.g.use_static_weights=true",
 )
 
 
@@ -61,22 +61,22 @@ def test_the_composed_cfl_number_is_the_one_the_solver_adapts_from() -> None:
 
 def test_the_discretization_sets_the_grid_the_solver_steps_on() -> None:
     solver = finite_volume_solver(
-        solver_for("sod/default", "case.discretization.spatial.grid=[32]")
+        solver_for("sod/default", "discretization.spatial.grid=[32]")
     )
 
     assert solver.context.grid.counts == (32,)
 
 
 def test_the_context_carries_the_global_grid_of_the_discretization() -> None:
-    solver = solver_for("sod/default", "case.discretization.spatial.grid=[16]")
+    solver = solver_for("sod/default", "discretization.spatial.grid=[16]")
 
     assert solver.context.grid.counts == (16,)
     assert isinstance(solver.context.grid, SpatialGrid)
 
 
 def test_the_default_lattice_map_is_one_lattice_for_both_populations() -> None:
-    run_cfg = compose_case("sod/default", ["case.discretization.spatial.grid=[16]"])
-    solver = solver_for("sod/default", "case.discretization.spatial.grid=[16]")
+    run_cfg = compose_case("sod/default", ["discretization.spatial.grid=[16]"])
+    solver = solver_for("sod/default", "discretization.spatial.grid=[16]")
     solver = finite_volume_solver(solver)
 
     assert solver.kinetics.lattice_map.is_single
@@ -88,7 +88,7 @@ def test_the_default_lattice_map_is_one_lattice_for_both_populations() -> None:
 
 
 def test_a_dual_lattice_physics_gives_g_its_own_stencil() -> None:
-    overrides = ("case.discretization.spatial.grid=[32]", *DUAL_LATTICE)
+    overrides = ("discretization.spatial.grid=[32]", *DUAL_LATTICE)
     run_cfg = compose_case("sod/default", overrides)
     solver = build_finite_volume(run_cfg)
     solver = finite_volume_solver(solver)
@@ -159,9 +159,9 @@ def test_an_solver_steps_with_the_abort_controls_its_case_states() -> None:
     run_cfg = compose_case(
         "sod/default",
         [
-            "case.solver.cfl_min=2e-6",
-            "case.solver.min_dt=3e-13",
-            "case.solver.stall_steps=200",
+            "solver.cfl_min=2e-6",
+            "solver.min_dt=3e-13",
+            "solver.stall_steps=200",
         ],
     )
 
@@ -190,12 +190,12 @@ def test_a_finite_volume_solver_has_its_forcing_when_it_is_built() -> None:
 @pytest.mark.parametrize(
     ("case", "overrides", "counts"),
     [
-        ("sod/default", ("case.discretization.spatial.grid=[32]",), (32,)),
+        ("sod/default", ("discretization.spatial.grid=[32]",), (32,)),
         (
             "testing/finite_volume_2d_uniform",
             (
-                "case.discretization.spatial.grid=[8,6]",
-                "case.discretization.spatial.length=[0.5,0.375]",
+                "discretization.spatial.grid=[8,6]",
+                "discretization.spatial.length=[0.5,0.375]",
             ),
             (8, 6),
         ),
@@ -221,8 +221,8 @@ def test_a_built_solver_reads_the_context_s_grid_and_keeps_no_mesh_of_its_own(
 def test_finite_volume_2d_fields_are_physical_order() -> None:
     solver = solver_for(
         "testing/finite_volume_2d_uniform",
-        "case.discretization.spatial.grid=[8,6]",
-        "case.discretization.spatial.length=[0.5,0.375]",
+        "discretization.spatial.grid=[8,6]",
+        "discretization.spatial.length=[0.5,0.375]",
     )
     fields = uniform_fields(solver)
 

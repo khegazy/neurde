@@ -638,7 +638,7 @@ def test_thermo_second_law_of_a_spaced_forecast_of_a_real_solver_is_the_true_ter
     from tests.support.solvers import build_solver, solver_default_dtype
 
     run_cfg = compose_case(
-        "testing/minimal_weakly", ["case.discretization.spatial.grid=[16,16]"]
+        "testing/minimal_weakly", ["discretization.spatial.grid=[16,16]"]
     )
     solver, discretization = build_solver(run_cfg)
     with torch.no_grad(), solver_default_dtype(solver):

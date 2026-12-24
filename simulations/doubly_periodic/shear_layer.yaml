@@ -1,11 +1,12 @@
+# @package _global_
 # The doubly periodic shear layer: two counter-rotating tanh shear layers (lambda = 80) with
 # a sinusoidal cross-stream perturbation (epsilon = 0.05), weakly compressible (Ma = 0.1),
 # entropic BGK on D2Q9, in lattice units.
 #
 # This is the one base case of the group. What varies is stated where the case is run, as
-# an override: the Reynolds number (`case.physics.parameters.reynolds`), the grid
-# (`case.discretization.spatial.grid`) and the number of steps
-# (`case.discretization.temporal.grid`), which scales with the grid at fixed Mach number
+# an override: the Reynolds number (`physics.parameters.reynolds`), the grid
+# (`discretization.spatial.grid`) and the number of steps
+# (`discretization.temporal.grid`), which scales with the grid at fixed Mach number
 # (acoustic scaling, ~39 N steps).
 #
 # The collision reads the non-equilibrium part of F (`neq`, norm L2), so the

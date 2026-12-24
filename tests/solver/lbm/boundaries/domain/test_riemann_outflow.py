@@ -23,7 +23,7 @@ from tests.support.solvers import (
 )
 
 GRAVITY = 0.2
-"""``case.physics.parameters.gravity`` of `testing/minimal_swe` (lattice units)."""
+"""``physics.parameters.gravity`` of `testing/minimal_swe` (lattice units)."""
 GRID = (8, 4)
 
 
@@ -114,7 +114,7 @@ def test_an_unstated_exterior_depth_is_the_initial_conditions() -> None:
         grid=GRID,
         case="testing/minimal_swe",
         velocity=0.0,
-        overrides=("+case.initial_conditions.height=1.5",),
+        overrides=("+initial_conditions.height=1.5",),
     )
     fields = _carrier(solver, inner=-2, depth=1.5, speed=0.0)
 
@@ -217,18 +217,18 @@ def _release_pulse(
     mach = max(flow, 0.1)
     overrides = (
         (
-            f"case.physics.parameters.reynolds={mach * SOUND_SPEED * length / VISCOSITY}",
-            f"case.physics.parameters.mach={mach}",
+            f"physics.parameters.reynolds={mach * SOUND_SPEED * length / VISCOSITY}",
+            f"physics.parameters.mach={mach}",
         )
         if physics == "wc"
-        else ("~case.physics.forcing_term",)
+        else ("~physics.forcing_term",)
     )
     solver = fresh_solver_for(
         PHYSICS_CASES[physics],
-        f"case.discretization.spatial.grid=[{length},{ny}]",
-        f"case.discretization.temporal.grid={steps}",
-        "~case.boundary_conditions",
-        f"+case.boundary_conditions={{{config}}}",
+        f"discretization.spatial.grid=[{length},{ny}]",
+        f"discretization.temporal.grid={steps}",
+        "~boundary_conditions",
+        f"+boundary_conditions={{{config}}}",
         "io.save_every_n=1",
         *overrides,
     )
@@ -371,12 +371,12 @@ def test_a_uniform_flow_through_an_inlet_and_a_riemann_face_stays_uniform() -> N
     speed = flow * SOUND_SPEED
     solver = fresh_solver_for(
         "testing/minimal_weakly",
-        f"case.discretization.spatial.grid=[{nx},{ny}]",
-        f"case.discretization.temporal.grid={steps}",
-        "case.physics.parameters.reference.density=2.0",
-        f"case.physics.parameters.mach={flow}",
-        "~case.boundary_conditions",
-        "+case.boundary_conditions={Periodic: {axes: [y]}, x: {low: {type: inlet}, "
+        f"discretization.spatial.grid=[{nx},{ny}]",
+        f"discretization.temporal.grid={steps}",
+        "physics.parameters.reference.density=2.0",
+        f"physics.parameters.mach={flow}",
+        "~boundary_conditions",
+        "+boundary_conditions={Periodic: {axes: [y]}, x: {low: {type: inlet}, "
         f"high: {{type: riemann_outflow, velocity: {speed}, mass: 2.0}}}}}}",
         "io.save_every_n=1",
     )
@@ -419,7 +419,7 @@ def test_an_acoustic_medium_cannot_have_a_riemann_face() -> None:
         fresh_solver_for(
             "testing/minimal",
             uniform_medium(1.0),
-            "~case.boundary_conditions",
-            "+case.boundary_conditions={Periodic: {axes: [y]}, x: {low: {type: "
+            "~boundary_conditions",
+            "+boundary_conditions={Periodic: {axes: [y]}, x: {low: {type: "
             "riemann_outflow, velocity: 0.0}, high: {type: neuman}}}",
         )

@@ -20,7 +20,7 @@ from tests.support.finite_volume_solver import (
 from tests.support.solvers import fresh_solver_for
 
 GRID = 32
-SOD = ("sod/default", f"case.discretization.spatial.grid=[{GRID}]")
+SOD = ("sod/default", f"discretization.spatial.grid=[{GRID}]")
 
 
 def test_recording_a_step_fills_the_simulation_statistics() -> None:

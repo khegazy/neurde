@@ -35,9 +35,9 @@ def law(
         f"forchheimer: {str(forchheimer).lower()}, force: [{force}, 0.0]{extra}}}"
     )
     return [
-        "~case.physics.forcing_term",
-        f"+case.physics.forcing_term={body}",
-        f"++case.porous_medium={{value: {eps}}}",
+        "~physics.forcing_term",
+        f"+physics.forcing_term={body}",
+        f"++porous_medium={{value: {eps}}}",
     ]
 
 
@@ -61,12 +61,12 @@ def solved(
     run_cfg = compose_case(
         CASE,
         [
-            f"case.discretization.temporal.grid={steps}",
+            f"discretization.temporal.grid={steps}",
             *overrides,
             *(
                 [
-                    "~case.boundary_conditions",
-                    "++case.boundary_conditions={Periodic: {axes: [x, y]}}",
+                    "~boundary_conditions",
+                    "++boundary_conditions={Periodic: {axes: [x, y]}}",
                 ]
                 if periodic
                 else []
@@ -126,8 +126,8 @@ def test_a_drag_without_a_porous_medium_is_refused() -> None:
     run_cfg = compose_case(
         CASE,
         [
-            "~case.physics.forcing_term",
-            "+case.physics.forcing_term={type: darcy_forchheimer, grain_diameter: 8}",
+            "~physics.forcing_term",
+            "+physics.forcing_term={type: darcy_forchheimer, grain_diameter: 8}",
         ],
     )
 
@@ -308,7 +308,7 @@ def test_the_drag_composes_with_a_viscosity_closure_of_the_medium() -> None:
     u, nu = solved(
         [
             *law(eps=eps, grain=grain, force=force),
-            "+case.subgrid.effective={type: bruggeman, exponent: 1.0}",
+            "+subgrid.effective={type: bruggeman, exponent: 1.0}",
         ],
         steps=4000,
     )

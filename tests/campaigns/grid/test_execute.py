@@ -20,7 +20,7 @@ from neurde.campaigns.grid.report import RESULTS_FILENAME, write_results_csv
 from neurde.campaigns.grid.schema import PipelineConfig
 from tests.support.externals import fake_slurm_submission, fake_trial_process
 
-GRID_KEY = "case.discretization.temporal.grid"
+GRID_KEY = "discretization.temporal.grid"
 
 
 def _spec(tmp_path: Path, launch: str = "local") -> dict[str, Any]:

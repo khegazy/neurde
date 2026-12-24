@@ -14,6 +14,7 @@ from neurde.campaigns.grid.manifest import GridManifest, PlannedPoint, point_id
 from neurde.campaigns.grid.plan import grid_manifest_path, plan_grid
 from neurde.campaigns.grid.schema import GridConfig
 from neurde.runtime.hydra.optimal_grid import optimal_grid_path
+from neurde.runtime.hydra.overrides import sets_simulation
 from pydantic import ValidationError
 from tests.support.cases import training_data
 from tests.support.externals import fake_optimize_grid_process
@@ -36,7 +37,7 @@ def _grid(tmp_path: Path, axes: list[object], *fixed: str) -> GridConfig:
 def test_a_simulate_point_that_saves_names_the_directory_of_its_dataset(
     tmp_path: Path,
 ) -> None:
-    grid = _grid(tmp_path, [{"case.discretization.temporal.grid": [3, 5]}])
+    grid = _grid(tmp_path, [{"discretization.temporal.grid": [3, 5]}])
 
     manifest = plan_grid(grid, TrialRunner(grid))
 
@@ -52,7 +53,7 @@ def test_a_simulate_point_that_saves_names_the_directory_of_its_dataset(
 def test_a_simulate_point_that_saves_nothing_has_no_dataset(tmp_path: Path) -> None:
     grid = _grid(
         tmp_path,
-        [{"case.discretization.temporal.grid": [3]}],
+        [{"discretization.temporal.grid": [3]}],
         "io.save_results=false",
     )
 
@@ -62,13 +63,13 @@ def test_a_simulate_point_that_saves_nothing_has_no_dataset(tmp_path: Path) -> N
 
 
 def test_a_replanned_grid_keeps_the_jobs_it_submitted(tmp_path: Path) -> None:
-    grid = _grid(tmp_path, [{"case.discretization.temporal.grid": [3, 5]}])
+    grid = _grid(tmp_path, [{"discretization.temporal.grid": [3, 5]}])
     runner = TrialRunner(grid)
     first = plan_grid(grid, runner)
     first.points[1].job_ids = ["4242", "4243"]
     first.write_json(grid_manifest_path(grid))
 
-    bigger = _grid(tmp_path, [{"case.discretization.temporal.grid": [3, 5, 7]}])
+    bigger = _grid(tmp_path, [{"discretization.temporal.grid": [3, 5, 7]}])
     second = plan_grid(bigger, TrialRunner(bigger))
 
     assert [point.job_ids for point in second.points] == [[], ["4242", "4243"], []]
@@ -79,7 +80,7 @@ def test_a_replanned_grid_keeps_the_jobs_it_submitted(tmp_path: Path) -> None:
 def test_a_point_that_does_not_compose_fails_the_plan_and_says_which(
     tmp_path: Path,
 ) -> None:
-    grid = _grid(tmp_path, [{"++case.not_a_field": [1]}])
+    grid = _grid(tmp_path, [{"++not_a_field": [1]}])
 
     with pytest.raises(ValidationError, match="not_a_field") as raised:
         plan_grid(grid, TrialRunner(grid))
@@ -120,7 +121,7 @@ def _optimal_grid(tmp_path: Path, *fixed: str, reynolds: list[int]) -> GridConfi
                 "launch.device=cpu",
                 *fixed,
             ],
-            "axes": [{"case.physics.parameters.reynolds": reynolds}],
+            "axes": [{"physics.parameters.reynolds": reynolds}],
             "run_root": str(tmp_path / "runs"),
         }
     )
@@ -144,7 +145,7 @@ def test_a_point_of_a_case_that_derives_its_grid_derives_its_own_from_the_case_a
     grid = _optimal_grid(
         tmp_path,
         "io.save_results=false",
-        "collision@case.collision=entropic/numeric/newton",
+        "collision=entropic/numeric/newton",
         reynolds=[100],
     )
 
@@ -161,9 +162,9 @@ def test_a_point_of_a_case_that_derives_its_grid_derives_its_own_from_the_case_a
     assert "task=simulate" not in overrides
     assert "case=testing/minimal_weakly_optimal" in overrides
     assert "launch=local" in overrides
-    assert "collision@case.collision=entropic/numeric/newton" in overrides
+    assert "collision=entropic/numeric/newton" in overrides
     assert "launch.device=cpu" in overrides
-    assert "case.physics.parameters.reynolds=100" in overrides
+    assert "physics.parameters.reynolds=100" in overrides
     assert "io.save_results=false" not in overrides
 
 
@@ -193,9 +194,7 @@ def test_each_point_derives_its_own_grid_and_a_stale_one_is_derived_again(
     assert manifest.points[0].simulation_dir != manifest.points[1].simulation_dir
     assert len(derivations) == 2
 
-    moved = _optimal_grid(
-        tmp_path, "++case.physics.parameters.mach=0.2", reynolds=[100]
-    )
+    moved = _optimal_grid(tmp_path, "++physics.parameters.mach=0.2", reynolds=[100])
     plan_grid(moved, TrialRunner(moved))
 
     assert len(derivations) == 3
@@ -204,7 +203,7 @@ def test_each_point_derives_its_own_grid_and_a_stale_one_is_derived_again(
 def test_a_case_that_authors_its_grid_derives_nothing(
     derivations: list[list[str]], tmp_path: Path
 ) -> None:
-    grid = _grid(tmp_path, [{"case.discretization.temporal.grid": [3]}])
+    grid = _grid(tmp_path, [{"discretization.temporal.grid": [3]}])
 
     manifest = plan_grid(grid, TrialRunner(grid))
 
@@ -300,3 +299,20 @@ def test_a_coarse_graining_that_writes_elsewhere_is_judged_by_its_result_alone(
     [point] = plan_grid(grid, TrialRunner(grid)).points
 
     assert (point.simulation_dir, point.tier) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("override", "expected"),
+    [
+        ("++physics.gamma=1.4", True),
+        ("collision=bgk", True),
+        ("+subgrid/eddy@subgrid.eddy=smagorinsky", True),
+        ("~obstacles", True),
+        ("io.save_results=false", False),
+        ("task.train.loop.epochs=1", False),
+    ],
+)
+def test_the_derived_grid_app_is_given_the_overrides_of_the_simulation(
+    override: str, expected: bool
+) -> None:
+    assert sets_simulation(override) is expected

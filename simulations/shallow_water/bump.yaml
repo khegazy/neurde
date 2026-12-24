@@ -1,3 +1,4 @@
+# @package _global_
 # Flat water over a Gaussian bed bump, periodic: the lake at rest, then a surface wave.
 #
 # The still surface (h + z_b = reference.height) is a steady state, so any motion is the

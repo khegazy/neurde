@@ -83,7 +83,7 @@ def test_a_physics_declares_what_it_reads_that_another_component_writes(
 
 
 def test_the_kbc_collision_declares_the_scale_it_leaves() -> None:
-    overrides = ("collision@case.collision=kbc/numeric/closed_form",)
+    overrides = ("collision=kbc/numeric/closed_form",)
 
     assert _undeclared(PHYSICS["weakly_compressible"].case, overrides, 3) == []
 

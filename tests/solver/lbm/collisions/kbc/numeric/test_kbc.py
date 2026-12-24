@@ -365,7 +365,7 @@ def test_a_physics_with_a_second_population_refuses_the_collision_at_build(
     case: str, population: str, name: str
 ) -> None:
     with pytest.raises(ValueError, match=f"{population} population.*relaxes"):
-        fresh_solver_for(case, f"collision@case.collision={name}")
+        fresh_solver_for(case, f"collision={name}")
 
 
 @pytest.mark.parametrize(
@@ -498,8 +498,8 @@ def test_a_method_of_another_collision_is_refused_where_the_run_is_composed(
         compose_case(
             "testing/minimal_weakly",
             [
-                "collision@case.collision=kbc/numeric/closed_form",
-                f"++case.collision.method={method}",
+                "collision=kbc/numeric/closed_form",
+                f"++collision.method={method}",
             ],
         )
 

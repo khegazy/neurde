@@ -1,3 +1,4 @@
+# @package _global_
 # Analytic Sphere continuum-IBM smoke (D3Q27 / ND Peskin).
 #
 # Matched twin of ibm/sphere_link_wall — same freestream

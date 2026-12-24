@@ -14,19 +14,17 @@ from tests.support.rollout_files import simulate
 
 # No cadence log inside the run: a log reads the statistics and so settles the FLOPs that
 # the run half would otherwise settle every step.
-SMALL = ("case.discretization.spatial.grid=[8,8]", "runtime_logging.every_n=1000")
+SMALL = ("discretization.spatial.grid=[8,8]", "runtime_logging.every_n=1000")
 CASES = {
     "bgk": ("testing/minimal", *SMALL),
     "shallow-water": ("testing/minimal_swe", *SMALL),
     "levermore-g": ("testing/minimal_compressible", *SMALL),
-    "sod": ("sod/subsonic", "case.discretization.spatial.grid=[16,5]", SMALL[1]),
+    "sod": ("sod/subsonic", "discretization.spatial.grid=[16,5]", SMALL[1]),
 }
 
 
 def run_for(case: tuple[str, ...], steps: int):
-    return compose_case(
-        case[0], [*case[1:], f"case.discretization.temporal.grid={steps}"]
-    )
+    return compose_case(case[0], [*case[1:], f"discretization.temporal.grid={steps}"])
 
 
 @pytest.mark.parametrize("case", CASES.values(), ids=CASES.keys())

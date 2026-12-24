@@ -14,7 +14,7 @@ author:
   - name: Kareem Hegazy
 ---
 
-Hydra cases declare **authored** physics under `case.physics.parameters`. At compose
+Hydra cases declare **authored** physics under `physics.parameters`. At compose
 time, Neurde validates and closes those values: the freestream Mach and Re, and the optional
 registered `parameters` hooks. Neurde then converts the result once into the runtime
 **`physics_parameters`**. It is a frozen dataclass of tensors on
@@ -40,7 +40,7 @@ registered `parameters` hooks. Neurde then converts the result once into the run
 
 | Old | New |
 | --- | --- |
-| `case.physics.system_parameters` | `case.physics.parameters` |
+| `physics.system_parameters` | `physics.parameters` |
 | `system_parameters_calculator` | `parameters_calculator` |
 | `system_parameters_calculator_<case>` | a `parameters` hook registered on the case's initializer |
 

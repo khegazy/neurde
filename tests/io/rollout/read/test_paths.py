@@ -45,7 +45,7 @@ def _flat_layout() -> dict[str, np.ndarray]:
 def test_the_keys_of_a_real_rollout_are_the_groups_children(tmp_path: Path) -> None:
     path = written_rollout(
         "testing/minimal_compressible",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         steps=2,
     )
