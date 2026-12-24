@@ -61,6 +61,8 @@ class Step:
             run does not have is left out.
         what: What the step does, in one or two sentences.
         needs: What the pipeline gives the run at launch and the file does not carry.
+        required: The entries of ``weights`` that the file leaves for the command line
+            to set. The app does not start without them.
     """
 
     app: str
@@ -68,6 +70,7 @@ class Step:
     blocks: tuple[str, ...]
     what: str
     needs: tuple[str, ...] = ()
+    required: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -139,12 +142,14 @@ EXAMPLES: dict[str, Example] = {
             "eval": Step(
                 app="eval",
                 stage="learned_closure_eval",
-                blocks=("data", "model", "task"),
+                blocks=("data", "task"),
                 what="Roll the trained solver out and score it against the data.",
                 needs=(
-                    "weights.solver=<run directory of train.yaml>, on the command line.",
+                    "weights.solver=<run directory of train.yaml>, on the command line. "
+                    "The model is the one that run trained.",
                     "The dataset of simulate.yaml, under paths.data_root.",
                 ),
+                required=("solver",),
             ),
         },
     ),
@@ -356,6 +361,10 @@ def example(experiment: str, name: str) -> str:
         if key in NOTES:
             lines.extend(comment(NOTES[key]))
         lines.extend(block.rstrip().splitlines())
+    if step.required:
+        lines.extend(["", "# Where the trained weights are: a training run."])
+        lines.append("weights:")
+        lines.extend(f"  {key}: ???" for key in step.required)
     output = "${data.0}" if "data" in step.blocks else "${group}/${id}"
     lines.extend(
         [

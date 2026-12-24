@@ -379,9 +379,11 @@ python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_
 python -m neurde.apps.train 'data=[...]' model=<model> task=train_solver \
     weights.G=outputs/.../train_component/seed-683 weights.collision=outputs/.../train_component/seed-683
 # evaluate a trained solver
-python -m neurde.apps.eval 'data=[...]' model=<model> task=eval \
+python -m neurde.apps.eval 'data=[...]' task=eval \
     weights.solver=outputs/.../train_solver/seed-683
 ```
+
+An eval takes `model` from the run that wrote its weights (`resolved_config.yaml` in its run directory), so it does not state one. A value you type, such as `model.equilibrium_closure.G.method.activation=gelu`, goes on top, and `model=<name>` replaces each component it states. Weights that no run directory records need `model=<name>`.
 
 A run that starts fresh (no resume bundle in `checkpoints/train/`) loads the weights before its
 first step. A resume continues from its own checkpoints and ignores `weights`. A learned component

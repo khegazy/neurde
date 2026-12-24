@@ -56,6 +56,7 @@ from neurde.runtime.hydra.overrides import (
 )
 from neurde.runtime.hydra.plugins import require_project_plugins
 from neurde.runtime.hydra.recorded_case import apply_recorded_case
+from neurde.runtime.hydra.recorded_model import apply_recorded_model
 from neurde.runtime.hydra.standalone import compose_in_dir
 from neurde.runtime.hydra.task_recipe import apply_task_recipe
 from neurde.runtime.run_checks import check_run_against_registries
@@ -203,6 +204,8 @@ def finalize_composed_cfg(cfg: DictConfig) -> None:
     """
     # A training run that names its datasets reads its case from their record.
     apply_recorded_case(cfg)
+    # An evaluation reads its model from the run that wrote its weights.
+    apply_recorded_model(cfg)
     remove_blocks(cfg)
 
     # A derived (optimal) grid, before anything reads the grid or the units.

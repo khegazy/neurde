@@ -6,7 +6,8 @@
 #     python -m neurde.apps.eval --config-dir experiments/neural_equilibria --config-name eval [overrides]
 #
 # The pipeline also gives the run:
-#   - weights.solver=<run directory of train.yaml>, on the command line.
+#   - weights.solver=<run directory of train.yaml>, on the command line. The model is the
+#     one that run trained.
 #   - The dataset of simulate.yaml, under paths.data_root.
 #
 # The point (sim=sod/subsonic) of the stage `learned_closure_eval` of pipeline.yaml.
@@ -24,33 +25,6 @@ defaults:
 # physics, lattice, boundary conditions and grid from there.
 data:
 - sod/subsonic
-
-# The learned closures the run trains or runs (models/<name>.yaml).
-model:
-  equilibrium_closure:
-    G:
-      type: learned_equilibrium
-      renormalization: exponential
-      method:
-        type: mlp
-        activation: gelu
-        coeff_layers:
-        - -1
-        - 32
-        - 32
-        - 32
-        - 32
-        basis_layers:
-        - 2
-        - 32
-        - 32
-        - 32
-        - 32
-      input_dists: []
-      input_observables:
-      - density
-      - velocity
-      - temperature
 
 # What the job does: the loop, the loss, the dataset, or the forecast.
 task:
@@ -108,6 +82,10 @@ task:
       - kinetic_energy
   name: eval
   target: solver
+
+# Where the trained weights are: a training run.
+weights:
+  solver: ???
 
 hydra:
   run:

@@ -203,7 +203,7 @@ def test_the_neural_equilibria_pipeline_has_the_stages_and_points_of_the_paper()
 def test_the_networks_of_the_closure_are_as_wide_as_the_paper_gives_each_problem() -> (
     None
 ):
-    for stage in ("pretrain", "learned_closure", "learned_closure_eval"):
+    for stage in ("pretrain", "learned_closure"):
         for case, width in (
             ("sod/subsonic", 32),
             ("sod/transonic", 64),
@@ -346,7 +346,7 @@ def test_a_rollout_starts_from_the_static_stage_of_its_own_model() -> None:
 
 
 def test_the_corbetta_collision_learns_every_population_and_is_scored_on_them() -> None:
-    for stage in ("corbetta_static", "corbetta", "corbetta_eval"):
+    for stage in ("corbetta_static", "corbetta"):
         run_cfg = _neural_run(stage, "sod/transonic")
         assert run_cfg.model is not None
         assert isinstance(run_cfg.model.collision, CorbettaCollision)
