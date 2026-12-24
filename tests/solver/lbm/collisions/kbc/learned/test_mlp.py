@@ -4,9 +4,9 @@
 The learned KBC realization (`neurde.solver.lbm.collisions.kbc.learned.mlp`): an MLP
 predicts ``gamma`` through the chart of `LearnedKBC`.
 
-A rollout with it stays finite, a
-collision task with it composes and measures ``gamma`` from what the task recipe loads, a
-network that outputs zero is the BGK collision, and a backward pass reaches the network.
+A rollout with it stays finite, a collision task with it composes and measures ``gamma``
+from what the task recipe loads, a network that outputs zero is the BGK collision, and a
+backward pass reaches the network.
 """
 
 from __future__ import annotations
