@@ -20,7 +20,7 @@ python -m neurde.apps.train 'data=[sod/subsonic]' model=learned_closure_mlp_g ta
 | Change how a task trains                | `configs/task/<task>/<recipe>.yaml`                             | `task=<task> recipe=<recipe>`         |
 | Change an optimizer, scheduler, machine | `configs/<group>/<preset>.yaml`                                 | `optimizer=…`, `launch=…`, …          |
 | Run a paper's pipeline                  | `experiments/<paper>/pipeline.yaml`                             | `python -m neurde.campaigns.grid.run` |
-| Read one run in a single file           | `experiments/<paper>/train.yaml` (flat, generated)              | `--config-dir … --config-name train`  |
+| Read one run step by step               | `experiments/<paper>/{simulate,pretrain,train,eval}.yaml`       | `--config-dir … --config-name train`  |
 
 Everything is in the project on purpose (the directory that holds `configs/`, `models/`
 and `simulations/`; this repository is one, and `neurde init <dir>` copies it): a case reads
@@ -30,7 +30,7 @@ group's directory; nothing registers it.
 
 ## The groups
 
-`who` is who picks the preset: the **root** (`config.yaml`'s defaults, overridable on the
+`who` is who picks the preset: the **root** (`base.yaml`'s defaults, overridable on the
 command line), the **case** (its `defaults:` list; the command line overrides it without the
 `case.` prefix), a **task** recipe, or the **model**. `python -m neurde.apps.<app> --help`
 prints every group and its presets.
@@ -127,4 +127,4 @@ Composition is the default: a case names its physics, lattice and boundary condi
 presets, so a change to a preset reaches every case that uses it. A case with no `defaults:`
 list and every value written out composes to the same run, so a flat case is as supported as
 a composed one; start from `--cfg job` and delete what you do not need. A paper's run is
-kept flat in `experiments/<paper>/train.yaml` (generated, `python scripts/flat_run.py`).
+shown step by step in `experiments/<paper>/` (generated, `python scripts/experiment_examples.py`).

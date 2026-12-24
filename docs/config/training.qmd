@@ -19,7 +19,7 @@ It is a separate page because a reader who tunes a training run needs these bloc
 
 ## Optimizer, scheduler, gradient clipping
 
-`configs/config.yaml` loads these three groups at the root, so you can dot-override them directly. At finalize, `promote_training_sections` **moves** them into `task.train.*`. It lays what the command line already set on `task.train` over the root block, then replaces the target:
+`configs/base.yaml` loads these three groups at the root, so you can dot-override them directly. At finalize, `promote_training_sections` **moves** them into `task.train.*`. It lays what the command line already set on `task.train` over the root block, then replaces the target:
 
 ```python
 OmegaConf.update(cfg, target, OmegaConf.merge(block, chosen), merge=False)

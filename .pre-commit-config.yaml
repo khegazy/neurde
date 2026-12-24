@@ -46,8 +46,8 @@ repos:
       - id: prettier
         name: prettier
         files: \.(md|yml|yaml)$
-        # scripts/flat_run.py writes these; a test holds them equal to its output.
-        exclude: ^experiments/[^/]+/train\.yaml$
+        # scripts/experiment_examples.py writes these; a test holds them equal to its output.
+        exclude: ^experiments/[^/]+/(simulate|pretrain|train|eval)\.yaml$
         types: [text]
         args: ["--write", "--list-different", "--ignore-unknown"]
 

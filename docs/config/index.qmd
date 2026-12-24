@@ -92,7 +92,8 @@ Hydra composable presets live under `configs/` of the **project** a run reads. T
 
 ```
 configs/
-  config.yaml                 # Hydra root: defaults list + runtime knobs
+  config.yaml                 # Hydra root: search path, plugins, run directory
+  base.yaml                   # defaults list + runtime knobs
   task/                       # simulate, train_component, train_solver, eval, ...; task/<option>/ are the recipes (loop, loss terms, diagnostics) of a task option
   solver/ physics/ lattice/ boundary_conditions/   # what a case runs on (solver: lbm, surrogate, finite_volume_*)
   collision/{bgk,mrt,entropic,kbc,learned}/                       # the collision, by type/method
@@ -132,7 +133,7 @@ A case YAML names what it runs on. Its `defaults:` list selects the physics, lat
 
 ## Root config anatomy
 
-`configs/config.yaml` is the Hydra entry point. Every comment in the file says what its block is. Its `defaults:` list names the groups a run takes from the root. A case adds its own groups (`physics`, `lattice`, `collision`, ... ) from its own `defaults:` list.
+`configs/config.yaml` is the Hydra entry point. It holds what only a primary config can state (the search path, the plugins and the run directory) and inherits `configs/base.yaml`, which holds every group and root key of a run. Every comment in the two files says what its block is. The `defaults:` list of `base.yaml` names the groups a run takes from the root. A case adds its own groups (`physics`, `lattice`, `collision`, ... ) from its own `defaults:` list.
 
 ```yaml
 defaults:

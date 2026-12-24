@@ -145,10 +145,11 @@ Save that block, dedented, as `simulations/sod/<new_id>.yaml` with a new `id`. A
 python -m neurde.apps.check sim=sod/<new_id> task=simulate check_yes=true
 ```
 
-A paper's run is kept flat in `experiments/<paper>/train.yaml` in the same way, but for the whole
-run and not only the case. The file holds every value of one run of its pipeline. Run it with
-`python -m neurde.apps.train --config-dir experiments/<paper> --config-name train`. `python scripts/flat_run.py`
-generates the file, and a test fails when it is stale.
+`experiments/<paper>/` shows one run of a paper step by step, in `simulate.yaml`, `pretrain.yaml`,
+`train.yaml` and `eval.yaml`. Each file inherits `configs/base.yaml`, names its presets and writes out
+the blocks of its step. Start your own experiment from them. Run one with
+`python -m neurde.apps.train --config-dir experiments/<paper> --config-name train`.
+`python scripts/experiment_examples.py` generates the files, and a test fails when one is stale.
 
 ## Checklist
 
@@ -156,4 +157,4 @@ generates the file, and a test fails when it is stale.
 - Choose a group that a case owns as `collision=bgk/bgk` (the app adds the `+` when the case does not
   select it). Spell the groups with a package of their own (`subgrid`, `forcing`, the collisions) in full,
   as their header says: `+subgrid/eddy@subgrid.eddy=sigma`.
-- After changing a preset, a recipe or a pipeline, run `python scripts/flat_run.py`.
+- After changing a preset, a recipe or a pipeline, run `python scripts/experiment_examples.py`.

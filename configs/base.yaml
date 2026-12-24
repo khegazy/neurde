@@ -1,0 +1,68 @@
+# Every group and root key of a run. configs/config.yaml adds what only a primary config
+# can state. A config of your own inherits this file: `defaults: [base, _self_]`, as the
+# files in experiments/ do.
+defaults:
+  - task: ???
+  - model: null # the learned closures and collision a task trains or deploys (models/<name>.yaml)
+  - domain_decomposition: decomp
+  - distributed: single_process
+  - io: hdf5_async
+  - launch: cuda
+  - plots: default # no training/forecast plots; opt in via plots=learned_closure_pretrain, plots=forecast, …
+  # Training presets — loaded natively by Hydra so dot-overrides work
+  # (e.g. optimizer.lr=1e-4). Non-train tasks ignore them.
+  - optimizer: adamw
+  - scheduler: fixed_warmup
+  - gradient_clipping: static
+  - augmentation: null # train-split symmetries; opt in with augmentation=geometric
+  - surrogate: null
+  - _self_
+  # A simulation file composes at the root and after the defaults above, so its
+  # io, runtime_logging and runtime_control go on top of theirs.
+  # How far an eval rolls out: forecast=<preset>.
+  - forecast: default
+  - sim: ??? # case config (e.g. acoustic/mvp, doubly_periodic/Re-50k_..., flow_around_objects/cylinder)
+
+data_tier: null # null = full resolution; set to int for coarse-graining
+
+# The floating-point precision of the run, whatever machine it launches on.
+precision:
+  # The precision of the physics, the data and the model weights: the one home of a run's
+  # floating-point precision (a checkpoint is in the precision it was written in).
+  dtype: torch.float64
+  # Autocast the learned collision, closure and solver forwards (and the matching eval_*
+  # tasks) in amp_dtype; the physics stays in dtype. Opt-in: precision.amp_enabled=true.
+  amp_enabled: false
+  # The autocast dtype when amp_enabled: bf16 or fp16.
+  amp_dtype: bf16
+
+check_yes: false
+check_synthetic: null # path: neurde.apps.check writes the synthetic validation panel there
+
+# The cadence of the active loop: solver steps in a simulate or eval rollout, optimizer
+# steps in training (console and tracker metrics, validation, periodic checkpoints). 0 turns
+# the periodic training events off.
+runtime_logging:
+  every_n: 100
+  # Master gate for per-cell Newton / NR maps on states.diagnostics (IO + W&B plots).
+  # Maps are stored as uint8; keep case max_iterations / max_iterations <= 255 when enabled.
+  store_cell_maps: false
+
+# Optional tracks → bindings → consumers (runtime control spine).
+# Case YAML may override via runtime_control (merged at compose).
+runtime_control:
+  tracks: {}
+  bindings: []
+
+# Where a run reads and writes.
+paths:
+  # Datasets live at <data_root>/<group>/<case_id>/<identity_key>/tiers/<tier>/rollout.*.
+  data_root: ./datasets
+  # The run's output directory. null: Hydra's (hydra.run.dir above), which the app records
+  # here; setting it names both.
+  run_dir: null
+  # A run directory to continue: the run keeps writing into it.
+  resume_from: null
+  # Root of optimize_grid output (null = simulations/); a case reads
+  # <root>/<group>/preprocessing/<case_id>/optimal_grid.yaml at compose.
+  preprocessing_dir: null
