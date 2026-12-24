@@ -12,6 +12,7 @@ decorator, which resolves the project when ``main`` runs and not at import.
 
 from __future__ import annotations
 
+import argparse
 import functools
 from collections.abc import Callable
 
@@ -22,6 +23,27 @@ from neurde.runtime.hydra.paths import ensure_hydra_env
 from neurde.runtime.hydra.plugins import require_project_plugins
 
 type AppTask = Callable[[DictConfig], None]
+
+
+def accept_lazy_help() -> None:
+    """
+    Let ``argparse`` take a help text that is not a string, as Hydra 1.3 gives it.
+
+    Python 3.14 and later check the help text of an option where the option is defined.
+    Hydra 1.3 gives ``--shell-completion`` an object that builds its text only for
+    ``--help``, so the check refuses it and no app starts
+    (hydra-ecosystem/hydra#3121). Every other help text is checked as before. Python 3.12
+    and 3.13 have no such check. Hydra 1.4 needs none of this.
+    """
+    check = getattr(argparse.ArgumentParser, "_check_help", None)
+    if check is None:
+        return
+
+    def check_strings(parser: argparse.ArgumentParser, action: argparse.Action) -> None:
+        if action.help is None or isinstance(action.help, str):
+            check(parser, action)
+
+    setattr(argparse.ArgumentParser, "_check_help", check_strings)  # noqa: B010
 
 
 def hydra_app(
@@ -62,6 +84,7 @@ def hydra_app(
                     require_project_plugins(cfg, project)
                 task(cfg)
 
+            accept_lazy_help()
             hydra.main(
                 version_base="1.3", config_path=str(config_dir), config_name=config_name
             )(checked)()
