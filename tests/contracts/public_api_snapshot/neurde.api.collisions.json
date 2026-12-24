@@ -312,7 +312,8 @@
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
    "entropic_scale": "(self, fields: Fields) -> None",
    "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
-   "repair": "(self, fields: Fields, *, dist_label: str | None, kept: Tensor | None) -> None",
+   "relax": "(self, fields: Fields, dist_label: str) -> Tensor",
+   "repair_output": "(self, fields: Fields, *, dist_label: str | None, kept: Tensor | None) -> None",
    "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
   }
  },

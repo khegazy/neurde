@@ -262,7 +262,7 @@ def test_an_mlp_without_a_filter_acts_in_every_cell() -> None:
 def test_alone_it_measures_from_what_the_recipe_loads_and_collides_nothing() -> None:
     """The batch of the default MLP's collision task holds ``F`` and the observables:
     no ``Feq`` and no viscous time. The forward needs nothing more (M21 of the filter
-    plan: the repair reads nothing new)."""
+    plan: the ``repair_output`` reads nothing new)."""
     model = standalone_collision_for(
         "testing/minimal_entropic",
         *learned_entropic_overrides("mlp", layer_widths=[-1, 8, 1]),

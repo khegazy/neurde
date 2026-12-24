@@ -428,7 +428,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         Return the cells the method can compute, or ``None`` for every cell.
 
         A method that cannot compute some cells overrides it, and handles them after the
-        relax (a type's ``repair``). The default is every cell.
+        relax (a type's ``repair_output``). The default is every cell.
 
         Args:
             fields: The carrier, in the solver's units.

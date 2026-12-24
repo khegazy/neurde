@@ -115,7 +115,7 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         cancellation-free form of the balance
         (:func:`~neurde.solver.lbm.collisions.entropic.numeric.entropy_root.entropy_alpha`).
         A cell with a negative population, where ``H`` is not defined
-        (:meth:`method_filter`), is left to :meth:`repair`, which gives it
+        (:meth:`method_filter`), is left to :meth:`repair_output`, which gives it
         ``alpha = 2 tau`` after the relax. With a filter or a run mask the method solves
         the acting cells only (:meth:`acting_cells`), and the others take ``alpha = 2``.
         The method carries nothing from the last step. So the result is a function of
@@ -186,8 +186,8 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         Return the cells where ``H`` is defined.
 
         Those are the cells with no value of ``F`` or ``Feq`` below ``-eps``. The others
-        (the failed ones) have no isoentropy segment; :meth:`repair` relaxes them straight
-        to ``Feq``.
+        (the failed ones) have no isoentropy segment; :meth:`repair_output` gives them
+        ``alpha = 2 tau``.
 
         Args:
             fields: The run's fields, inside :meth:`measuring`.
@@ -203,16 +203,18 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         )
 
     @override
-    def repair(
+    def repair_output(
         self, fields: Fields, *, dist_label: str | None, kept: torch.Tensor | None
     ) -> None:
         """
         Give the failed cells what ``alpha = 2 tau`` gives, after the relax.
 
         That value makes the entropic time ``2 tau / alpha`` equal to 1, so the relax
-        returns ``Feq``. The repair writes ``entropic_scale = 2 tau``, which a later
-        population reads, and sets the collided population of this call to its
-        equilibrium. A later population is not repaired, as before.
+        gives ``F + (Feq - F)``, which is ``Feq`` up to rounding. The method writes
+        ``entropic_scale = 2 tau``, which a later population reads, and relaxes the
+        failed cells of this call again with it (:meth:`relax`). So they get what main's
+        stabilizer gave them, which set ``alpha = 2 tau`` before the one relax. A later
+        population is not repaired, as before.
 
         Args:
             fields: The carrier, after the relax.
@@ -227,7 +229,7 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         if dist_label is not None:
             collided = f"{dist_label}_collided"
             fields.dists[collided] = torch.where(
-                kept, fields.dists[collided], fields.dists[dist_label + "eq"]
+                kept, fields.dists[collided], self.relax(fields, dist_label)
             )
 
     def step_stats(self, root: EntropyAlpha, failed: torch.Tensor) -> torch.Tensor:

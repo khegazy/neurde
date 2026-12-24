@@ -97,6 +97,25 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
             "entropic_scale"
         ]
 
+    def relax(self, fields: Fields, dist_label: str) -> torch.Tensor:
+        """
+        Relax the population *dist_label* toward its equilibrium by the entropic time.
+
+        The one relax line of the type: :meth:`forward` collides with it, and a method's
+        :meth:`repair_output` reuses it, so a repaired cell gets the same arithmetic.
+
+        Args:
+            fields: The run's fields, after the scale was written.
+            dist_label: The label of the population to relax.
+
+        Returns:
+            ``F + (Feq - F) / (2 tau / alpha)``, shape of ``F``.
+        """
+        F = fields.dists[dist_label]
+        Feq = fields.dists[dist_label + "eq"]
+        # Relaxes by the entropic time 2 tau / alpha, not by tau.
+        return F + (Feq - F) / self.collision_time_scale(fields)
+
     def entropic_scale(self, fields: Fields) -> None:
         """
         Write ``alpha`` of every cell into ``fields.mesoscopic["entropic_scale"]``.
@@ -115,7 +134,7 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
         """
         raise NotImplementedError
 
-    def repair(
+    def repair_output(
         self, fields: Fields, *, dist_label: str | None, kept: torch.Tensor | None
     ) -> None:
         """
@@ -123,8 +142,7 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
 
         :meth:`forward` calls it last, on the call that measures the scale, before it
         denormalizes. A method that cannot compute some cells (:meth:`method_filter`)
-        overrides it to give those cells what it gives them today. The type's repair does
-        nothing.
+        overrides it to give those cells what it gives them today. Here it does nothing.
 
         Args:
             fields: The carrier, after the relax.
@@ -158,7 +176,8 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
 
         Called with no population, as a collision that trains alone is, the method
         measures the scale and relaxes nothing: a training batch holds no relaxation
-        time. On the call that measures, :meth:`repair` runs last, after the relax.
+        time. On the call that measures, :meth:`repair_output` runs last, after the
+        relax.
 
         Args:
             fields: The run's fields. The method writes ``{dist_label}_collided`` to
@@ -182,10 +201,7 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
                     self.entropic_scale(fields)
                     kept = self.method_filter(fields)
             if dist_label is not None:
-                F = fields.dists[dist_label]
-                Feq = fields.dists[dist_label + "eq"]
-                # Relaxes by the entropic time 2 tau / alpha, not by tau.
-                F = F + (Feq - F) / self.collision_time_scale(fields)
+                F = self.relax(fields, dist_label)
 
                 add_simulation_flops(
                     self,
@@ -197,7 +213,7 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
                 )
                 fields.dists[f"{dist_label}_collided"] = F
             if measures:
-                self.repair(fields, dist_label=dist_label, kept=kept)
+                self.repair_output(fields, dist_label=dist_label, kept=kept)
 
 
 class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
