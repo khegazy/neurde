@@ -182,11 +182,11 @@ For temporal solver training, the dataset can supervise **every** step along the
 
 ```bash
 # Dense BPTT (default): every step in the horizon is a supervised target
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
 
 # Sparse: 5 supervised times along the horizon (gaps use the trainer's
 # non-consecutive / no-grad branch)
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver \
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver \
     task.train.dataset.n_targets=5 \
     task.train.dataset.temporal_sampling=logarithmic
 ```
@@ -203,7 +203,7 @@ A block surrogate (`block_size > 1`) maps a state `block_size` solver steps ahea
 
 ```bash
 # A horizon of 4 calls of a 16-step block: every call is scored
-python -m neurde.apps.train case=<group>/<case> task=train_surrogate solver=surrogate surrogate=block_cnn \
+python -m neurde.apps.train 'data=[<group>/<case>]' task=train_surrogate solver=surrogate surrogate=block_cnn \
     ++surrogate.block_size=16 \
     ++task.train.dataset.pred_length=64 ++task.train.dataset.n_targets=4 \
     ++task.train.dataset.temporal_sampling=linear
@@ -263,21 +263,23 @@ Examples:
 
 ```bash
 # Default recipe: 6 stages, early advance after 10 validation checks without improvement.
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
 
 # TGV-style per-stage early advance (`recipe=long` sets it).
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq task=train_solver \
+python -m neurde.apps.train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=entropic_deq task=train_solver \
   task.train.loop.curriculum.patience=3
 
 # Global early stop after 20 validation checks without improvement (20 × every_n steps).
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver \
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver \
   task.train.loop.patience=20 runtime_logging.every_n=100
 ```
 
 ## Pretraining on several cases {#mixed-pretraining}
 
 `data=[caseA, caseB, …]` trains a closure or a collision (`train_component`) on the rollouts of
-several cases at once. The first case is the `case` of the run (you can leave it off: `data=[a,b]` alone means `case=a`), and the
+several cases at once. A run with `data=` takes no `case=`: each entry names a dataset, and the run reads the case that the dataset
+recorded when it was simulated (`config.yaml`). An entry is `<group>/<case>` when that case holds one complete
+dataset, else `<group>/<case>/<identity key>`. What you type under `case.` goes on top of every record. The
 model is built for it. Compose builds each of the others from the same overrides with only its case swapped, so
 `case.discretization.spatial.grid=[128,128]` reaches every one. Neurde files each under its own identity. Compose
 puts their dataset directories in `task.train.dataset.mixture`. Every split (train, valid, test) is the concatenation
@@ -371,10 +373,10 @@ of the model. Any other task accepts none. Compose refuses another name and list
 
 ```bash
 # finetune a closure from a synthetic pretrain
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component \
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_component \
     task.population=G weights.G=outputs/flow_around_objects/cylinder/train_component/seed-683
 # a solver from a trained closure and collision (two runs)
-python -m neurde.apps.train case=... model=<model> task=train_solver \
+python -m neurde.apps.train 'data=[...]' model=<model> task=train_solver \
     weights.G=outputs/.../train_component/seed-683 weights.collision=outputs/.../train_component/seed-683
 # evaluate a trained solver
 python -m neurde.apps.eval case=... model=<model> task=eval \

@@ -82,23 +82,38 @@ def _after_overrides(args: list[str]) -> int:
     return last + 1
 
 
+def _app_name(program: str) -> str:
+    """The app of *program*, the first entry of its command line."""
+    return Path(program).name.removesuffix(".py").removeprefix("neurde.apps.")
+
+
+def _problem_key(program: str) -> str:
+    """The override that names the problem: ``data`` to train, ``case`` otherwise."""
+    return "data" if _app_name(program) == "train" else "case"
+
+
 def _help_without(program: str, missing: list[str], description: str) -> str:
     """
     Return the help of an app whose command line names no case or no task.
 
     Args:
         program: The first entry of the command line, the module that runs.
-        missing: The required overrides that the command line lacks, ``case`` or
-            ``task`` or both.
+        missing: The required overrides that the command line lacks: the one that
+            names the problem (``case`` or ``data``), ``task`` or both.
         description: The text of the app.
 
     Returns:
         The usage, the text of the app and how to get Hydra's help of the groups.
     """
-    app = Path(program).name.removesuffix(".py").removeprefix("neurde.apps.")
-    needed = {"case", *missing}
-    placeholders = {"case": "case=<group>/<id>", "task": "task=<name>"}
-    given = " ".join(placeholders[name] for name in ("case", "task") if name in needed)
+    app = _app_name(program)
+    problem = _problem_key(program)
+    needed = {problem, *missing}
+    placeholders = {
+        "case": "case=<group>/<id>",
+        "data": "'data=[<group>/<id>]'",
+        "task": "task=<name>",
+    }
+    given = " ".join(placeholders[name] for name in (problem, "task") if name in needed)
     groups = textwrap.fill(
         f"Hydra composes the config to print the groups and their presets, so it needs "
         f"{' and '.join(f'`{name}=`' for name in missing)}. A case is a file "
@@ -143,8 +158,8 @@ def normalize_case_cli_overrides(
 
     Raises:
         SystemExit: With code 0, after it prints a short help, when ``-h`` or
-            ``--help`` is given and no override names a ``case`` or a ``task`` that the
-            app needs. Hydra composes the config to print its own help, and cannot
+            ``--help`` is given and no override names the problem (``case`` or
+            ``data``) or a ``task`` that the app needs. Hydra composes the config to print its own help, and cannot
             without them.
     """
     args = sys.argv if argv is None else argv
@@ -153,11 +168,10 @@ def normalize_case_cli_overrides(
             arg.lstrip("+").startswith(f"{name}=") for arg in args[1:]
         ):
             args.insert(_after_overrides(args), f"{name}={default}")
-    missing = [
-        name
-        for name in ("case", "task")
-        if not any(arg.lstrip("+").startswith(f"{name}=") for arg in args[1:])
-    ]
+    named = {arg.lstrip("+").partition("=")[0] for arg in args[1:] if "=" in arg}
+    # Either key names the problem: a synthetic pretraining run trains on a case.
+    missing = [] if named & {"case", "data"} else [_problem_key(args[0])]
+    missing += [] if "task" in named else ["task"]
     if missing and any(arg in ("-h", "--help") for arg in args[1:]):
         print(_help_without(args[0], missing, description))
         raise SystemExit(0)

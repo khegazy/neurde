@@ -1,0 +1,209 @@
+# Copyright (c) 2025-2026 The Neurde authors
+# SPDX-License-Identifier: Apache-2.0
+"""
+The case of a training run that names its datasets (``data=[...]``).
+
+A dataset records the case that simulated it (``config.yaml``). A training run reads
+that record and does not compose the case again from ``simulations/``. So the two
+cannot drift apart. ``compose.py`` calls :func:`apply_recorded_case` before its other
+steps. It is a separate file because it reads the data directories, which no other
+compose step does.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Generator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any
+
+from omegaconf import DictConfig, OmegaConf, open_dict
+
+from neurde.config.task_models import TRAIN_TASKS
+from neurde.io.dataset.index import CONFIG_FILENAME
+from neurde.io.dataset.manifest import simulation_complete
+from neurde.utils.fs import as_path
+
+NO_CASE_FILE = "no_case_file"
+"""The key under ``case`` by which ``overrides.py`` says it composed no case file."""
+
+_IDENTITY_KEY = re.compile(r"[0-9a-f]{8}")
+
+_PLANNED: ContextVar[Mapping[str, Mapping[str, Any]]] = ContextVar(
+    "planned_datasets", default=MappingProxyType({})
+)
+
+
+@contextmanager
+def planned_datasets(records: Mapping[str, Mapping[str, Any]]) -> Generator[None]:
+    """
+    Let a compose read datasets that are planned and not yet simulated.
+
+    A grid planner checks a training run before the run that writes its data. Inside the
+    block, a dataset of ``records`` is read from there, not from disk.
+
+    Args:
+        records: What each planned run will record in ``config.yaml``, keyed by its
+            ``<group>/<case>/<identity key>``.
+
+    Yields:
+        Nothing.
+    """
+    token = _PLANNED.set(records)
+    try:
+        yield
+    finally:
+        _PLANNED.reset(token)
+
+
+def case_of_entry(entry: str) -> str:
+    """
+    Give the ``<group>/<case>`` that an entry of ``data`` names.
+
+    Args:
+        entry: ``<group>/<case>``, or ``<group>/<case>/<identity key>``.
+
+    Returns:
+        The entry without its identity key.
+    """
+    head, _, last = entry.rpartition("/")
+    return head if "/" in head and _IDENTITY_KEY.fullmatch(last) else entry
+
+
+def recorded_directory(data_root: Path, entry: str) -> Path:
+    """
+    Find the dataset that an entry of ``data`` names.
+
+    Args:
+        data_root: The root of the datasets.
+        entry: A dataset directory below the root, or a ``<group>/<case>`` that holds
+            one complete dataset.
+
+    Returns:
+        The dataset directory.
+
+    Raises:
+        ValueError: If the entry names no dataset, or a case with several.
+    """
+    named = data_root / entry
+    planned = [s for s in _PLANNED.get() if f"{s}/".startswith(f"{entry}/")]
+    if len(planned) == 1:
+        return data_root / planned[0]
+    if (named / CONFIG_FILENAME).is_file():
+        return named
+    found = sorted(
+        path.parent
+        for path in named.glob(f"*/{CONFIG_FILENAME}")
+        if simulation_complete(path.parent)
+    )
+    if len(found) == 1:
+        return found[0]
+    if not found:
+        raise ValueError(
+            f"data names {entry!r}, and {named} holds no complete dataset: simulate "
+            "it first or set paths.data_root"
+        )
+    listed = ", ".join(f"{entry}/{path.name}" for path in found)
+    raise ValueError(f"data names {entry!r}, which holds several datasets: {listed}")
+
+
+def _forget_derived_lengths(recorded: DictConfig, typed: dict[Any, Any]) -> None:
+    """
+    Drop the recorded length of an axis whose cells or cell size the run typed.
+
+    A record states all of ``grid``, ``resolution`` and ``length``, and the three must
+    agree. A case file states two, and the length follows.
+    """
+    for axis, changes in (typed.get("discretization") or {}).items():
+        if {"grid", "resolution"} & changes.keys() and "length" not in changes:
+            with open_dict(recorded):
+                recorded.discretization[axis].pop("length", None)
+
+
+def apply_recorded_case(cfg: DictConfig) -> None:
+    """
+    Make the case of a training run the one its first dataset records.
+
+    What the run typed under ``case`` goes on top of the record. The step changes
+    nothing for a task that does not train. A synthetic stream has no dataset, so its
+    run keeps its case file.
+
+    Args:
+        cfg: The composed root config, which the function updates in place.
+
+    Raises:
+        ValueError: If a training run names no dataset or chose a case file, or an entry
+            of ``data`` names no dataset or several.
+    """
+    # A flat config file has no case block.
+    block = cfg.get("case")
+    typed = OmegaConf.to_container(block, resolve=False) if block else {}
+    assert isinstance(typed, dict)
+    changes = typed.pop(NO_CASE_FILE, None)
+    no_case_file = changes is not None
+    if no_case_file:
+        with open_dict(cfg):
+            del cfg.case[NO_CASE_FILE]
+    if cfg.task.name not in TRAIN_TASKS or typed.get("simulation_subdir"):
+        # A config that already holds its record passes through, as on a resume.
+        return
+    dataset = OmegaConf.select(cfg, "task.train.dataset")
+    if dataset is not None and dataset.get("data_type") == "synthetic_equilibrium":
+        if no_case_file:
+            raise ValueError("a synthetic stream has no dataset: it takes case=")
+        return
+    if typed and not no_case_file:
+        raise ValueError(
+            f"{cfg.task.name} takes no case=: name its datasets (data=[group/case]), "
+            "which record their case. To change one value, set case.<key>=<value>"
+        )
+    data = cfg.get("data")
+    if not data:
+        raise ValueError(f"{cfg.task.name} needs data=[group/case]")
+    data_root = as_path(cfg.paths.data_root).resolve()
+    directory = recorded_directory(data_root, str(data[0]))
+    planned = _PLANNED.get().get(directory.relative_to(data_root).as_posix())
+    if planned is None:
+        recorded = OmegaConf.load(directory / CONFIG_FILENAME).case
+    else:
+        recorded = OmegaConf.create(planned["case"])
+    # The group and id that name the run come from the entry, not from the command line.
+    typed.pop("group", None)
+    typed.pop("id", None)
+    _forget_derived_lengths(recorded, typed)
+    # The record holds the grid that was derived, so nothing is left to derive.
+    if "discretization" in recorded:
+        recorded.discretization.pop("optimal", None)
+    changes = changes or []
+    with open_dict(cfg):
+        replaced = {change[1:] for change in changes if change.startswith("+")}
+        # A whole block of another type or method also replaces the recorded one.
+        for name, block in typed.items():
+            if isinstance(block, dict) and "type" in block:
+                for key in {"type", "method"} & block.keys():
+                    was = OmegaConf.select(recorded, f"{name}.{key}")
+                    if was not in (None, block[key]):
+                        replaced.add(name)
+        for name in replaced & set(recorded.keys()):
+            del recorded[name]
+        cfg.case = OmegaConf.merge(recorded, typed)
+        for path in (change[1:] for change in changes if change.startswith("-")):
+            parent, _, name = path.rpartition(".")
+            block = OmegaConf.select(cfg.case, parent) if parent else cfg.case
+            if block is not None and name in block:
+                del block[name]
+            elif path.partition(".")[0] not in replaced:
+                raise ValueError(f"~case.{path}: the recorded case has no such key")
+        cfg.case.simulation_subdir = directory.relative_to(data_root).as_posix()
+
+
+__all__ = [
+    "NO_CASE_FILE",
+    "apply_recorded_case",
+    "case_of_entry",
+    "planned_datasets",
+    "recorded_directory",
+]

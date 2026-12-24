@@ -330,12 +330,12 @@ need `physics_scale` and no statistic of the data. The case needs an unshifted i
 lattice and a periodic grid of two axes. The grid must be as wide as the transport window.
 
 ```bash
-python -m neurde.apps.train case=doubly_periodic/shear_layer task=train_surrogate \
+python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' task=train_surrogate \
   solver=surrogate surrogate=kinetic_transformer ++surrogate.physics_scale=0.0577
 ```
 
 ```bash
-python -m neurde.apps.train case=doubly_periodic/shear_layer task=train_surrogate \
+python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' task=train_surrogate \
   solver=surrogate surrogate=unet ++surrogate.hidden_channels=32 ++surrogate.n_levels=3
 ```
 
@@ -381,7 +381,7 @@ count of the network is `channels` plus one for each field and one for the time 
 when `time_conditioning` is on. The key `channels` does not count them.
 
 ```bash
-python -m neurde.apps.train case=motion/cylinder_radius_ramp task=train_surrogate \
+python -m neurde.apps.train 'data=[motion/cylinder_radius_ramp]' task=train_surrogate \
   solver=surrogate surrogate=fno "++surrogate.obstacles=[fluid_mask]" \
   "++surrogate.observables=[density,velocity]" "++surrogate.dists=[]"
 ```
@@ -436,7 +436,7 @@ checkpoint that it selects. `evaluate_groups` now counts accepted steps
 The `run_arm`-style command for one arm (macro, window 2, differences, linear base) is:
 
 ```bash
-python -m neurde.apps.train case=doubly_periodic/shear_layer \
+python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' \
   "case.discretization.spatial.grid=[64,64]" case.discretization.temporal.grid=2500 \
   task=train_surrogate solver=surrogate surrogate=block_cnn \
   launch.device=cuda launch.compile=true precision.amp_enabled=true launch.tracker.enabled=false \

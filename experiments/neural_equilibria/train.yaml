@@ -108,119 +108,6 @@ model:
       - velocity
       - temperature
 
-# simulations/<group>/<case>.yaml with the presets its defaults list selects (physics,
-# collision, lattice, boundary conditions, forecast, sampling).
-case:
-  physics:
-    type: compressible_fluids
-    parameters:
-      prandtl: 0.71
-      freestream_hold: reynolds
-      reference:
-        density: 1.0
-      dimension: 1
-      dynamic_viscosity: 0.025
-      specific_heat_ratio: 2
-  collision:
-    type: entropic
-    method: piecewise
-    input_dists:
-    - F
-    - Feq
-    tolerances:
-    - 0.01
-    - 0.1
-    - 1.0
-    scales:
-    - 2.0
-    - 1.905
-    - 1.851
-  lattice:
-    type: D2Q9
-    shifts:
-    - 0.057
-    - 0.0
-    use_static_weights: false
-  forecast:
-    times:
-    - start:
-      - 0
-      pred_lengths:
-      - 1
-      - 5
-      - 10
-      - 25
-      - 50
-      - 100
-  boundary_conditions:
-    x:
-      low:
-        type: neuman
-      high:
-        type: neuman
-  equilibrium_closure:
-    G: levermore
-    F: extended
-  id: subsonic
-  group: sod
-  features:
-  - shocks
-  units: lattice
-  N_simulations: 1
-  discretization:
-    spatial:
-      grid:
-      - 3001
-      - 5
-      resolution: 1
-    temporal:
-      grid: 5000
-      resolution: 1
-  initial_conditions:
-    interface: 0.5
-    left:
-      density: 0.5
-      temperature: 0.2
-    right:
-      density: 1.8
-      temperature: 0.025
-  io:
-    async_drain:
-      window: 64
-      rate_cap_mult: 4.0
-      estimate_cap_s: 1800
-      min_writes: 32
-      floor_s_per_item: 0.001
-      ewma_alpha: 0.2
-      walltime_preempt: true
-      margin_s: 240
-    backend: hdf5
-    parallel_hdf5: false
-    save_every_n: 1
-    save_burst: 1
-    save_results: true
-    record_equilibria: true
-    record_populations: true
-    dd_stage_sync_debug: false
-    use_fill_value: true
-    async_writer: true
-    async_queue_memory_fraction: 0.7
-    async_queue_memory_basis: available
-    async_queue_depth: -1
-    async_put_timeout_s: 30
-    compression: blosc2
-    blosc2_cname: zstd
-    compression_level: 1
-    compression_shuffle: true
-    viz:
-      vtkhdf_sidecar: true
-    adios2:
-      use_gpu_put: true
-      engine: BP5
-      put_mode: deferred
-      parameters:
-        Profile: 'Off'
-
 # configs/domain_decomposition/: how ranks split the grid (off).
 domain_decomposition:
   enabled: false
@@ -263,9 +150,9 @@ io:
   async_queue_memory_basis: available
   async_queue_depth: -1
   async_put_timeout_s: 30
-  compression: null
-  blosc2_cname: null
-  compression_level: null
+  compression: blosc2
+  blosc2_cname: zstd
+  compression_level: 1
   compression_shuffle: true
   viz:
     vtkhdf_sidecar: true
@@ -376,8 +263,14 @@ paths:
   resume_from: null
   preprocessing_dir: null
 
-# Where Hydra writes the run: outputs/<group>/<case>/<task>/job_<stamp>, the same as
+# The datasets the run reads, as <group>/<case>. Each records the case that simulated it
+# (config.yaml), and the run takes physics, lattice, boundary conditions and grid from
+# there.
+data:
+- sod/subsonic
+
+# Where Hydra writes the run: outputs/<first dataset>/<task>/job_<stamp>, as under
 # configs/config.yaml.
 hydra:
   run:
-    dir: outputs/${case.group}/${case.id}/${task.name}/job_${oc.env:STAMP,${now:%y%m%d_%H%M%S_%f}}
+    dir: outputs/${data.0}/${task.name}/job_${oc.env:STAMP,${now:%y%m%d_%H%M%S_%f}}

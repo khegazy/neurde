@@ -52,6 +52,7 @@ from neurde.runtime.hydra.overrides import (
     rewrite_overrides,
 )
 from neurde.runtime.hydra.plugins import require_project_plugins
+from neurde.runtime.hydra.recorded_case import apply_recorded_case
 from neurde.runtime.hydra.standalone import compose_in_dir
 from neurde.runtime.hydra.task_recipe import apply_task_recipe
 from neurde.runtime.run_checks import check_run_against_registries
@@ -202,6 +203,9 @@ def finalize_composed_cfg(cfg: DictConfig) -> None:
     Args:
         cfg: The composed root config, which the function updates in place.
     """
+    # A training run that names its datasets reads its case from their record.
+    apply_recorded_case(cfg)
+
     # A derived (optimal) grid, before anything reads the grid or the units.
     apply_optimal_grid(cfg)
 
@@ -400,11 +404,10 @@ def compose_mixture(
     run_cfg: NeurdeRunConfig, overrides: Sequence[str]
 ) -> NeurdeRunConfig:
     """
-    Make a run read the rollouts of every case it lists in ``data``.
+    Make a run read the rollouts of every dataset it lists in ``data``.
 
-    Each other case is composed from the same overrides with only ``case`` swapped. So a
-    ``case.discretization.spatial.grid`` override reaches every one, and each is filed
-    under its own identity.
+    Each other dataset is composed from the same overrides with only ``data`` swapped.
+    So a ``case.*`` override reaches every one.
 
     Args:
         run_cfg: The run for the first case of ``data``.
@@ -414,17 +417,18 @@ def compose_mixture(
         ``run_cfg`` unchanged when ``data`` is empty, else ``run_cfg`` with the other cases as
         its mixture.
     """
-    if not run_cfg.data:
+    if len(run_cfg.data) < 2:
         return run_cfg
     shared = [
         item
         for item in overrides
-        if item.partition("=")[0].lstrip("+") not in ("case", "data")
+        if item.partition("=")[0].lstrip("+")
+        not in ("case", "data", "case.group", "case.id")
         and not item.startswith("hydra.")
     ]
     return with_members(
         run_cfg,
-        [compose_run_config([*shared, f"case={case}"]) for case in run_cfg.data[1:]],
+        [compose_run_config([*shared, f"data=[{e}]"]) for e in run_cfg.data[1:]],
     )
 
 

@@ -14,7 +14,7 @@
 #       +model.equilibrium_closure.G.input_observables=[density,velocity,temperature,specific_heat_ratio]
 #
 # Phase 2 — rollout finetune on real cylinder data:
-#   python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component \
+#   python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_component \
 #     task.population=G \
 #     weights.G=outputs/flow_around_objects/cylinder/train_component/job_...
 

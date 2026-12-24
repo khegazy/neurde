@@ -237,7 +237,7 @@ A request for a specific shape **does not** silently fall back to full resolutio
 Always confirm that the first data log line ends in `tiers/<N>/rollout.h5` (not `tiers/full/…`) before you trust a coarse-tier training job. The Hydra run-dir label (for example `…/tier-256`) is independent of which file the run loaded.
 
 ```bash
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq \
+python -m neurde.apps.train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=entropic_deq \
     task=train_solver data_tier=64
 # Expect: path=…/tiers/64/rollout.h5
 ```
@@ -247,7 +247,7 @@ python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entrop
 `paths.resume_from=<run_dir>` resumes a training or simulate run from the last checkpoint. The launch compares the config it composed with `<run_dir>/resolved_config.yaml` (what the run launched with) under the resume policy. The policy (`neurde/runtime/resume.py`) says what can change, what warns and what it refuses. The launch also repoints `paths.run_dir` to the resume dir for checkpoints. The launch recomposes nothing from the stored overrides. A change to the shipped configs since the first launch therefore cannot change what a resume compares against. You cannot resume a run launched before runs stored this file. On SLURM, the submitter nests the Hydra output of this launch under `<run_dir>/hydra/job_<STAMP>`. Do not co-locate `hydra.run.dir` with `paths.resume_from`.
 
 ```bash
-python -m neurde.apps.train case=... model=<model> task=train_solver \
+python -m neurde.apps.train 'data=[...]' model=<model> task=train_solver \
     paths.resume_from=outputs/acoustic/mvp/train_solver/job_250628_143052_992351
 ```
 

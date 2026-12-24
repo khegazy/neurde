@@ -54,9 +54,9 @@ definitions:
   width_64: &width_64
     model.equilibrium_closure.G.method.coeff_layers: [-1, 64, 64, 64, 64]
     model.equilibrium_closure.G.method.basis_layers: [2, 64, 64, 64, 64]
-  train_sod_subsonic: &train_sod_subsonic { <<: [*sod_subsonic, *split_sod, *width_32] }
-  train_sod_transonic: &train_sod_transonic { <<: [*sod_transonic, *split_sod, *width_64] }
-  train_cylinder: &train_cylinder { <<: [*cylinder, *split_cylinder, *width_32] }
+  train_sod_subsonic: &train_sod_subsonic { <<: [*split_sod, *width_32], case: sod/subsonic }
+  train_sod_transonic: &train_sod_transonic { <<: [*split_sod, *width_64], case: sod/transonic }
+  train_cylinder: &train_cylinder { <<: [*split_cylinder, *width_32], case: flow_around_objects/cylinder }
 
   # What an evaluation states of a problem: its case and, for a model of this closure, the
   # widths of its networks (an evaluation has no train split).
@@ -263,9 +263,9 @@ stages:
       - task.train.loop.curriculum.N_epochs=[500]
     axes:
       - points:
-          - { <<: [*sod_subsonic, *split_sod, *static_default] }
-          - { <<: [*sod_transonic, *split_sod, *static_default] }
-          - { <<: [*cylinder, *split_cylinder, *static_default] }
+          - { <<: [*split_sod, *static_default], case: sod/subsonic }
+          - { <<: [*split_sod, *static_default], case: sod/transonic }
+          - { <<: [*split_cylinder, *static_default], case: flow_around_objects/cylinder }
     after:
       - stage: data
         match: [case]
@@ -281,9 +281,9 @@ stages:
       - task.train.loop.curriculum.N_epochs=[100]
     axes:
       - points:
-          - { <<: [*sod_subsonic, *split_sod, *rollout_default, *tvd_off] }
-          - { <<: [*sod_transonic, *split_sod, *rollout_default, *tvd_on] }
-          - { <<: [*cylinder, *split_cylinder, *rollout_default, *tvd_off] }
+          - { <<: [*split_sod, *rollout_default, *tvd_off], case: sod/subsonic }
+          - { <<: [*split_sod, *rollout_default, *tvd_on], case: sod/transonic }
+          - { <<: [*split_cylinder, *rollout_default, *tvd_off], case: flow_around_objects/cylinder }
     after:
       - stage: corbetta_static
         match: [case]

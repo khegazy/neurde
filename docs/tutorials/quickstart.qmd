@@ -161,11 +161,11 @@ python -m neurde.apps.coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
 # On SLURM: always --single-rank 1 (not multi-rank srun). See config-run.qmd#coarse-graining.
 
 # 4. Collision pretrain
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq \
+python -m neurde.apps.train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=entropic_deq \
     task=train_component task.target=collision
 
 # 5. Solver training (optionally on coarse tier), starting from the collision weights
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq \
+python -m neurde.apps.train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=entropic_deq \
     task=train_solver data_tier=64 \
     weights.collision=outputs/taylor_green_vortex/Re-50k_Ma-1en1/train_component/<job>
 
@@ -182,6 +182,9 @@ Finite-volume cases, such as `case=sod/default`, are **simulate-only** today. Ru
 For continuum body forcing and continuum IBM, including
 `case=ibm/cylinder_finite_volume`, see
 **[Forcing and immersed boundaries](forcing-and-ibm.qmd)**.
+
+Training reads datasets, not case files: `'data=[<group>/<case>]'` names what step 1 wrote, and the run takes
+the case that the dataset recorded. See [Training from datasets](../config/index.qmd#training-from-datasets).
 
 ## Hydra apps
 
@@ -207,7 +210,7 @@ python -m neurde.apps.simulate case=acoustic/mvp \
     case.discretization.spatial.grid=[64,64] \
     case.discretization.temporal.grid=200
 
-python -m neurde.apps.train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+python -m neurde.apps.train 'data=[acoustic/mvp]' model=learned_closure_mlp_f task=train_solver \
     optimizer=lion optimizer.lr=2e-4
 ```
 
@@ -243,7 +246,7 @@ python -m neurde.apps.eval \
     weights.collision=outputs/doubly_periodic/shear_layer/train_component/<job>
 
 # Surrogate (FNO) training (separate benchmark path; often swept — see sweeps.qmd)
-python -m neurde.apps.train case=acoustic/mvp task=train_surrogate solver=surrogate surrogate=fno
+python -m neurde.apps.train 'data=[acoustic/mvp]' task=train_surrogate solver=surrogate surrogate=fno
 ```
 
 `eval` with a `model` refuses a run with no `weights`. The value is a training run or a checkpoint file.
@@ -272,7 +275,7 @@ bash slurm_scripts/submit_perlmutter.sh simulate  \
 # Perlmutter — train
 bash slurm_scripts/submit_perlmutter.sh train \
     --nodes 1 --gpus-per-node 4 --time 12:00:00 --qos regular -- \
-    case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+    'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
 
 # Frontier — simulate
 bash slurm_scripts/submit_frontier.sh simulate \
@@ -282,7 +285,7 @@ bash slurm_scripts/submit_frontier.sh simulate \
 # Frontier — train
 bash slurm_scripts/submit_frontier.sh train \
     --nodes 1 --gpus-per-node 1 --time 2:00:00 --partition batch -- \
-    case=testing/minimal model=learned_closure_mlp_f task=train_solver
+    'data=[testing/minimal]' model=learned_closure_mlp_f task=train_solver
 
 # Frontier — coarse-grain (CPU Dask; --single-rank 1 unless scheduler=mpi)
 bash slurm_scripts/submit_frontier.sh coarse_grain \
@@ -297,7 +300,7 @@ Supported apps: `simulate`, `train`, `eval`, `coarse_grain`.
 **Before submitting**, run check locally or on a login node:
 
 ```bash
-python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.check 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
 python -m neurde.apps.check … check_yes=true   # non-interactive (errors still exit 1)
 ```
 
@@ -357,7 +360,7 @@ Two independent ideas:
 Use this pattern when a job hit walltime or you stopped it early, and you want **the same checkpoints and config**:
 
 ```bash
-python -m neurde.apps.train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+python -m neurde.apps.train 'data=[acoustic/mvp]' model=learned_closure_mlp_f task=train_solver \
     paths.resume_from=outputs/acoustic/mvp/train_solver/job_x
 ```
 
@@ -374,13 +377,13 @@ Use this pattern for **several batch jobs** that write to **one checkpoint folde
 ```bash
 # First submission — pin the run directory
 bash slurm_scripts/submit_perlmutter.sh train --nodes 1 --time 12:00:00 --qos regular -- \
-    case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+    'data=[acoustic/mvp]' model=learned_closure_mlp_f task=train_solver \
     hydra.run.dir=outputs/acoustic/mvp/train_solver/my_long_run
 
 # Continuation — paths.resume_from reloads checkpoints; submitter nests Hydra under
 # my_long_run/hydra/job_<STAMP> (do not co-locate hydra.run.dir with resume_from)
 bash slurm_scripts/submit_perlmutter.sh train --nodes 1 --time 12:00:00 --qos regular -- \
-    case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+    'data=[acoustic/mvp]' model=learned_closure_mlp_f task=train_solver \
     paths.resume_from=outputs/acoustic/mvp/train_solver/my_long_run
 ```
 
@@ -418,7 +421,7 @@ python -m neurde.runtime.slurm.chain pipeline \
     app=coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
         task=coarse_grain task.targets_spatial=[64,64] \
     --- \
-    app=train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq \
+    app=train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=entropic_deq \
         task=train_solver data_tier=64 \
     --- \
     app=eval case=taylor_green_vortex/Re-50k_Ma-1en1 \
@@ -433,7 +436,7 @@ Drop `--dry-run` to submit. By default the **first** stage has no dependency. Ea
 python -m neurde.runtime.slurm.chain repeat 5 \
     --machine perlmutter --nodes 1 --time 12:00:00 --qos regular \
     -- \
-    app=train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+    app=train 'data=[acoustic/mvp]' model=learned_closure_mlp_f task=train_solver \
         hydra.run.dir=outputs/acoustic/mvp/train_solver/my_long_run
 ```
 
@@ -444,8 +447,8 @@ Manual single-step chaining still works with `DEP_JOB_ID=<prev>` or `--dependenc
 `neurde.apps.check` validates the dataset paths, the grid consistency and common config mistakes before you burn queue hours:
 
 ```bash
-python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
-python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component task.population=G
+python -m neurde.apps.check 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.check 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_component task.population=G
 ```
 
 Add `check_yes=true` for batch and CI runs. It skips the interactive prompts, and hard errors still fail.
@@ -456,19 +459,19 @@ You train the components separately. Neurde composes them at solver train time:
 
 ```bash
 # Distribution F then G (each model learns one closure: learned_closure_mlp_f learns F, learned_closure_mlp_g learns G)
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_f task=train_component task.population=F
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component task.population=G
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_f task=train_component task.population=F
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_component task.population=G
 
 # Optional: equilibrium snapshot plots during learned closure pretrain (off by default)
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component task.population=G \
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_component task.population=G \
     plots=learned_closure_pretrain
 
 # Collision (if case uses learned collision)
-python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq task=train_component task.target=collision \
+python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' model=entropic_deq_fneq task=train_component task.target=collision \
     plots=collision_pretrain
 
 # Full solver — starts from the pretrained components that weights.* names
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver \
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver \
     weights.G=outputs/flow_around_objects/cylinder/train_component/<job>
 
 # Evaluate solver or collision after training
@@ -511,11 +514,13 @@ python -m neurde.apps.simulate case=testing/minimal_weakly_optimal \
     ++case.discretization.temporal.grid=5 launch.device=cpu
 ```
 
-**Local debug train:**
+**Local debug train** (on a short simulated dataset):
 
 ```bash
-python -m neurde.apps.train case=testing/minimal model=learned_closure_mlp_f task=train_solver \
-    launch=local_cuda case.discretization.temporal.grid=40
+python -m neurde.apps.simulate case=testing/minimal \
+    case.discretization.temporal.grid=40 launch=local_cuda
+python -m neurde.apps.train 'data=[testing/minimal]' model=learned_closure_mlp_f task=train_solver \
+    launch=local_cuda
 ```
 
 **SLURM simulate + fixed run dir for sim checkpoint chaining:**

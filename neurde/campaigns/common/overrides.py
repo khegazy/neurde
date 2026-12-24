@@ -10,7 +10,7 @@ Hydra imports of the launchers.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 
 import yaml
@@ -49,6 +49,33 @@ def render_override(key: str, value: object) -> str:
         The override text.
     """
     return f"{key}={_flow_scalar(value)}"
+
+
+def name_datasets_of_training(overrides: Sequence[str]) -> list[str]:
+    """
+    Spell the case of a training trial as the dataset it reads (``data=[...]``).
+
+    A campaign names each problem by its case. A training run takes no ``case=``, except
+    a synthetic stream, which has no dataset.
+
+    Args:
+        overrides: The overrides of one trial.
+
+    Returns:
+        The overrides, with ``case=X`` as ``data=[X]`` for a training task.
+    """
+    trains = any(item.lstrip("+").startswith("task=train") for item in overrides)
+    if not trains or any("synthetic" in item for item in overrides):
+        return list(overrides)
+    # A point that names its datasets exactly keeps them.
+    named = any(item.lstrip("+").startswith("data=") for item in overrides)
+    spelled = []
+    for item in overrides:
+        if not item.lstrip("+").startswith("case="):
+            spelled.append(item)
+        elif not named:
+            spelled.append(f"data=[{item.partition('=')[2]}]")
+    return spelled
 
 
 def params_to_overrides(

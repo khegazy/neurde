@@ -44,7 +44,7 @@ tracker:
 Hydra overrides:
 
 ```bash
-python -m neurde.apps.train case=… model=<model> task=train_solver \
+python -m neurde.apps.train 'data=[…]' model=<model> task=train_solver \
   launch.tracker.enabled=true \
   launch.tracker.backend=wandb \
   launch.tracker.project=neurde \

@@ -137,7 +137,6 @@ def trainer_for(
             "io.save_results=true",
             "launch.num_data_workers=0",
             f"task.train.dataset.batch_size={batch_size}",
-            *([f"data=[{','.join((case, *mixed_with))}]"] if mixed_with else []),
             *case_overrides,
             *_task_overrides(task, pred_length),
             *(
@@ -148,6 +147,7 @@ def trainer_for(
             *(o for o in overrides if not o.startswith("case.")),
         ],
         task=task,
+        data=(case, *mixed_with) if mixed_with else (),
     )
     ctx = build_train_context(run_cfg)
     logger: NeurdeProcessLog | LoggerClass | None = None

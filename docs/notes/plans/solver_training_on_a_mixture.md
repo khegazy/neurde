@@ -66,8 +66,10 @@ collision is refused. Not covered: rollout accuracy, several GPUs, the flop esti
 
 **Phase 3: the cylinder.** Add it to the mixture. It brings a second grid size, another boundary set and an obstacle.
 
-**Later, and separate.** Read each case from the `config.yaml` of its dataset, so that a training config lists data
-and states no case. Then train across several ranks.
+**Training from datasets. Built.** Every training task takes `data=[…]` and no `case=`, and reads each case from
+the `config.yaml` of its dataset (`neurde/runtime/hydra/recorded_case.py`). `eval` still takes `case=`.
+
+**Later, and separate.** Train across several ranks.
 
 ## Out of scope for the first version
 

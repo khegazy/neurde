@@ -5,7 +5,7 @@ Check a composed run before submission: obstacles, dataset paths and config.
 
 Run it locally before ``sbatch``, because it can ask a question at the terminal::
 
-    python -m neurde.apps.check case=acoustic/mvp model=learned_closure_mlp_f task=train_solver
+    python -m neurde.apps.check 'data=[acoustic/mvp]' model=learned_closure_mlp_f task=train_solver
     python -m neurde.apps.check case=flow_around_objects/cylinder task=simulate \
         check_yes=true
 

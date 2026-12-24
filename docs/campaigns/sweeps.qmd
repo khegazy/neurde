@@ -107,7 +107,7 @@ parameters:
 | Field | Role |
 | ----- | ---- |
 | `name` | Sweep label in the output paths and the SLURM job names |
-| `case` | Hydra case (`<group>/<case>`). The template can hold `null`, and the CLI sets the case |
+| `case` | Hydra case (`<group>/<case>`). The template can hold `null`, and the CLI sets the case. A training task gets it as `data=[<case>]`, so the case must be simulated |
 | `task` | Hydra task (`train_component`, `train_solver`, `train_surrogate`, …, or `simulate`) |
 | `launch` | Launch preset from `configs/launch/` (`local`, `local_cuda`, `perlmutter_regular`, …) |
 | `parameters` | Search space — keys are **Hydra override paths** |

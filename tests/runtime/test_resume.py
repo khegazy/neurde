@@ -27,11 +27,11 @@ from neurde.runtime.resume import (
     load_resolved_config,
     store_resolved_config,
 )
-from tests.support.cases import compose_case, compose_resumed, train_task
+from tests.support.cases import compose_case, compose_resumed, train_task, training_data
 
 CYLINDER = "flow_around_objects/cylinder"
 _CYLINDER_LEARNED_CLOSURE = [
-    f"case={CYLINDER}",
+    *training_data(CYLINDER),
     "task=train_closure",
     "model=learned_closure_mlp_g",
     "task.population=G",

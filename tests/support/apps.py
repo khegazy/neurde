@@ -58,7 +58,12 @@ def launch_app(
             sys.executable,
             "-m",
             f"neurde.apps.{app}",
-            f"case={case}",
+            (
+                f"data=[{case}]"
+                if any(o.lstrip("+").startswith("task=train") for o in overrides)
+                and not any("synthetic" in o for o in overrides)
+                else f"case={case}"
+            ),
             "launch.device=cpu",
             f"launch.compile={str(compile).lower()}",
             "launch.tracker.enabled=false",

@@ -217,6 +217,18 @@ def width_parabola_curve() -> IsoflopCurve:
     return IsoflopCurve(budget_label="b1e14", flop_budget=1e14, points=points)
 
 
+def _with_records(overrides: Sequence[str]) -> list[str]:
+    """*overrides* with the dataset that their ``data=[...]`` names recorded."""
+    from tests.support.cases import training_data
+
+    items = list(overrides)
+    for item in overrides:
+        if item.startswith("data=["):
+            items.remove(item)
+            items[:0] = training_data(item[len("data=[") : -1], items)
+    return items
+
+
 def production_like_argv(
     point: ScalePoint, *, resume_from: str | None = None
 ) -> list[str]:
@@ -244,7 +256,7 @@ def production_like_argv(
     )
     if resume_from is not None:
         overrides.append(f"paths.resume_from={resume_from}")
-    argv = ["neurde.apps.train", *overrides]
+    argv = ["neurde.apps.train", *_with_records(overrides)]
     normalize_case_cli_overrides(argv)
     return argv
 
@@ -260,5 +272,6 @@ def write_resume_run_dir(root: Path, overrides: Sequence[str]) -> Path:
     from neurde.runtime.hydra.compose import compose_run_config
     from neurde.runtime.resume import store_resolved_config
 
-    store_resolved_config(root, to_plain_value(compose_run_config(list(overrides))))
+    items = _with_records(overrides)
+    store_resolved_config(root, to_plain_value(compose_run_config(items)))
     return root

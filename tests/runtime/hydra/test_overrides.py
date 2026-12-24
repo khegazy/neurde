@@ -10,6 +10,7 @@ from neurde.runtime.hydra.compose import compose_cfg
 from neurde.runtime.hydra.overrides import rewrite_overrides
 from omegaconf import OmegaConf
 from tests.support import strategies as st_k
+from tests.support.cases import training_data
 
 _BASE = ["case=testing/minimal", "task=train_solver", "launch=local"]
 
@@ -107,8 +108,9 @@ def test_rewriting_what_is_already_rewritten_moves_nothing(
 def test_an_override_composes_the_same_when_typed_with_its_prefix(
     overrides: list[str],
 ) -> None:
-    typed = compose_cfg([*_BASE, *overrides])
-    prefixed = compose_cfg([*_BASE, *(f"++{item}" for item in overrides)])
+    base = [*training_data("testing/minimal"), *_BASE[1:]]
+    typed = compose_cfg([*base, *overrides])
+    prefixed = compose_cfg([*base, *(f"++{item}" for item in overrides)])
     assert OmegaConf.to_container(typed, resolve=True) == OmegaConf.to_container(
         prefixed, resolve=True
     )

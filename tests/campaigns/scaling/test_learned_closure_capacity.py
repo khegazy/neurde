@@ -42,7 +42,7 @@ def test_scale_point_hydra_overrides():
     overrides = nc.hydra_overrides_for_point(
         point, run_dir="outputs/scaling/cylinder_learned_closure_G/w64"
     )
-    assert "case=flow_around_objects/cylinder" in overrides
+    assert "data=[flow_around_objects/cylinder]" in overrides
     assert "task=train_component" in overrides
     assert "task.population=G" in overrides
     assert "optimizer.lr=0.001" in overrides

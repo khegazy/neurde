@@ -34,6 +34,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 import yaml
 from neurde.campaigns.common.launchers import TrialRunner
@@ -41,9 +42,14 @@ from neurde.campaigns.grid.manifest import GridManifest
 from neurde.campaigns.grid.plan import plan_pipeline
 from neurde.campaigns.grid.schema import PipelineConfig, load_pipeline
 from neurde.config.project import Project
-from neurde.runtime.hydra.compose import compose_hydra, finalize_composed_cfg
+from neurde.runtime.hydra.compose import (
+    compose_hydra,
+    finalize_composed_cfg,
+    fold_case_blocks,
+)
 from neurde.runtime.hydra.paths import ensure_hydra_env
-from omegaconf import OmegaConf, open_dict
+from neurde.runtime.hydra.recorded_case import NO_CASE_FILE, planned_datasets
+from omegaconf import DictConfig, OmegaConf, open_dict
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPERIMENTS = ROOT / "experiments"
@@ -93,9 +99,10 @@ NOTES: dict[str, str] = {
         "diagnostics of the run), then what the experiment sets on top."
     ),
     "model": "models/<name>.yaml: the learned closures and collision the run trains.",
-    "case": (
-        "simulations/<group>/<case>.yaml with the presets its defaults list selects "
-        "(physics, collision, lattice, boundary conditions, forecast, sampling)."
+    "data": (
+        "The datasets the run reads, as <group>/<case>. Each records the case that "
+        "simulated it (config.yaml), and the run takes physics, lattice, boundary "
+        "conditions and grid from there."
     ),
     "domain_decomposition": "configs/domain_decomposition/: how ranks split the grid (off).",
     "distributed": "configs/distributed/: the process group (a single process).",
@@ -141,7 +148,7 @@ LOSS_NOTE = (
 )
 
 HYDRA_NOTE = (
-    "Where Hydra writes the run: outputs/<group>/<case>/<task>/job_<stamp>, the same as "
+    "Where Hydra writes the run: outputs/<first dataset>/<task>/job_<stamp>, as under "
     "configs/config.yaml."
 )
 
@@ -167,7 +174,9 @@ def comment(text: str, *, first: str = "", rest: str = "") -> list[str]:
 
 
 @cache
-def planned(experiment: str) -> tuple[PipelineConfig, dict[str, GridManifest]]:
+def planned(
+    experiment: str,
+) -> tuple[PipelineConfig, dict[str, GridManifest], dict[str, dict[str, Any]]]:
     """
     Load the pipeline of an experiment and plan its points.
 
@@ -175,10 +184,12 @@ def planned(experiment: str) -> tuple[PipelineConfig, dict[str, GridManifest]]:
         experiment: The paper directory under ``experiments/``.
 
     Returns:
-        The pipeline config and the grid manifest of each stage, by stage name.
+        The pipeline config, the grid manifest of each stage by stage name, and the
+        records of the datasets that the pipeline writes.
     """
     pipeline = load_pipeline(EXPERIMENTS / experiment / "pipeline.yaml")
-    return pipeline, plan_pipeline(pipeline)
+    written: dict[str, dict[str, Any]] = {}
+    return pipeline, plan_pipeline(pipeline, written=written), written
 
 
 def point_overrides(experiment: str) -> list[str]:
@@ -198,7 +209,7 @@ def point_overrides(experiment: str) -> list[str]:
             stage.
     """
     run = RUNS[experiment]
-    pipeline, manifests = planned(experiment)
+    pipeline, manifests, _ = planned(experiment)
     stage = next(item for item in pipeline.stages if item.name == run.stage)
     points = [
         point
@@ -215,6 +226,28 @@ def point_overrides(experiment: str) -> list[str]:
         dict(point.params), trial_id=point.id
     )
     return [item for item in overrides if not item.startswith("paths.run_dir=")]
+
+
+def drop_case_block(cfg: DictConfig) -> None:
+    """
+    Take the ``case`` block out of a composed training run.
+
+    The run reads its case from its datasets. What compose still holds under ``case``
+    is bookkeeping (the outputs' group and id) and the root blocks that an override
+    wrote there.
+
+    Args:
+        cfg: The composed root config, which the function updates in place.
+
+    Raises:
+        ValueError: If the run changes the recorded case, which the file cannot hold.
+    """
+    fold_case_blocks(cfg)
+    with open_dict(cfg):
+        case = cfg.pop("case")
+    changes = sorted(set(case) - {"group", "id"} - {NO_CASE_FILE})
+    if changes or case.get(NO_CASE_FILE):
+        raise ValueError(f"a flat run cannot change its recorded case: {changes}")
 
 
 def flat_run(experiment: str) -> str:
@@ -241,12 +274,15 @@ def flat_run(experiment: str) -> str:
     # The recipe lists a loss term for every physics, each with the facts it applies
     # under; the file keeps the ones that apply to this run, as the app does.
     applied = OmegaConf.create(OmegaConf.to_container(raw))
-    finalize_composed_cfg(applied)
+    assert isinstance(applied, DictConfig)
+    with planned_datasets(planned(experiment)[2]):
+        finalize_composed_cfg(applied)
     with open_dict(raw):
         raw.task.train.loss = applied.task.train.loss
+        drop_case_block(raw)
     run_dir = yaml.safe_load((Project.current().configs / "config.yaml").read_text())[
         "hydra"
-    ]["run"]["dir"]
+    ]["run"]["dir"].replace("${case.group}/${case.id}", "${data.0}")
 
     chosen = ", ".join(f"{key}={value}" for key, value in run.point.items())
     lines = [

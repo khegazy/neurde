@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from neurde.campaigns.common.overrides import render_override
+from neurde.campaigns.common.overrides import name_datasets_of_training, render_override
 from neurde.campaigns.scaling.capacity import DeqCapacity, PointCapacity
 from neurde.campaigns.scaling.families.base import ScalingFamily
 from neurde.campaigns.scaling.learned_closure_capacity import (
@@ -275,7 +275,7 @@ class EntropicDEQFamily(ScalingFamily[DeqScalePoint]):
             overrides.extend(extra)
         overrides.append(render_override("optimizer.lr", point.learning_rate))
         overrides.append(render_override("optimizer.adamw_lr", point.learning_rate))
-        return overrides
+        return name_datasets_of_training(overrides)
 
     def estimate_flops(self, point: DeqScalePoint, campaign: CampaignSpec) -> FlopPlan:
         """

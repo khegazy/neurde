@@ -122,7 +122,9 @@ def apply_simulation_paths(run_cfg: NeurdeRunConfig) -> NeurdeRunConfig:
     Returns:
         The filed copy.
     """
-    subdir = simulation_subdir_from_run(run_cfg)
+    # A run that names its datasets was given the directory it reads.
+    given = run_cfg.case.simulation_subdir if run_cfg.data else None
+    subdir = given or simulation_subdir_from_run(run_cfg)
     run_cfg = run_cfg.model_copy(deep=True)
     run_cfg.case.simulation_subdir = subdir
     dataset = rollout_dataset(run_cfg.task)

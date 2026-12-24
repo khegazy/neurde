@@ -85,6 +85,11 @@ report: [stop_reason, accepted_steps, wall_time_s]
 | `run_root` | Output root (default `outputs/grids`) |
 | `report` | Keys of each point's `metrics` shown beside its parameters |
 
+A training point names its `case` like any other, and the campaign passes it on as `data=[<case>]`. A point
+that must read one of several datasets of a case states `data` itself. In a pipeline, the plan checks a
+training point against what an earlier stage will record, so the dataset need not exist yet. One pipeline
+cannot write two datasets of a case that a later stage trains on.
+
 A key is a Hydra override path, so group swaps work (`collision@case.collision` with
 `[bgk, regularized]`). An override that adds a key takes the `++` prefix in the key
 (`++case.x.y`). A key must appear in only one factor. There are three kinds of factor:

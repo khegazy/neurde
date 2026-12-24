@@ -20,9 +20,9 @@ symmetries (the target moved with it) gives more data of the same dynamics. It a
 equivariance that the architecture does not have.
 
 ```bash
-python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq \
+python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' model=entropic_deq_fneq \
   task=train_component task.target=collision augmentation=geometric
-python -m neurde.apps.train case=... model=<model> task=train_solver augmentation=geometric augmentation.permute=false
+python -m neurde.apps.train 'data=[...]' model=<model> task=train_solver augmentation=geometric augmentation.permute=false
 ```
 
 Compose promotes `augmentation=geometric` (`configs/augmentation/geometric.yaml`) into

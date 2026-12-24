@@ -39,11 +39,16 @@ from neurde.config.task_models import (
     TrainTaskConfig,
 )
 from neurde.initialization.loader import InitializeFn, load_initialize
+from neurde.io.dataset.index import CONFIG_FILENAME
+from neurde.io.dataset.layout import full_tier_rollout_path
+from neurde.io.dataset.manifest import FULL_TIER, publish_slot, simulation_complete
+from neurde.io.dataset.paths import simulation_dir
 from neurde.physics_schemes.base.physics import BasePhysics
 from neurde.physics_schemes.registry import PHYSICS_REGISTRY
 from neurde.runtime.hydra.compose import compose_cfg, compose_run_config
 from neurde.runtime.hydra.optimal_grid import MARKER_KEY
-from omegaconf import DictConfig
+from neurde.runtime.hydra.simulate_save_config import simulate_save_config
+from omegaconf import DictConfig, OmegaConf
 from tests.support.assertions import present
 from tests.support.units import all_scale_factors
 
@@ -101,6 +106,67 @@ CPU_OVERRIDES = (
 """What every test compose adds: deterministic, single process, nothing written."""
 
 
+def training_data(
+    case: str, overrides: Sequence[str] = (), *, data: Sequence[str] = ()
+) -> list[str]:
+    """
+    The overrides by which a training run reads *case*, or the datasets of *data*.
+
+    Each dataset that does not exist is recorded without a simulation, under the
+    ``paths.data_root`` of *overrides* or else under a root of the process.
+    """
+    data = data or (case,)
+    root = _data_root(overrides)
+    extra: list[str] = []
+    if root is None:
+        root = _record_root()
+        extra = [f"paths.data_root={root}"]
+    for name in data:
+        _ensure_record(name, overrides, root)
+    return [f"data=[{','.join(data)}]", *extra]
+
+
+def _data_root(overrides: Sequence[str]) -> Path | None:
+    """The ``paths.data_root`` that *overrides* set, if they set one."""
+    for item in reversed(overrides):
+        key, _, value = item.lstrip("+").partition("=")
+        if key == "paths.data_root":
+            return Path(value)
+    return None
+
+
+@cache
+def _record_root() -> Path:
+    """A data root of records, one per process, removed on exit."""
+    root = Path(tempfile.mkdtemp(prefix="neurde-records-"))
+    atexit.register(shutil.rmtree, root, ignore_errors=True)
+    return root
+
+
+def _ensure_record(name: str, overrides: Sequence[str], root: Path) -> None:
+    """
+    Record the case *name* under *root* as a finished simulation, without running one.
+
+    Composing a training run reads the record and the manifest, not the rollout. A
+    dataset that a test wrote is left as it is.
+    """
+    head, _, last = name.rpartition("/")
+    if len(last) == 8 and "/" in head:
+        return
+    if any(map(simulation_complete, (root / name).glob("*"))):
+        return
+    case_overrides = [o for o in overrides if o.startswith(("case.", "precision."))]
+    run_cfg = compose_case(name, [f"paths.data_root={root}", *case_overrides])
+    directory = simulation_dir(run_cfg)
+    directory.mkdir(parents=True, exist_ok=True)
+    record = simulate_save_config(run_cfg)
+    OmegaConf.save(OmegaConf.create(record), directory / CONFIG_FILENAME)
+    rollout = full_tier_rollout_path(directory)
+    rollout.parent.mkdir(parents=True, exist_ok=True)
+    rollout.touch()
+    publish_slot(directory, FULL_TIER)
+
+
 @cache
 def _default_model(case: str, task: str) -> str:
     """A model of the kind *task* trains that fits *case*'s physics."""
@@ -145,16 +211,34 @@ def _with_model(case: str, task: str, overrides: Sequence[str]) -> list[str]:
 
 
 def compose_case(
-    case: str, overrides: Sequence[str] = (), *, task: str = "simulate"
+    case: str,
+    overrides: Sequence[str] = (),
+    *,
+    task: str = "simulate",
+    data: Sequence[str] = (),
 ) -> NeurdeRunConfig:
     """
     Compose *case* for *task* as a deterministic single-process CPU run.
 
-    A training task that names no model gets the default one of its physics.
+    A training task that names no model gets the default one of its physics. With *data*,
+    the run names those datasets (``data=[...]``) and no case file: *case* then only
+    picks the default model and grid.
     """
+    chosen = next(
+        (o.partition("=")[2] for o in overrides if o.startswith("task=")), task
+    )
+    if chosen.startswith("train") and not any("synthetic" in o for o in overrides):
+        return compose_run_config(
+            [
+                *training_data(case, overrides, data=data),
+                f"task={task}",
+                *CPU_OVERRIDES,
+                *_with_model(case, task, overrides),
+            ]
+        )
     return compose_run_config(
         [
-            f"case={case}",
+            f"data=[{','.join(data)}]" if data else f"case={case}",
             f"task={task}",
             *CPU_OVERRIDES,
             *_derived_grid_override(case),
@@ -221,9 +305,12 @@ def compose_case_cfg(
     For a test that compares what compose leaves in the plain config (a group's block on
     the case, the marker keys) with the typed run built from it.
     """
+    problem = (
+        training_data(case, overrides) if task.startswith("train") else [f"case={case}"]
+    )
     return compose_cfg(
         [
-            f"case={case}",
+            *problem,
             f"task={task}",
             *CPU_OVERRIDES,
             *_derived_grid_override(case),
@@ -528,7 +615,11 @@ def compose_resumed(
     from neurde.apps._launch import build_run_config
 
     cfg = compose_cfg(
-        [f"case={case}", f"task={task}", *_with_model(case, task, overrides)]
+        [
+            *training_data(case, overrides),
+            f"task={task}",
+            *_with_model(case, task, overrides),
+        ]
     )
     return build_run_config(cfg, apply_resume=True)
 

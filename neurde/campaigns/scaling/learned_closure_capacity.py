@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from neurde.campaigns.common.overrides import render_override
+from neurde.campaigns.common.overrides import name_datasets_of_training, render_override
 
 if TYPE_CHECKING:
     from neurde.campaigns.scaling.campaign_schema import CampaignSpec
@@ -499,7 +499,7 @@ def hydra_overrides_for_point(
     # After extras: width-scaled LRs override any fixed adamw_lr / lr pins.
     overrides.append(render_override("optimizer.lr", point.learning_rate))
     overrides.append(render_override("optimizer.adamw_lr", point.learning_rate))
-    return overrides
+    return name_datasets_of_training(overrides)
 
 
 def scale_point_from_manifest_entry(

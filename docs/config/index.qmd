@@ -20,14 +20,16 @@ author:
 
 ## Quick start
 
-All entry points live in `neurde/apps/`. Run one as `python -m neurde.apps.<app> case=<group>/<case> [overrides...]`.
+All entry points live in `neurde/apps/`. Run one as `python -m neurde.apps.<app> [overrides...]`. An app that
+makes or scores a rollout takes `case=<group>/<case>`. A training task takes the datasets it reads instead
+([Training from datasets](#training-from-datasets)).
 
 ```bash
 # Generate simulation data (defaults to task=simulate)
 python -m neurde.apps.simulate case=acoustic/mvp
 
-# Train a model (task is required for train)
-python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq \
+# Train a model on a simulated dataset (task is required for train)
+python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' model=entropic_deq_fneq \
     task=train_solver
 
 # Evaluate a trained solver (an eval names the weights it scores)
@@ -39,11 +41,27 @@ python -m neurde.apps.coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
     task=coarse_grain task.targets_spatial=[64,64]
 
 # Pre-flight sanity check before submitting to SLURM
-python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.check 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
 python -m neurde.apps.check ... check_yes=true   # non-interactive
 ```
 
-The `case=` argument is always `<group>/<case>`, as in `acoustic/mvp`, `doubly_periodic/shear_layer` and `sod/default`. Physics YAMLs live under `simulations/<group>/`.
+The `case=` argument is `<group>/<case>`, as in `acoustic/mvp`, `doubly_periodic/shear_layer` and `sod/default`. Physics YAMLs live under `simulations/<group>/`.
+
+### Training from datasets {#training-from-datasets}
+
+A training task (`train_component`, `train_solver`, `train_surrogate`), and a `check` of one, takes
+`data=[<entry>, ...]` and no `case=`. Each entry names a simulated dataset under `paths.data_root`, and the
+run reads the case that the dataset recorded (`config.yaml`): physics, lattice, collision, boundary
+conditions and grid. The case files under `simulations/` are not read again, so training cannot drift from
+the data. Simulate first.
+
+- An entry is `<group>/<case>` when that case holds one complete dataset, else
+  `<group>/<case>/<identity key>`.
+- One entry and several work the same way ([several cases](training.qmd#mixed-pretraining)). The first
+  entry names the output directory.
+- A `case.<key>=<value>` override, a preset (`collision@case.collision=...`) or a deletion (`~case.<key>`)
+  goes on top of the record.
+- A [synthetic pretraining run](../tutorials/random-pretraining.qmd) has no dataset, so it takes `case=`.
 
 Some apps set a default task, so you can omit it. `train` and `check` always require an explicit `task=`.
 
@@ -63,7 +81,7 @@ Machine-specific bash wrappers live in `slurm_scripts/`. A wrapper forwards ever
 
 ```bash
 bash slurm_scripts/submit_perlmutter.sh train --nodes 1 --time 12:00:00 --qos regular -- \
-    case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq task=train_solver
+    'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=entropic_deq task=train_solver
 bash slurm_scripts/submit_perlmutter.sh simulate --nodes 1 --time 06:00:00 --qos regular -- \
     case=taylor_green_vortex/Re-50k_Ma-1en1
 ```
@@ -291,7 +309,7 @@ A task is `configs/task/<task>.yaml`, which holds its `name` and options. The tr
 For a closure, you must also pass the population to train, either explicitly or implicitly:
 
 ```bash
-python -m neurde.apps.train case=mhd/orszag_tang_vortex model=learned_closure_mlp_mhd task=train_component task.population=F
+python -m neurde.apps.train 'data=[mhd/orszag_tang_vortex]' model=learned_closure_mlp_mhd task=train_component task.population=F
 ```
 
 If you omit `task.population`, compose infers it from the single key in `model.equilibrium_closure`. Compose raises an error if the model has multiple keys.
@@ -394,14 +412,14 @@ A model file is mostly a `defaults:` list that picks architecture fragments from
 - **A task that deploys** (`train_component`, `train_solver`, `eval` of a trained model, `train_surrogate`) lays the model over the case per population. A model that learns only `G` keeps the numeric `F` of the case. A model with no `collision` keeps the collision of the case, and a model that states one replaces it whole. A learned closure that states no `reference_equilibrium` takes the block of the numeric closure, with its settings.
 - **A task that trains** needs something to train. `train_component` with `target=closure` needs a closure (compose infers `task.population` from the single key of `model.equilibrium_closure`), with `target=collision` it needs a `model.collision`, and `train_solver` needs either. Compose refuses the run otherwise. Compose also refuses a model that learns a population that its physics does not advect.
 - **A learned collision** (`model.collision` with `type: learned`, `models/corbetta.yaml`) replaces the collision of the case for the unsigned scalar populations that its `populations` name (`F`, `G`). The replacement is the symmetric, conserving MLP [@Corbetta2023]. The case's numeric collision relaxes the other populations, and is not built when the learned collision names every population. `train_solver` trains the learned collision through the rollout. The network reads neither the relaxation time nor the scale of a collision. Compose therefore refuses what acts through them: a learned `F` beside a population left to a case collision with a method (name every population in `model.collision.populations`, or take `collision@case.collision=bgk/bgk`), a forcing term, `case.subgrid.eddy`, `effective` or `shock`. The learned collision is one component, with one network for each population it names: its weights are `weights.collision` and `checkpoints/collision/`, as for every learned collision.
-- The case and the model are two choices, so the same model can run on any case whose physics it fits: `python -m neurde.apps.train case=<case> model=learned_closure_mlp_g task=train_component`. Tune a model with the usual overrides (`model.equilibrium_closure.G.method.coeff_layers=[...]`).
+- The case and the model are two choices, so the same model can run on any case whose physics it fits: `python -m neurde.apps.train 'data=[<group>/<case>]' model=learned_closure_mlp_g task=train_component`. Tune a model with the usual overrides (`model.equilibrium_closure.G.method.coeff_layers=[...]`).
 
 Presets for the fragments live under `configs/equilibrium_closure/learned/` and `configs/collision/entropic/learned/` (`entropy_root_deq`, `mlp`, `mlp_departure`, …). The numeric closures have no presets: a case names their `type`. The numeric collisions of a case live under `configs/collision/` by type and method (`bgk/bgk`, `mrt/regularized`, `entropic/numeric/piecewise`, `kbc/numeric/closed_form`, …).
 
 Example (the Taylor-Green vortex at high Reynolds number, with reference data from a numeric collision, training a learned DEQ):
 
 ```bash
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq task=train_component task.target=collision
+python -m neurde.apps.train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=entropic_deq task=train_component task.target=collision
 ```
 
 ## The solver block {#the-solver-block}
@@ -501,7 +519,7 @@ Multi-run studies (hyperparameter sweeps, isoflop scaling campaigns) live outsid
 Before you submit to SLURM, run `neurde.apps.check` to verify the dataset paths and the config:
 
 ```bash
-python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.check 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
 python -m neurde.apps.check ... check_yes=true   # non-interactive (errors still exit 1)
 ```
 
@@ -521,7 +539,7 @@ python -m neurde.apps.coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
 # SLURM: --single-rank 1; see config-run.qmd#coarse-graining
 
 # 3. Train the solver on the coarse tier
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq \
+python -m neurde.apps.train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=entropic_deq \
     task=train_solver data_tier=64
 
 # 4. Evaluate (names the weights that it scores)
@@ -546,18 +564,18 @@ python -m neurde.apps.simulate case=acoustic/mvp \
     case.discretization.temporal.grid=200
 
 # Swap optimizer and learning rate
-python -m neurde.apps.train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+python -m neurde.apps.train 'data=[acoustic/mvp]' model=learned_closure_mlp_f task=train_solver \
     optimizer=lion optimizer.lr=2e-4
 
 # Use a different scheduler with overrides
-python -m neurde.apps.train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+python -m neurde.apps.train 'data=[acoustic/mvp]' model=learned_closure_mlp_f task=train_solver \
     scheduler=cosine_annealing scheduler.T_max=50 scheduler.eta_min=1e-6
 
 # Disable tracking for a quick local run
-python -m neurde.apps.train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+python -m neurde.apps.train 'data=[acoustic/mvp]' model=learned_closure_mlp_f task=train_solver \
     launch=local_cuda
 
 # Resume from a previous run
-python -m neurde.apps.train case=acoustic/mvp model=learned_closure_mlp_f task=train_solver \
+python -m neurde.apps.train 'data=[acoustic/mvp]' model=learned_closure_mlp_f task=train_solver \
     paths.resume_from=outputs/acoustic/mvp/train_solver/job_250628_143052_992351
 ```

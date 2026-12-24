@@ -23,8 +23,9 @@ natively. The rules are about where a key lives:
   ``train_closure``, ``train_collision``, ``eval_solver`` or ``eval_collision``.
 * ``recipe=smoke`` is the recipe of the task being run
   (``task/train_solver@task.train``).
-* ``data=[a,b]`` lists the cases a run trains on. Without a ``case=``, the first is the
-  run's case.
+* ``data=[a,b]`` lists the datasets a run trains on. Without a ``case=``, no case file
+  is composed: a training run reads the case that each dataset records
+  (``recorded_case.py``).
 * Hydra spells a group choice for a case-owned group ``group@case.key=choice``. So
   ``boundary_conditions=open_ends`` is
   ``boundary_conditions@case.boundary_conditions=open_ends``. The spelling is
@@ -48,6 +49,7 @@ from functools import cache
 import yaml
 
 from neurde.config.project import Project
+from neurde.runtime.hydra.recorded_case import NO_CASE_FILE, case_of_entry
 
 CASE_OWNED_GROUPS = {
     "physics": "physics",
@@ -151,6 +153,36 @@ def _case_selected_groups(project: Project, case: str) -> frozenset[str]:
     )
 
 
+def _without_case_file(items: Sequence[str]) -> tuple[list[str], list[str]]:
+    """
+    Respell the overrides of the case for a run that composes no case file.
+
+    A preset is added, since there is no default to override, and the last choice of a
+    group wins and replaces the recorded block. A deletion waits for the record, which
+    holds what it deletes.
+
+    Args:
+        items: The overrides.
+
+    Returns:
+        The overrides to hand to Hydra, and what to take out of the record: ``-<path>``
+        for a deletion and ``+<block>`` for a block that a preset replaces.
+    """
+    rest: list[str] = []
+    removed: list[str] = []
+    presets: dict[str, str] = {}
+    for item in items:
+        key, _, value = item.lstrip("+~").partition("=")
+        if item.startswith("~case."):
+            removed.append("-" + key.removeprefix("case."))
+        elif "@case." in key and not item.startswith("~"):
+            presets[key] = value
+        else:
+            rest.append(item)
+    replaced = [f"+{key.partition('@case.')[2]}" for key in presets]
+    return [*(f"+{k}={v}" for k, v in presets.items()), *rest], [*replaced, *removed]
+
+
 def rewrite_overrides(overrides: Sequence[str] | None) -> list[str]:
     """
     Rewrite overrides into the form that Hydra composes natively.
@@ -170,9 +202,29 @@ def rewrite_overrides(overrides: Sequence[str] | None) -> list[str]:
     listed = next(
         (item for item in items if item.startswith(("data=[", "++data=["))), None
     )
-    if listed and not any(item.lstrip("+").startswith("case=") for item in items):
+    # A run of a config file of its own (``--config-name``) composes no case file.
+    flat = any(
+        item.startswith(("--config-name", "--config-dir", "-cn", "-cd"))
+        for item in items
+    )
+    if (
+        listed
+        and not flat
+        and not any(
+            item == "~case" or item.lstrip("+").startswith("case=") for item in items
+        )
+    ):
         first = listed.partition("[")[2].rstrip("]").split(",")[0].strip()
-        items.insert(0, f"case={first}")
+        # No case file: the record of the datasets is the case. The group and id name
+        # the output directory.
+        group, _, case_id = case_of_entry(first).rpartition("/")
+        items[:0] = [
+            "~case",
+            f"case.group={group}",
+            f"case.id={case_id}",
+        ]
+        rest, changes = _without_case_file(items[3:])
+        items[3:] = [f"case.{NO_CASE_FILE}=[{','.join(changes)}]", *rest]
     case = next(
         (
             value

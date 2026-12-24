@@ -189,8 +189,15 @@ def test_a_collision_task_composes_when_the_dataset_loads_what_the_model_reads(
     ],
 )
 def test_a_cli_override_reaches_the_typed_field_that_reads_it(
-    task: str, overrides: list[str], read: Reader, expected: object
+    task: str,
+    overrides: list[str],
+    read: Reader,
+    expected: object,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # A relative data root is made where the test runs.
+    monkeypatch.chdir(tmp_path)
     run_cfg = compose_case("testing/minimal", overrides, task=task)
     assert read(run_cfg) == expected
 

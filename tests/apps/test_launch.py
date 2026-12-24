@@ -32,7 +32,7 @@ from neurde.runtime.hydra.compose import compose_run_config
 from neurde.runtime.launch import announce_run_config
 from neurde.runtime.resume import ResumeConfigMismatchError
 from tests.support.campaigns import production_like_argv, write_resume_run_dir
-from tests.support.cases import build_run_config_from_argv
+from tests.support.cases import build_run_config_from_argv, training_data
 from tests.support.externals import fake_wandb
 
 APP = "neurde.apps.simulate"
@@ -181,7 +181,7 @@ def test_case_cli_overrides_are_normalized_in_place(
     ("argv", "default_task", "needs"),
     [
         pytest.param(
-            ["neurde.apps.train", "--help"], None, "`case=` and `task=`", id="train"
+            ["neurde.apps.train", "--help"], None, "`data=` and `task=`", id="train"
         ),
         pytest.param(
             ["neurde.apps.train", CASE, "-h"], None, "`task=`", id="train, case"
@@ -252,7 +252,7 @@ def test_the_resolved_run_config_is_stored_and_its_place_is_logged(
 ) -> None:
     run_cfg = compose_run_config(
         [
-            "case=flow_around_objects/cylinder",
+            *training_data("flow_around_objects/cylinder"),
             "task=train_closure",
             "model=learned_closure_mlp_g",
             f"paths.run_dir={tmp_path / 'run'}",
@@ -314,7 +314,7 @@ def test_a_tracker_is_started_with_the_configured_tags_once(
     spy = fake_wandb(monkeypatch)
     run_cfg = compose_run_config(
         [
-            "case=flow_around_objects/cylinder",
+            *training_data("flow_around_objects/cylinder"),
             "task=train_closure",
             "model=learned_closure_mlp_g",
             "task.population=G",
@@ -336,7 +336,7 @@ def test_a_worker_rank_starts_no_tracker(monkeypatch: pytest.MonkeyPatch) -> Non
     spy = fake_wandb(monkeypatch)
     run_cfg = compose_run_config(
         [
-            "case=flow_around_objects/cylinder",
+            *training_data("flow_around_objects/cylinder"),
             "task=train_closure",
             "model=learned_closure_mlp_g",
             "launch.tracker.enabled=true",
@@ -363,7 +363,7 @@ def test_the_tracker_run_file_is_written_for_a_run_and_not_for_an_eval(
     fake_wandb(monkeypatch)
     run_cfg = compose_run_config(
         [
-            "case=flow_around_objects/cylinder",
+            *training_data("flow_around_objects/cylinder"),
             "task=train_closure",
             "model=learned_closure_mlp_g",
             "launch.tracker.enabled=true",

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from neurde.config.project import Project
 from neurde.runtime.hydra.compose import compose_run_config
-from tests.support.cases import CPU_OVERRIDES, compose_case
+from tests.support.cases import CPU_OVERRIDES, compose_case, training_data
 
 COLLISION_CASE = "taylor_green_vortex/Re-50k_Ma-1en1"
 
@@ -115,7 +115,7 @@ def test_a_model_is_laid_over_the_numerics_of_the_case_it_is_deployed_on(
 def test_a_training_task_without_a_model_is_refused() -> None:
     with pytest.raises(ValueError, match="choose a model with model="):
         compose_run_config(
-            ["case=testing/minimal", "task=train_collision", *CPU_OVERRIDES]
+            [*training_data("testing/minimal"), "task=train_collision", *CPU_OVERRIDES]
         )
 
 

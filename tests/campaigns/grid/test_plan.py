@@ -15,6 +15,7 @@ from neurde.campaigns.grid.plan import grid_manifest_path, plan_grid
 from neurde.campaigns.grid.schema import GridConfig
 from neurde.runtime.hydra.optimal_grid import optimal_grid_path
 from pydantic import ValidationError
+from tests.support.cases import training_data
 from tests.support.externals import fake_optimize_grid_process
 
 
@@ -92,7 +93,11 @@ def test_a_training_point_has_no_dataset_to_name(tmp_path: Path) -> None:
             "name": "unit",
             "case": "testing/minimal",
             "task": "train_collision",
-            "fixed_overrides": ["model=entropic_mlp"],
+            "fixed_overrides": [
+                "model=entropic_mlp",
+                *training_data("testing/minimal", [f"paths.data_root={tmp_path}"])[1:],
+                f"paths.data_root={tmp_path}",
+            ],
             "axes": [{"task.train.loop.max_steps": [3, 5]}],
             "run_root": str(tmp_path / "runs"),
         }

@@ -307,7 +307,7 @@ You need nothing extra. Run any app on the case.
 
 ```bash
 python -m neurde.apps.simulate case=my_group/my_case
-python -m neurde.apps.train    case=my_group/my_case model=<model> task=train_solver
+python -m neurde.apps.train    'data=[my_group/my_case]' model=<model> task=train_solver
 ```
 
 At compose, the case gets:

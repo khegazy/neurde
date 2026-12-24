@@ -13,9 +13,11 @@ each dataset.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from functools import cache
 from math import floor
 from pathlib import Path
+from typing import Any
 
 import pytest
 from neurde.campaigns.common.launchers import TrialRunner
@@ -33,6 +35,7 @@ from neurde.config.task_models import (
     rollout_dataset,
 )
 from neurde.runtime.hydra.compose import compose_run_config
+from neurde.runtime.hydra.recorded_case import planned_datasets
 from tests.support.assertions import narrow, present
 from tests.support.cases import solver_config_of, train_task
 
@@ -52,10 +55,23 @@ READS_DATASETS = {
 }
 
 
+_WRITTEN: dict[str, dict[str, Any]] = {}
+"""The records of the datasets that the pipelines planned so far write."""
+
+
 @cache
 def _planned(path: Path) -> tuple[PipelineConfig, dict[str, GridManifest]]:
     config = load_pipeline(path)
-    return config, plan_pipeline(config)
+    return config, plan_pipeline(config, written=_WRITTEN)
+
+
+@pytest.fixture(autouse=True)
+def _records() -> Iterator[None]:
+    """Compose against the datasets that each pipeline writes, not yet simulated."""
+    for path in PIPELINES:
+        _planned(path)
+    with planned_datasets(_WRITTEN):
+        yield
 
 
 def _stage(config: PipelineConfig, name: str) -> GridConfig:

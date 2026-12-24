@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -26,16 +27,26 @@ from neurde.runtime.hydra.compose import (
     run_config_of,
 )
 from neurde.runtime.hydra.overrides import rewrite_overrides
+from neurde.runtime.hydra.recorded_case import planned_datasets
 from neurde.runtime.hydra.standalone import compose_in_dir
-from scripts.flat_run import EXPERIMENTS, RUNS, flat_run, point_overrides
+from scripts.flat_run import EXPERIMENTS, RUNS, flat_run, planned, point_overrides
 
 PAPERS = sorted(path.parent.name for path in EXPERIMENTS.glob("*/pipeline.yaml"))
 
 
+@pytest.fixture(autouse=True)
+def _records() -> Iterator[None]:
+    """Compose against the datasets that each pipeline writes, not yet simulated."""
+    written = {k: v for paper in PAPERS for k, v in planned(paper)[2].items()}
+    with planned_datasets(written):
+        yield
+
+
 def _flat(paper: str, overrides: list[str] | None = None) -> NeurdeRunConfig:
-    cfg = compose_in_dir(
-        EXPERIMENTS / paper, rewrite_overrides(overrides or []), config_name="train"
-    )
+    # The app's command line holds the flag that names the file, so the rewrite sees it.
+    flag = ["--config-name", "train"]
+    typed = rewrite_overrides([*flag, *(overrides or [])])[len(flag) :]
+    cfg = compose_in_dir(EXPERIMENTS / paper, typed, config_name="train")
     finalize_composed_cfg(cfg)
     return run_config_of(cfg)
 
@@ -74,6 +85,14 @@ def test_the_command_line_goes_on_top_of_a_flat_run(paper: str) -> None:
 
 
 @pytest.mark.parametrize("paper", PAPERS)
+def test_a_flat_run_takes_other_datasets_from_the_command_line(paper: str) -> None:
+    run = _flat(paper, ["data=[sod/transonic]"])
+
+    assert run.data == ["sod/transonic"]
+    assert run.case_path == "sod/transonic"
+
+
+@pytest.mark.parametrize("paper", PAPERS)
 def test_a_flat_run_lists_only_the_loss_terms_that_apply_to_it(paper: str) -> None:
     text = (EXPERIMENTS / paper / "train.yaml").read_text()
 
@@ -104,7 +123,15 @@ def test_a_flat_run_states_where_hydra_writes_it(paper: str) -> None:
         line for line in root.splitlines() if line.strip().startswith("dir:")
     )
 
-    assert text.rstrip().endswith(run_dir.rstrip())
+    expected = run_dir.rstrip().replace("${case.group}/${case.id}", "${data.0}")
+    assert text.rstrip().endswith(expected)
+
+
+@pytest.mark.parametrize("paper", PAPERS)
+def test_a_flat_run_states_no_case(paper: str) -> None:
+    text = (EXPERIMENTS / paper / "train.yaml").read_text()
+
+    assert not any(line.startswith("case:") for line in text.splitlines())
 
 
 def test_the_documented_command_starts_the_train_app_on_a_flat_run(

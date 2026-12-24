@@ -25,12 +25,12 @@ A case reads its `initialize.py` from `simulations/`. `configs/config.yaml` fixe
 ## What a run is made of
 
 ```bash
-python -m neurde.apps.train case=sod/subsonic model=learned_closure_mlp_g task=train_solver optimizer.lr=1e-4
+python -m neurde.apps.train 'data=[sod/subsonic]' model=learned_closure_mlp_g task=train_solver optimizer.lr=1e-4
 ```
 
 | Piece                | File                                  | Chosen by                      |
 | -------------------- | ------------------------------------- | ------------------------------ |
-| The case             | `simulations/sod/subsonic.yaml`       | `case=<group>/<id>`            |
+| The case             | `simulations/sod/subsonic.yaml`, as the dataset recorded it | `case=<group>/<id>` to simulate, `data=[<group>/<id>]` to train |
 | The learned part     | `models/learned_closure_mlp_g.yaml`            | `model=<name>`                 |
 | The job and its loop | `configs/task/train_solver.yaml` and `configs/task/train_solver/<recipe>.yaml` | `task=`, `recipe=` |
 | Training presets     | `configs/optimizer/`, `scheduler/`, `gradient_clipping/` | `optimizer=…`        |
@@ -51,7 +51,7 @@ launch.sed
 ```bash
 python -m neurde.apps.train <overrides> --cfg job        # every value of the composed run
 python -m neurde.apps.train <overrides> --info defaults  # which file each piece came from
-python -m neurde.apps.train case=sod/subsonic task=train_solver --help   # every group and its presets
+python -m neurde.apps.train 'data=[sod/subsonic]' task=train_solver --help   # every group and its presets
 ```
 
 Each run also writes what it used into its run directory. The files are `resolved_config.yaml` and Hydra's
@@ -72,7 +72,7 @@ weight_decay: 0.0001
 ```
 
 ```bash
-python -m neurde.apps.train case=sod/subsonic model=learned_closure_mlp_g task=train_solver optimizer=adamw_slow
+python -m neurde.apps.train 'data=[sod/subsonic]' model=learned_closure_mlp_g task=train_solver optimizer=adamw_slow
 ```
 
 Nothing registers it, because the directory is the list. Add a group that the case does not select with `+` and its package, as its header says.
@@ -99,7 +99,7 @@ loop:
 ```
 
 ```bash
-python -m neurde.apps.train case=sod/subsonic model=learned_closure_mlp_g task=train_solver recipe=short_curriculum
+python -m neurde.apps.train 'data=[sod/subsonic]' model=learned_closure_mlp_g task=train_solver recipe=short_curriculum
 ```
 
 ## Add a model

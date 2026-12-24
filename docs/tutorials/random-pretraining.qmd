@@ -81,7 +81,7 @@ The step budget is `task.train.loop.max_steps`, which `recipe=synthetic` sets to
 Run the normal training with the pretrain run as the starting weights of the closure:
 
 ```bash
-python -m neurde.apps.train case=mhd/orszag_tang_vortex model=learned_closure_mlp_mhd \
+python -m neurde.apps.train 'data=[mhd/orszag_tang_vortex]' model=learned_closure_mlp_mhd \
   task=train_component task.population=F \
   weights.F=outputs/mhd/orszag_tang_vortex_synthetic_pretrain/train_component/<pretrain job>
 ```
@@ -345,7 +345,7 @@ python -m neurde.apps.train \
   '+model.equilibrium_closure.G.input_observables=[density,velocity,temperature,specific_heat_ratio]'
 
 python -m neurde.apps.train \
-  case=testing/minimal_compressible model=learned_closure_mlp_g \
+  'data=[testing/minimal_compressible]' model=learned_closure_mlp_g \
   task=train_component task.population=G \
   '+model.equilibrium_closure.G.input_observables=[density,velocity,temperature,specific_heat_ratio]' \
   weights.G=outputs/testing/minimal_compressible/train_component/<pretrain job>

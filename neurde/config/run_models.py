@@ -348,8 +348,9 @@ class NeurdeRunConfig(SolverRunConfig):
     # The task that the app runs, selected with `task=<name>`. The `name` field tags
     # each member of the union.
     task: TaskConfig
-    # The cases that a pretraining run trains on
-    # (``data=[a,b]``). The first is ``case``. Empty means the case of the run alone.
+    # The datasets that a training run reads (``data=[a,b]``), each ``<group>/<case>``
+    # with an optional identity key. The case of the run is the record of the first.
+    # Empty means the case of the run alone.
     data: list[str] = Field(default_factory=list)
     # The process layout of the run: one process, torchrun or Slurm.
     distributed: DistributedConfig = Field(default_factory=DistributedConfig)
@@ -452,11 +453,13 @@ class NeurdeRunConfig(SolverRunConfig):
         task = self.task
         if len(set(self.data)) != len(self.data):
             raise ValueError(f"data lists a case twice: {self.data}")
-        if self.data[0] != self.case_path:
+        if not f"{self.data[0]}/".startswith(f"{self.case_path}/"):
             raise ValueError(
                 f"data lists the cases a run trains on and its first is the run's case "
                 f"({self.case_path}), not {self.data[0]}"
             )
+        if len(self.data) == 1:
+            return self
         dataset = rollout_dataset(task)
         if (
             not isinstance(task, TrainComponentTaskConfig | TrainSolverTaskConfig)

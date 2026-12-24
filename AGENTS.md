@@ -37,7 +37,10 @@ pre-commit install          # optional
 ## Common Commands
 
 All primary entry points are Hydra apps under `neurde.apps.*`. Compose with
-**`case=<group>/<case_id>`** plus a **task** (and optional presets). Physics
+**`case=<group>/<case_id>`** plus a **task** (and optional presets). A training task
+takes **`data=[<group>/<case_id>, …]`** instead of `case=`: the run reads the case each
+dataset recorded (`neurde/runtime/hydra/recorded_case.py`), and `case.*` overrides go on
+top. Synthetic pretraining has no dataset and keeps `case=`. Physics
 YAMLs live under [`simulations/`](simulations/); composable presets under
 [`configs/`](configs/); learned parts under [`models/`](models/). Datasets under
 **`paths.data_root`** (default `./datasets`). See
@@ -130,10 +133,10 @@ Guide: [`docs/campaigns/optimize-grid.qmd`](docs/campaigns/optimize-grid.qmd).
 ### Train
 
 ```bash
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component \
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_component \
   task.population=G
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
-python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.check 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
 ```
 
 The learned part of a run is a **model** (`models/<name>.yaml`: closures keyed by
@@ -228,9 +231,9 @@ See [`docs/campaigns/grids.qmd`](docs/campaigns/grids.qmd).
 
 ```bash
 bash slurm_scripts/submit_perlmutter.sh train --nodes 1 --time 12:00:00 --qos regular -- \
-  case=<group>/<case> model=<model> task=train_solver
+  'data=[<group>/<case>]' model=<model> task=train_solver
 bash slurm_scripts/submit_frontier.sh train --nodes 1 --time 02:00:00 --qos debug -- \
-  case=<group>/<case> model=<model> task=train_solver
+  'data=[<group>/<case>]' model=<model> task=train_solver
 bash slurm_scripts/submit_perlmutter.sh simulate --nodes 1 --time 06:00:00 --qos regular -- \
   case=<group>/<case>
 bash slurm_scripts/submit_perlmutter.sh eval --nodes 1 --time 04:00:00 --qos regular -- \
@@ -243,7 +246,7 @@ Prefer the Slurm submitters above (they set up `torchrun` / environment). Locall
 
 ```bash
 torchrun --nnodes=1 --nproc_per_node=4 -m neurde.apps.train \
-  case=<group>/<case> model=<model> task=train_solver
+  'data=[<group>/<case>]' model=<model> task=train_solver
 ```
 
 ## Validation suites

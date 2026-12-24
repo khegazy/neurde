@@ -102,7 +102,8 @@ def run_pipeline(
                 needed = max(needed, jobs_per_point)
                 continue
             launched += 1
-            linked = any(p.link for p in point.after)
+            # A pre-flight check reads what the runs waited on have not written.
+            linked = any(p.link for p in point.after) or point.data is not None
             if dry_run:
                 handle = runner.submit(
                     params,

@@ -10,7 +10,7 @@
 #
 # Example:
 #   bash slurm_scripts/submit_perlmutter.sh train --nodes 1 --time 12:00:00 \
-#       --qos regular -- case=testing/minimal model=learned_closure_mlp_f task=train_solver
+#       --qos regular -- 'data=[testing/minimal]' model=learned_closure_mlp_f task=train_solver
 #
 # Environment:
 #   SLURM_ACCOUNT      The Slurm account to charge, or pass --account. With neither, Slurm uses

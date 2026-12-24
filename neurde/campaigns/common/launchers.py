@@ -25,7 +25,10 @@ from typing import Any, Protocol
 
 from omegaconf import OmegaConf
 
-from neurde.campaigns.common.overrides import params_to_overrides
+from neurde.campaigns.common.overrides import (
+    name_datasets_of_training,
+    params_to_overrides,
+)
 from neurde.campaigns.common.results import (
     RunResult,
     read_run_result,
@@ -225,12 +228,14 @@ class TrialRunner:
             one override for each entry of *params*.
         """
         run_dir = self.run_dir_for(trial_id)
-        return params_to_overrides(
-            params,
-            base_overrides=[
-                *self.target.base_overrides,
-                f"paths.run_dir={run_dir.as_posix()}",
-            ],
+        return name_datasets_of_training(
+            params_to_overrides(
+                params,
+                base_overrides=[
+                    *self.target.base_overrides,
+                    f"paths.run_dir={run_dir.as_posix()}",
+                ],
+            )
         )
 
     def require_sequential(self, workers: int) -> None:

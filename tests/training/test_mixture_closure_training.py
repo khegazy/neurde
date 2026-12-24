@@ -21,6 +21,7 @@ from neurde.data.sample import collate_supervised_samples
 from neurde.data.sampling import MixtureTrainSampler
 from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
 from neurde.lattice import Lattice
+from neurde.runtime.hydra.mixture import with_members
 from neurde.training.train import TrainerClass
 from tests.support.cases import compose_case
 from tests.support.training import accumulate_gradients, trainer_for
@@ -134,11 +135,11 @@ def test_training_and_validation_run_over_both_cases(tmp_path: Path) -> None:
 @pytest.mark.parametrize("task", ["train_collision"], ids=["a_collision_is_built_once"])
 def test_a_task_with_one_model_still_refuses_another_lattice(task: str) -> None:
     with pytest.raises(ValueError, match=r"lattice\.shifts"):
-        compose_case(
-            SUBSONIC,
-            ["model=entropic_mlp", f"data=[{SUBSONIC},{TRANSONIC}]"],
-            task=task,
+        first, second = (
+            compose_case(case, ["model=entropic_mlp"], task=task)
+            for case in (SUBSONIC, TRANSONIC)
         )
+        with_members(first, [second])
 
 
 def test_a_held_mixture_gives_the_batches_that_the_file_gives(tmp_path: Path) -> None:

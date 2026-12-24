@@ -204,8 +204,8 @@ LBM training pipeline (cylinder flow):
 
 ```bash
 python -m neurde.apps.simulate case=flow_around_objects/cylinder
-python -m neurde.apps.train    case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component task.population=G
-python -m neurde.apps.train    case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.train    'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_component task.population=G
+python -m neurde.apps.train    'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
 python -m neurde.apps.eval     case=flow_around_objects/cylinder task=eval
 ```
 

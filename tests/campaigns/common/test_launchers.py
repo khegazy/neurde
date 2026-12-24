@@ -47,7 +47,7 @@ def test_a_local_trial_runs_the_train_app_in_this_interpreter() -> None:
     )
 
     assert handle.command[1:3] == ["-m", "neurde.apps.train"]
-    assert "case=testing/minimal" in handle.command
+    assert "data=[testing/minimal]" in handle.command
     assert "task=train_solver" in handle.command
     assert "launch=local" in handle.command
     assert "paths.run_dir=outputs/sweeps/unit_local/trial-0" in handle.command
@@ -70,7 +70,7 @@ def test_a_frontier_trial_goes_through_the_machine_submit_script() -> None:
     assert "--qos" in handle.command
     assert "debug" in handle.command
     assert "--" in handle.command
-    assert "case=testing/minimal" in handle.command
+    assert "data=[testing/minimal]" in handle.command
     assert "task=train_solver" in handle.command
     assert "launch=frontier_debug" in handle.command
     assert "paths.run_dir=outputs/sweeps/unit_frontier/trial-0" in handle.command
