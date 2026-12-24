@@ -15,7 +15,7 @@ A learned method that was trained on open fluid must not be evaluated, or deploy
 equilibrium of a porous medium.
 
 A porous medium (`case.porous_medium`) has a fluid fraction `eps` in every cell, recorded as the
-observable `porosity`. Its physics is the *porous variant* of the case's physics
+observable `porosity`. Its physics is the _porous variant_ of the case's physics
 (`neurde/porous/physics.py`). Both solvers carry the pore variables of [@Gusev2026, Eqs. 2-4]: the
 mass per bulk volume `eps rho` and the pore velocity `w = u / eps`. The equilibrium is built from
 them, and the momentum flux is `eps p I + M w w`. A network trained where `eps = 1` everywhere has
@@ -36,7 +36,7 @@ The reverse is allowed. A model trained in a porous medium may run on open fluid
   (`tau_net`) are accepted in a porous medium. `tau_net` was designed for one and may read `eps` as
   a feature (`neurde/config/components/porous_medium.py`).
 - **Learned equilibrium closures** are accepted in a porous medium.
-- A checkpoint records an *interface*: the component name, the resolved model config and the
+- A checkpoint records an _interface_: the component name, the resolved model config and the
   lattice config (`neurde/checkpoints/interface.py::component_interface`). Every load compares it
   with the run's (`verify_interface`). It records nothing about the case the model trained on.
   The store also writes `model_config.yaml`, `lattice_config.yaml` and `train_config.yaml` beside

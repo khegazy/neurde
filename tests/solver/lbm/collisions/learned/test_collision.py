@@ -151,8 +151,11 @@ def test_the_case_collision_beside_a_network_is_told_which_axes_wrap() -> None:
 
 
 def test_a_case_collision_that_cannot_relax_a_population_left_out_is_refused() -> None:
-    """KBC relaxes the mass population alone, so G cannot be left to it. It is not
-    built when the network names every population, so that run is not refused."""
+    """
+    KBC relaxes the mass population alone, so G cannot be left to it.
+
+    It is not built when the network names every population, so that run is not refused.
+    """
     kbc = "collision@case.collision=kbc/numeric/closed_form"
     every, _ = build_solver(
         compose_case(CASE, (kbc, "model=corbetta"), task="train_solver")

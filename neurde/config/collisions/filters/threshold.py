@@ -30,8 +30,8 @@ class ThresholdFilterConfig(FilterConfigBase):
     """
     Select the cells where a variable, or a calculator of it, reaches ``cutoff``.
 
-    The filter is built inside the collision's unit normalization, so the cutoff is in the
-    solver's units.
+    The filter is built inside the collision's unit normalization, so the cutoff is in
+    the solver's units.
     """
 
     # The tag that selects this class in ``FILTER_CONFIGS``.

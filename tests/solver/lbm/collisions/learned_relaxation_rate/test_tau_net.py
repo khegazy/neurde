@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """
 TauNet (`neurde.solver.lbm.collisions.learned_relaxation_rate.tau_net`): the collision
-that relaxes as BGK does at the rate ``1 / tau`` of a learned viscosity ratio. An
-untrained net is the physical rate, the rate stays in ``(0, 2)``, a backward pass reaches
-the net, and a physics with a second population refuses it.
+that relaxes as BGK does at the rate ``1 / tau`` of a learned viscosity ratio.
+
+An untrained net is the physical rate, the rate stays in ``(0, 2)``, a backward pass
+reaches the net, and a physics with a second population refuses it.
 """
 
 from __future__ import annotations

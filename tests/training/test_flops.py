@@ -124,8 +124,11 @@ def test_a_learned_collision_in_a_solver_is_part_of_each_steps_forward(
 def test_the_corbetta_collision_counts_each_network_once_per_image_of_a_cell(
     tmp_path: Path,
 ) -> None:
-    """Each population's network runs on every cell once per isometry it averages over:
-    two FLOPs per weight per run, counted here from the weights the networks hold."""
+    """
+    Each population's network runs on every cell once per isometry it averages over.
+
+    A run costs two FLOPs per weight, counted here from the weights the networks hold.
+    """
     solver, _ = build_solver(
         compose_case(
             "testing/minimal_compressible", ("model=corbetta",), task="train_solver"

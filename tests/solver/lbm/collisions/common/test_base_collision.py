@@ -1,10 +1,8 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""
-BaseCollision (`neurde.solver.lbm.collisions.common.base_collision`): the unit
+"""BaseCollision (`neurde.solver.lbm.collisions.common.base_collision`): the unit
 normalization that encloses every collision's ``forward``, skipped when the carrier is
-already in the solver's units.
-"""
+already in the solver's units."""
 
 from __future__ import annotations
 

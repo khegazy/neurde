@@ -216,10 +216,8 @@ def filtered_mlp(cutoff: float) -> MLP:
 def test_the_mlp_runs_only_where_its_filter_holds_and_the_other_cells_take_bgk() -> (
     None
 ):
-    """
-    Inside the filter the scale is that of the same network run on every cell; outside it
-    is the BGK value 2 exactly.
-    """
+    """Inside the filter the scale is that of the same network run on every cell; outside it
+    is the BGK value 2 exactly."""
     everywhere = filtered_mlp(0.0)  # an L2 norm is never negative: every cell acts
     threshold = everywhere.filter
     assert isinstance(threshold, Threshold)
@@ -260,9 +258,12 @@ def test_an_mlp_without_a_filter_acts_in_every_cell() -> None:
 
 
 def test_alone_it_measures_from_what_the_recipe_loads_and_collides_nothing() -> None:
-    """The batch of the default MLP's collision task holds ``F`` and the observables:
-    no ``Feq`` and no viscous time. The forward needs nothing more (M21 of the filter
-    plan: the ``repair_output`` reads nothing new)."""
+    """
+    The batch of the default MLP's collision task holds ``F`` and the observables.
+
+    It holds no ``Feq`` and no viscous time. The forward needs nothing more (M21 of the
+    filter plan: the ``repair_output`` reads nothing new).
+    """
     model = standalone_collision_for(
         "testing/minimal_entropic",
         *learned_entropic_overrides("mlp", layer_widths=[-1, 8, 1]),

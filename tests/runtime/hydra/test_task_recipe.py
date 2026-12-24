@@ -627,9 +627,13 @@ def test_a_shock_case_is_scored_on_the_populations_its_dataset_targets() -> None
 def test_the_collision_eval_scores_what_its_collision_records_at_the_recipes_snapshots(
     overrides: list[str],
 ) -> None:
-    """The variables compared are those that the class of the evaluated collision
-    declares recorded. A numeric one also reads the recorded viscous time, its
-    relaxation time when it runs alone."""
+    """
+    The variables compared are those that the class of the evaluated collision
+    declares recorded.
+
+    A numeric one also reads the recorded viscous time, its relaxation time when it runs
+    alone.
+    """
     run_cfg = compose_case(DOUBLY_PERIODIC, overrides, task="eval_collision")
     collision = present(run_cfg.collision)
     recorded = [

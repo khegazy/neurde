@@ -1,10 +1,8 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""
-The filters of a collision (`neurde.solver.lbm.collisions.filters`) and the acting cells
+"""The filters of a collision (`neurde.solver.lbm.collisions.filters`) and the acting cells
 of `BaseCollision`: the registry, the threshold filter's refusals, and the gather and
-scatter that run a realization on the acting cells only.
-"""
+scatter that run a realization on the acting cells only."""
 
 from __future__ import annotations
 
