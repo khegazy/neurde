@@ -61,10 +61,8 @@ class Swin(LearnedEntropicBGK[EntropicSwinCollision]):
     """
 
     accepts_filter: ClassVar[bool] = False
-    """
-    The network couples the cells of the grid (a convolution, attention or a
-    normalization over the grid), so it cannot skip a cell and refuses a filter.
-    """
+    """The network couples the cells of the grid (a convolution, attention or a
+    normalization over the grid), so it cannot skip a cell and refuses a filter."""
 
     compile_targets: ClassVar[tuple[str, ...]] = ("blocks", "head")
 

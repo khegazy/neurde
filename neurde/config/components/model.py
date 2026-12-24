@@ -30,7 +30,8 @@ class ModelConfig(BaseModel):
     """Closures keyed by the population label (``F``, ``G``, ``Gmag``) they replace."""
     collision: CollisionConfig | None = None
     """
-    The collision that the model deploys, ``{type, method, ...}``, which replaces the
-    case's. A fully learned collision (``type: learned``) names the populations it
-    relaxes, and the case's collision relaxes the others.
+    The collision that the model deploys, ``{type, method, ...}``.
+
+    It replaces the case's. A fully learned collision (``type: learned``) names the
+    populations it relaxes, and the case's collision relaxes the others.
     """

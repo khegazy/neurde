@@ -50,14 +50,16 @@ class CollisionConfigBase(BaseModel):
     """Which collision: the family of the class that reads the block."""
     method: str | None = None
     """
-    How the collision computes what it needs, such as its scale. ``None`` for a
-    collision that has one way only (BGK, MRT).
+    How the collision computes what it needs, such as its scale.
+
+    ``None`` for a collision that has one way only (BGK, MRT).
     """
     filter: FilterConfig | None = None
     """
-    The cells where the collision computes what departs from BGK. The other cells take
-    the value of the collision type without being computed. ``None`` means every cell. A
-    collision class that cannot skip a cell refuses a filter
+    The cells where the collision computes what departs from BGK.
+
+    The other cells take the value of the collision type without being computed.
+    ``None`` means every cell. A collision class that cannot skip a cell refuses a filter
     (``BaseCollision.check_filter``).
     """
 

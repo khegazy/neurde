@@ -48,8 +48,10 @@ class BaseFilter[ConfigT: FilterConfigBase](ReadsVariables):
 
     applies_to: ClassVar[type[BaseCollision[Any]] | None] = None
     """
-    The collision family that a collision-specific filter is written for, or ``None``
-    for every family. ``BaseCollision.check_filter`` refuses the filter on another one.
+    The collision family a collision-specific filter is written for.
+
+    ``None`` means every family. ``BaseCollision.check_filter`` refuses the filter on
+    another one.
     """
 
     config: ConfigT

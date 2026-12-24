@@ -41,7 +41,7 @@ stages to `fields.mesoscopic["viscous_time_<label>"]`, which every rollout recor
 ## The defect
 
 A collision evaluated alone (`eval_collision`) has no solver and no physics instance. Its context
-holds only the physics *class* (`NeurdeContext.physics_cls`), and the class cannot compute
+holds only the physics _class_ (`NeurdeContext.physics_cls`), and the class cannot compute
 `viscous_time`: that needs the parameters, the lattice and the precision of a built physics. The
 numeric methods read `tau` (`entropic/numeric/newton.py`, `piecewise.py`, `entropy_limiter.py`,
 `kbc/kbc.py`, `kbc/numeric/closed_form.py`), so they cannot be evaluated alone without it.
