@@ -33,7 +33,7 @@
 #       ++case.initial_conditions.path=<trajectory file>.h5
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
-  - /collision: bgk/bgk
+  - /collision@collision: bgk/bgk
   - /lattice: d2q9
   - /forecast: short
 

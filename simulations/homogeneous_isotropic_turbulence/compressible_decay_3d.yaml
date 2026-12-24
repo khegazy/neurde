@@ -14,7 +14,7 @@
 # Run: python -m neurde.apps.simulate case=homogeneous_isotropic_turbulence/compressible_decay_3d
 defaults:
   - /physics: compressible_fluids
-  - /collision: entropic/numeric/piecewise
+  - /collision@collision: entropic/numeric/piecewise
   - /lattice: d3q27
   - /forecast: default
 equilibrium_closure:

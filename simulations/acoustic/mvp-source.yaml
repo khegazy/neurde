@@ -9,7 +9,7 @@
 #
 defaults:
   - /physics: acoustic
-  - /collision: bgk/bgk
+  - /collision@collision: bgk/bgk
   - /lattice: d2q9
   - /forecast: default
 equilibrium_closure:

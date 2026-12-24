@@ -7,7 +7,7 @@
 # Run: python -m neurde.apps.simulate case=ibm/cylinder_expand
 defaults:
   - /physics: compressible_fluids
-  - /collision: entropic/numeric/piecewise
+  - /collision@collision: entropic/numeric/piecewise
   - /lattice: d2q9
   - /forecast: default
 

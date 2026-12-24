@@ -9,7 +9,7 @@
 #   python -m neurde.apps.simulate case=testing/control_steady_stop
 defaults:
   - /physics: compressible_fluids
-  - /collision: entropic/numeric/piecewise
+  - /collision@collision: entropic/numeric/piecewise
   - /lattice: d2q9
   - /forecast: default
 

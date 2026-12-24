@@ -7,7 +7,7 @@
 
 defaults:
   - /physics: compressible_fluids
-  - /collision: entropic/numeric/piecewise
+  - /collision@collision: entropic/numeric/piecewise
   - /lattice: d2q9
   - /forecast: default
   - /boundary_conditions: open_ends
