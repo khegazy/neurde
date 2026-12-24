@@ -236,6 +236,9 @@ class Corbetta(LearnedCollisionBase[CorbettaCollision]):
                 for label in config.populations
             }
         )
+        # The BGK collide of the cells outside a filter reads the time scale.
+        if self.filter is not None:
+            self.reads = self.reads | {"time_scale"}
         self.to(self.numeric.device)
 
     def forward(
@@ -244,9 +247,14 @@ class Corbetta(LearnedCollisionBase[CorbettaCollision]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
+        is_normalized: bool = False,
     ) -> None:
         """
         Collide the population *dist_label* in ``fields`` by its network.
+
+        The network acts cell by cell. With a filter or a run mask it runs on the acting
+        cells only (:meth:`acting_cells`), and the others take the BGK collide, which reads
+        ``<dist_label>eq`` and ``time_scale``.
 
         Args:
             fields: The run's fields. The method writes ``{dist_label}_collided`` to
@@ -255,11 +263,25 @@ class Corbetta(LearnedCollisionBase[CorbettaCollision]):
                 ``config.populations``. Another label is a ``KeyError``.
             state_equilibrium: Ignored: the network does not measure the departure from
                 equilibrium.
+            is_normalized: Whether *fields* is already in the solver's units, as in a
+                run, whose step normalized the carrier. ``False`` normalizes it on entry
+                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
         """
         del state_equilibrium
-        fields.dists[f"{dist_label}_collided"] = self.networks[dist_label](
-            fields.dists[dist_label]
-        )
+        with self.normalized(fields, is_normalized=is_normalized):
+            cells = self.acting_cells(fields)
+            F = fields.dists[dist_label]
+            collided = self.networks[dist_label](self.gather_acting(F, cells))
+            # The cells outside the acting cells take the BGK collide.
+            fields.dists[f"{dist_label}_collided"] = self.scatter_acting(
+                collided,
+                cells,
+                0.0
+                if cells is None
+                else F
+                + (fields.dists[dist_label + "eq"] - F)
+                / fields.mesoscopic["time_scale"],
+            )
 
     @override
     def network_flops(self, n_cells: int) -> int:

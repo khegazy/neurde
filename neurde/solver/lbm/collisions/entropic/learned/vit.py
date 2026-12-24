@@ -11,7 +11,7 @@ only this model uses.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, override
 
 import torch
 import torch.nn as nn
@@ -111,6 +111,12 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
         lattice_config: The configuration of the lattice, which the checkpoints
             record.
         site: Where the collision keeps its checkpoints. The default keeps none.
+    """
+
+    accepts_filter: ClassVar[bool] = False
+    """
+    The network couples the cells of the grid (a convolution, attention or a
+    normalization over the grid), so it cannot skip a cell and refuses a filter.
     """
 
     compile_targets: ClassVar[tuple[str, ...]] = (
@@ -228,26 +234,18 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
             nn.init.constant_(m.bias, 0)
             nn.init.constant_(m.weight, 1.0)
 
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: Tensor,
-        mask: Tensor,
-    ) -> None:
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
         """
-        Write ``entropic_scale`` from the ViT output of *features*.
+        Write ``entropic_scale`` from the ViT output of the learned features.
 
         The first call fixes the grid shape. The model acts in every cell. It raises a
         :class:`ValueError` if the patch size does not divide the grid.
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end, shape
-                ``(batch, channels, nx, ny)``.
-            mask: Ignored.
         """
-        del mask
+        features = self.front_end(self.build_features(fields))
         if self.nx is None or self.ny is None:
             self.nx = features.shape[-2]
             self.ny = features.shape[-1]

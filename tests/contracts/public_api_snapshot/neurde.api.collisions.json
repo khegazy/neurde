@@ -2,8 +2,33 @@
  "BGKCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "method": {
      "anyOf": [
       {
@@ -29,17 +54,34 @@
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None) -> None",
   "kind": "class",
   "methods": {
+   "acting_cells": "(self, fields: Fields) -> Tensor | None",
    "bind_periodic_axes": "(self, periodic_axes: frozenset[int]) -> None",
    "build_features": "(self, fields: Fields) -> Tensor",
+   "check_filter": "classmethod(cls, config: CollisionConfigBase) -> None",
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
-   "forward": "(self, fields: Fields, *, dist_label: str, state_equilibrium: Tensor | None = None) -> None",
+   "declare_units": "(self) -> None",
+   "forward": "(self, fields: Fields, *, dist_label: str, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
+   "gather_acting": "(self, field: Tensor, cells: Tensor | None) -> Tensor",
+   "has_acting_cells": "(self, fields: Fields) -> bool",
    "input_feature_channels": "(self) -> int",
    "lattice": "property(self) -> Lattice",
    "measuring": "(self, fields: Fields, state_equilibrium: Tensor | None = None) -> Generator[None]",
+   "method_filter": "(self, fields: Fields) -> Tensor | None",
    "network_flops": "(self, n_cells: int) -> int",
+   "normalized": "(self, fields: Fields, *, is_normalized: bool) -> Generator[None]",
    "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool) -> None",
+   "scatter_acting": "(self, values: Tensor, cells: Tensor | None, outside: Tensor | float) -> Tensor",
    "scoped_variables": "classmethod(cls, *, spatial_ndim: int, dist_labels: tuple[str, ...] | list[str], observable_labels: tuple[str, ...] | list[str] = (), mesoscopic_labels: tuple[str, ...] | list[str] = ()) -> VariableCatalog",
    "step_diagnostics": "(self, fields: Fields) -> PendingSample | None"
+  }
+ },
+ "BaseFilter": {
+  "abstract": [],
+  "init": "(config: ConfigT, *, collision: BaseCollision[Any]) -> None",
+  "kind": "class",
+  "methods": {
+   "mask": "(self, fields: Fields, collision: BaseCollision[Any]) -> Tensor",
+   "refuse_collision_outputs": "(self, read: Iterable[str], collision: BaseCollision[Any]) -> None"
   }
  },
  "COLLISION_CONFIGS": {
@@ -68,8 +110,33 @@
  "CollisionConfigBase": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "method": {
      "anyOf": [
       {
@@ -94,6 +161,20 @@
  "CorbettaCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
     "activation": {
@@ -113,6 +194,17 @@
     "correct": {
      "default": true,
      "type": "boolean"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "hidden": {
      "default": [
@@ -219,15 +311,42 @@
   "methods": {
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
    "entropic_scale": "(self, fields: Fields) -> None",
-   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None) -> None",
+   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
+   "relax": "(self, fields: Fields, dist_label: str) -> Tensor",
+   "repair_output": "(self, fields: Fields, *, dist_label: str | None, kept: Tensor | None) -> None",
    "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
   }
  },
  "EntropicBGKCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "method": {
      "anyOf": [
       {
@@ -273,6 +392,18 @@
        "$ref": "#/$defs/CalculatorConfig"
       }
      ]
+    },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
     },
     "FrontEndConfig": {
      "additionalProperties": false,
@@ -335,6 +466,17 @@
        "type": "array"
       }
      ]
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -436,6 +578,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -529,6 +683,17 @@
      ],
      "default": null
     },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
     },
@@ -593,12 +758,37 @@
  "EntropicEntropyLimiterCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
     "exponent": {
      "default": 1.0,
      "exclusiveMinimum": 0.0,
      "type": "number"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "input_dists": {
      "items": {
@@ -668,6 +858,18 @@
        "$ref": "#/$defs/CalculatorConfig"
       }
      ]
+    },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
     },
     "FrontEndConfig": {
      "additionalProperties": false,
@@ -788,6 +990,17 @@
      "anyOf": [
       {
        "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
       },
       {
        "type": "null"
@@ -961,19 +1174,15 @@
       }
      ]
     },
-    "FilterConfig": {
+    "FilterConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cutoff": {
-       "type": "number"
-      },
-      "function": {
-       "$ref": "#/$defs/CalculatorConfig"
+      "type": {
+       "type": "string"
       }
      },
      "required": [
-      "function",
-      "cutoff"
+      "type"
      ],
      "type": "object"
     },
@@ -1020,10 +1229,10 @@
      "default": 1.0,
      "type": "number"
     },
-    "filter_config": {
+    "filter": {
      "anyOf": [
       {
-       "$ref": "#/$defs/FilterConfig"
+       "$ref": "#/$defs/FilterConfigBase"
       },
       {
        "type": "null"
@@ -1176,6 +1385,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -1232,6 +1453,17 @@
     "encoder_kernel": {
      "default": 3,
      "type": "integer"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -1315,8 +1547,33 @@
  "EntropicNewtonCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "input_dists": {
      "items": {
       "type": "string"
@@ -1380,6 +1637,18 @@
        "$ref": "#/$defs/CalculatorConfig"
       }
      ]
+    },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
     },
     "FrontEndConfig": {
      "additionalProperties": false,
@@ -1447,6 +1716,17 @@
     "f_solver": {
      "default": "broyden",
      "type": "string"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -1524,8 +1804,33 @@
  "EntropicPiecewiseCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "input_dists": {
      "items": {
       "type": "string"
@@ -1589,6 +1894,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -1636,6 +1953,17 @@
     },
     "embed_dim": {
      "type": "integer"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -1739,6 +2067,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -1783,6 +2123,17 @@
       "type": "integer"
      },
      "type": "array"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -1883,6 +2234,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -1931,6 +2294,17 @@
     },
     "embed_dim": {
      "type": "integer"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -2000,11 +2374,34 @@
    "type": "object"
   }
  },
- "FilterConfig": {
+ "FILTER_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
+ },
+ "FILTER_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
+ "FilterConfigBase": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "type": "object"
+  }
+ },
+ "FullyLearnedCollision": {
   "kind": "model",
   "schema": {
    "$defs": {
-    "CalculatorConfig": {
+    "FilterConfigBase": {
      "additionalProperties": false,
      "properties": {
       "type": {
@@ -2019,25 +2416,17 @@
    },
    "additionalProperties": false,
    "properties": {
-    "cutoff": {
-     "type": "number"
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
-    "function": {
-     "$ref": "#/$defs/CalculatorConfig"
-    }
-   },
-   "required": [
-    "function",
-    "cutoff"
-   ],
-   "type": "object"
-  }
- },
- "FullyLearnedCollision": {
-  "kind": "model",
-  "schema": {
-   "additionalProperties": false,
-   "properties": {
     "method": {
      "anyOf": [
       {
@@ -2073,15 +2462,31 @@
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None) -> None",
   "kind": "class",
   "methods": {
+   "bounded_gamma": "(self, fields: Fields) -> Tensor",
    "central_shear": "(self, F: Tensor, departure: Tensor) -> Tensor",
+   "closed_form_gamma": "(self, shear_ghost: Tensor, ghost_ghost: Tensor, time_scale: Tensor, *, regularized: bool = False, contraction_bound: bool = False) -> Tensor",
    "entropic_scale": "(self, fields: Fields) -> None",
-   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None) -> None",
+   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
    "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
   }
  },
  "KBCClosedFormCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
     "basis": {
@@ -2096,6 +2501,17 @@
       {
        "const": "contraction",
        "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
       },
       {
        "type": "null"
@@ -2131,6 +2547,20 @@
  "KBCCollision": {
   "kind": "model",
   "schema": {
+   "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
     "basis": {
@@ -2139,6 +2569,17 @@
       "central_hermite"
      ],
      "type": "string"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "method": {
      "anyOf": [
@@ -2189,6 +2630,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -2226,6 +2679,17 @@
       "central_hermite"
      ],
      "type": "string"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -2318,11 +2782,7 @@
   "abstract": [],
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
-  "methods": {
-   "entropic_scale": "(self, fields: Fields) -> None",
-   "filter": "(self, fields: Fields) -> Tensor",
-   "predict_scale": "(self, fields: Fields, *, features: Tensor, mask: Tensor) -> None"
-  }
+  "methods": {}
  },
  "LearnedEntropicBGKCollision": {
   "kind": "model",
@@ -2349,6 +2809,18 @@
        "$ref": "#/$defs/CalculatorConfig"
       }
      ]
+    },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
     },
     "FrontEndConfig": {
      "additionalProperties": false,
@@ -2388,6 +2860,17 @@
     "alpha_min": {
      "default": 1.0,
      "type": "number"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -2447,10 +2930,7 @@
   "abstract": [],
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
-  "methods": {
-   "entropic_scale": "(self, fields: Fields) -> None",
-   "predict_scale": "(self, fields: Fields, *, features: Tensor) -> None"
-  }
+  "methods": {}
  },
  "LearnedKBCCollision": {
   "kind": "model",
@@ -2477,6 +2957,18 @@
        "$ref": "#/$defs/CalculatorConfig"
       }
      ]
+    },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
     },
     "FrontEndConfig": {
      "additionalProperties": false,
@@ -2511,6 +3003,17 @@
       "central_hermite"
      ],
      "type": "string"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -2588,7 +3091,7 @@
   "methods": {
    "arm_network": "(self, policy: PrecisionPolicy) -> None",
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
-   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None) -> None",
+   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
    "predict_rate": "(self, fields: Fields, *, features: Tensor) -> None",
    "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
   }
@@ -2619,6 +3122,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -2646,6 +3161,17 @@
    },
    "additionalProperties": false,
    "properties": {
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
     },
@@ -2712,6 +3238,18 @@
   "kind": "model",
   "schema": {
    "$defs": {
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "MRTBasis": {
      "enum": [
       "hermite",
@@ -2725,6 +3263,17 @@
    "properties": {
     "basis": {
      "$ref": "#/$defs/MRTBasis"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "ghost_rate": {
      "anyOf": [
@@ -2835,6 +3384,18 @@
       }
      ]
     },
+    "FilterConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "FrontEndConfig": {
      "additionalProperties": false,
      "properties": {
@@ -2865,6 +3426,17 @@
     "activation": {
      "default": "gelu",
      "type": "string"
+    },
+    "filter": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/FilterConfigBase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "front_end": {
      "$ref": "#/$defs/FrontEndConfig"
@@ -2939,12 +3511,69 @@
    "type": "object"
   }
  },
+ "ThresholdFilterConfig": {
+  "kind": "model",
+  "schema": {
+   "$defs": {
+    "CalculatorConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "calculator": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/CalculatorConfig"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "cutoff": {
+     "type": "number"
+    },
+    "type": {
+     "const": "threshold",
+     "default": "threshold",
+     "type": "string"
+    },
+    "variable": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "variable",
+    "cutoff"
+   ],
+   "type": "object"
+  }
+ },
  "list_collision_types": {
   "kind": "function",
   "signature": "() -> list[tuple[str, str | None]]"
  },
+ "list_filter_types": {
+  "kind": "function",
+  "signature": "() -> list[str]"
+ },
  "register_collision": {
   "kind": "function",
   "signature": "(type: str, *, method: str | None = None) -> Callable[[TCollision], TCollision]"
+ },
+ "register_filter": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[TFilter], TFilter]"
  }
 }

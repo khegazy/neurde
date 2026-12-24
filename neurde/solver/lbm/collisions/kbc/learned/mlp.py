@@ -11,14 +11,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, override
 
-import torch
-
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.kbc.learned.mlp import KBCMLPCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import dense_net_flops
-from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
 from neurde.utils.ml.layers import DenseNet, resolve_layer_widths
@@ -36,7 +33,7 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
     """
     The KBC collision that predicts ``gamma`` of each cell with an MLP.
 
-    The network acts on the features of one cell at a time, in every cell. It is built
+    The network acts on the features of one cell at a time, in every acting cell. It is built
     after the front end and the chart, as the entropic MLP is, so a fixed seed gives the
     weights that the entropic MLP has on the same features.
 
@@ -83,30 +80,27 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
         )
 
     @override
-    def predict_scale(self, fields: Fields, *, features: torch.Tensor) -> None:
+    def entropic_scale(self, fields: Fields) -> None:
         """
-        Write ``entropic_scale`` from the MLP output of *features*.
+        Write ``gamma`` as ``entropic_scale``, from the MLP output of the features.
+
+        With a filter or a run mask the network runs on the acting cells only
+        (:meth:`acting_cells`), and the others take the closed-form ``gamma`` with the
+        contraction bound (:meth:`~KBC.bounded_gamma`).
 
         Args:
             fields: The run's fields. The method also adds the FLOPs of the network.
-            features: The learned input, after the front end, shape
-                ``(batch, channels, *grid)``.
         """
-        # Channel-last layout: (B, nx, ny, C) and (B, nx, ny, 1).
-        features = torch.movedim(features, 1, -1).to(
-            device=self.numeric.device, dtype=self.precision.network
+        features = self.build_features(fields)
+        cells = self.acting_cells(fields)
+        gamma = self.per_cell_scale(
+            self.mlp_model,
+            self.gather_acting(features, cells),
+            flops="collision/kbc_mlp",
         )
-        flat_features = features.reshape(-1, features.shape[-1])
-        with self.network_autocast():
-            mlp_output = self.mlp_model(flat_features)
-        gamma = self.chart(mlp_output[:, 0]).reshape(*features.shape[:-1], 1)
-
-        add_simulation_flops(
-            self,
-            "collision/kbc_mlp",
-            self.network_flops(max(1, flat_features.shape[0])),
+        fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+            gamma, cells, 0.0 if cells is None else self.bounded_gamma(fields)
         )
-        fields.mesoscopic["entropic_scale"] = torch.movedim(gamma, -1, 1)
 
     @override
     def network_flops(self, n_cells: int) -> int:

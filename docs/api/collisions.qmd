@@ -76,7 +76,7 @@ the learned relaxation rate and the fully learned collision train only inside th
 | Name                                   | `(type, method)`                    | What it is for                                                                                                     |
 | -------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `LearnedEntropicBGKCollision`          | none                                | The base of the learned entropic models, with the inputs, the front end and the interval of `alpha`.               |
-| `EntropicMLPCollision`                 | `(entropic, mlp)`                   | A dense network. It needs `layer_widths`, and an optional `filter_config` restricts the cells.                     |
+| `EntropicMLPCollision`                 | `(entropic, mlp)`                   | A dense network. It needs `layer_widths`. It accepts a `filter`, outside which a cell takes `alpha = 2`.            |
 | `EntropicCNNCollision`                 | `(entropic, cnn)`                   | A convolution stack with a dense head: `conv_filters`, `conv_kernels` and `mlp_widths`.                            |
 | `EntropicUNetCollision`                | `(entropic, unet)`                  | A U-Net. It needs `features`, the channels of each encoder level.                                                  |
 | `EntropicSwinCollision`                | `(entropic, swin)`                  | A Swin Transformer: `embed_dim`, `depth`, `num_heads`, `window_size`, `mlp_ratio` and `dropout`.                   |
@@ -86,7 +86,6 @@ the learned relaxation rate and the fully learned collision train only inside th
 | `EntropicPaperEntropyRootDEQCollision` | `(entropic, paper_entropy_root_deq)` | The entropy-root DEQ as the entropic learned closure paper describes it. Its defaults are the paper's.            |
 | `EntropicNativeDEQCollision`           | `(entropic, native_deq)`            | The entropy-root DEQ on the native fixed-point solver, which its field `solver` configures.                        |
 | `DEQSolverConfig`                      | none                                | The fixed-point solve of a native DEQ model: `max_iterations` (18), `tol`, `damping` and the `adjoint` method.     |
-| `FilterConfig`                         | none                                | The cells where a learned scale acts: a calculator `function` and a `cutoff`. It refuses a calculator that differentiates over the grid. |
 | `LearnedKBCCollision`                  | none                                | The base of the learned KBC models, with the inputs, the front end and the interval of `gamma`.                    |
 | `KBCMLPCollision`                      | `(KBC, mlp)`                        | A dense network that predicts `gamma`, as `models/kbc_mlp.yaml` states it. It needs `layer_widths`.                |
 | `LearnedRelaxationRateCollision`       | none                                | The base of a collision that relaxes as BGK does at a learned rate, `type: learned_relaxation_rate`.               |
@@ -105,15 +104,57 @@ the learned relaxation rate and the fully learned collision train only inside th
 | `CollisionConfig`      | The annotated type of a `collision` field. It validates a mapping into the model that its pair selects.                                                                       |
 | `list_collision_types` | A function with no argument. It returns the sorted pairs of `COLLISION_REGISTRY` as a list.                                                                                   |
 
+### Filters
+
+Every collision config has an optional `filter`, the cells that the collision computes. The collision skips the
+other cells and gives them its type's value, which the table lists. On a case with obstacles the run mask `fluid_mask`
+selects too: the solid cells take the type's value, and the fluid cells are computed as before. A class that cannot
+skip a cell, such as BGK or a network that mixes neighbouring cells, refuses a filter when the run composes and when it
+is built, and it computes every cell, solid ones included.
+
+| Type | Accepts a filter | Refuses one | Value outside the acting cells |
+| ---- | ---------------- | ----------- | ------------------------------ |
+| `entropic` | `mlp`, `newton`, `piecewise`, `entropy_limiter` | `cnn`, `unet`, `swin`, `vit`, the four DEQ methods, `entropy_limiter` with `mode: median` | `alpha = 2`; piecewise's `stability_eps` and the limiter's `nonequilibrium_entropy` are 0 |
+| `KBC` | `mlp`, `closed_form` | none | the closed-form `gamma` with the contraction bound (`KBC.closed_form_gamma`) |
+| `MRT` | `mrt`, `regularized`, `recursive_regularized` | any config with `sigma`, such as `hrr` | the BGK collide `F + (Feq - F) / tau` |
+| `learned` | `corbetta` | none | the BGK collide |
+| `learned_relaxation_rate` | none | `tau_net` | none |
+| `BGK` | none | `bgk` | none |
+
+Newton's cells with a negative population, where the entropy is not defined, still take `alpha = 2 tau` and relax to
+`Feq`, inside or outside a filter. A filter is compared in the solver's units: the carrier is normalized before the
+collision measures, so the `cutoff` of a variable with a dimension is in lattice units. Skipping cells has a cost. The
+selection of the acting cells is a graph break of a compiled step unless `torch._dynamo.config` sets
+`capture_dynamic_output_shape_ops` and `capture_scalar_outputs`, and it adds a device sync. On a CPU, a filtered Newton
+step with a tenth of its cells acting was measured 9% slower than an unfiltered one, because its near-equilibrium cells
+already skip the iteration. Time a filtered run before relying on a speed-up.
+
+A plugin writes a filter as it writes a collision. Its config extends `FilterConfigBase` with a `type` that is a
+`Literal`, and joins `FILTER_CONFIGS` by `@FILTER_CONFIGS.register`. Its class extends `BaseFilter[Config]`, writes
+`mask(fields, collision)`, which returns a boolean that broadcasts to `(batch, 1, *grid)`, sets `reads` to the
+non-population variables it reads, and registers with `@register_filter(type)`. A filter written for one family sets
+`applies_to` to the family's base, such as `KBC`; another collision then refuses it. A filter may not read what the
+collision or the collide step writes, such as `entropic_scale` (`BaseFilter.refuse_collision_outputs`).
+
+| Name                    | What it is for                                                                                                                                                       |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FilterConfigBase`      | The base of a filter config, with the field `type`. It is frozen. `input_dists` names the populations the filter reads, which a collision task's dataset then loads. |
+| `FILTER_CONFIGS`        | The registry of the filter config models by `type`, with the same methods as `COLLISION_CONFIGS`.                                                                    |
+| `ThresholdFilterConfig` | The filter `threshold`: the cells where `variable`, or a `calculator` of it with one scalar output, is at least `cutoff`. It refuses a calculator that differentiates. |
+| `BaseFilter`            | The class that every filter implements, `BaseFilter[Config]`. A subclass writes `mask(fields, collision)`. `applies_to` limits it to one collision class.           |
+| `FILTER_REGISTRY`       | The plain dict of the filter classes by `type`. `register_filter` fills it.                                                                                          |
+| `register_filter`       | The decorator that registers a filter class under its `type`. A class of the wrong kind raises `TypeError`, and a second class under the type raises `ValueError`.  |
+| `list_filter_types`     | A function with no argument. It returns the sorted types of `FILTER_REGISTRY`.                                                                                       |
+
 ### The solver side
 
 | Name                 | What it is for                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BaseCollision`      | The class that every collision implements, `BaseCollision[Config]`. A subclass writes `forward`, which collides one population. `time_scale` returns the scale that it applied. |
 | `EntropicBGK`        | The entropic collision, `EntropicBGK[Config]`. A realization extends it and writes `entropic_scale`, which sets the field `entropic_scale` in place.                           |
-| `LearnedEntropicBGK` | The base of a learned entropic realization with trained weights. It fits a front end and an output chart, and a subclass writes `predict_scale`.                               |
+| `LearnedEntropicBGK` | The base of a learned entropic realization with trained weights. It fits a front end and an output chart, and a subclass writes `entropic_scale`.                              |
 | `KBC`                | The KBC collision, `KBC[Config]`. A realization extends it and writes `entropic_scale`, which sets `gamma`.                                                                      |
-| `LearnedKBC`         | The base of a learned KBC realization, with its front end and its chart of `gamma`. A subclass writes `predict_scale`.                                                           |
+| `LearnedKBC`         | The base of a learned KBC realization, with its front end and its chart of `gamma`. A subclass writes `entropic_scale`.                                                          |
 | `LearnedRelaxationRate` | The BGK collision at a learned rate. A subclass writes `predict_rate`, which sets the field `learned_rate`.                                                                   |
 | `LearnedCollisionBase` | The base of a collision that a network computes whole, `type: learned`, with its checkpoints. A subclass writes `forward` for the populations that its config's `populations` name; the case's collision relaxes the others. `Corbetta` is the one realization. |
 | `register_collision` | The decorator that registers a class under `(type, method)`: `register_collision(type, method=...)`. A class of the wrong kind raises `TypeError`, and a second class under the pair raises `ValueError`. |
@@ -370,15 +411,20 @@ class TemperedBGK(BaseCollision[TemperedBGKCollision]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
+        is_normalized: bool = False,
     ) -> None:
         del state_equilibrium
-        F = fields.dists[dist_label]
-        Feq = fields.dists[dist_label + "eq"]
-        tau = self.collision_time_scale(fields)
-        fields.dists[f"{dist_label}_collided"] = F + (Feq - F) / tau
+        with self.normalized(fields, is_normalized=is_normalized):
+            F = fields.dists[dist_label]
+            Feq = fields.dists[dist_label + "eq"]
+            tau = self.collision_time_scale(fields)
+            fields.dists[f"{dist_label}_collided"] = F + (Feq - F) / tau
 ```
 
 `forward` writes the collided population `{label}_collided` into `fields.dists`. The solver streams that population.
+Its body runs inside `self.normalized`, which converts a carrier in the units of the case, such as a training batch, to
+the solver's units and back. The collide step of a run passes `is_normalized=True`, because the step has normalized the
+carrier already.
 The collide step reads the time that the collision applied from `collision_time_scale`. A collision that reads a variable
 sets `reads`, and the build refuses a run in which no component declares a variable that the collision reads.
 
@@ -421,8 +467,10 @@ class FixedScale(EntropicBGK[EntropicFixedScaleCollision]):
 ```
 
 The scale has shape `(batch, 1, *grid)`, one value for each cell. A learned realization extends `LearnedEntropicBGK`
-instead and writes `predict_scale`, which takes the features after the front end and the mask of the cells where the
-network acts. It also writes `network_flops(n_cells)`, the FLOPs of its network on that many cells, which the training
+instead and writes the same `entropic_scale`. In it, the realization runs its front end,
+`self.front_end(self.build_features(fields))`, and its network on the features. A realization that acts cell by cell
+accepts a filter: it takes `cells = self.acting_cells(fields)`, runs on `self.gather_acting(features, cells)`, and
+writes `self.scatter_acting(scale, cells, 2.0)`, so the cells outside the filter take the BGK scale. It also writes `network_flops(n_cells)`, the FLOPs of its network on that many cells, which the training
 FLOP estimate reports under `collision/<type>_<method>`. The default of `BaseCollision` counts none.
 
 A case now names both as it names a built-in. `collision` takes `{type: tempered_bgk}`, or

@@ -20,7 +20,11 @@ import torch.nn as nn
 from neurde.config.common.walls import WallConditionConfig
 from neurde.context.numeric import Numeric
 from neurde.fields import Fields
-from neurde.fields.variables.spec import VariableSpec, obstacle_field
+from neurde.fields.variables.spec import (
+    VariableSpec,
+    fluid_mask_field,
+    obstacle_field,
+)
 from neurde.ibm.fixed_region import (
     FixedEquilibriumRegion,
     resolve_fixed_region_observables,
@@ -178,13 +182,7 @@ class WallManager(nn.Module):
                 frame_policy="passthrough",
                 record=False,
             ),
-            obstacle_field(
-                "fluid_mask",
-                D,
-                owner=cls.__name__,
-                frame_policy="passthrough",
-                record=False,
-            ),
+            fluid_mask_field(D, owner=cls.__name__),
         ]
         for obstacle_id in ids:
             specs.append(
@@ -222,8 +220,9 @@ class WallManager(nn.Module):
         ctx.declare(
             type(self).variables(ctx.grid.D, ids),
             {
-                # Which cells are solid or fluid: a pure number, recorded as such.
-                **dict.fromkeys(("solid_mask", "fluid_mask")),
+                # Which cells are solid: a pure number, recorded as such. The spec of
+                # ``fluid_mask`` states its own.
+                "solid_mask": None,
                 **obstacle_dimensions(ids),
             },
         )

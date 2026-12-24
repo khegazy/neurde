@@ -502,7 +502,7 @@ class NeurdeRunConfig(SolverRunConfig):
             assert task.population is not None
             names = {task.population}
         elif trains_or_scores_the_collision(task):
-            names = {"collision"}
+            names = {"collision"} if self.loads_weights else set()
         elif isinstance(
             task,
             TrainSolverTaskConfig | TrainSurrogateTaskConfig | EvalTaskConfig,
@@ -538,3 +538,16 @@ class NeurdeRunConfig(SolverRunConfig):
         if isinstance(self.task, EvalTaskConfig):
             return self.model is not None or bool(self.weights)
         return self.task.name in DEPLOY_TASKS
+
+    @property
+    def loads_weights(self) -> bool:
+        """
+        Whether this task loads trained weights into what it builds.
+
+        A task that deploys a model loads them. A collision trained or scored alone
+        loads them only when it is learned: a numeric collision has nothing to load.
+        """
+        return self.deploy and not (
+            trains_or_scores_the_collision(self.task)
+            and isinstance(self.collision, NumericCollision)
+        )

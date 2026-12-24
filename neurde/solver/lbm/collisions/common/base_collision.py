@@ -15,20 +15,28 @@ from __future__ import annotations
 
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, override
 
 import torch
 
 from neurde.calculators import ChannelDims
 from neurde.fields import Fields
 from neurde.fields.variables.catalog import VariableCatalog
+from neurde.fields.variables.names import viscous_time_key
 from neurde.fields.variables.reads import ReadsVariables
 from neurde.fields.variables.scoped import component_variables
-from neurde.fields.variables.spec import population
+from neurde.fields.variables.spec import FLUID_MASK, fluid_mask_field, population
 from neurde.kinetic.populations import Relaxes
 from neurde.normalization import Normalize
 from neurde.physics_schemes.base.physics_parameters import PhysicsParametersView
-from neurde.solver.base.input_spec import InputSpec, resolve_input_spec
+from neurde.solver.base.input_spec import (
+    InputSpec,
+    resolve_input_spec,
+    shape_reference_tensor,
+)
+from neurde.solver.lbm.collisions.filters import BaseFilter, build_filter, filter_class
+from neurde.units.relaxation import time_scale_of
+from neurde.utils.tensor import as_bool_mask
 
 if TYPE_CHECKING:
     from neurde.config.collisions.common.base_collision import CollisionConfigBase
@@ -81,7 +89,17 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     equilibrium of the moments of the populations. A collision that relaxes ``Feq - F``
     at a rate that ignores the departure (BGK) needs no more than ``Feq``.
     """
+    accepts_filter: ClassVar[bool] = False
+    """
+    Whether the class accepts a filter in its config (``config.filter``).
+
+    A collision type sets it on its base, and a method that cannot skip a cell, because
+    it reads the neighbours of a cell, sets it back to ``False`` on its own class. A
+    class that covers both cases refuses by config in :meth:`check_filter`.
+    """
     config: ConfigT
+    filter: BaseFilter[Any] | None
+    """The filter of the config, which selects the cells the collision computes."""
     mass_label: str
     """The label of the mass population of the physics, ``F`` in most of them."""
     physics_parameters: PhysicsParametersView
@@ -111,6 +129,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         self.physics_parameters = PhysicsParametersView(context)
         # A config with no input fields (BGK, MRT) gives an empty spec.
         self.input_spec = resolve_input_spec(config)
+        type(self).check_filter(config)
         observable_labels = tuple(
             dict.fromkeys(
                 (*self.input_spec.input_observables, *self.physics_parameters.keys())
@@ -121,7 +140,70 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             dist_labels=self.input_spec.input_dists,
             observable_labels=observable_labels,
         )
+        self.filter = (
+            None
+            if config.filter is None
+            else build_filter(config.filter, collision=self)
+        )
+        if self.filter is not None:
+            self.reads = self.reads | self.filter.reads
         self.declare_units()
+
+    @override
+    def declare_units(self) -> None:
+        """
+        Add the units of the collision, and those of the run mask, to the context.
+
+        A collision task loads ``fluid_mask`` into a batch of a case with obstacles, and
+        the collision then reads it (:meth:`acting_cells`) and normalizes it. In a run the
+        wall manager declares the same spec (:func:`fluid_mask_field`).
+        """
+        super().declare_units()
+        ctx = self.context
+        ctx.declare((fluid_mask_field(ctx.grid.D, owner=type(self).__name__),))
+
+    @classmethod
+    def check_filter(cls, config: CollisionConfigBase) -> None:
+        """
+        Refuse the filter of *config* on a class that cannot skip a cell.
+
+        The constructor calls this, and so does the compose check of a run, so that a run
+        is refused before any job starts. A class that accepts a filter for some configs
+        only extends the method.
+
+        Args:
+            config: The ``collision:`` block.
+
+        Raises:
+            ValueError: If *config* has a filter and the class does not accept one, or
+                the filter is written for another collision family. The message lists the
+                collisions that accept a filter.
+        """
+        if config.filter is None:
+            return
+        if cls.accepts_filter:
+            target = filter_class(config.filter).applies_to
+            if target is not None and not issubclass(cls, target):
+                raise ValueError(
+                    f"the {config.filter.type!r} filter is written for the "
+                    f"{target.__name__} collisions, and {cls.__name__} is not one"
+                )
+            return
+        # The registry imports this module, so it is read at call time.
+        from neurde.solver.lbm.collisions.common.collision_registry import (
+            COLLISION_REGISTRY,
+        )
+
+        accepting = sorted(
+            f"{kind}/{method}" if method else kind
+            for (kind, method), registered in COLLISION_REGISTRY.items()
+            if registered.accepts_filter
+        )
+        named = f"{config.type}/{config.method}" if config.method else config.type
+        raise ValueError(
+            f"the {named} collision ({cls.__name__}) computes every cell and takes no "
+            f"filter: remove `filter`, or take a collision that accepts one: {accepting}"
+        )
 
     @property
     def lattice(self) -> Lattice:
@@ -141,8 +223,9 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         Return the names that a collision of this class can touch when it trains alone.
 
         The collision has no table of a run to declare against. The catalog holds what
-        the collision reads: the populations, the observables, the time scale and the
-        post-collision populations. It also holds what the collision writes
+        the collision reads: the populations, the observables, the time scale, the
+        post-collision populations and the run mask ``fluid_mask`` of a case with
+        obstacles. It also holds what the collision writes
         (:meth:`variables`). That is the scale, and a residual or an iteration count where
         the collision reports one.
 
@@ -166,7 +249,11 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             dist_labels=dist_labels,
             observable_labels=observable_labels,
             mesoscopic_labels=("time_scale", "momentum_time_scale", *mesoscopic_labels),
-        ).with_variables(*collided, *cls.variables(spatial_ndim))
+        ).with_variables(
+            *collided,
+            fluid_mask_field(spatial_ndim, owner=cls.__name__),
+            *cls.variables(spatial_ndim),
+        )
 
     @contextmanager
     def measuring(
@@ -180,10 +267,19 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         moment defect of half the source. An entropy balance would read the defect as
         nonequilibrium. An ELBM path length and a learned scale are two such balances.
         The caller that has the equilibrium of the moments of the populations hands it in
-        as *state_equilibrium*, and the body sees it in place of ``Feq``. The bracket
-        also normalizes the fields, which converts a training batch from the units of the
-        case and nothing inside a run. On exit it denormalizes and puts the ``Feq`` of the
-        carrier back, for the collision to relax toward.
+        as *state_equilibrium*, and the body sees it in place of ``Feq``. On exit the
+        bracket puts the ``Feq`` of the carrier back, for the collision to relax toward.
+        The bracket runs inside :meth:`normalized`, which ``forward`` opens first, so
+        *fields* and *state_equilibrium* are in the solver's units.
+
+        A collision evaluated alone finds no ``time_scale`` on the carrier: the collide
+        step of a run sets it. When the carrier holds the viscous time of the mass
+        population, the bracket sets ``time_scale`` from it, in the units of the solver.
+        The time scale of a collision evaluated alone is read from the recorded
+        viscous time. It is to be computed from the physics
+        (``viscous_time``/``viscous_times`` on the physics scheme) once a collision
+        evaluated alone holds a physics; see
+        docs/notes/issues/collision_alone_time_scale_from_the_physics.md.
 
         Args:
             fields: The run's fields.
@@ -199,14 +295,212 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         if state_equilibrium is not None:
             fields.dists["Feq"] = state_equilibrium
         try:
-            applied = self.normalize(fields)
-            try:
-                yield
-            finally:
-                self.denormalize(fields, applied)
+            viscous_time = viscous_time_key(self.mass_label)
+            if (
+                "time_scale" not in fields.mesoscopic
+                and viscous_time in fields.mesoscopic
+            ):
+                fields.mesoscopic["time_scale"] = time_scale_of(
+                    fields.mesoscopic[viscous_time]
+                )
+            yield
         finally:
             if collision_equilibrium is not None:
                 fields.dists["Feq"] = collision_equilibrium
+
+    @contextmanager
+    def normalized(self, fields: Fields, *, is_normalized: bool) -> Generator[None]:
+        """
+        Hold *fields* in the solver's units for the body of a collision's ``forward``.
+
+        On entry the bracket normalizes *fields*, which converts a carrier in the units of
+        the case, such as a training batch, and nothing in a run. On exit it denormalizes
+        them, also when the body raises. Between the two the carrier is in the solver's
+        units, whoever called. Every collision type opens it as the first statement of its
+        ``forward``. The ``mesoscopic`` partition is not converted.
+
+        Args:
+            fields: The carrier.
+            is_normalized: Whether *fields* is already in the solver's units. Then the
+                bracket does nothing: the collide step of a run normalized the carrier.
+
+        Yields:
+            Nothing. The body acts on *fields*.
+        """
+        if is_normalized:
+            yield
+            return
+        applied = self.normalize(fields)
+        try:
+            yield
+        finally:
+            self.denormalize(fields, applied)
+
+    def has_acting_cells(self, fields: Fields) -> bool:
+        """
+        Return whether the collision computes only some cells of *fields*.
+
+        It does when it holds a filter or the carrier holds the run mask ``fluid_mask``.
+        :meth:`acting_cells` and ``KBC.forward`` read the rule here.
+
+        Args:
+            fields: The carrier.
+
+        Returns:
+            Whether there is a filter or a run mask.
+        """
+        return self.filter is not None or fields.obstacles.get(FLUID_MASK) is not None
+
+    def acting_cells(self, fields: Fields) -> torch.Tensor | None:
+        """
+        Return the cells the collision computes, or ``None`` for every cell.
+
+        They are the cells inside the filter, inside the run mask ``fluid_mask`` and that
+        the method can compute (:meth:`method_filter`). With neither a filter nor a run
+        mask (:meth:`has_acting_cells`), the collision computes every cell, and the method
+        handles the cells it cannot compute after the relax. Only a realization that
+        accepts a filter calls this, right after it builds its features or first thing
+        when it has none.
+
+        Args:
+            fields: The carrier, in the solver's units.
+
+        Returns:
+            A boolean tensor of shape ``(batch, 1, *grid)``, or ``None``.
+
+        Raises:
+            ValueError: If the filter's mask does not broadcast to the cells of *fields*,
+                or the run mask is not of shape ``*grid``, ``(batch, *grid)`` or
+                ``(batch, 1, *grid)``.
+        """
+        if not self.has_acting_cells(fields):
+            return None
+        # An input population may be one a calculator derives (a feature of ``F``, not a
+        # name on the carrier): the grid is that of the first one stored, or of the
+        # populations there are, or of the observables read.
+        stored = [d for d in self.input_spec.input_dists if d in fields.dists]
+        stored = stored or list(fields.dists)
+        reference = (
+            fields.dists[stored[0]]
+            if stored
+            else shape_reference_tensor(
+                fields.observables,
+                input_observables=self.input_spec.input_observables,
+                input_dists=self.input_spec.input_dists,
+                dists=fields.dists,
+            )
+        )
+        grid = tuple(reference.shape[2:])
+        shape = (reference.shape[0], 1, *grid)
+        cells = torch.ones(shape, dtype=torch.bool, device=self.numeric.device)
+        if self.filter is not None:
+            mask = self.filter.mask(fields, self)
+            try:
+                cells = cells & torch.broadcast_to(mask, shape)
+            except RuntimeError as error:
+                raise ValueError(
+                    f"the filter's mask has shape {tuple(mask.shape)}, which does not "
+                    f"broadcast to the cells {shape} of the carrier"
+                ) from error
+        fluid = fields.obstacles.get(FLUID_MASK)
+        if fluid is not None:
+            # A run publishes ``*grid``; a batch holds ``(batch, 1, *grid)``.
+            fluid = as_bool_mask(fluid).to(device=self.numeric.device)
+            layouts = {
+                grid: (1, 1, *grid),
+                (shape[0], *grid): shape,
+                shape: shape,
+            }
+            if tuple(fluid.shape) not in layouts:
+                raise ValueError(
+                    f"the run mask fluid_mask has shape {tuple(fluid.shape)}, which is "
+                    f"none of *grid, (batch, *grid) and (batch, 1, *grid) for the cells "
+                    f"{shape} of the carrier"
+                )
+            cells = cells & fluid.reshape(layouts[tuple(fluid.shape)])
+        kept = self.method_filter(fields)
+        if kept is not None:
+            cells = cells & kept
+        return cells
+
+    def method_filter(self, fields: Fields) -> torch.Tensor | None:
+        """
+        Return the cells the method can compute, or ``None`` for every cell.
+
+        A method that cannot compute some cells overrides it, and handles them after the
+        relax (a type's ``repair_output``). The default is every cell.
+
+        Args:
+            fields: The carrier, in the solver's units.
+
+        Returns:
+            A boolean tensor of shape ``(batch, 1, *grid)``, or ``None``.
+        """
+        del fields
+        return None
+
+    def gather_acting(
+        self, field: torch.Tensor, cells: torch.Tensor | None
+    ) -> torch.Tensor:
+        """
+        Take the acting cells of *field*, with the batch folded into the cells.
+
+        A tensor that broadcasts to ``(batch, C, *grid)`` once padded on the right with
+        unit axes is expanded to that shape and gathered to ``(1, C, n, 1, ...)``: the
+        ``n`` cells where *cells* is true, along the first spatial axis. Code written per
+        cell for ``(batch, C, *grid)`` runs on the result as it is. A per-sample scalar
+        ``(batch, 1)`` is expanded too. A 0-d tensor is returned as it is.
+
+        Args:
+            field: The tensor to gather.
+            cells: The acting cells, shape ``(batch, 1, *grid)``, or ``None``.
+
+        Returns:
+            The gathered tensor. *field* itself when the class accepts no filter or
+            *cells* is ``None``.
+        """
+        if not self.accepts_filter or cells is None or field.dim() == 0:
+            return field
+        batch, spatial = cells.shape[0], cells.shape[2:]
+        padded = field.reshape(*field.shape, *[1] * (2 + len(spatial) - field.dim()))
+        channels = padded.shape[1]
+        rows = padded.expand(batch, channels, *spatial).movedim(1, -1)[cells[:, 0]]
+        return rows.T.reshape(1, channels, rows.shape[0], *[1] * (len(spatial) - 1))
+
+    def scatter_acting(
+        self,
+        values: torch.Tensor,
+        cells: torch.Tensor | None,
+        outside: torch.Tensor | float,
+    ) -> torch.Tensor:
+        """
+        Put gathered *values* back on the grid, with *outside* in the other cells.
+
+        The inverse of :meth:`gather_acting`. The result is a new tensor, so that a
+        gradient flows through it when a filtered network trains.
+
+        Args:
+            values: The values of the acting cells, shape ``(1, C, n, 1, ...)``.
+            cells: The acting cells, shape ``(batch, 1, *grid)``, or ``None``.
+            outside: The value of the other cells: a number, or a tensor that broadcasts
+                to ``(batch, C, *grid)``.
+
+        Returns:
+            The values on the grid, shape ``(batch, C, *grid)``, in the dtype and on the
+            device of *values*. *values* itself when the class accepts no filter or
+            *cells* is ``None``.
+        """
+        if not self.accepts_filter or cells is None:
+            return values
+        batch, spatial = cells.shape[0], cells.shape[2:]
+        channels = values.shape[1]
+        rows = values.reshape(channels, -1).T
+        inside = values.new_zeros((batch, *spatial, channels)).index_put(
+            (cells[:, 0],), rows
+        )
+        if isinstance(outside, torch.Tensor):
+            outside = outside.to(dtype=values.dtype, device=values.device)
+        return torch.where(cells, inside.movedim(-1, 1), outside)
 
     def input_feature_channels(self) -> int:
         """
@@ -294,12 +588,14 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
+        is_normalized: bool = False,
     ) -> None:
         """
         Collide one population label in ``fields``.
 
         The method changes ``fields.dists`` and ``fields.mesoscopic`` in place. A
-        subclass implements it.
+        subclass implements it. Its body runs inside :meth:`normalized`, so a carrier in
+        the units of the case is relaxed in the solver's units and converted back.
 
         Args:
             fields: The run's fields.
@@ -309,7 +605,11 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                 ``None`` on any other step. A collision that sets
                 :attr:`reads_state_equilibrium` measures the departure against it. It
                 relaxes the shift ``Feq - state_equilibrium`` at the viscous rate. A Guo
-                source, delivered at ``1 - 1/(2 tau)``, assumes that rate.
+                source, delivered at ``1 - 1/(2 tau)``, assumes that rate. It is in the
+                solver's units: :meth:`normalized` does not convert it.
+            is_normalized: Whether *fields* is already in the solver's units, as in a
+                run, whose step normalized the carrier. ``False`` normalizes it on entry
+                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
 
         Raises:
             NotImplementedError: Always. A subclass overrides the method.

@@ -140,6 +140,21 @@ CONCEPTS = (
         ),
     ),
     Concept(
+        "collision filter",
+        registries=(
+            "neurde.solver.lbm.collisions.filters.filter_registry:FILTER_REGISTRY",
+            "neurde.config.collisions.filters.base_filter:FILTER_CONFIGS",
+        ),
+        decorators=(
+            "neurde.solver.lbm.collisions.filters.filter_registry:register_filter",
+        ),
+        bases=("neurde.solver.lbm.collisions.filters.base_filter:BaseFilter",),
+        configs=(
+            "neurde.config.collisions.filters.base_filter:FilterConfigBase",
+            "neurde.config.collisions.filters.base_filter:FILTER_CONFIGS",
+        ),
+    ),
+    Concept(
         "collision",
         registries=(
             "neurde.solver.lbm.collisions.common.collision_registry:COLLISION_REGISTRY",

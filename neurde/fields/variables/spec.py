@@ -295,6 +295,35 @@ def obstacle_field(
     )
 
 
+FLUID_MASK: Final = "fluid_mask"
+"""The obstacle field that is true, or 1, in a fluid cell and false, or 0, elsewhere."""
+
+
+def fluid_mask_field(D: int, *, owner: str) -> VariableSpec:
+    """
+    Declare ``fluid_mask``, the fluid cells of the step: a pure number, never converted.
+
+    The wall manager, the surrogate's obstacles and a collision that trains alone each
+    declare it, from this one spec.
+
+    Args:
+        D: The number of spatial axes.
+        owner: The contributor that declares it.
+
+    Returns:
+        The spec, in the ``obstacles`` partition, with no dimension.
+    """
+    return VariableSpec(
+        FLUID_MASK,
+        "obstacles",
+        "passthrough",
+        components=1,
+        record=False,
+        owner=owner,
+        dimension=None,
+    )
+
+
 def boundary_field(
     name: str,
     *,

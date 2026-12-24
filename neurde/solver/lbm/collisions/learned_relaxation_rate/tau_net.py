@@ -58,6 +58,9 @@ class TauNet(LearnedRelaxationRate[TauNetCollision]):
         site: Where the collision keeps its checkpoints. The default keeps none.
     """
 
+    accepts_filter: ClassVar[bool] = False
+    """The convolution reads the neighbours of a cell, so it refuses a filter."""
+
     compile_targets: ClassVar[tuple[str, ...]] = ("conv_model",)
 
     supports_autocast = True

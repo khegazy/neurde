@@ -27,15 +27,24 @@ from pydantic import (
     model_validator,
 )
 
+from neurde.config.collisions.filters.base_filter import FilterConfig
 from neurde.config.common.normalization import FrontEndConfig
 from neurde.config.components.calculators import DistRef
 from neurde.config.variants import Variants
 
 
 class CollisionConfigBase(BaseModel):
-    """The fields that every collision config has: the pair of tags that names it."""
+    """The fields that every collision config has: its pair of tags and its filter."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    INTERFACE_EXEMPT: ClassVar[frozenset[str]] = frozenset({"filter"})
+    """
+    The settings that a checkpoint can load under a different value of.
+
+    Where a network acts does not change the function of the parameters it holds
+    (``neurde.checkpoints.interface``).
+    """
 
     type: str
     """Which collision: the family of the class that reads the block."""
@@ -43,6 +52,13 @@ class CollisionConfigBase(BaseModel):
     """
     How the collision computes what it needs, such as its scale. ``None`` for a
     collision that has one way only (BGK, MRT).
+    """
+    filter: FilterConfig | None = None
+    """
+    The cells where the collision computes what departs from BGK. The other cells take
+    the value of the collision type without being computed. ``None`` means every cell. A
+    collision class that cannot skip a cell refuses a filter
+    (``BaseCollision.check_filter``).
     """
 
 
@@ -60,14 +76,18 @@ class LearnedScaleCollision(CollisionConfigBase):
     as the centres and scales of the front end are.
     """
 
-    INTERFACE_EXEMPT: ClassVar[frozenset[str]] = frozenset(
-        {"front_end.fit_batches", "front_end.cells_per_batch"}
+    INTERFACE_EXEMPT: ClassVar[frozenset[str]] = (
+        CollisionConfigBase.INTERFACE_EXEMPT
+        | {
+            "front_end.fit_batches",
+            "front_end.cells_per_batch",
+        }
     )
     """
     The settings that a checkpoint can load under a different value of.
 
     How the front end was fitted does not change the function of the parameters the model
-    holds (``neurde.checkpoints.interface``).
+    holds, nor does the filter (``neurde.checkpoints.interface``).
     """
 
     SCALE_FIELDS: ClassVar[tuple[str, str, str]]

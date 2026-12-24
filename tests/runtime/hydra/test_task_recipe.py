@@ -15,10 +15,13 @@ from typing import Any
 
 import pytest
 import yaml
+from neurde.config.collisions.common.base_collision import NumericCollision
 from neurde.config.components.metric_terms import WeightedMseParams
 from neurde.config.project import Project
 from neurde.config.task_models import TrainComponentTaskConfig
+from neurde.fields.variables.names import viscous_time_key
 from neurde.runtime.hydra.task_recipe import derived_field_keys
+from neurde.solver.lbm.collisions import collision_class
 from tests.support.assertions import narrow, present
 from tests.support.cases import (
     compose_case,
@@ -29,6 +32,7 @@ from tests.support.cases import (
     train_loss,
     train_task,
 )
+from tests.support.solvers import learned_entropic_overrides
 
 CYLINDER = "flow_around_objects/cylinder"
 TGV = "taylor_green_vortex/Re-50k_Ma-1en1"
@@ -260,6 +264,73 @@ def test_a_collision_task_scores_the_entropic_scale_and_reads_what_its_model_rea
         )
     ).train.dataset
     assert fneq.input_dists == ["F", "Feq"]
+
+
+@pytest.mark.parametrize(
+    ("threshold", "populations"),
+    [
+        (
+            {"variable": "F", "calculator": {"type": "neq", "variations": ["L2"]}},
+            ["F", "Feq"],
+        ),
+        ({"variable": "density"}, ["F"]),
+    ],
+    ids=["neq_of_F", "observable"],
+)
+def test_a_collision_task_loads_the_populations_its_filter_reads(
+    threshold: dict[str, object], populations: list[str]
+) -> None:
+    """A filter that reads ``Feq`` through ``neq`` loads it, though the model's inputs
+    are ``F`` alone; a filter on an observable loads no population (decision 17 of the
+    filter plan)."""
+    overrides = learned_entropic_overrides(
+        "mlp",
+        layer_widths=[-1, 8, 1],
+        filter={"type": "threshold", "cutoff": 1e-3, **threshold},
+    )
+    dataset = train_task(
+        compose_case(TGV, list(overrides), task="train_collision")
+    ).train.dataset
+    assert dataset.input_dists == populations
+    # A filter may compare ``time_scale``, which the viscous time gives.
+    assert dataset.input_mesoscopic == [viscous_time_key("F")]
+
+
+def test_a_kbc_collision_task_loads_what_its_cells_outside_the_filter_read() -> None:
+    """With a filter the cells outside take the closed-form ``gamma``, which reads the
+    split of the departure and the time scale: ``Feq`` and the viscous time load."""
+    kbc = ("collision=kbc/numeric/closed_form", "model=kbc_mlp")
+    plain = train_task(
+        compose_case("testing/minimal_weakly", list(kbc), task="train_collision")
+    ).train.dataset
+    filtered = train_task(
+        compose_case(
+            "testing/minimal_weakly",
+            [
+                *kbc,
+                "+model.collision.filter={type: threshold, variable: density, "
+                "cutoff: 1.0}",
+            ],
+            task="train_collision",
+        )
+    ).train.dataset
+
+    assert plain.input_dists == ["F"]
+    assert plain.input_mesoscopic == []
+    assert filtered.input_dists == ["F", "Feq"]
+    assert filtered.input_mesoscopic == [viscous_time_key("F")]
+
+
+def test_a_collision_task_on_an_obstacle_case_loads_the_run_mask() -> None:
+    """The collision reads ``fluid_mask`` as its run mask, and an evaluation masks its
+    metrics to the fluid cells with it."""
+    trained = train_task(compose_case(CYLINDER, task="train_collision")).train.dataset
+    scored = present(
+        eval_task(compose_case(CYLINDER, task="eval_collision")).eval.dataset
+    )
+
+    assert trained.input_obstacles == ["fluid_mask"]
+    assert scored.input_obstacles == ["fluid_mask"]
 
 
 @pytest.mark.parametrize("model", ["entropic_deq", "entropic_deq_mlp"])
@@ -542,12 +613,63 @@ def test_a_shock_case_is_scored_on_the_populations_its_dataset_targets() -> None
 # ----------------------------------- the collision evaluation ---------------------------------- #
 
 
-def test_the_collision_eval_scores_the_scale_at_the_recipes_snapshots() -> None:
-    run_cfg = compose_case(DOUBLY_PERIODIC, task="eval_collision")
-    assert present(present(eval_task(run_cfg).eval.evaluate).times)[:2] == [500, 1000]
-    assert present(eval_task(run_cfg).eval.evaluate).mesoscopic == ["entropic_scale"]
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param([], id="entropic"),
+        pytest.param(["collision=kbc/numeric/closed_form"], id="kbc"),
+        pytest.param(["collision=entropic/numeric/piecewise"], id="piecewise"),
+        pytest.param(["model=entropic_deq"], id="learned"),
+    ],
+)
+def test_the_collision_eval_scores_what_its_collision_records_at_the_recipes_snapshots(
+    overrides: list[str],
+) -> None:
+    """
+    The variables compared are those that the class of the evaluated collision
+    declares recorded.
+
+    A numeric one also reads the recorded viscous time, its relaxation time when it runs
+    alone.
+    """
+    run_cfg = compose_case(DOUBLY_PERIODIC, overrides, task="eval_collision")
+    collision = present(run_cfg.collision)
+    recorded = [
+        spec.name
+        for spec in collision_class(collision).variables(2)
+        if spec.partition == "mesoscopic" and spec.record
+    ]
+    dataset = present(eval_task(run_cfg).eval.dataset)
+    evaluate = present(eval_task(run_cfg).eval.evaluate)
+
+    assert "entropic_scale" in recorded
+    assert present(evaluate.times)[:2] == [500, 1000]
+    assert dataset.target_mesoscopic == evaluate.mesoscopic == recorded
+    numeric = isinstance(collision, NumericCollision)
+    assert dataset.input_mesoscopic == (["viscous_time_F"] if numeric else [])
+
+
+def test_the_variables_a_collision_eval_compares_on_the_command_line_win() -> None:
+    run_cfg = compose_case(
+        DOUBLY_PERIODIC,
+        [
+            "collision=entropic/numeric/piecewise",
+            "task.eval.dataset.target_mesoscopic=[stability_eps]",
+        ],
+        task="eval_collision",
+    )
     assert present(eval_task(run_cfg).eval.dataset).target_mesoscopic == [
-        "entropic_scale"
+        "stability_eps"
+    ]
+    assert present(eval_task(run_cfg).eval.evaluate).mesoscopic == ["stability_eps"]
+
+    run_cfg = compose_case(
+        DOUBLY_PERIODIC,
+        ["task.eval.evaluate.mesoscopic=[momentum_time_scale]"],
+        task="eval_collision",
+    )
+    assert present(eval_task(run_cfg).eval.evaluate).mesoscopic == [
+        "momentum_time_scale"
     ]
 
 

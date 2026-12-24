@@ -17,6 +17,7 @@ import torch
 from neurde.config.collisions.entropic.numeric.piecewise import (
     EntropicPiecewiseCollision,
 )
+from neurde.constants import ELBM_BGK_ALPHA
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.simulation.metrics import PendingSample
@@ -136,13 +137,18 @@ class Piecewise(EntropicBGK[EntropicPiecewiseCollision]):
         """
         Write ``entropic_scale`` and ``stability_eps`` from the tolerance bands.
 
+        With a filter or a run mask the method measures the acting cells only
+        (:meth:`acting_cells`). The others take ``alpha = 2`` and a ``stability_eps`` of 0,
+        no departure measured, so :meth:`step_diagnostics` counts them in the lowest band.
+
         Args:
             fields: The run's fields. ``fields.mesoscopic["time_scale"]`` gives ``tau``.
         """
+        cells = self.acting_cells(fields)
         terms: list[torch.Tensor] = []
         for dst, dst_eq in self.measured_dists:
-            F = fields.dists[dst]
-            Feq = fields.dists[dst_eq]
+            F = self.gather_acting(fields.dists[dst], cells)
+            Feq = self.gather_acting(fields.dists[dst_eq], cells)
             safe_positive = self.numeric.clamp_eps(Feq)
             safe_negative = torch.clamp(Feq, max=-self.numeric.eps)
             denom = torch.where(Feq >= 0, safe_positive, safe_negative)
@@ -168,8 +174,14 @@ class Piecewise(EntropicBGK[EntropicPiecewiseCollision]):
         # alpha = 2 tau. The 2 is the BGK value of the entropic ``alpha``. It is not tied
         # to a wrong collision, because only the entropic collision has the method
         # ``piecewise``. ``time_scale`` is the time before the scale.
-        tau = self.numeric.clamp_eps(fields.mesoscopic["time_scale"])
+        tau = self.numeric.clamp_eps(
+            self.gather_acting(fields.mesoscopic["time_scale"], cells)
+        )
         scale = torch.where(stability_eps >= final_tol, 2 * tau, scale)
 
-        fields.mesoscopic["entropic_scale"] = scale
-        fields.mesoscopic["stability_eps"] = stability_eps
+        fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+            scale, cells, ELBM_BGK_ALPHA
+        )
+        fields.mesoscopic["stability_eps"] = self.scatter_acting(
+            stability_eps, cells, 0.0
+        )

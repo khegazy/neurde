@@ -19,6 +19,7 @@ from neurde.runtime.run_checks import (
     check_run_against_registries,
 )
 from tests.support.cases import compose_case, compose_case_cfg
+from tests.support.solvers import learned_entropic_overrides
 
 BGK = "collision=bgk/bgk"
 
@@ -64,6 +65,25 @@ COLLISION_DATASET_EVAL = pytest.param(
     r"collision reads \['Feq'\] from each batch",
     id="a collision dataset without what the model reads, eval",
 )
+COLLISION_DATASET_FILTER = pytest.param(
+    "doubly_periodic/shear_layer",
+    "train_collision",
+    [
+        *learned_entropic_overrides(
+            "mlp",
+            layer_widths=[-1, 8, 1],
+            filter={
+                "type": "threshold",
+                "variable": "F",
+                "calculator": {"type": "neq", "variations": ["L2"]},
+                "cutoff": 1e-3,
+            },
+        ),
+        "task.train.dataset.input_dists=[F]",
+    ],
+    r"collision reads \['Feq'\] from each batch",
+    id="a collision dataset without what the model's filter reads",
+)
 REFUSED = [
     UNADVECTED_CLOSURE,
     NO_CLOSURE,
@@ -71,6 +91,7 @@ REFUSED = [
     UNSIGNED_COLLISION,
     COLLISION_DATASET_TRAIN,
     COLLISION_DATASET_EVAL,
+    COLLISION_DATASET_FILTER,
 ]
 
 

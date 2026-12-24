@@ -18,7 +18,7 @@ parts.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, ClassVar, override
 
 import torch
 from torch import Tensor, nn
@@ -264,6 +264,12 @@ class DEQ(LearnedEntropicBGK[EntropicDEQCollision]):
         site: Where the collision keeps its checkpoints. The default keeps none.
     """
 
+    accepts_filter: ClassVar[bool] = False
+    """
+    The network couples the cells of the grid (a convolution, attention or a
+    normalization over the grid), so it cannot skip a cell and refuses a filter.
+    """
+
     @override
     def compile_core(self) -> CompileLayout:
         """Compile the update net of the fixed-point function."""
@@ -380,13 +386,8 @@ class DEQ(LearnedEntropicBGK[EntropicDEQCollision]):
             f"DEQ: Using torchdeq with f_solver={f_solver}, b_solver={b_solver}"
         )
 
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: Tensor,
-        mask: Tensor,
-    ) -> None:
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
         """
         Write ``entropic_scale`` as the fixed point of the update network.
 
@@ -397,11 +398,8 @@ class DEQ(LearnedEntropicBGK[EntropicDEQCollision]):
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end.
-            mask: Ignored.
         """
-        del mask
-
+        features = self.front_end(self.build_features(fields))
         # 2. Pre-compute physics quantities
         dist_label = self.input_spec.input_dists[0]
         F = fields.dists[dist_label]

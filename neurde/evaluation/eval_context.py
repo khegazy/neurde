@@ -152,10 +152,10 @@ class EvalRunContext:
         model_dtype: The dtype of the model, from the launch.
         model_type: ``collision`` for ``target=collision``, ``solver`` for
             ``target=solver``.
-        chkpt_dir: The checkpoint directory of the run. ``None`` for a numeric solver,
-            which has no learned weights.
+        chkpt_dir: The checkpoint directory of the run. ``None`` for a run that loads no
+            weights (``run_cfg.loads_weights``).
         chkpt_path: The weights file that ``run_cfg.weights`` names, under ``collision`` or
-            ``solver``. ``None`` for a numeric solver.
+            ``solver``. ``None`` for a run that loads no weights.
         results_dirs: The result directories keyed ``training``, ``evaluate`` and
             ``forecast``.
         plot_dirs: The plot directories, with the same keys.
@@ -178,9 +178,9 @@ def _run_dirs(
     """
     Resolve the directories of an eval run.
 
-    A numeric run (no ``model`` and no ``weights``) skips the checkpoint tree. Numeric
-    solvers have no learned weights, so ``chkpt_dir`` is ``None`` and no ``checkpoints/``
-    directory is created.
+    A run that loads no weights skips the checkpoint tree: a numeric solver (no
+    ``model`` and no ``weights``) or a numeric collision scored alone has no learned
+    weights, so ``chkpt_dir`` is ``None`` and no ``checkpoints/`` directory is created.
 
     Args:
         run_cfg: The composed run config.
@@ -206,7 +206,7 @@ def _run_dirs(
         "evaluate": plots / "evaluate",
         "forecast": plots / "forecast",
     }
-    if not run_cfg.deploy:
+    if not run_cfg.loads_weights:
         chkpt_dir = None
     else:
         chkpt_dir = base / "checkpoints"
@@ -243,7 +243,7 @@ def build_eval_context(run_cfg: NeurdeRunConfig) -> EvalRunContext:
         "collision" if task.target == "collision" else "solver"
     )
     chkpt_path = None
-    if run_cfg.deploy:
+    if run_cfg.loads_weights:
         if not run_cfg.weights:
             raise ValueError(
                 f"{task_label(task)} evaluates trained weights: set "
@@ -344,7 +344,7 @@ def _build_model(ctx: EvalRunContext, *, logger: NeurdeProcessLog) -> EvalModel:
             logger=logger,
             site=site,
         )
-    if ctx.run_cfg.deploy:
+    if ctx.run_cfg.loads_weights:
         load_eval_checkpoint(
             model,
             chkpt_path=ctx.chkpt_path,
@@ -614,6 +614,11 @@ def _run_pointwise_eval(
                 if not is_master:
                     continue
                 for lbl in labels:
+                    if lbl not in preds:
+                        raise KeyError(
+                            f"task.eval.evaluate names {lbl!r}, which the "
+                            f"{ctx.model_type} does not write (it writes {sorted(preds)})"
+                        )
                     pred_tensor = preds[lbl][0]
                     target_tensor = targets[lbl]
                     if dataset.is_temporal:

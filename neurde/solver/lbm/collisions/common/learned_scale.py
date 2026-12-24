@@ -54,6 +54,7 @@ from neurde.config.common.lattice import LatticeConfig
 from neurde.context.precision import PrecisionPolicy
 from neurde.normalization.front_end import FeatureFrontEnd
 from neurde.normalization.robust import Reservoir, robust_scale
+from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.base.learned import LearnedComponent
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.utils.tensor import dtype_eps
@@ -265,6 +266,37 @@ class LearnedScale[ConfigT: LearnedScaleCollision](
         )
         self.to(self.numeric.device)
 
+    def per_cell_scale(
+        self, network: nn.Module, features: Tensor, *, flops: str
+    ) -> Tensor:
+        """
+        Run the front end, a per-cell network and the chart on *features*.
+
+        The network acts on the features of one cell at a time, in the network dtype; the
+        front end and the chart act in the physics dtype. The FLOPs of the network are
+        counted on the cells it ran on.
+
+        Args:
+            network: The realization's network, which maps ``(cells, C)`` rows to the
+                chart coordinate in its first output column.
+            features: The features after ``build_features``, shape ``(B, C, *cells)``: the
+                whole grid, or the gathered ``(1, C, n, 1, ...)`` acting cells.
+            flops: The key the network's FLOPs are counted under.
+
+        Returns:
+            The scale, shape ``(B, 1, *cells)``, in the physics dtype.
+        """
+        features = self.front_end(features)
+        rows = torch.movedim(features, 1, -1).reshape(-1, features.shape[1])
+        rows = rows.to(device=self.numeric.device, dtype=self.precision.network)
+        with self.network_autocast():
+            out = network(rows)
+        scale = self.chart(out[:, 0])
+        add_simulation_flops(self, flops, self.network_flops(max(1, rows.shape[0])))
+        return torch.movedim(
+            scale.reshape(features.shape[0], *features.shape[2:], 1), -1, 1
+        )
+
     def observe(self, fields: Fields, target: PhysicsBuckets) -> None:
         """
         Keep cells of one train batch for the fit of what is not yet fitted.
@@ -277,7 +309,7 @@ class LearnedScale[ConfigT: LearnedScaleCollision](
             target: The target of the batch.
         """
         if not self.front_end.is_fitted:
-            with self.measuring(fields):
+            with self.normalized(fields, is_normalized=False), self.measuring(fields):
                 self.front_end.observe(self.build_features(fields))
         teacher_scale = target.mesoscopic.get("entropic_scale")
         if teacher_scale is not None and not self.chart.fitted:

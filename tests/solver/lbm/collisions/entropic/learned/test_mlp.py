@@ -12,9 +12,11 @@ import pytest
 import torch
 from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
 from neurde.config.common.lattice import LatticeConfig
+from neurde.constants import ELBM_BGK_ALPHA
 from neurde.fields import Fields
 from neurde.logging import NeurdeProcessLog
 from neurde.solver.lbm.collisions.entropic.learned.mlp import MLP
+from neurde.solver.lbm.collisions.filters.threshold import Threshold
 from tests.support.assertions import present
 from tests.support.configs import collision_config
 from tests.support.contexts import grid_context
@@ -199,8 +201,10 @@ def filtered_mlp(cutoff: float) -> MLP:
             layer_widths=[-1, 8, 1],
             alpha_min=1.0,
             alpha_max=3.0,
-            filter_config={
-                "function": {"type": "neq", "variations": ["L2"]},
+            filter={
+                "type": "threshold",
+                "variable": "F",
+                "calculator": {"type": "neq", "variations": ["L2"]},
                 "cutoff": cutoff,
             },
         ),
@@ -209,28 +213,39 @@ def filtered_mlp(cutoff: float) -> MLP:
     return model
 
 
-def test_the_mlp_runs_only_where_its_filter_holds_and_the_other_cells_keep_alpha_init() -> (
+def test_the_mlp_runs_only_where_its_filter_holds_and_the_other_cells_take_bgk() -> (
     None
 ):
-    scorer = filtered_mlp(0.0)
+    """
+    Inside the filter the scale is that of the same network run on every cell; outside it
+    is the BGK value 2 exactly.
+    """
+    everywhere = filtered_mlp(0.0)  # an L2 norm is never negative: every cell acts
+    threshold = everywhere.filter
+    assert isinstance(threshold, Threshold)
     (score,) = (
-        present(scorer.inner_filter).compute(nonequilibrium_carrier(), scorer).values()
+        present(threshold.calculator)
+        .compute(nonequilibrium_carrier(), everywhere)
+        .values()
     )
     cutoff = score.median().item()
-
     model = filtered_mlp(cutoff)
-    fields = nonequilibrium_carrier()
-    model(fields)
-    acts = model.filter(fields)
-    scale = fields.mesoscopic["entropic_scale"]
-    alpha_init = model.config.alpha_init
+    everywhere.load_state_dict(model.state_dict())
 
-    assert model.do_filter
+    fields, reference = nonequilibrium_carrier(), nonequilibrium_carrier()
+    model(fields)
+    everywhere(reference)
+    acts = present(model.acting_cells(nonequilibrium_carrier()))
+    scale = fields.mesoscopic["entropic_scale"]
+
     assert acts.any()
     assert not acts.all()
-    torch.testing.assert_close(acts, score.reshape(acts.shape) >= cutoff)
-    torch.testing.assert_close(scale[~acts], torch.full_like(scale[~acts], alpha_init))
-    assert (scale[acts] != alpha_init).all()
+    torch.testing.assert_close(acts, (score >= cutoff).reshape(acts.shape))
+    assert (scale[~acts] == ELBM_BGK_ALPHA).all()
+    torch.testing.assert_close(
+        scale[acts], reference.mesoscopic["entropic_scale"][acts]
+    )
+    assert (scale[acts] != ELBM_BGK_ALPHA).all()
 
 
 def test_an_mlp_without_a_filter_acts_in_every_cell() -> None:
@@ -240,5 +255,24 @@ def test_an_mlp_without_a_filter_acts_in_every_cell() -> None:
     )
     assert isinstance(model, MLP)
 
-    assert not model.do_filter
-    assert model.filter(nonequilibrium_carrier()).all()
+    assert model.filter is None
+    assert model.acting_cells(nonequilibrium_carrier()) is None
+
+
+def test_alone_it_measures_from_what_the_recipe_loads_and_collides_nothing() -> None:
+    """The batch of the default MLP's collision task holds ``F`` and the observables:
+    no ``Feq`` and no viscous time. The forward needs nothing more (M21 of the filter
+    plan: the ``repair_output`` reads nothing new)."""
+    model = standalone_collision_for(
+        "testing/minimal_entropic",
+        *learned_entropic_overrides("mlp", layer_widths=[-1, 8, 1]),
+    )
+    fields = nonequilibrium_carrier()
+    del fields.dists["Feq"]
+
+    model(fields)
+
+    scale = fields.mesoscopic["entropic_scale"]
+    assert scale.shape == (1, 1, 4, 4)
+    assert torch.isfinite(scale).all()
+    assert set(fields.dists) == {"F"}

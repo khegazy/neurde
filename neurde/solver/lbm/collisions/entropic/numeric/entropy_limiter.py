@@ -41,6 +41,7 @@ import torch
 from neurde.config.collisions.entropic.numeric.entropy_limiter import (
     EntropicEntropyLimiterCollision,
 )
+from neurde.constants import ELBM_BGK_ALPHA
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
@@ -50,6 +51,7 @@ from neurde.subgrid.sensors import neighbourhood_median
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from neurde.config.collisions.common.base_collision import CollisionConfigBase
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
@@ -109,6 +111,31 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
                 "entropy_limiter needs a population and its equilibrium in input_dists"
             )
 
+    @classmethod
+    @override
+    def check_filter(cls, config: CollisionConfigBase) -> None:
+        """
+        Refuse a filter in the ``median`` mode, which reads the neighbours of a cell.
+
+        Args:
+            config: The ``collision:`` block.
+
+        Raises:
+            ValueError: If *config* has a filter and its mode is ``median``, or for the
+                reasons of :meth:`BaseCollision.check_filter`.
+        """
+        if (
+            config.filter is not None
+            and isinstance(config, EntropicEntropyLimiterCollision)
+            and config.mode == "median"
+        ):
+            raise ValueError(
+                "entropy_limiter with mode: median takes the median over the neighbours "
+                "of a cell, so it computes every cell and takes no filter: remove "
+                "`filter`, or take the mode trim, homothety or smooth"
+            )
+        super().check_filter(config)
+
     @override
     def bind_periodic_axes(self, periodic_axes: frozenset[int]) -> None:
         """
@@ -134,21 +161,26 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
         entropy = mesoscopic("nonequilibrium_entropy", owner=cls.__name__, record=True)
         return (*super().variables(D), entropy)
 
-    def nonequilibrium_entropy(self, fields: Fields) -> torch.Tensor:
+    def nonequilibrium_entropy(
+        self, fields: Fields, cells: torch.Tensor | None
+    ) -> torch.Tensor:
         """
         Compute ``sum_i (f_i - f*_i)^2 / |f*_i|`` over the populations read.
 
         Args:
             fields: The run's fields.
+            cells: The acting cells (:meth:`acting_cells`), or ``None`` for every cell.
 
         Returns:
-            The entropy of each cell, shape ``(B, 1, *spatial)``.
+            The entropy of each acting cell, shape ``(1, 1, n, 1, ...)``, or of every
+            cell, shape ``(B, 1, *spatial)``.
         """
         terms = []
         for dist, dist_eq in self.measured_dists:
-            departure = fields.dists[dist] - fields.dists[dist_eq]
-            reference = self.numeric.clamp_eps(fields.dists[dist_eq].abs())
-            terms.append((departure**2 / reference).sum(dim=1, keepdim=True))
+            population = self.gather_acting(fields.dists[dist], cells)
+            equilibrium = self.gather_acting(fields.dists[dist_eq], cells)
+            reference = self.numeric.clamp_eps(equilibrium.abs())
+            terms.append(((population - equilibrium) ** 2 / reference).sum(1, True))
         return torch.stack(terms).sum(dim=0)
 
     def limit(self, entropy: torch.Tensor) -> torch.Tensor:
@@ -194,12 +226,23 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
         """
         Write ``entropic_scale`` as ``2 tau - 2 phi (tau - 1)`` and the entropy.
 
+        With a filter or a run mask the method measures the acting cells only
+        (:meth:`acting_cells`), except in the ``median`` mode. The others take
+        ``alpha = 2`` and an entropy of 0.
+
         Args:
             fields: The run's fields. ``fields.mesoscopic["time_scale"]`` gives ``tau``.
         """
-        entropy = self.nonequilibrium_entropy(fields)
-        tau = self.numeric.clamp_eps(fields.mesoscopic["time_scale"])
-        fields.mesoscopic["nonequilibrium_entropy"] = entropy
-        fields.mesoscopic["entropic_scale"] = 2.0 * tau - 2.0 * self.limit(entropy) * (
-            tau - 1.0
+        # The median reads the neighbours of a cell, so that mode computes every cell.
+        cells = None if self.config.mode == "median" else self.acting_cells(fields)
+        entropy = self.nonequilibrium_entropy(fields, cells)
+        tau = self.numeric.clamp_eps(
+            self.gather_acting(fields.mesoscopic["time_scale"], cells)
+        )
+        # The cells outside the acting cells hold no entropy measured.
+        fields.mesoscopic["nonequilibrium_entropy"] = self.scatter_acting(
+            entropy, cells, 0.0
+        )
+        fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+            2.0 * tau - 2.0 * self.limit(entropy) * (tau - 1.0), cells, ELBM_BGK_ALPHA
         )

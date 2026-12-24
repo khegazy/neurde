@@ -39,6 +39,37 @@ if TYPE_CHECKING:
     from neurde.logging import NeurdeProcessLog
 
 
+def collision_class(config: CollisionConfigBase) -> type[BaseCollision[Any]]:
+    """
+    Find the class of the collision that a config names, by its ``(type, method)``.
+
+    A caller that needs what the class declares, such as its variables, reads it here
+    without building the collision.
+
+    Args:
+        config: A ``collision:`` block.
+
+    Returns:
+        The registered class.
+
+    Raises:
+        ValueError: If no collision is registered under the pair. The message lists the
+            registered pairs.
+    """
+    ensure_package_plugins(__name__)
+    key = (config.type, config.method)
+    cls = COLLISION_REGISTRY.get(key)
+    if cls is None:
+        raise ValueError(
+            unknown_tag_message(
+                "collision (type, method)",
+                key,
+                [f"({t}, {m})" for t, m in list_collision_types()],
+            )
+        )
+    return cls
+
+
 def get_collision(
     config: CollisionConfigBase,
     *,
@@ -73,18 +104,9 @@ def get_collision(
         ValueError: If no collision is registered under the pair, or a learned collision
             is given no ``lattice_config``.
     """
-    ensure_package_plugins(__name__)
     config = with_resolved_observables(config, context.core_observables)
+    cls = collision_class(config)
     key = (config.type, config.method)
-    cls = COLLISION_REGISTRY.get(key)
-    if cls is None:
-        raise ValueError(
-            unknown_tag_message(
-                "collision (type, method)",
-                key,
-                [f"({t}, {m})" for t, m in list_collision_types()],
-            )
-        )
     if not issubclass(cls, LearnedComponent):
         return cls(config, context=context, logger=logger, lattices=lattices)
     if lattice_config is None:

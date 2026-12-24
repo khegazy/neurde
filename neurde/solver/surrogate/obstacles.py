@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, override
 import torch
 from torch import Tensor
 
-from neurde.fields.variables.spec import VariableSpec, obstacle_field
+from neurde.fields.variables.spec import FLUID_MASK, VariableSpec, fluid_mask_field
 from neurde.ibm.manager import ContinuumIBMManager
 from neurde.obstacles.bound import BoundObstacle
 from neurde.obstacles.geometry import BaseObstacle, PosedObstacle, resolve_geometry_id
@@ -34,9 +34,6 @@ if TYPE_CHECKING:
     from neurde.fields import Fields
     from neurde.obstacles.case_obstacles import CaseObstacles
     from neurde.solver.surrogate.solver import SurrogateSolver
-
-FLUID_MASK = "fluid_mask"
-"""The name of the obstacle field that a network reads and that this handle keeps."""
 
 
 class MaskWalls:
@@ -108,7 +105,7 @@ class SurrogateObstacles(Obstacles[MaskWalls, ContinuumIBMManager]):
     def declare_units(self) -> None:
         """Add ``fluid_mask`` to the variables and the units of the context."""
         context = self.solver.context
-        context.declare(self.variables(context.grid.D), {FLUID_MASK: None})
+        context.declare(self.variables(context.grid.D))
 
     @staticmethod
     def variables(D: int) -> tuple[VariableSpec, ...]:
@@ -121,15 +118,7 @@ class SurrogateObstacles(Obstacles[MaskWalls, ContinuumIBMManager]):
         Returns:
             The spec of ``fluid_mask``.
         """
-        return (
-            obstacle_field(
-                FLUID_MASK,
-                D,
-                owner="SurrogateObstacles",
-                frame_policy="passthrough",
-                record=False,
-            ),
-        )
+        return (fluid_mask_field(D, owner="SurrogateObstacles"),)
 
     def fluid(self) -> Tensor:
         """

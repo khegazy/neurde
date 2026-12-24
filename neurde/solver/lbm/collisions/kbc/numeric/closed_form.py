@@ -22,8 +22,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, override
 
-import torch
-
 from neurde.config.collisions.kbc.numeric.closed_form import KBCClosedFormCollision
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
@@ -72,29 +70,25 @@ class KBCClosedForm(KBC[KBCClosedFormCollision]):
         Write ``gamma`` of every cell into ``fields.mesoscopic["entropic_scale"]``.
 
         The method reads the scalar products ``kbc_shear_ghost`` (``<ds|dh>``) and
-        ``kbc_ghost_ghost`` (``<dh|dh>``) and the ``time_scale``. A cell with
-        ``<dh|dh> = 0`` is at equilibrium or at its shear part. There ``dh = 0`` and
-        ``gamma`` is moot. The collision multiplies the higher-order part by
-        ``1 - beta gamma`` at each step. The setting ``bound: contraction`` keeps
-        ``gamma`` where that factor is at most 1 in magnitude, that is
-        ``0 <= beta gamma <= 2``. The paper has no such bound. The setting
-        ``rule: regularized`` sets ``gamma = 1 / beta``.
+        ``kbc_ghost_ghost`` (``<dh|dh>``) and the ``time_scale``, and applies the config's
+        rule and bound (:meth:`~KBC.closed_form_gamma`). With a filter or a run mask it
+        computes the acting cells only (:meth:`acting_cells`); the others take the type's
+        value (:meth:`~KBC.bounded_gamma`), which differs from the default rule only
+        where the bound acts.
 
         Args:
             fields: The run's fields. The method reads and writes their mesoscopic
                 leaves.
         """
-        shear_ghost = fields.mesoscopic["kbc_shear_ghost"]
-        ghost_ghost = fields.mesoscopic["kbc_ghost_ghost"]
-        beta = 0.5 * torch.broadcast_to(
-            1.0 / fields.mesoscopic["time_scale"], shear_ghost.shape
+        cells = self.acting_cells(fields)
+        meso = fields.mesoscopic
+        gamma = self.closed_form_gamma(
+            self.gather_acting(meso["kbc_shear_ghost"], cells),
+            self.gather_acting(meso["kbc_ghost_ghost"], cells),
+            self.gather_acting(meso["time_scale"], cells),
+            regularized=self.regularized,
+            contraction_bound=self.contraction_bound,
         )
-        if self.regularized:
-            gamma = 1.0 / beta
-        else:
-            gamma = 1.0 / beta - (2.0 - 1.0 / beta) * shear_ghost / (
-                self.numeric.clamp_floor(ghost_ghost)
-            )
-            if self.contraction_bound:
-                gamma = torch.minimum(gamma.clamp_min(0.0), 2.0 / beta)
-        fields.mesoscopic["entropic_scale"] = gamma
+        meso["entropic_scale"] = self.scatter_acting(
+            gamma, cells, 0.0 if cells is None else self.bounded_gamma(fields)
+        )

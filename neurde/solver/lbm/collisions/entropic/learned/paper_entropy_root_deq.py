@@ -287,6 +287,12 @@ class PaperEntropyRootDEQ(LearnedEntropicBGK[EntropicPaperEntropyRootDEQCollisio
         site: Where the collision keeps its checkpoints. The default keeps none.
     """
 
+    accepts_filter: ClassVar[bool] = False
+    """
+    The network couples the cells of the grid (a convolution, attention or a
+    normalization over the grid), so it cannot skip a cell and refuses a filter.
+    """
+
     compile_targets: ClassVar[tuple[str, ...]] = ("encoder", "update_block")
 
     supports_autocast = True
@@ -395,14 +401,8 @@ class PaperEntropyRootDEQ(LearnedEntropicBGK[EntropicPaperEntropyRootDEQCollisio
             torch.clamp(instability, 0.0, INSTABILITY_CAP),
         )
 
-    @torch.compiler.disable
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: Tensor,
-        mask: Tensor,
-    ) -> None:
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
         """
         Write ``entropic_scale`` as the fixed point of the paper map.
 
@@ -411,52 +411,58 @@ class PaperEntropyRootDEQ(LearnedEntropicBGK[EntropicPaperEntropyRootDEQCollisio
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end.
-            mask: Ignored.
         """
-        del mask
-        cfg = self.config
-        # The features are in the run's precision; the cast to the network's dtype is the
-        # last step. The entropy balance stays in the run's precision, out of autocast.
-        features = features.to(dtype=self.precision.network)
-        with torch.autocast(device_type="cuda", enabled=False):
-            problem = EntropyProblem.from_fields(
-                fields,
-                dist_label=self.input_spec.input_dists[0],
-                lattice=self.lattice,
-                numeric=self.numeric,
-            )
-        B, _, *spatial_grid = problem.F.shape
-        # Only the encoder runs in the autocast dtype, and its output stays in it.
-        with self.network_autocast():
-            injection = self.encoder(features)
+        features = self.front_end(self.build_features(fields))
 
-        # Last step's scale, detached, is this step's warm start.
-        previous = fields.mesoscopic.get("entropic_scale")
-        if previous is not None and previous.shape[0] == B:
-            alpha_init = previous.detach()
-        else:
-            alpha_init = self.numeric.full((B, 1, *spatial_grid), cfg.alpha_init)
-        alpha_init = torch.clamp(alpha_init, cfg.alpha_min, cfg.alpha_max)
+        # The solve stays out of compile; the front end above does not.
+        @torch.compiler.disable
+        def solve_scale(features: Tensor) -> None:
+            cfg = self.config
+            # The features are in the run's precision; the cast to the network's dtype is the
+            # last step. The entropy balance stays in the run's precision, out of autocast.
+            features = features.to(dtype=self.precision.network)
+            with torch.autocast(device_type="cuda", enabled=False):
+                problem = EntropyProblem.from_fields(
+                    fields,
+                    dist_label=self.input_spec.input_dists[0],
+                    lattice=self.lattice,
+                    numeric=self.numeric,
+                )
+            B, _, *spatial_grid = problem.F.shape
+            # Only the encoder runs in the autocast dtype, and its output stays in it.
+            with self.network_autocast():
+                injection = self.encoder(features)
 
-        def func(alpha: Tensor) -> Tensor:
-            updated = self.update_block(alpha, injection, *self.hints(problem, alpha))
-            return torch.clamp(updated, cfg.alpha_min, cfg.alpha_max)
+            # Last step's scale, detached, is this step's warm start.
+            previous = fields.mesoscopic.get("entropic_scale")
+            if previous is not None and previous.shape[0] == B:
+                alpha_init = previous.detach()
+            else:
+                alpha_init = self.numeric.full((B, 1, *spatial_grid), cfg.alpha_init)
+            alpha_init = torch.clamp(alpha_init, cfg.alpha_min, cfg.alpha_max)
 
-        # The fixed-point solve stays out of any autocast region the trainer wraps the
-        # forward in.
-        with torch.autocast(device_type="cuda", enabled=False):
-            solved, info = self.deq_solver(func, alpha_init)
-            alpha = solved[0] if isinstance(solved, list) else solved
-        alpha = torch.clamp(alpha, cfg.alpha_min, cfg.alpha_max)
+            def func(alpha: Tensor) -> Tensor:
+                updated = self.update_block(
+                    alpha, injection, *self.hints(problem, alpha)
+                )
+                return torch.clamp(updated, cfg.alpha_min, cfg.alpha_max)
 
-        def held_map() -> Callable[[Tensor], Tensor]:
-            hints = self.hints(problem, alpha)
-            return lambda a: self.update_block(a, injection, *hints)
+            # The fixed-point solve stays out of any autocast region the trainer wraps the
+            # forward in.
+            with torch.autocast(device_type="cuda", enabled=False):
+                solved, info = self.deq_solver(func, alpha_init)
+                alpha = solved[0] if isinstance(solved, list) else solved
+            alpha = torch.clamp(alpha, cfg.alpha_min, cfg.alpha_max)
 
-        fields.mesoscopic["entropic_scale"] = alpha
-        fields.mesoscopic["h_pre"] = problem.H_pre
-        fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, alpha)
+            def held_map() -> Callable[[Tensor], Tensor]:
+                hints = self.hints(problem, alpha)
+                return lambda a: self.update_block(a, injection, *hints)
+
+            fields.mesoscopic["entropic_scale"] = alpha
+            fields.mesoscopic["h_pre"] = problem.H_pre
+            fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, alpha)
+
+        solve_scale(features)
 
     @override
     def network_flops(self, n_cells: int) -> int:

@@ -142,3 +142,31 @@ def test_mixed_precision_casts_the_network_and_leaves_the_kbc_split_in_the_physi
     for buffer in (collision.shear_forward, collision.shear_inverse, collision.nodes):
         assert buffer.dtype == policy.physics
     assert fields.dists["F_collided"].dtype == policy.physics
+
+
+def test_alone_with_a_filter_the_cells_outside_take_the_bounded_closed_form_gamma() -> (
+    None
+):
+    """A batch with ``F``, ``Feq`` and the time scale: the cells outside the filter get
+    the closed-form ``gamma`` with the contraction bound exactly, finite also in a cell
+    whose ``<dh|dh>`` is at its floor (critique F14)."""
+    departure = carrier().dists["F"] - carrier().dists["Feq"]
+    cutoff = departure.square().sum(1).sqrt().median().item()
+    collision = kbc_mlp(
+        "+model.collision.filter={type: threshold, variable: F, calculator: "
+        f"{{type: neq, variations: [L2]}}, cutoff: {cutoff!r}}}"
+    )
+    fields = carrier()
+    # The first cell at equilibrium: dh = 0 there, and it is outside the filter.
+    fields.dists["F"][..., 0, 0] = fields.dists["Feq"][..., 0, 0]
+
+    collision(fields)
+
+    cells = collision.acting_cells(carrier())
+    assert cells is not None
+    assert cells.any()
+    assert not cells.all()
+    gamma = fields.mesoscopic["entropic_scale"]
+    assert torch.equal(gamma[~cells], collision.bounded_gamma(fields)[~cells])
+    assert torch.isfinite(gamma).all()
+    assert set(fields.dists) == {"F", "Feq"}

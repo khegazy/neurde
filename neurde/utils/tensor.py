@@ -337,6 +337,21 @@ ITER_COUNT_DTYPE = torch.uint8
 NEIGHBOR_COUNT_DTYPE = torch.uint8  # solid-neighbor tally (max 2 * D, D ≤ 3)
 
 
+def as_bool_mask(mask: torch.Tensor) -> torch.Tensor:
+    """
+    Read a mask as booleans; a float mask is true above one half.
+
+    A recorded ``fluid_mask`` is a float mask of 0 and 1.
+
+    Args:
+        mask: A boolean mask, or a float one of 0 and 1.
+
+    Returns:
+        *mask* itself when it is boolean, else ``mask > 0.5``.
+    """
+    return mask if mask.dtype == torch.bool else mask > 0.5
+
+
 def broadcast_spatial_mask(mask: torch.Tensor, field: torch.Tensor) -> torch.Tensor:
     """
     Broadcast a spatial mask to a field.
