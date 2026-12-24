@@ -34,7 +34,7 @@ The median mode reads the neighbours. So none of the modes run on a decomposed d
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 import torch
 
@@ -78,6 +78,8 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
         ValueError: If ``input_dists`` lacks the equilibrium of a population, or holds no
             population.
     """
+
+    gathers_acting: ClassVar[bool] = False
 
     def __init__(
         self,
@@ -226,7 +228,7 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
         """
         Write ``entropic_scale`` as ``2 tau - 2 phi (tau - 1)`` and the entropy.
 
-        With a filter or a run mask the method measures the acting cells only
+        With a filter or a run mask the method keeps the measure of the acting cells only
         (:meth:`acting_cells`), except in the ``median`` mode. The others take
         ``alpha = 2`` and an entropy of 0.
 

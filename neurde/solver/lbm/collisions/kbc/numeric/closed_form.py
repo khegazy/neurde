@@ -72,7 +72,7 @@ class KBCClosedForm(KBC[KBCClosedFormCollision]):
         The method reads the scalar products ``kbc_shear_ghost`` (``<ds|dh>``) and
         ``kbc_ghost_ghost`` (``<dh|dh>``) and the ``time_scale``, and applies the config's
         rule and bound (:meth:`~KBC.closed_form_gamma`). With a filter or a run mask it
-        computes the acting cells only (:meth:`acting_cells`); the others take the type's
+        keeps the acting cells only (:meth:`acting_cells`); the others take the type's
         value (:meth:`~KBC.bounded_gamma`), which differs from the default rule only
         where the bound acts.
 
