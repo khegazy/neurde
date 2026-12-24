@@ -238,6 +238,11 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
         # The median reads the neighbours of a cell, so that mode computes every cell.
         cells = None if self.config.mode == "median" else self.acting_cells(fields)
         entropy = self.nonequilibrium_entropy(fields, cells)
+        if cells is not None:
+            # A solid cell at equilibrium has an entropy of 0, where the gradient of
+            # the smooth limit is not finite for an exponent below 1. ``where`` stops
+            # that gradient.
+            entropy = torch.where(cells, entropy, 0.0)
         tau = self.numeric.clamp_eps(
             self.gather_acting(fields.mesoscopic["time_scale"], cells)
         )
