@@ -136,7 +136,7 @@ backed by one store:
 | Partition | Typical contents | Disk group |
 | --------- | ---------------- | ---------- |
 | `dists` | LBM / finite-volume populations (`F`, `G`, `ft`, `gt`, …) | `mesoscopic/dists/<key>` |
-| `mesoscopic` | Non-population LBM scalars (`stability_scale`, `time_scale`, …) | `mesoscopic/<key>` |
+| `mesoscopic` | Non-population LBM scalars (`entropic_scale`, `time_scale`, …)  | `mesoscopic/<key>` |
 | `observables` | Macroscopic fields (`density`, `velocity`, …) | `observables/<key>` or `time/<key>` |
 | `forcing` | What a forced step put on the grid (`momentum_source`, `energy_source`, driven law parameters) | `forcing/<key>` when recorded |
 | `obstacles` | Where the obstacles are (masks, poses, markers) | `obstacles/<key>` when recorded |
@@ -214,7 +214,6 @@ observable. The bag is gone, on one rule:
 | `rollout` counters, `stop_reason`, `recorded_*`, `interrupted_at_step` | `RolloutStatistics` on the solver (`solver.rollout_stats`) |
 | `rollout.run_info` | the finite-volume telemetry's own statistics |
 | `diagnostics` (per-cell maps) | `mesoscopic`, declared by the component that produces it, recorded per the cell-maps policy |
-| `stabilizer` carry | gone: the warm start is last step's `mesoscopic["stability_scale"]`, read detached |
 | `forcing_term` | `ForcingLaw.carry` |
 | `step_scratch`, `face_pass` | `FiniteVolumeSolver.work` (`FiniteVolumeStepWork`) |
 | `dugks`, `obstacles` | deleted. Neither had a production reader |
@@ -356,7 +355,7 @@ kinds are:
 | Layer | Contract |
 | ----- | -------- |
 | Step spine | `Fields → Fields`, mutating in place (same object) |
-| Physics / collisions / learned closure / stabilizer | `forward(fields, …)` (learned closure returns `None`) |
+| Physics / collisions / learned closure | `forward(fields, …)` (learned closure returns `None`) |
 | Train / eval | ``model(fields, …)`` then ``with_predictions(fields)`` for loss |
 | Numeric leaves | Unpack once: `F = fields.dists.tensor("F")` or `fields.dists["F"]` |
 | Component carry | A member of the class that keeps it, not a slot on the carrier |
@@ -371,7 +370,7 @@ classmethod that the run's seal asks once. Nothing registers on first write.
 | The core table | the clock | `time`, `dt`, `time_index`, `time_convection` |
 | A physics | its populations and observables | `F`, `G`, `density`, `velocity`, … |
 | A solver | the scratch its step path needs | `time_scale`, `*_collided`, face predictors, `tau` |
-| A component | what it produces and what it carries | `stability_scale`, the learned closure carry |
+| A component | what it produces and what it carries | `entropic_scale`, the learned closure carry  |
 | The case | `output_variables` it asked for | `mach`, `vorticity`, … |
 
 A variable that converts between unit systems needs a label and a factor from the

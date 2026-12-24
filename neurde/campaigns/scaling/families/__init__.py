@@ -3,7 +3,7 @@
 """
 Hold the table of scaling families and the function that looks one up.
 
-The families are the learned closure MLP and the stabilizer DEQ. The module re-exports the family
+The families are the learned closure MLP and the learned entropic DEQ. The module re-exports the family
 classes and the DEQ point helpers.
 
 This is a separate file because the family modules import the interface from
@@ -12,25 +12,23 @@ This is a separate file because the family modules import the interface from
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
 from neurde.campaigns.scaling.families.base import ScalingFamily
+from neurde.campaigns.scaling.families.entropic_deq import (
+    DeqScalePoint,
+    EntropicDEQFamily,
+    deq_layer_stack,
+)
 from neurde.campaigns.scaling.families.learned_closure_mlp import (
     LearnedClosureMLPFamily,
-)
-from neurde.campaigns.scaling.families.stabilizer_deq import (
-    DeqScalePoint,
-    StabilizerDEQFamily,
-    deq_layer_stack,
 )
 from neurde.simulation.flop_formulas import estimate_deq_forward_flops
 from neurde.utils.validate import require_choice
 
-FamilyName = Literal["learned_closure_mlp", "stabilizer_deq"]
-
 _FAMILIES: dict[str, ScalingFamily[Any]] = {
     LearnedClosureMLPFamily.name: LearnedClosureMLPFamily(),
-    StabilizerDEQFamily.name: StabilizerDEQFamily(),
+    EntropicDEQFamily.name: EntropicDEQFamily(),
 }
 
 
@@ -51,10 +49,9 @@ def get_family(name: str | None = None) -> ScalingFamily[Any]:
 
 __all__ = [
     "DeqScalePoint",
-    "FamilyName",
     "LearnedClosureMLPFamily",
     "ScalingFamily",
-    "StabilizerDEQFamily",
+    "EntropicDEQFamily",
     "deq_layer_stack",
     "estimate_deq_forward_flops",
     "get_family",

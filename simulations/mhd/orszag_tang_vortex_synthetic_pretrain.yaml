@@ -1,6 +1,6 @@
 defaults:
   - /physics: mhd
-  - /collision: bgk
+  - /collision: bgk/bgk
   - /lattice: d2q9
   - /sampling: mhd_macroscopic
   - /forecast: short

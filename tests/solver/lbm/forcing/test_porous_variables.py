@@ -48,32 +48,27 @@ from tests.support.solvers import (
 CASE = "doubly_periodic/shear_layer"
 """A periodic double shear layer, the entropic collision and closure by default."""
 POLYNOMIAL = (
-    "collision@case.collision=bgk",
+    "collision@case.collision=bgk/bgk",
     "++case.equilibrium_closure.F=polynomial",
-    "++case.collision.stabilizer=null",
 )
 KBC = (
     "++case.equilibrium_closure.F=entropic",
-    "collision@case.collision=kbc",
-    "++case.collision.stabilizer=null",
-    "++case.collision.stabilizer={type: kbc}",
+    "collision@case.collision=kbc/numeric/closed_form",
 )
 COLLISIONS = {"bgk": POLYNOMIAL, "entropic_bgk": (), "kbc": KBC}
 """The overrides that put each collision, with the closure it works on, on the case."""
 EVERY_COLLISION = {
     **COLLISIONS,
-    "mrt": ("collision@case.collision=mrt", *POLYNOMIAL[1:]),
-    "regularized": ("collision@case.collision=regularized", *POLYNOMIAL[1:]),
+    "mrt": ("collision@case.collision=mrt/mrt", *POLYNOMIAL[1:]),
+    "regularized": ("collision@case.collision=mrt/regularized", *POLYNOMIAL[1:]),
     "recursive_regularized": (
-        "collision@case.collision=recursive_regularized",
+        "collision@case.collision=mrt/recursive_regularized",
         *POLYNOMIAL[1:],
     ),
-    "hrr": ("collision@case.collision=hrr", *POLYNOMIAL[1:]),
+    "hrr": ("collision@case.collision=mrt/hrr", *POLYNOMIAL[1:]),
     "kbc_central": (
         "++case.equilibrium_closure.F=entropic",
-        "collision@case.collision=kbc_central",
-        "++case.collision.stabilizer=null",
-        "++case.collision.stabilizer={type: kbc}",
+        "collision@case.collision=kbc/numeric/closed_form_central",
     ),
 }
 """Every collision that relaxes the departure from an equilibrium, for the fixed

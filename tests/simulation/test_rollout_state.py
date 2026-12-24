@@ -52,7 +52,7 @@ from tests.support.unit_cases import reference_temperature_of
 
 MAXENT = ("testing/control_steady_stop", "case.discretization.spatial.grid=[8,6]")
 WORK = [
-    ("stabilizer", "lbm.entropic", SolverStepStats(iter_mean=2.0, iter_p95=3.0)),
+    ("collision", "lbm.entropic", SolverStepStats(iter_mean=2.0, iter_p95=3.0)),
     ("equilibrium/G", "lbm.levermore", SolverStepStats(iter_mean=4.0, iter_p95=5.0)),
     ("equilibrium/F", "lbm.levermore_isothermal", SolverStepStats(iter_mean=1.0)),
 ]
@@ -72,9 +72,9 @@ def _run_with_own_bags() -> RolloutState:
     run = RolloutState.open(solver)
     run.begin_simulation_statistics(log_every_n=2)
     solver = lbm_solver(solver)
-    present(
-        present(solver.collision).stabilizer
-    ).simulation_statistics = SimulationStatistics(log_every_n=2)
+    present(solver.collision).simulation_statistics = SimulationStatistics(
+        log_every_n=2
+    )
     for equilibrium in solver.equilibria.values():
         equilibrium.simulation_statistics = SimulationStatistics(log_every_n=2)
     bags = run.stats_reporting_components()
@@ -86,7 +86,7 @@ def _run_with_own_bags() -> RolloutState:
 def test_the_reporting_classes_are_named_by_what_reports() -> None:
     assert set(_run_with_own_bags().stats_reporting_components()) == {
         "solver",
-        "stabilizer",
+        "collision",
         "equilibrium/F",
         "equilibrium/G",
     }
@@ -426,7 +426,7 @@ def test_a_pull_reports_the_window_and_starts_it_over() -> None:
     assert quiet.logged_components() == [], "the first pull started the window over"
     assert quiet.to_summary_dict() == first.to_summary_dict(), "the run's totals stay"
 
-    bags["stabilizer"].record("lbm.entropic", SolverStepStats(iter_mean=8.0))
+    bags["collision"].record("lbm.entropic", SolverStepStats(iter_mean=8.0))
     again = run.pull_stats_window()
     assert again is not None
     assert again.logged_components() == ["lbm.entropic"]

@@ -1,0 +1,11 @@
+# An entropic collision whose MLP predicts the scale, on the non-equilibrium part of F and the vorticity. Chosen with model=entropic_mlp_fneq.
+defaults:
+  - /collision@collision: entropic/learned/mlp
+collision:
+  input_dists:
+    - F
+    - type: neq
+      variations:
+        - L2
+  input_observables:
+    - vorticity

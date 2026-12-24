@@ -3,7 +3,7 @@
 """
 The Boltzmann H of populations, and the channel sums that compute it.
 
-``H = sum_q f_q (ln f_q - ln w_q)`` is the entropy that the entropic stabilizers, the
+``H = sum_q f_q (ln f_q - ln w_q)`` is the entropy that the entropic collisions, the
 entropy calculators and the thermodynamic metrics read. The root of ``H`` along a
 segment of populations, the ELBM path length, is in
 :mod:`neurde.solver.lbm.collisions.entropic.numeric.entropy_root`.

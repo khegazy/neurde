@@ -1,6 +1,6 @@
 # MLP learned closure with exponential renormalization (compressible fluids).
 #
-# Forward inputs: declare on the model's ``closure`` / ``stabilizer`` block (``models/<name>.yaml``).
+# Forward inputs: declare on the model's ``closure`` / ``collision`` block (``models/<name>.yaml``).
 #
 # Selected via: /equilibrium_closure/learned@equilibrium_closure.G: mlp_exponential_compressible
 type: learned_equilibrium

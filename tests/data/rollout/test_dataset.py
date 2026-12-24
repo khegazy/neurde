@@ -562,8 +562,8 @@ def test_a_spacing_no_pair_of_the_rollout_spans_is_refused(
         rollout_dataset(thinned_rollout, pred_length=1, step_spacing=4)
 
 
-_STABILIZER: dict[str, Any] = {
-    "model_type": "stabilizer",
+_COLLISION: dict[str, Any] = {
+    "model_type": "collision",
     "is_temporal": False,
     "input_dists": ["F"],
     "input_observables": ["density"],
@@ -572,12 +572,12 @@ _STABILIZER: dict[str, Any] = {
 }
 
 
-def test_a_stabilizer_dataset_of_a_burst_rollout_pairs_each_step_with_the_next(
+def test_a_collision_dataset_of_a_burst_rollout_pairs_each_step_with_the_next(
     burst_rollout: Path,
 ) -> None:
     """A label belongs to the step after its input: only the frames a burst records next
     to each other make a sample."""
-    dataset = rollout_dataset(burst_rollout, **_STABILIZER)
+    dataset = rollout_dataset(burst_rollout, **_COLLISION)
 
     steps = [
         (
@@ -590,7 +590,7 @@ def test_a_stabilizer_dataset_of_a_burst_rollout_pairs_each_step_with_the_next(
     assert steps == [(s, s + 1) for s in range(4, FRAMES, 5)]
 
 
-def test_a_stabilizer_dataset_of_a_thinned_rollout_asks_for_bursts(
+def test_a_collision_dataset_of_a_thinned_rollout_asks_for_bursts(
     tmp_path: Path,
 ) -> None:
     """Every 3rd step of 36: no two recorded steps are adjacent (the final step, when
@@ -600,17 +600,17 @@ def test_a_stabilizer_dataset_of_a_thinned_rollout_asks_for_bursts(
     )
 
     with pytest.raises(ValueError, match="save_burst"):
-        rollout_dataset(thinned, **_STABILIZER)
+        rollout_dataset(thinned, **_COLLISION)
 
 
-def test_min_time_index_skips_the_early_frames_of_a_stabilizer_dataset(
+def test_min_time_index_skips_the_early_frames_of_a_collision_dataset(
     rollout: Path,
 ) -> None:
-    """A stabilizer sample at input ``t`` supervises ``t + 1``: the samples start at
+    """A collision sample at input ``t`` supervises ``t + 1``: the samples start at
     ``min_time_index`` and stop one frame early, so the last target is in the file."""
     dataset = rollout_dataset(
         rollout,
-        model_type="stabilizer",
+        model_type="collision",
         is_temporal=False,
         min_time_index=2,
         input_dists=["F"],
@@ -658,7 +658,7 @@ def test_a_min_time_index_past_the_window_is_refused(rollout: Path) -> None:
     with pytest.raises(ValueError, match="min_time_index"):
         rollout_dataset(
             rollout,
-            model_type="stabilizer",
+            model_type="collision",
             is_temporal=False,
             min_time_index=FRAMES,
             input_dists=["F"],

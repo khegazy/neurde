@@ -22,6 +22,7 @@ from neurde.campaigns.common.launchers import TrialRunner
 from neurde.campaigns.grid.manifest import GridManifest, PlannedPoint
 from neurde.campaigns.grid.plan import plan_pipeline
 from neurde.campaigns.grid.schema import GridConfig, PipelineConfig, load_pipeline
+from neurde.config.collisions.learned.corbetta import CorbettaCollision
 from neurde.config.components.learned_closure import LearnedClosure, MLPMethodConfig
 from neurde.config.components.solver import SurrogateSolverConfig
 from neurde.config.components.surrogate import FNOSurrogateModelConfig
@@ -328,16 +329,12 @@ def test_a_rollout_starts_from_the_static_stage_of_its_own_model() -> None:
             assert (curriculum.pred_lengths, curriculum.N_epochs) == ([25], [100])
 
 
-def test_the_corbetta_collision_is_scored_on_the_populations_and_has_no_stabilizer() -> (
-    None
-):
+def test_the_corbetta_collision_learns_every_population_and_is_scored_on_them() -> None:
     for stage in ("corbetta_static", "corbetta", "corbetta_eval"):
         run_cfg = _neural_run(stage, "sod/transonic")
         assert run_cfg.model is not None
-        assert run_cfg.model.collision is not None
-        assert sorted(run_cfg.model.collision) == ["F", "G"]
-        assert run_cfg.case.collision is not None
-        assert run_cfg.case.collision.stabilizer is None
+        assert isinstance(run_cfg.model.collision, CorbettaCollision)
+        assert run_cfg.model.collision.populations == ["F", "G"]
     assert _neural_train("corbetta", "sod/transonic").dataset.target_dists == ["F", "G"]
     assert _neural_train("corbetta_static", "sod/transonic").dataset.batch_size == 8
 

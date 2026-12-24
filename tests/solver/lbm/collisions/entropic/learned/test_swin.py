@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The learned stabilizer Swin transformer
+"""The learned collision Swin transformer
 (`neurde.solver.lbm.collisions.entropic.learned.swin`) as `get_model` builds it from a
 composed case: the scale it writes, the gradient it passes back, how it treats a grid
 its window does not divide, and the configurations it refuses."""
@@ -14,10 +14,10 @@ import torch
 from neurde.solver.lbm.collisions.entropic.learned.swin import Swin
 from tests.support.assertions import present
 from tests.support.fields import nonequilibrium_carrier, predicted_scale
-from tests.support.solvers import learned_stabilizer_overrides, stabilizer_for
+from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 from tests.support.training import backward_gradients
 
-CASE = "testing/minimal_stabilizer"
+CASE = "testing/minimal_entropic"
 ALPHA_MIN, ALPHA_MAX = 1.5, 2.5
 
 SMALL = {
@@ -34,8 +34,8 @@ SMALL = {
 
 def small_swin(grid: tuple[int, int] = (4, 4), **params: Any) -> Swin:
     torch.manual_seed(0)
-    model = stabilizer_for(
-        CASE, *learned_stabilizer_overrides("swin", **{**SMALL, **params}), grid=grid
+    model = standalone_collision_for(
+        CASE, *learned_entropic_overrides("swin", **{**SMALL, **params}), grid=grid
     )
     assert isinstance(model, Swin)
     return model
@@ -56,7 +56,7 @@ def test_one_forward_writes_a_finite_scale_inside_the_configured_interval() -> N
     assert scale.shape == (1, 1, 4, 4)
     assert torch.isfinite(scale).all()
     assert ALPHA_MIN <= scale.min() <= scale.max() <= ALPHA_MAX
-    assert "stability_scale" in fields.mesoscopic
+    assert "entropic_scale" in fields.mesoscopic
 
 
 def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient() -> None:
@@ -65,7 +65,7 @@ def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient() -> Non
     def forward() -> torch.Tensor:
         fields = nonequilibrium_carrier((4, 4))
         model(fields)
-        return fields.mesoscopic["stability_scale"]
+        return fields.mesoscopic["entropic_scale"]
 
     gradients = backward_gradients(model, forward)
 

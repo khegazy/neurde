@@ -34,12 +34,6 @@
    "type": "object"
   }
  },
- "ClosureContext": {
-  "abstract": [],
-  "init": "(numeric: Numeric, lattice_config: LatticeConfig, lattice: Lattice, logger: NeurdeProcessLog, context: NeurdeContext, device: device, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
-  "kind": "class",
-  "methods": {}
- },
  "DucrosSensor": {
   "kind": "model",
   "schema": {
@@ -115,11 +109,9 @@
  },
  "EffectiveViscosity": {
   "abstract": [],
-  "init": "(config: ConfigT, ctx: ClosureContext) -> None",
+  "init": "(config: ConfigT, numeric: Numeric) -> None",
   "kind": "class",
-  "methods": {
-   "learned": "property(self) -> LearnedStabilizer[Any] | None"
-  }
+  "methods": {}
  },
  "EffectiveViscosityConfig": {
   "kind": "value",
@@ -295,143 +287,6 @@
       }
      ],
      "default": null
-    }
-   },
-   "type": "object"
-  }
- },
- "TauNetEffectiveViscosity": {
-  "kind": "model",
-  "schema": {
-   "$defs": {
-    "CalculatorConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "type": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "type"
-     ],
-     "type": "object"
-    },
-    "DistRef": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "$ref": "#/$defs/CalculatorConfig"
-      }
-     ]
-    },
-    "FrontEndConfig": {
-     "additionalProperties": false,
-     "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
-       "type": "string"
-      }
-     },
-     "type": "object"
-    }
-   },
-   "additionalProperties": false,
-   "properties": {
-    "activation": {
-     "default": "gelu",
-     "type": "string"
-    },
-    "alpha_init": {
-     "default": 2.0,
-     "type": "number"
-    },
-    "alpha_max": {
-     "default": 3.0,
-     "type": "number"
-    },
-    "alpha_min": {
-     "default": 1.0,
-     "type": "number"
-    },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
-    },
-    "input_dists": {
-     "anyOf": [
-      {
-       "items": {
-        "$ref": "#/$defs/DistRef"
-       },
-       "type": "array"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "input_observables": {
-     "anyOf": [
-      {
-       "items": {
-        "$ref": "#/$defs/DistRef"
-       },
-       "type": "array"
-      },
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null
-    },
-    "kernel_size": {
-     "anyOf": [
-      {
-       "type": "integer"
-      },
-      {
-       "items": {
-        "type": "integer"
-       },
-       "type": "array"
-      }
-     ],
-     "default": 3
-    },
-    "layer_widths": {
-     "items": {
-      "type": "integer"
-     },
-     "type": "array"
-    },
-    "log_clamp": {
-     "default": 15.0,
-     "exclusiveMinimum": 0.0,
-     "type": "number"
-    },
-    "type": {
-     "const": "tau_net",
-     "default": "tau_net",
-     "type": "string"
     }
    },
    "type": "object"

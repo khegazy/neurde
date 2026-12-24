@@ -264,7 +264,7 @@ def _dd_layout(rank: int = 0, world_size: int = 2) -> DomainDecomposition:
 def test_a_checkpoint_reads_back_what_it_saved(tmp_path: Path, sharded: bool) -> None:
     path = tmp_path / "simulation_checkpoint_step-3.pt"
     dists = {"f": torch.randn(2, 2)}
-    mesoscopic = {"stability_scale": torch.tensor([0.5, 0.7])}
+    mesoscopic = {"entropic_scale": torch.tensor([0.5, 0.7])}
     observables = {
         "density": torch.tensor([1.0, 2.0]),
         "time": torch.tensor(0.75, dtype=torch.float64),
@@ -288,8 +288,8 @@ def test_a_checkpoint_reads_back_what_it_saved(tmp_path: Path, sharded: bool) ->
     assert out["states_schema_version"] == STATES_SCHEMA_VERSION
     assert torch.allclose(narrow(out["dists"]["f"], torch.Tensor), dists["f"])
     assert torch.allclose(
-        narrow(out["mesoscopic"]["stability_scale"], torch.Tensor),
-        mesoscopic["stability_scale"],
+        narrow(out["mesoscopic"]["entropic_scale"], torch.Tensor),
+        mesoscopic["entropic_scale"],
     )
     assert torch.allclose(
         narrow(out["observables"]["density"], torch.Tensor), observables["density"]

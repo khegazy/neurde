@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import torch
 from neurde.fields import Fields
-from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 
 N = 8
 UNIT = (1.0, 1.0)
@@ -36,7 +36,7 @@ def carrier(
     density: float = 1.0,
 ) -> Fields:
     """What a sensor or a limiter reads, on the ``(1, 1, N, N)`` grid."""
-    catalog = BaseStabilizer.scoped_variables(
+    catalog = EntropicBGK.scoped_variables(
         spatial_ndim=2,
         dist_labels=("F", "Feq"),
         observable_labels=("density", "velocity", "pressure", "temperature"),

@@ -1,11 +1,11 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The entropic stabilizer (`neurde.solver.lbm.collisions.entropic.numeric.stabilizer`): the
+The entropic Newton collision (`neurde.solver.lbm.collisions.entropic.numeric.newton`): the
 scale it writes is a function of this step's populations alone, and carries no graph
 back to the scale the last step left on the carrier.
 
-`stability_scale` is both the field the model writes and, to a step that read it, the field a
+`entropic_scale` is both the field the model writes and, to a step that read it, the field a
 rollout under `train_collision` would chain every step's graph through. The model reads none
 of it: each cell's root is found from its own `(F, Feq)`.
 """
@@ -15,19 +15,20 @@ from __future__ import annotations
 import pytest
 import torch
 from neurde.fields import Fields
-from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.entropic.numeric.entropy_root import EntropyAlpha
-from neurde.solver.lbm.collisions.entropic.numeric.stabilizer import (
+from neurde.solver.lbm.collisions.entropic.numeric.newton import (
     EntropicNewtonRaphson,
 )
-from tests.support.solvers import stabilizer_for
+from tests.support.solvers import standalone_collision_for
 
 
 def entropic_carrier(scale: torch.Tensor | None) -> Fields:
-    """A carrier holding one cell's worth of what the model reads."""
-    catalog = BaseStabilizer.scoped_variables(
+    """A carrier holding one cell's worth of what the model reads; ``G`` is declared
+    for a test that collides a second population."""
+    catalog = EntropicBGK.scoped_variables(
         spatial_ndim=2,
-        dist_labels=("F", "Feq"),
+        dist_labels=("F", "Feq", "G", "Geq"),
         observable_labels=("density", "velocity", "temperature"),
     )
     weights = torch.full((1, 9, 2, 2), 1.0 / 9.0, dtype=torch.float64)
@@ -35,7 +36,7 @@ def entropic_carrier(scale: torch.Tensor | None) -> Fields:
         "time_scale": torch.full((1, 1, 2, 2), 0.6, dtype=torch.float64),
     }
     if scale is not None:
-        mesoscopic["stability_scale"] = scale
+        mesoscopic["entropic_scale"] = scale
     return Fields.build(
         catalog=catalog,
         dists={"F": weights.clone(), "Feq": weights.clone()},
@@ -51,13 +52,13 @@ def entropic_carrier(scale: torch.Tensor | None) -> Fields:
 
 def test_a_scale_already_on_the_carrier_does_not_start_the_solve() -> None:
     """``F == Feq`` is BGK whatever the carrier held."""
-    model = stabilizer_for("testing/minimal_weakly", task="simulate")
+    model = standalone_collision_for("testing/minimal_weakly", task="simulate")
     fields = entropic_carrier(torch.full((1, 1, 2, 2), 1.7, dtype=torch.float64))
 
     model(fields)
 
     assert torch.equal(
-        fields.mesoscopic["stability_scale"],
+        fields.mesoscopic["entropic_scale"],
         torch.full((1, 1, 2, 2), 2.0, dtype=torch.float64),
     )
 
@@ -65,12 +66,12 @@ def test_a_scale_already_on_the_carrier_does_not_start_the_solve() -> None:
 def test_this_steps_scale_is_not_attached_to_last_steps() -> None:
     """Differentiating this step's output must not reach the tensor the previous step
     left behind, or a ``train_collision`` rollout retains every step's graph."""
-    model = stabilizer_for("testing/minimal_weakly", task="simulate")
+    model = standalone_collision_for("testing/minimal_weakly", task="simulate")
     seeded = torch.full((1, 1, 2, 2), 1.7, dtype=torch.float64, requires_grad=True)
     fields = entropic_carrier(seeded)
 
     model(fields)
-    out = fields.mesoscopic["stability_scale"]
+    out = fields.mesoscopic["entropic_scale"]
     if out.grad_fn is not None:
         out.sum().backward()
 
@@ -82,7 +83,7 @@ def test_a_solves_statistics_are_read_off_the_roots_on_the_device() -> None:
     the share of cells that converged, the largest last step, the cells that were
     projected or did not converge per pass of the slowest, and those that ran out of
     iterations (not the ones the model gave up on)."""
-    model = stabilizer_for("testing/minimal_weakly", task="simulate")
+    model = standalone_collision_for("testing/minimal_weakly", task="simulate")
     assert isinstance(model, EntropicNewtonRaphson)
     limit = model.max_iterations
     cells = (4,)
@@ -102,3 +103,42 @@ def test_a_solves_statistics_are_read_off_the_roots_on_the_device() -> None:
     expected = [mean, float(limit), float(limit), 0.75, 0.2, 0.25 / limit, 0.25 / limit]
     assert ran_out.tolist() == pytest.approx([*expected, 0.25])
     assert gave_up.tolist() == pytest.approx([*expected, 0.0])
+
+
+def failed_carrier() -> Fields:
+    """:func:`entropic_carrier` with a negative population in cell ``(0, 0)``, where
+    ``H`` is not defined, and a second population ``G`` off its equilibrium."""
+    fields = entropic_carrier(None)
+    F = fields.dists["F"]
+    F[0, :, 1, :] *= 1.0 + 0.05 * torch.linspace(-1.0, 1.0, 9, dtype=F.dtype)[:, None]
+    F[0, 3, 0, 0] = -0.01
+    fields.dists["G"] = F.abs() * 1.1
+    fields.dists["Geq"] = fields.dists["Feq"].clone()
+    return fields
+
+
+def test_a_failed_cell_relaxes_to_its_equilibrium_with_a_scale_of_two_tau() -> None:
+    """The ``repair_output`` after the relax stores ``alpha = 2 tau`` in the failed cell
+    and relaxes it again with that scale (M20 of the filter plan): ``F + (Feq - F)``,
+    bit for bit what the collision gave it before the method filter. A later population
+    relaxes with that scale, and is not repaired (M23)."""
+    model = standalone_collision_for("testing/minimal_weakly", task="simulate")
+    assert isinstance(model, EntropicNewtonRaphson)
+    fields = failed_carrier()
+    tau = fields.mesoscopic["time_scale"]
+
+    model(fields, dist_label="F")
+    scale = fields.mesoscopic["entropic_scale"]
+    model(fields, dist_label="G")
+
+    failed = torch.zeros_like(scale, dtype=torch.bool)
+    failed[0, 0, 0, 0] = True
+    assert torch.equal(model.method_filter(failed_carrier()), ~failed)
+    F, Feq = fields.dists["F"][:, :, 0, 0], fields.dists["Feq"][:, :, 0, 0]
+    assert torch.equal(fields.dists["F_collided"][:, :, 0, 0], F + (Feq - F))
+    assert torch.equal(scale[failed], 2.0 * tau[failed])
+    assert (scale[0, 0, 1, :] != 2.0 * tau[0, 0, 1, :]).all()
+    G, Geq = fields.dists["G"], fields.dists["Geq"]
+    torch.testing.assert_close(
+        fields.dists["G_collided"], G + (Geq - G) / (2.0 * tau / scale)
+    )

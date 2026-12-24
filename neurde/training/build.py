@@ -57,8 +57,8 @@ def _require_recorded_derivatives(
             which have nothing to refuse.
     """
     match ctx.model_type:
-        case "stabilizer":
-            component = ctx.run_cfg.stabilizer
+        case "collision":
+            component = ctx.run_cfg.collision
         case "learned_closure":
             assert ctx.run_cfg.equilibrium_closures is not None
             assert ctx.population is not None
@@ -98,7 +98,7 @@ def build_trainer(
     Raises:
         ValueError: If the task trains a surrogate and the solver of the case is not a
             surrogate.
-        ValueError: If a closure or a stabilizer that trains on its own reads a
+        ValueError: If a closure or a collision that trains on its own reads a
             derived field, such as the vorticity, that the rollout did not record.
     """
     compile_requested = ctx.run_cfg.launch.compile

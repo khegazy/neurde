@@ -94,17 +94,17 @@ class LBMCompressibleMhd(
         """
         Collide ``F``, ``Gmom``, ``G`` and ``Gmag``, then deliver the sources.
 
-        ``F`` takes the stabilizer. The others reuse the scale that ``F`` set.
+        ``F`` sets the scale of the collision. The others reuse the scale that ``F`` set.
 
         Args:
             fields: The fields of the run.
             step: The collide step that provides the relaxation and the source delivery.
         """
         times = self.viscous_times(fields.observables, **self.lattice_step())
-        step.relax("F", times["F"], stabilized=True)
-        step.relax("Gmom", times["Gmom"], stabilized=False)
-        step.relax("G", times["G"], stabilized=False)
-        step.relax("Gmag", times["Gmag"], stabilized=False, own_time=True)
+        step.relax("F", times["F"])
+        step.relax("Gmom", times["Gmom"])
+        step.relax("G", times["G"])
+        step.relax("Gmag", times["Gmag"], own_time=True)
         step.deliver_sources()
 
     @override

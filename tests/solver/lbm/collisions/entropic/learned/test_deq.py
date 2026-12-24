@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The learned DEQ stabilizer network
+"""The learned DEQ collision network
 (`neurde.solver.lbm.collisions.entropic.learned.deq`) as `get_model` builds it from a
 composed case: the fixed point it solves for the scale, how the iteration budget and
 tolerance bound that solve, and the gradient it passes back through the implicit
@@ -13,10 +13,10 @@ import torch.nn as nn
 from neurde.solver.lbm.collisions.entropic.learned.deq import DEQ
 from tests.support.assertions import narrow, present
 from tests.support.fields import nonequilibrium_carrier, predicted_scale
-from tests.support.solvers import learned_stabilizer_overrides, stabilizer_for
+from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 from tests.support.training import backward_gradients
 
-CASE = "testing/minimal_stabilizer"
+CASE = "testing/minimal_entropic"
 ALPHA_MIN, ALPHA_MAX = 1.5, 2.5
 
 
@@ -30,7 +30,9 @@ def small_deq(**params: object) -> DEQ:
         "alpha_max": ALPHA_MAX,
         **params,
     }
-    model = stabilizer_for(CASE, *learned_stabilizer_overrides("deq", **settings))
+    model = standalone_collision_for(
+        CASE, *learned_entropic_overrides("deq", **settings)
+    )
     assert isinstance(model, DEQ)
     return model
 
@@ -88,12 +90,12 @@ def test_solving_again_from_the_converged_scale_reproduces_it() -> None:
     model = small_deq(deq_tol=1e-2)
     fields = nonequilibrium_carrier()
     model(fields)
-    first = fields.mesoscopic["stability_scale"].clone()
+    first = fields.mesoscopic["entropic_scale"].clone()
 
     model(fields)
 
     torch.testing.assert_close(
-        fields.mesoscopic["stability_scale"], first, atol=1e-2, rtol=0.0
+        fields.mesoscopic["entropic_scale"], first, atol=1e-2, rtol=0.0
     )
 
 
@@ -103,7 +105,7 @@ def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient() -> Non
     def forward() -> torch.Tensor:
         fields = nonequilibrium_carrier()
         model(fields)
-        return fields.mesoscopic["stability_scale"]
+        return fields.mesoscopic["entropic_scale"]
 
     gradients = backward_gradients(model, forward)
 

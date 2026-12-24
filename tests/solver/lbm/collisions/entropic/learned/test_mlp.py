@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The learned stabilizer MLP (`neurde.solver.lbm.collisions.entropic.learned.mlp`) as `get_model`
+The learned entropic MLP (`neurde.solver.lbm.collisions.entropic.learned.mlp`) as `get_model`
 builds it from a composed case: how a physics parameter (a Reynolds or Prandtl number)
 becomes an input channel, and which a sampled field overrides.
 """
@@ -10,13 +10,15 @@ from __future__ import annotations
 
 import pytest
 import torch
+from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import MLPStabilizerConfig
+from neurde.constants import ELBM_BGK_ALPHA
 from neurde.fields import Fields
 from neurde.logging import NeurdeProcessLog
 from neurde.solver.lbm.collisions.entropic.learned.mlp import MLP
+from neurde.solver.lbm.collisions.filters.threshold import Threshold
 from tests.support.assertions import present
-from tests.support.configs import stabilizer_config
+from tests.support.configs import collision_config
 from tests.support.contexts import grid_context
 from tests.support.externals import ddp_wrapped, single_rank_process_group
 from tests.support.fields import (
@@ -25,17 +27,18 @@ from tests.support.fields import (
     nonequilibrium_carrier,
     predicted_scale,
 )
-from tests.support.solvers import learned_stabilizer_overrides, stabilizer_for
+from tests.support.physics import lattice
+from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 
 COMPRESSIBLE = "testing/minimal_compressible"
 SWE = "testing/minimal_swe"
 
 
 def mlp_over(*observables: str) -> tuple[str, ...]:
-    """Overrides that make a case's trained stabilizer a small MLP on *observables*."""
+    """Overrides that make the model's collision a small entropic MLP on *observables*."""
     return (
-        "~model.stabilizer",
-        "+model.stabilizer={type: mlp, input_dists: [], input_observables: "
+        "~model.collision",
+        "+model.collision={type: entropic, method: mlp, input_dists: [], input_observables: "
         f"[{','.join(observables)}], layer_widths: [-1,8,1], activation: relu, "
         "alpha_min: 1.99, alpha_max: 2.01}",
     )
@@ -61,7 +64,7 @@ def test_a_physics_parameter_feature_is_broadcast_over_the_grid() -> None:
     channel 4 carries the physics' Prandtl number, the same one the model's parameters
     hold.
     """
-    model = stabilizer_for(
+    model = standalone_collision_for(
         COMPRESSIBLE, *mlp_over("density", "velocity", "temperature", "prandtl")
     )
     assert isinstance(model, MLP)
@@ -80,7 +83,7 @@ def test_a_parameter_feature_is_broadcast_over_the_shape_of_a_configured_observa
     None
 ):
     """With no density to take the grid from, ``height`` sets the broadcast shape."""
-    model = stabilizer_for(SWE, *mlp_over("height", "velocity", "reynolds"))
+    model = standalone_collision_for(SWE, *mlp_over("height", "velocity", "reynolds"))
     assert isinstance(model, MLP)
     height = torch.tensor([[[[1.0, 1.05], [0.98, 1.02]]]], dtype=torch.float64)
 
@@ -98,7 +101,7 @@ def test_a_parameter_feature_is_broadcast_over_the_shape_of_a_configured_observa
 
 
 def test_a_sampled_observable_takes_precedence_over_the_physics_parameter() -> None:
-    model = stabilizer_for(
+    model = standalone_collision_for(
         COMPRESSIBLE, *mlp_over("density", "velocity", "temperature", "prandtl")
     )
     assert isinstance(model, MLP)
@@ -115,29 +118,22 @@ def test_a_sampled_observable_takes_precedence_over_the_physics_parameter() -> N
 def test_a_feature_that_is_neither_observed_nor_a_physics_scalar_is_refused() -> None:
     """``initial_conditions`` is a nested block of the case, not a number a network can
     be fed: asking for it names the missing input."""
-    model = stabilizer_for(COMPRESSIBLE, *mlp_over("density", "initial_conditions"))
+    model = standalone_collision_for(
+        COMPRESSIBLE, *mlp_over("density", "initial_conditions")
+    )
 
     with pytest.raises(KeyError, match="initial_conditions"):
         model(lattice_carrier(flow_observables()))
 
 
-def test_a_learned_stabilizer_model_refuses_to_run_without_features() -> None:
-    """The base contract lets a stabilizer run on no features (the numeric ones); a
-    learned one has nothing to predict from and names itself."""
-    model = stabilizer_for(COMPRESSIBLE, *mlp_over("density"))
-    fields = lattice_carrier(flow_observables())
-
-    with pytest.raises(ValueError, match="MLP is learned and needs its features"):
-        model.stabilize(fields, features=None, mask=torch.ones(1, dtype=torch.bool))
-
-
-def test_stabilizer_mlp_ddp_wraps_without_lazy_parameters() -> None:
+def test_an_entropic_mlp_ddp_wraps_without_lazy_parameters() -> None:
     """A real DDP wrapper over the MLP: every parameter exists (none is lazy), so DDP
     can register them all."""
     logger = NeurdeProcessLog("tests.feature_channels")
-    model_config = stabilizer_config(
+    config = collision_config(
         {
-            "type": "mlp",
+            "type": "entropic",
+            "method": "mlp",
             "layer_widths": [-1, 16, 8, 1],
             "input_dists": [
                 "F",
@@ -147,11 +143,12 @@ def test_stabilizer_mlp_ddp_wraps_without_lazy_parameters() -> None:
             "alpha_min": 1.0,
             "alpha_max": 3.0,
         },
-        kind=MLPStabilizerConfig,
+        kind=EntropicMLPCollision,
     )
     lattice_config = LatticeConfig(type="D2Q9")
     model = MLP(
-        model_config=model_config,
+        config,
+        lattices={"F": lattice("D2Q9")},
         lattice_config=lattice_config,
         logger=logger,
         context=grid_context((4, 4)),
@@ -170,9 +167,9 @@ def test_an_mlp_on_derived_populations_only_runs_on_the_grid_of_the_stored_one()
     ``Feq``): the filter's grid is then that of a stored population, not of the first
     name in the input list."""
     carrier = nonequilibrium_carrier()
-    model = stabilizer_for(
-        "testing/minimal_stabilizer",
-        *learned_stabilizer_overrides(
+    model = standalone_collision_for(
+        "testing/minimal_entropic",
+        *learned_entropic_overrides(
             "mlp",
             input_dists=[
                 {
@@ -197,15 +194,17 @@ def test_an_mlp_on_derived_populations_only_runs_on_the_grid_of_the_stored_one()
 def filtered_mlp(cutoff: float) -> MLP:
     """A small MLP that runs only where the departure of ``F`` from ``Feq`` has an L2
     norm of at least *cutoff*."""
-    model = stabilizer_for(
-        "testing/minimal_stabilizer",
-        *learned_stabilizer_overrides(
+    model = standalone_collision_for(
+        "testing/minimal_entropic",
+        *learned_entropic_overrides(
             "mlp",
             layer_widths=[-1, 8, 1],
             alpha_min=1.0,
             alpha_max=3.0,
-            filter_config={
-                "function": {"type": "neq", "variations": ["L2"]},
+            filter={
+                "type": "threshold",
+                "variable": "F",
+                "calculator": {"type": "neq", "variations": ["L2"]},
                 "cutoff": cutoff,
             },
         ),
@@ -214,36 +213,67 @@ def filtered_mlp(cutoff: float) -> MLP:
     return model
 
 
-def test_the_mlp_runs_only_where_its_filter_holds_and_the_other_cells_keep_alpha_init() -> (
+def test_the_mlp_runs_only_where_its_filter_holds_and_the_other_cells_take_bgk() -> (
     None
 ):
-    scorer = filtered_mlp(0.0)
+    """Inside the filter the scale is that of the same network run on every cell; outside it
+    is the BGK value 2 exactly."""
+    everywhere = filtered_mlp(0.0)  # an L2 norm is never negative: every cell acts
+    threshold = everywhere.filter
+    assert isinstance(threshold, Threshold)
     (score,) = (
-        present(scorer.inner_filter).compute(nonequilibrium_carrier(), scorer).values()
+        present(threshold.calculator)
+        .compute(nonequilibrium_carrier(), everywhere)
+        .values()
     )
     cutoff = score.median().item()
-
     model = filtered_mlp(cutoff)
-    fields = nonequilibrium_carrier()
-    model(fields)
-    acts = model.filter(fields)
-    scale = fields.mesoscopic["stability_scale"]
-    alpha_init = model.model_config.alpha_init
+    everywhere.load_state_dict(model.state_dict())
 
-    assert model.do_filter
+    fields, reference = nonequilibrium_carrier(), nonequilibrium_carrier()
+    model(fields)
+    everywhere(reference)
+    acts = present(model.acting_cells(nonequilibrium_carrier()))
+    scale = fields.mesoscopic["entropic_scale"]
+
     assert acts.any()
     assert not acts.all()
-    torch.testing.assert_close(acts, score.reshape(acts.shape) >= cutoff)
-    torch.testing.assert_close(scale[~acts], torch.full_like(scale[~acts], alpha_init))
-    assert (scale[acts] != alpha_init).all()
+    torch.testing.assert_close(acts, (score >= cutoff).reshape(acts.shape))
+    assert (scale[~acts] == ELBM_BGK_ALPHA).all()
+    torch.testing.assert_close(
+        scale[acts], reference.mesoscopic["entropic_scale"][acts]
+    )
+    assert (scale[acts] != ELBM_BGK_ALPHA).all()
 
 
 def test_an_mlp_without_a_filter_acts_in_every_cell() -> None:
-    model = stabilizer_for(
-        "testing/minimal_stabilizer",
-        *learned_stabilizer_overrides("mlp", layer_widths=[-1, 8, 1]),
+    model = standalone_collision_for(
+        "testing/minimal_entropic",
+        *learned_entropic_overrides("mlp", layer_widths=[-1, 8, 1]),
     )
     assert isinstance(model, MLP)
 
-    assert not model.do_filter
-    assert model.filter(nonequilibrium_carrier()).all()
+    assert model.filter is None
+    assert model.acting_cells(nonequilibrium_carrier()) is None
+
+
+def test_alone_it_measures_from_what_the_recipe_loads_and_collides_nothing() -> None:
+    """
+    The batch of the default MLP's collision task holds ``F`` and the observables.
+
+    It holds no ``Feq`` and no viscous time. The forward needs nothing more (M21 of the
+    filter plan: the ``repair_output`` reads nothing new).
+    """
+    model = standalone_collision_for(
+        "testing/minimal_entropic",
+        *learned_entropic_overrides("mlp", layer_widths=[-1, 8, 1]),
+    )
+    fields = nonequilibrium_carrier()
+    del fields.dists["Feq"]
+
+    model(fields)
+
+    scale = fields.mesoscopic["entropic_scale"]
+    assert scale.shape == (1, 1, 4, 4)
+    assert torch.isfinite(scale).all()
+    assert set(fields.dists) == {"F"}

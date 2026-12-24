@@ -43,14 +43,14 @@ def test_the_weights_to_evaluate_are_the_newest_optimal_checkpoint_of_the_run_na
     assert build_eval_context(run_cfg).chkpt_path == newest
 
 
-def test_a_stabilizer_eval_reads_the_stabilizer_weights(tmp_path: Path) -> None:
-    weights = _checkpoint(tmp_path / "stabilizer" / "weights.pt")
+def test_a_collision_eval_reads_the_collision_weights(tmp_path: Path) -> None:
+    weights = _checkpoint(tmp_path / "collision" / "weights.pt")
     run_cfg = compose_case(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         [
             f"paths.run_dir={tmp_path / 'eval'}",
-            "model=stabilizer_mlp",
-            f"weights.stabilizer={weights}",
+            "model=entropic_mlp",
+            f"weights.collision={weights}",
         ],
         task="eval_collision",
     )
@@ -58,16 +58,41 @@ def test_a_stabilizer_eval_reads_the_stabilizer_weights(tmp_path: Path) -> None:
     assert build_eval_context(run_cfg).chkpt_path == weights
 
 
-def test_an_eval_of_trained_weights_with_none_named_is_refused(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("case", "model", "task"),
+    [
+        ("testing/minimal", "learned_closure_mlp_f", "eval_solver"),
+        ("testing/minimal_entropic", "entropic_mlp", "eval_collision"),
+    ],
+)
+def test_an_eval_of_trained_weights_with_none_named_is_refused(
+    tmp_path: Path, case: str, model: str, task: str
+) -> None:
     """Nothing is looked up beside the run: the eval says what it needs."""
     run_cfg = compose_case(
-        "testing/minimal",
-        ["model=learned_closure_mlp_f", f"paths.run_dir={tmp_path / 'eval'}"],
-        task="eval_solver",
+        case, [f"model={model}", f"paths.run_dir={tmp_path / 'eval'}"], task=task
     )
 
-    with pytest.raises(ValueError, match="weights.solver"):
+    with pytest.raises(ValueError, match="evaluates trained weights"):
         build_eval_context(run_cfg)
+
+
+def test_a_numeric_collision_evaluated_alone_names_no_weights(tmp_path: Path) -> None:
+    run_cfg = compose_case(
+        "testing/minimal_weakly",
+        [
+            f"paths.run_dir={tmp_path / 'eval'}",
+            "+model.collision.type=entropic",
+            "+model.collision.method=newton",
+            "+model.collision.input_dists=[F,Feq]",
+        ],
+        task="eval_collision",
+    )
+
+    ctx = build_eval_context(run_cfg)
+
+    assert ctx.chkpt_path is None
+    assert ctx.chkpt_dir is None
 
 
 @pytest.mark.parametrize(

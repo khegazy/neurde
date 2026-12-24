@@ -85,7 +85,7 @@ class TrainingLoopConfig(BaseModel):
 
     The task selects which of two budgets applies:
 
-    - ``epochs``: the epoch budget of learned closure, stabilizer and surrogate training
+    - ``epochs``: the epoch budget of learned closure, collision and surrogate training
       (single-step trajectories).
     - ``curriculum``: staged rollout lengths with per-stage epoch budgets, for solver
       training.
@@ -98,7 +98,7 @@ class TrainingLoopConfig(BaseModel):
     # This is metadata about the config, not needed in the yaml files.
     model_config = ConfigDict(extra="forbid")
 
-    # The epoch budget of a learned closure, stabilizer or surrogate run. Synthetic data runs one
+    # The epoch budget of a learned closure, collision or surrogate run. Synthetic data runs one
     # epoch instead.
     epochs: int | None = None
     # The stages of a solver run. The sum of their epochs is the epoch budget.
@@ -371,7 +371,7 @@ class ComponentTrainConfig(BaseModel):
     """
     The training configuration of one model component.
 
-    The components are solver, stabilizer, learned_closure and surrogate. This schema is
+    The components are solver, collision, learned_closure and surrogate. This schema is
     strict and accepts only declared training fields.
     """
 

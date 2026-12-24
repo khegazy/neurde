@@ -54,7 +54,7 @@ class PrecisionConfig(BaseModel):
     """A torch dtype name, such as ``torch.float64`` or ``float32``."""
     amp_enabled: bool = False
     """
-    Autocast the learned stabilizer, closure and solver forwards in ``amp_dtype``.
+    Autocast the learned collision, closure and solver forwards in ``amp_dtype``.
 
     The matching ``eval_*`` tasks autocast too. When false, the whole run is in
     ``dtype``.

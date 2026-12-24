@@ -97,7 +97,7 @@ A painter must return `Fields` or an `InitializeResult`. Another return type rai
 | `initial_state`            | The same call for a run written in Python. It takes a solver, its `SolverRunConfig` and the function, paints the state and stages the boundary.                                                  |
 | `paint_riemann`            | The painter of a `RiemannIC` for a finite-volume solver or an LBM solver. A solver of another family raises `TypeError`.                                                                                              |
 | `paint_vortex`             | The painter of an `IsentropicVortexIC`: the exact solution at `t = 0` sampled at the cell centres. It needs a finite-volume solver and raises `TypeError` for another.                                         |
-| `paint_double_shear_layer` | The painter of a `DoubleShearLayerIC` on a 2D grid. It reads the freestream speed and the reference density of the physics and paints a `stability_scale` of 2.0 beside the observables.                   |
+| `paint_double_shear_layer` | The painter of a `DoubleShearLayerIC` on a 2D grid. It reads the freestream speed and the reference density of the physics and paints an `entropic_scale` of 2.0 beside the observables.                   |
 | `load_initialize`          | The function that returns `initialize(solver, ctx)` for a group module. The returned function picks the initializer of `ctx.case_id`, runs it, stages the boundary and returns an `InitializeResult`. |
 | `run_initialize`           | The path of a case of `simulations/`. It loads the `initialize.py` of the case's group, calls `load_initialize` on it and runs the result. A case with no group raises `ValueError`.                  |
 

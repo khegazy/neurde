@@ -8,34 +8,37 @@ three terms. They are the drag of the solid (a forcing law, ``darcy_forchheimer`
 porosity in the inertia, and an effective viscosity in the viscous term. A closure here
 supplies the last. It gives a viscosity ratio per cell from the ``porosity`` of
 ``case.porous_medium``, applied to the relaxation time of the population the collision
-relaxes. It is not a stabilizer, because those write a scale that the collision reads.
-It is not an eddy closure, because those add what eddies dissipate. It sits beside both,
+relaxes. It is not a collision, because it scales the relaxation time that every
+collision reads. It is not an eddy closure, because those add what eddies dissipate. It sits beside both,
 and the three compose. The package offers ``get_effective_viscosity``, which builds the
 closure that a configuration names.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from neurde.config.components.subgrid import EffectiveViscosityConfig
 from neurde.config.plugins import ensure_package_plugins, unknown_tag_message
 
-from .base_effective_viscosity import ClosureContext, EffectiveViscosity
+from .base_effective_viscosity import EffectiveViscosity
 from .registry import EFFECTIVE_VISCOSITY_REGISTRY
+
+if TYPE_CHECKING:
+    from neurde.context.numeric import Numeric
 
 
 def get_effective_viscosity(
-    config: EffectiveViscosityConfig, ctx: ClosureContext
+    config: EffectiveViscosityConfig, numeric: Numeric
 ) -> EffectiveViscosity[Any]:
     """
-    Build the closure that *config* names, for the run that *ctx* describes.
+    Build the closure that *config* names, on the device and precision of *numeric*.
 
     The first call loads the plugins that are not Neurde's.
 
     Args:
         config: The closure type and its settings.
-        ctx: What the closure is built from: the run's precision, lattice and context.
+        numeric: The device and the precision of the run.
 
     Returns:
         The closure.
@@ -51,10 +54,10 @@ def get_effective_viscosity(
                 "effective viscosity", config.type, EFFECTIVE_VISCOSITY_REGISTRY
             )
         )
-    return closure(config, ctx)
+    return closure(config, numeric)
 
 
-__all__ = ["ClosureContext", "EffectiveViscosity", "get_effective_viscosity"]
+__all__ = ["EffectiveViscosity", "get_effective_viscosity"]
 
 # The built-in entries register as the package is imported, so a registry that a
 # caller reads is full (neurde/config/plugins.py).

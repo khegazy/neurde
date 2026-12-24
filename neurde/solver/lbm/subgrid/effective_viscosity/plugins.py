@@ -8,7 +8,4 @@ module of the package is imported. It is a separate file because the closures im
 registry.
 """
 
-from . import (
-    bruggeman,  # noqa: F401
-    tau_net,  # noqa: F401
-)
+from . import bruggeman  # noqa: F401

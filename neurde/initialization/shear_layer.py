@@ -31,7 +31,7 @@ from neurde.physics_schemes.base.freestream import freestream_speed
 from neurde.physics_schemes.common.isothermal import constant_temperature
 from neurde.solver.base import KineticSolver
 
-STABILITY_SCALE = 2.0
+ENTROPIC_SCALE = 2.0
 """The stability scale painted beside the observables, where a learned model starts from."""
 
 
@@ -86,5 +86,5 @@ def paint_double_shear_layer(
         }
 
     return paint_observables(
-        solver, ctx, observables, mesoscopic={"stability_scale": STABILITY_SCALE}
+        solver, ctx, observables, mesoscopic={"entropic_scale": ENTROPIC_SCALE}
     )

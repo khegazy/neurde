@@ -6,7 +6,7 @@ The runtime physics parameters of a run, as tensors, and their shared bases.
 Each physics defines the case ``*Parameters`` (Pydantic, read from YAML) and the
 ``*PhysicsParameters`` (a frozen dataclass of tensors) in ``<physics>/parameters.py``.
 This file holds the shared runtime bases, the conversion between the case's units and the
-lattice units, and :class:`PhysicsParametersView`. Equilibria and stabilizer read the
+lattice units, and :class:`PhysicsParametersView`. Equilibria and collision read the
 parameters through that live view.
 
 It is separate from ``BasePhysics`` because the context, the units and every physics

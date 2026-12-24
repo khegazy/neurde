@@ -582,7 +582,7 @@ flow above that part of the stable speed. A `ValidationReport` holds the `CheckR
 one plan. A solver keeps the report of its run in `normalization_report`. The cell builds one by hand.
 
 ```{python}
-#| label: stabilizer
+#| label: stability
 from neurde.api.core import NormalizationValidationError, ValidationReport, bgk_stable_tau
 
 slow = bgk_stable_tau(lattice, 0.03, tolerance)

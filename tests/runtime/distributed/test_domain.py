@@ -228,8 +228,7 @@ def test_the_plus_and_minus_stencils_reach_into_opposite_halo_bands(
             "homogeneous_isotropic_turbulence/Re-50k_Ma-1en1",
             (
                 "++case.equilibrium_closure.F=polynomial",
-                "collision@case.collision=bgk",
-                "++case.collision.stabilizer=null",
+                "collision@case.collision=bgk/bgk",
             ),
             (8, 8),
             [(2, 1), (1, 2), (2, 2)],

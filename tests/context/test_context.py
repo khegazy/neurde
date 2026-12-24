@@ -285,9 +285,9 @@ def test_a_lattice_table_converts_nothing(
 # ------------------------------------------------------------------------------------ #
 
 
-@pytest.mark.parametrize("model_type", ["learned_closure", "stabilizer"])
+@pytest.mark.parametrize("model_type", ["learned_closure", "collision"])
 def test_a_standalone_component_is_bound_to_a_context(
-    model_type: Literal["learned_closure", "stabilizer"],
+    model_type: Literal["learned_closure", "collision"],
 ) -> None:
     """`get_model` binds a component trained alone, as a rollout would."""
     run_cfg = compose_case(CASE)
@@ -312,13 +312,13 @@ def test_a_standalone_component_is_bound_to_a_context(
             "acoustic/long_quadrupole", UNIT_VARIANTS["SI"], "learned_closure", id="SI"
         ),
         pytest.param(CASE, (), "learned_closure", id="compressible-learned-closure"),
-        pytest.param(CASE, (), "stabilizer", id="compressible-stabilizer"),
+        pytest.param(CASE, (), "collision", id="compressible-collision"),
     ],
 )
 def test_a_standalone_component_converts_by_the_embedded_table(
     case: str,
     overrides: tuple[str, ...],
-    model_type: Literal["learned_closure", "stabilizer"],
+    model_type: Literal["learned_closure", "collision"],
 ) -> None:
     """
     A closure trained alone and the same closure inside a solver convert by the same

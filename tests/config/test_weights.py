@@ -52,7 +52,7 @@ def test_a_solver_run_takes_its_closure_and_its_whole_solver(
     ("task", "overrides", "name"),
     [
         pytest.param("train_closure", [], "G", id="a_closure_the_task_does_not_train"),
-        pytest.param("train_solver", [], "stabilizer", id="a_numeric_stabilizer"),
+        pytest.param("train_solver", [], "collision", id="a_numeric_collision"),
         pytest.param("train_solver", [], "H", id="a_population_that_is_not_learned"),
         pytest.param("simulate", [], "F", id="a_task_with_no_learned_part"),
     ],

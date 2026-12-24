@@ -36,9 +36,9 @@ def test_the_catalog_is_refused_until_the_variables_are_sealed() -> None:
 
 def test_declare_adds_a_models_variables() -> None:
     variables = Variables()
-    variables.declare((mesoscopic("stability_scale", owner="stability"),))
+    variables.declare((mesoscopic("entropic_scale", owner="stability"),))
     variables.seal(units_table())
-    assert "stability_scale" in variables.catalog.names()
+    assert "entropic_scale" in variables.catalog.names()
 
 
 def test_seal_requires_a_factor_for_every_convertible_variable() -> None:

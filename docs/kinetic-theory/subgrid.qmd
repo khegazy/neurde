@@ -101,7 +101,7 @@ against the viscosity that the closures before it left.
   (`solver/lbm/subgrid/closures.py`, the `subgrid` member of the solver) fixes the order. First comes the effective
   viscosity (for the mass population). Then come the eddy closure, the shock viscosity (for the
   populations that relax at the viscous time of the physics) and the boundary floor. The collision reads
-  the result as its time scale, whichever collision it is. A stabilizer such as the entropic
+  the result as its time scale, whichever collision it is. A collision such as the entropic
   scale acts on top of it.
 - **Finite-volume step.** `AddedViscosity.time` (`solver/finite_volume/subgrid/added.py`) sums the
   closures that a run states, cell by cell, from the observables of the cells. The sum has $(J-1)\tau$ of the physics,

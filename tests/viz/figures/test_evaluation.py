@@ -84,8 +84,8 @@ def test_population_plots_are_offset_by_the_reference_equilibrium(
     assert style.symmetric is True
 
 
-def test_the_stability_scale_is_plotted_unshifted_and_one_signed() -> None:
-    style = get_plot_style("stability_scale", lbm_solver(solver_for("testing/minimal")))
+def test_the_entropic_scale_is_plotted_unshifted_and_one_signed() -> None:
+    style = get_plot_style("entropic_scale", lbm_solver(solver_for("testing/minimal")))
 
     assert style.label == "α"
     assert style.offset is None

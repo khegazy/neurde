@@ -5,36 +5,35 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import ClassVar, Literal
+from typing import Literal
 
 import pytest
 import torch
-from neurde.config.common.collision import COLLISION_CONFIGS, CollisionConfigBase
+from neurde.config.collisions.common.base_collision import (
+    COLLISION_CONFIGS,
+    CollisionConfigBase,
+    NumericCollision,
+)
 from neurde.fields import Fields
 from neurde.simulation.access import kinetic_solver_of
-from neurde.solver.lbm.collisions import get_collision
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.solver.lbm.collisions.common.collision_registry import (
     COLLISION_REGISTRY,
     register_collision,
 )
-from neurde.units.relaxation import relaxation_rate
 from pydantic import ValidationError
 from tests.support.assertions import narrow
 from tests.support.cases import compose_case
-from tests.support.contexts import CPU64
 from tests.support.fields import lattice_carrier
-from tests.support.solvers import build_solver
+from tests.support.solvers import build_solver, collision_for
 
 CASE = "testing/minimal_weakly"
 TAG = "scaled_bgk_for_test"
 FACTOR = 0.5
 
 
-class ScaledBGKConfig(CollisionConfigBase):
+class ScaledBGKConfig(CollisionConfigBase, NumericCollision):
     """The block of a collision that a project adds: BGK at a fraction of the rate."""
-
-    STABILIZERS_TAKEN: ClassVar[frozenset[str]] = frozenset()
 
     type: Literal["scaled_bgk_for_test"] = "scaled_bgk_for_test"
     factor: float
@@ -49,12 +48,13 @@ class ScaledBGK(BaseCollision[ScaledBGKConfig]):
         *,
         dist_label: str,
         state_equilibrium: torch.Tensor | None = None,
-        stabilized: bool = True,
+        is_normalized: bool = False,
     ) -> None:
-        del state_equilibrium, stabilized
-        F, Feq = fields.dists[dist_label], fields.dists[dist_label + "eq"]
-        rate = self.config.factor * relaxation_rate(fields.mesoscopic["time_scale"])
-        fields.dists[f"{dist_label}_collided"] = F + rate * (Feq - F)
+        del state_equilibrium
+        with self.normalized(fields, is_normalized=is_normalized):
+            F, Feq = fields.dists[dist_label], fields.dists[dist_label + "eq"]
+            rate = self.config.factor * (1.0 / fields.mesoscopic["time_scale"])
+            fields.dists[f"{dist_label}_collided"] = F + rate * (Feq - F)
 
 
 @pytest.fixture
@@ -63,18 +63,15 @@ def scaled_bgk() -> Iterator[None]:
     COLLISION_CONFIGS.register(ScaledBGKConfig)
     register_collision(TAG)(ScaledBGK)
     yield
-    del COLLISION_CONFIGS.models[TAG]
-    del COLLISION_REGISTRY[TAG]
+    COLLISION_CONFIGS.unregister((TAG, None))
+    del COLLISION_REGISTRY[(TAG, None)]
 
 
-def named(*extra: str) -> list[str]:
-    """The overrides that make the collision of the case the project's."""
-    return [
-        "++case.collision.stabilizer=null",
-        f"++case.collision.type={TAG}",
-        f"++case.collision.factor={FACTOR}",
-        *extra,
-    ]
+def named(*fields: str) -> list[str]:
+    """The overrides that make the collision of the case the project's, with *fields*
+    (``"key: value"``) added to its block."""
+    block = ", ".join((f"type: {TAG}", f"factor: {FACTOR}", *fields))
+    return ["++case.collision=null", f"++case.collision={{{block}}}"]
 
 
 @pytest.mark.usefixtures("scaled_bgk")
@@ -94,11 +91,11 @@ def test_a_collision_that_a_project_registers_relaxes_at_its_rate() -> None:
     tau = torch.full((1, 1, 3, 3), 0.8, dtype=torch.float64)
     fields = lattice_carrier({}, {"F": F, "Feq": Feq}, {"time_scale": tau})
 
-    collision = get_collision(config, CPU64)
+    collision = collision_for(config)
     collision(fields, dist_label="F")
 
     torch.testing.assert_close(
-        fields.dists["F_collided"], F + FACTOR * relaxation_rate(tau) * (Feq - F)
+        fields.dists["F_collided"], F + FACTOR * (1.0 / tau) * (Feq - F)
     )
 
 
@@ -110,9 +107,6 @@ def test_the_solver_builds_the_collision_that_a_project_registers() -> None:
 
 
 @pytest.mark.usefixtures("scaled_bgk")
-def test_a_collision_that_takes_no_stabilizer_refuses_one() -> None:
-    with pytest.raises(ValidationError, match="discards a stabilizer"):
-        compose_case(
-            CASE,
-            named("++case.collision.stabilizer={type: kbc}"),
-        )
+def test_a_collision_that_has_no_method_refuses_one() -> None:
+    with pytest.raises(ValidationError, match="closed_form"):
+        compose_case(CASE, named("method: closed_form"))

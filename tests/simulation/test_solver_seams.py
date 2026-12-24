@@ -39,7 +39,6 @@ def test_an_lbm_solver_reports_its_closure_modules() -> None:
     assert list(solver.statistics_owners()) == [
         "solver",
         "collision",
-        "stabilizer",
         "equilibrium/F",
         "equilibrium/G",
     ]

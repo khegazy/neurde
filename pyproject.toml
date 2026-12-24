@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "neurde"
 description = "A framework for exploring kinetic theory/machine learning hybrid models"
-version = "0.1.0"
+version = "0.2.0"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]

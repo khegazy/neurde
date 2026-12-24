@@ -185,7 +185,7 @@ all six, and `FundamentalUnitsConfig` requires all six for a custom one.
    carrier on variables that nobody sealed. The context does not hand out
    the catalog (`ctx.variables.catalog`) before the seal, so a copy
    cannot miss a later declaration.
-   A standalone closure or stabilizer is its own solver, and `get_model` seals
+   A standalone closure or collision is its own solver, and `get_model` seals
    its table after building it.
 5. A per-variable table stored on a dataset (`stored_labels`) replaces the
    rendered label on each entry it names (the factor is still the dimension's). It is authoritative, because Neurde cannot recompute a custom system's labels
@@ -279,7 +279,7 @@ fundamentals (`L`, `t`, `T`, `m`, `p`, `E`). Representative entries (SI shown):
 | `fluid_sound_speed`, `velocity_init`, `convection_velocity_ref`                                                                                                                                                                                    | `L/t`                 | `m/s`                  |
 | `dynamic_viscosity`                                                                                                                                                                                                                                | `m/(L*t)`             | `kg/(m s)`             |
 | `R_specific`, `Cv`, `Cp`                                                                                                                                                                                                                           | `L^2/(t^2*T)`         | `J/(kg K)`             |
-| **Dimensionless** (`-`): `mach`, `time_index`, `time_convection`, `specific_heat_ratio`, `h_function`, `hellinger`, `time_scale`, `momentum_time_scale`, `tau`, `tau_F`, `tau_G`, `thermal_time_scale`, `stability_scale`, `lambdas`, `fluid_mask` | `-`                   | `-`                    |
+| **Dimensionless** (`-`): `mach`, `time_index`, `time_convection`, `specific_heat_ratio`, `h_function`, `hellinger`, `time_scale`, `momentum_time_scale`, `tau`, `tau_F`, `tau_G`, `thermal_time_scale`, `entropic_scale`, `lambdas`, `fluid_mask`  | `-`                   | `-`                    |
 
 The populations are **not** in this table at all (see the next section).
 `h_function` and `hellinger` are functions OF the populations, and they keep `"-"`.
@@ -372,8 +372,8 @@ time scale τ = ½ + t and the one that the mass population's collision applied.
 run records `viscous_time_<label>`, one per population, and `thermal_time`
 for a gas. The viscous time $t$ is the time that the step asked of the population's hydrodynamic modes (the
 heat flux's, $t/\mathrm{Pr}$). The step asks for it after the flow's closures and floors, and before any numerical
-stabilizer. The closures and floors are the lattice's eddy
-term and boundary floor, and the finite-volume step's vacuum cap and floor. The lattice's stabilizer acts on the mass population: `stability_scale` and
+collision. The closures and floors are the lattice's eddy
+term and boundary floor, and the finite-volume step's vacuum cap and floor. The lattice's collision acts on the mass population: `entropic_scale` and
 `momentum_time_scale` record what it did. The finite-volume step has none. These quantities are
 times, so Neurde converts them between unit systems like `dt`, and they are the same quantity on both
 solvers. $\omega = dt/(t + dt/2)$ follows from one of them and the recorded `dt`.

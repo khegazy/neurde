@@ -329,7 +329,7 @@ The default of the dataset is `all`. An explicit list must equal the list of the
 
 The recipe also lists the observables that the networks read in `task.train.dataset.conditions`. A rollout can lack one of them as a field. Then the rollout dataset takes its value from `case.physics.parameters`, and broadcasts it over the batch and the grid. So a closure pretrained with a randomized `specific_heat_ratio` sees the case value (for example $\gamma=1.4$) on a fixed-$\gamma$ downstream run.
 
-The same broadcast applies to a learned stabilizer, because `conditions` includes its `input_observables`. For the choice of features, see [Stabilizer — System-parameter input features](../learned-closures/stabilizer-learned.qmd#system-parameter-input-features).
+The same broadcast applies to a learned collision, because `conditions` includes its `input_observables`. For the choice of features, see [Learned realizations — System-parameter input features](../learned-closures/collision-learned.qmd#system-parameter-input-features).
 
 The MLP preset sets `coeff_layers[0]` to -1, and the input width follows from `input_observables`. A hard-coded width must include the extra scalar channel.
 

@@ -99,10 +99,10 @@ def test_a_mesoscopic_scalar_is_written_beside_the_distributions(
     )
 
     with h5py.File(path, "r") as f:
-        assert "stability_scale" in f["mesoscopic"]
+        assert "entropic_scale" in f["mesoscopic"]
         assert "dists" in f["mesoscopic"]
-        assert f["mesoscopic/stability_scale"].shape == (1, 1, STEPS, 4, 4)
-        assert np.isfinite(f["mesoscopic/stability_scale"][...]).all()
+        assert f["mesoscopic/entropic_scale"].shape == (1, 1, STEPS, 4, 4)
+        assert np.isfinite(f["mesoscopic/entropic_scale"][...]).all()
 
 
 def test_a_forcing_bag_is_written_to_its_group(tmp_path: Path) -> None:

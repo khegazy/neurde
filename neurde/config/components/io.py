@@ -45,7 +45,7 @@ class IOConfig(BaseModel):
 
     A save records the ``save_burst`` steps that end on every ``save_every_n``-th step.
     Step 1 and the last step are always recorded. ``1`` records single steps. A
-    stabilizer label belongs to the step after its input, so a run thinned for stabilizer
+    collision label belongs to the step after its input, so a run thinned for collision
     training records bursts of at least 2. A solver rollout of ``k`` steps trains from a
     burst of ``k + 1``. The value is at most ``save_every_n``.
     """

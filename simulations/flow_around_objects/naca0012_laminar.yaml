@@ -11,9 +11,8 @@
 # `++case.obstacles.0.wall.geometry=bouzidi`.
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
-  - /collision: entropic_bgk
+  - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /collision/stabilizer@collision.stabilizer: piecewise
   - /forecast: default
 equilibrium_closure:
   F: extended

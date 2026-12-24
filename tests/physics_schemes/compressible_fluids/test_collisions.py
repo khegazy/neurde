@@ -45,11 +45,11 @@ from tests.support.solvers import (
 )
 
 COLLISIONS = [
-    "bgk",
-    "entropic_bgk",
-    "mrt",
-    "regularized",
-    "recursive_regularized",
+    "bgk/bgk",
+    "entropic/numeric/piecewise",
+    "mrt/mrt",
+    "mrt/regularized",
+    "mrt/recursive_regularized",
 ]
 """Every collision the compressible physics accepts (KBC is refused at build)."""
 
@@ -75,10 +75,11 @@ def periodic_solver(
         CASE_SOD_SUBSONIC,
         [
             f"collision@case.collision={collision}",
+            # The case's body sets the bands of the piecewise method.
             *(
                 ()
-                if collision == "entropic_bgk"
-                else ("++case.collision.stabilizer=null",)
+                if collision == "entropic/numeric/piecewise"
+                else ("~case.collision.scales",)
             ),
             f"++case.equilibrium_closure.G={energy_closure}",
         ],
@@ -184,16 +185,18 @@ def entropy_mode_rate(
     return decay_rate(entropy, 30, steps)
 
 
-@pytest.mark.parametrize("collision", [name for name in COLLISIONS if name != "bgk"])
+@pytest.mark.parametrize(
+    "collision", [name for name in COLLISIONS if name != "bgk/bgk"]
+)
 def test_the_entropy_mode_decays_at_the_rate_it_does_under_bgk(collision: str) -> None:
     """The collision relaxes the mass population; the energy population's conduction is
     the physics', so the thermal diffusivity does not move with it."""
     rate = entropy_mode_rate(collision)
 
-    assert rate == pytest.approx(entropy_mode_rate("bgk"), rel=5e-3), collision
+    assert rate == pytest.approx(entropy_mode_rate("bgk/bgk"), rel=5e-3), collision
 
 
-@pytest.mark.parametrize("collision", ["bgk", "entropic_bgk"])
+@pytest.mark.parametrize("collision", ["bgk/bgk", "entropic/numeric/piecewise"])
 def test_the_entropy_mode_decays_at_a_rate_inversely_proportional_to_the_prandtl_number(
     collision: str,
 ) -> None:
@@ -231,7 +234,7 @@ def test_the_entropy_mode_decays_at_the_thermal_diffusivity(
     the flux of the energy flux to be ``2 p C_p T`` at rest, which the product form
     carries and the physics restores for the maximum-entropy closure (without that its
     rate is ``1 / gamma`` of this: ``docs/kinetic-theory/compressible.qmd``)."""
-    rate = entropy_mode_rate("bgk", prandtl, gamma=gamma, energy_closure=closure)
+    rate = entropy_mode_rate("bgk/bgk", prandtl, gamma=gamma, energy_closure=closure)
 
     assert rate / K**2 == pytest.approx(NU / prandtl, rel=0.03)
 
@@ -246,9 +249,11 @@ def test_the_entropy_mode_decays_at_a_rate_the_speed_of_the_gas_does_not_move(
     flux, both ``O(u^2 / T)``, are compensated. Without the first the rate is 28 % too
     high at ``u = 0.2``; without the second it is a quarter of the rate at rest there, and
     negative at ``u = 0.3`` (the gas is thermally unstable)."""
-    at_rest = entropy_mode_rate("bgk", 0.71, temperature=0.2, energy_closure=closure)
+    at_rest = entropy_mode_rate(
+        "bgk/bgk", 0.71, temperature=0.2, energy_closure=closure
+    )
     moving = entropy_mode_rate(
-        "bgk", 0.71, temperature=0.2, flow=flow, energy_closure=closure
+        "bgk/bgk", 0.71, temperature=0.2, flow=flow, energy_closure=closure
     )
 
     assert moving == pytest.approx(at_rest, rel=0.02)
@@ -268,7 +273,7 @@ def test_the_viscous_heating_of_a_shear_wave_does_not_move_with_the_prandtl_numb
 
     def heating(pr: float) -> tuple[float, float]:
         steps = 12
-        solver = periodic_solver("bgk", steps, prandtl=pr)
+        solver = periodic_solver("bgk/bgk", steps, prandtl=pr)
         velocity = torch.zeros(1, 2, N_X, N_Y, dtype=torch.float64)
         velocity[0, 1] = wave(0.05)
         observables = {
@@ -358,10 +363,10 @@ def test_one_collide_leaves_the_relaxation_times_the_physics_implies(
 
     tau = fields.mesoscopic["time_scale"]
     applied = fields.mesoscopic["momentum_time_scale"]
-    if collision == "entropic_bgk":
-        scale = fields.mesoscopic["stability_scale"]
+    if collision == "entropic/numeric/piecewise":
+        scale = fields.mesoscopic["entropic_scale"]
         torch.testing.assert_close(applied, 2 * tau / scale, rtol=1e-14, atol=0.0)
-        assert not torch.allclose(applied, tau), "the stabilizer never intervened"
+        assert not torch.allclose(applied, tau), "the collision never intervened"
     else:
         torch.testing.assert_close(applied, tau, rtol=0.0, atol=0.0)
     physics = solver.physics
@@ -454,8 +459,8 @@ def test_the_heat_flux_correction_adds_no_energy_on_a_shifted_lattice() -> None:
     run_cfg = compose_case(
         CASE_SOD_SUBSONIC,
         [
-            "collision@case.collision=bgk",
-            "++case.collision.stabilizer=null",
+            "collision@case.collision=bgk/bgk",
+            "~case.collision.scales",
         ],
     )
     apply_periodic_box(run_cfg, (N_X, N_Y), steps=2)

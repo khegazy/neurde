@@ -81,7 +81,7 @@ FIELD_MEANING: MappingProxyType[str, Meaning] = MappingProxyType(
         "energy_density": "positive",
         "specific_energy": "positive",
         "mach": "positive",
-        "stability_scale": "positive",
+        "entropic_scale": "positive",
     }
 )
 

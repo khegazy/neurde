@@ -65,8 +65,8 @@ GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("neurde.api.physics",),
     ),
     (
-        "Collisions and stabilizers",
-        "The collision of the lattice solver and its stabilizers.",
+        "Collisions",
+        "The collision of the lattice solver and its realizations.",
         ("neurde.api.collisions",),
     ),
     (

@@ -20,9 +20,8 @@
 
 defaults:
   - /physics: compressible_fluids
-  - /collision: entropic_bgk
+  - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /collision/stabilizer@collision.stabilizer: piecewise
   - /sampling: compressible_macroscopic
   - /forecast: short
   # Contract/staging only — synthetic learned closure pretrain does not stream a domain;

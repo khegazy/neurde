@@ -4,7 +4,7 @@
 Build a solver or one learned model with ``build_solver`` and ``get_model``.
 
 ``build_solver`` returns the solver of a run, which also rolls the run out. ``get_model`` returns one
-learned component trained on its own, a learned closure or a stabilizer. Compiling a
+learned component trained on its own, a learned closure or a collision. Compiling a
 built model is :mod:`neurde.solver.compile`. The factories sit in the package root
 because ``neurde.public`` lists them as the public way to build a run.
 
@@ -38,11 +38,11 @@ if TYPE_CHECKING:
     from neurde.runtime.distributed.layout import DomainDecomposition
     from neurde.runtime.distributed.process import ProcessConfig
     from neurde.solver.base.solver import BaseSolver
-    from neurde.solver.lbm.collisions.common.base_stabilizer import BaseStabilizer
+    from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
     from neurde.utils.fs import PathLike
 
     type BuiltNeurdeModel = (
-        BaseSolver | BaseEquilibrium[Any] | nn.ModuleDict | BaseStabilizer[Any]
+        BaseSolver | BaseEquilibrium[Any] | nn.ModuleDict | BaseCollision[Any]
     )
     type DistributedNeurdeModel = BuiltNeurdeModel | DistributedDataParallel
 
@@ -222,7 +222,7 @@ def get_model(
 
 @overload
 def get_model(
-    model_type: Literal["stabilizer"],
+    model_type: Literal["collision"],
     run_cfg: SolverRunConfig,
     *,
     logger: NeurdeProcessLog,
@@ -232,12 +232,12 @@ def get_model(
     reload: Reload | None = None,
     site: CheckpointSite = NO_CHECKPOINTS,
     compile: bool = False,
-) -> BaseStabilizer[Any]: ...
+) -> BaseCollision[Any]: ...
 
 
 @overload
 def get_model(
-    model_type: Literal["learned_closure", "stabilizer"],
+    model_type: Literal["learned_closure", "collision"],
     run_cfg: SolverRunConfig,
     *,
     logger: NeurdeProcessLog,
@@ -247,11 +247,11 @@ def get_model(
     reload: Reload | None = None,
     site: CheckpointSite = NO_CHECKPOINTS,
     compile: bool = False,
-) -> BaseEquilibrium[Any] | nn.ModuleDict | BaseStabilizer[Any]: ...
+) -> BaseEquilibrium[Any] | nn.ModuleDict | BaseCollision[Any]: ...
 
 
 def get_model(
-    model_type: Literal["learned_closure", "stabilizer"],
+    model_type: Literal["learned_closure", "collision"],
     run_cfg: SolverRunConfig,
     *,
     logger: NeurdeProcessLog,
@@ -261,21 +261,21 @@ def get_model(
     reload: Reload | None = None,
     site: CheckpointSite = NO_CHECKPOINTS,
     compile: bool = False,
-) -> BaseEquilibrium[Any] | nn.ModuleDict | BaseStabilizer[Any]:
+) -> BaseEquilibrium[Any] | nn.ModuleDict | BaseCollision[Any]:
     """
     Build one learned component of a run on its own.
 
-    The component is the learned closures or the stabilizer. The context is built as
+    The component is the learned closures or the collision. The context is built as
     :func:`build_solver` builds it (:func:`_build_run_context`). A standalone
     component is its own solver, so this function seals the units table itself.
 
     Args:
-        model_type: ``"learned_closure"`` for the closures, or ``"stabilizer"`` for the stabilizer
-            model.
+        model_type: ``"learned_closure"`` for the closures, or ``"collision"`` for the
+            run's collision (:attr:`~neurde.config.run_models.SolverRunConfig.collision`).
         run_cfg: The run config. For ``"learned_closure"`` it must list ``equilibrium_closures``.
         logger: The process log that the build writes to.
         population: For ``"learned_closure"``, the key in ``equilibrium_closures`` of the one
-            closure to build. ``None`` builds every closure of the run. ``"stabilizer"``
+            closure to build. ``None`` builds every closure of the run. ``"collision"``
             ignores it.
         process_config: The process of the caller. ``None`` takes a single process on
             the best device. Its ``domain_decomposition`` cuts the grid over the ranks.
@@ -289,7 +289,7 @@ def get_model(
 
     Returns:
         The closure of ``population``, or the module dictionary of every closure when
-        ``population`` is ``None``, or the stabilizer.
+        ``population`` is ``None``, or the collision.
 
     Raises:
         ValueError: If ``model_type`` is ``"learned_closure"`` and the run has no closures.
@@ -308,7 +308,7 @@ def get_model(
         reload=reload,
     )
 
-    model: BaseEquilibrium[Any] | nn.ModuleDict | BaseStabilizer[Any]
+    model: BaseEquilibrium[Any] | nn.ModuleDict | BaseCollision[Any]
     if model_type == "learned_closure":
         from neurde.equilibrium_closures import get_equilibrium, get_equilibriums
         from neurde.lattice import get_lattice
@@ -350,13 +350,20 @@ def get_model(
                 physics=physics,
             )
     else:
-        from neurde.solver.lbm.collisions import get_stabilizer
+        from neurde.lattice import get_lattice
+        from neurde.solver.lbm.collisions import get_collision
 
-        model = get_stabilizer(
-            stabilizer_config=run_cfg.stabilizer,
-            lattice_config=case.lattice,
+        if run_cfg.collision is None:
+            raise ValueError("get_model('collision') requires a collision in the run")
+        # A collision alone has no solver to share a lattice with: the one it measures
+        # on is that of the mass population.
+        lattice = get_lattice(case.lattice, context.numeric, logger=logger)
+        model = get_collision(
+            run_cfg.collision,
             context=context,
             logger=logger,
+            lattices={context.physics_cls.populations.mass_label: lattice},
+            lattice_config=case.lattice,
             site=site,
         )
     context.seal()

@@ -58,11 +58,9 @@ exception: its `type` is a plain string, and the solver looks the name up when i
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `EffectiveViscosityConfigBase` | The base of every effective-viscosity model. It has the field `type`, forbids extra keys and is frozen.                                                                                                               |
 | `BruggemanEffectiveViscosity`  | Tag `bruggeman`. The fluid viscosity times the porosity to the power `-exponent` (default 0.5). It reads the observable `porosity_observable` (default `porosity`) and floors it at `porosity_floor` (default 0.001). |
-| `TauNetEffectiveViscosity`     | Tag `tau_net`. A learned viscosity ratio: a small convolutional net (`layer_widths`, `kernel_size`, `activation`) learns the log of the ratio, clamped at `log_clamp` (default 15).                                   |
 | `EFFECTIVE_VISCOSITY_CONFIGS`  | The registry of the effective-viscosity models by `type`. `.register` adds a model and `.models` maps tag to model.                                                                                                   |
-| `EffectiveViscosity`           | The base class of a closure on the solver side. It is generic in its config. A closure implements `forward` and returns the new relaxation time.                                                                      |
-| `ClosureContext`               | A frozen record of what the solver builds a closure from: `numeric`, `lattice_config`, `lattice`, `logger`, `context`, `device` and `site`. A closure class receives it as the second argument of its constructor.    |
-| `EFFECTIVE_VISCOSITY_REGISTRY` | The closure classes by tag. `register_effective_viscosity` fills it, and the solver looks a closure up in it. `bruggeman` and `tau_net` enter when the module imports.                                                |
+| `EffectiveViscosity`           | The base class of a closure on the solver side. It is generic in its config. Its constructor takes the config and the numeric of the run. A closure implements `forward` and returns the new relaxation time.                                                                    |
+| `EFFECTIVE_VISCOSITY_REGISTRY` | The closure classes by tag. `register_effective_viscosity` fills it, and the solver looks a closure up in it. `bruggeman` enters when the module imports.                                                             |
 | `register_effective_viscosity` | The decorator that registers an `EffectiveViscosity` subclass under a tag. A second class under the same tag raises `ValueError`.                                                                                     |
 
 ### Shock viscosity
@@ -124,7 +122,6 @@ from neurde.api.subgrid import (
     EddyConfig,
     PressureSensor,
     SubgridConfig,
-    TauNetEffectiveViscosity,
 )
 
 print("eddy operators:    ", sorted(GRADIENT_OPERATORS))
@@ -152,9 +149,6 @@ config_refusals = {
     ),
     "an effective viscosity nobody registered": lambda: SubgridConfig.model_validate(
         {"effective": {"type": "no_such"}}
-    ),
-    "a net that ends in two channels": lambda: TauNetEffectiveViscosity(
-        layer_widths=[-1, 8, 2]
     ),
     "a sensor with a negative coefficient": lambda: PressureSensor(coefficient=-1.0),
     "a derivative of order 3": lambda: DucrosSensor(coefficient=0.1, order=3),
@@ -346,30 +340,18 @@ the registered names and says where a plugin registers from. The second names th
 the operator needs.
 
 The class registries were full before the first build. The first cell lists them. The next cell
-builds the Bruggeman closure from its class in the registry, the way the solver does. The solver hands it a `ClosureContext`
-that holds its own numeric, lattice, logger and run context. The closure scales the viscous part of a relaxation
+builds the Bruggeman closure from its class in the registry, the way the solver does: from its config and the numeric of
+the run, which sets its dtype and device. The closure scales the viscous part of a relaxation
 time of 0.8 by `porosity ** -0.5`.
 
 ```{python}
 #| label: registries
-from dataclasses import fields as record_fields
-
 from neurde.api.core import Fields
-from neurde.api.subgrid import BruggemanEffectiveViscosity, ClosureContext
-
-print("a closure is built from:", [field.name for field in record_fields(ClosureContext)])
+from neurde.api.subgrid import BruggemanEffectiveViscosity
 
 lbm = solver
-closure_context = ClosureContext(
-    numeric=lbm.numeric,
-    lattice_config=lbm.lattice_config,
-    lattice=lbm.lattice,
-    logger=lbm.logger,
-    context=lbm.context,
-    device=lbm.numeric.device,
-)
 bruggeman = EFFECTIVE_VISCOSITY_REGISTRY["bruggeman"](
-    BruggemanEffectiveViscosity(exponent=0.5), closure_context
+    BruggemanEffectiveViscosity(exponent=0.5), lbm.numeric
 )
 medium_fields = Fields.build(
     catalog=None,
@@ -381,7 +363,7 @@ print(type(bruggeman).__name__, bruggeman.numeric is lbm.numeric)
 print(f"tau {tau_after.mean().item():.6f}, 1/2 + 0.3 * 0.6 ** -0.5 = {0.5 + 0.3 * 0.6**-0.5:.6f}")
 ```
 
-The closure keeps the numeric of its context. The printed time is `1/2 + (0.8 - 1/2) r` with
+The closure keeps the numeric it was given. The printed time is `1/2 + (0.8 - 1/2) r` with
 `r = 0.6 ** -0.5`.
 
 A shock viscosity needs the finite-volume step or a lattice step with a gas. The last cell
@@ -635,7 +617,7 @@ reads `observables[mass_observable]`, and `mass_observable` names the observable
 
 - [Subgrid closures](../kinetic-theory/subgrid.qmd): the three closures, what each step takes, how they compose and the steps to add one.
 - [Subgrid-scale closures of the LBM](../lattice-boltzmann/eddy-viscosity.qmd): Smagorinsky, WALE, Vreman, sigma and the dynamic closure, with their measured stability.
-- [Homogenized media](../lattice-boltzmann/homogenized-media.qmd): the porosity and the effective viscosity of `bruggeman` and `tau_net`.
+- [Homogenized media](../lattice-boltzmann/homogenized-media.qmd): the porosity and the effective viscosity of `bruggeman`.
 - [Pressure convention](../units/pressure-convention.qmd): the pressure of a gas that a shock viscosity divides by.
 - [Case blocks](../config/case-blocks.qmd): the config blocks of a case.
 - [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).

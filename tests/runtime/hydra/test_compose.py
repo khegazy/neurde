@@ -54,7 +54,7 @@ DOUBLY_PERIODIC = "doubly_periodic/shear_layer"
 
 
 @pytest.mark.parametrize("task", ["train_collision", "eval_collision"])
-def test_a_stabilizer_task_refuses_a_dataset_that_leaves_out_what_the_model_reads(
+def test_a_collision_task_refuses_a_dataset_that_leaves_out_what_the_model_reads(
     task: str,
 ) -> None:
     """The model declares `F` and a `neq` of it (which reads `Feq`); a dataset that
@@ -64,16 +64,16 @@ def test_a_stabilizer_task_refuses_a_dataset_that_leaves_out_what_the_model_read
     with pytest.raises(ValueError, match=r"reads \['Feq'\]"):
         compose_case(
             DOUBLY_PERIODIC,
-            ["model=stabilizer_deq_fneq", f"task.{section}.dataset.input_dists=[F]"],
+            ["model=entropic_deq_fneq", f"task.{section}.dataset.input_dists=[F]"],
             task=task,
         )
 
 
 @pytest.mark.parametrize("task", ["train_collision", "eval_collision"])
-def test_a_stabilizer_task_composes_when_the_dataset_loads_what_the_model_reads(
+def test_a_collision_task_composes_when_the_dataset_loads_what_the_model_reads(
     task: str,
 ) -> None:
-    run_cfg = compose_case(DOUBLY_PERIODIC, ["model=stabilizer_deq_fneq"], task=task)
+    run_cfg = compose_case(DOUBLY_PERIODIC, ["model=entropic_deq_fneq"], task=task)
 
     assert task_label(run_cfg.task) == task
 

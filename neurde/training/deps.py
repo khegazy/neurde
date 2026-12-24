@@ -39,7 +39,7 @@ from neurde.viz.figures.backends.base import Backend, get_backend
 if TYPE_CHECKING:
     from neurde.training.context import TrainRunContext
 
-ModelType = Literal["learned_closure", "stabilizer", "solver", "surrogate"]
+ModelType = Literal["learned_closure", "collision", "solver", "surrogate"]
 
 
 def resolve_training_loop_budget(
@@ -51,7 +51,7 @@ def resolve_training_loop_budget(
     Return the epoch count and the curriculum of a stage.
 
     Without a loop config the result is one epoch and no curriculum. A learned closure or
-    stabilizer run takes ``loop.epochs``, and one epoch for synthetic data. A solver run
+    collision run takes ``loop.epochs``, and one epoch for synthetic data. A solver run
     takes the sum of the epochs of its curriculum. Any other run takes ``loop.epochs``
     when set, else one epoch. The task config has checked that a loop states the budget
     its task needs.
@@ -67,7 +67,7 @@ def resolve_training_loop_budget(
     if loop_cfg is None:
         return 1, None
 
-    if model_type in ("learned_closure", "stabilizer"):
+    if model_type in ("learned_closure", "collision"):
         if train_config.dataset.data_type == SYNTHETIC_DATA_TYPE:
             return 1, None
         assert loop_cfg.epochs is not None

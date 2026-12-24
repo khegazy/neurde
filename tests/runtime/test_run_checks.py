@@ -20,8 +20,9 @@ from neurde.runtime.run_checks import (
     check_run_against_registries,
 )
 from tests.support.cases import compose_case, compose_case_cfg
+from tests.support.solvers import learned_entropic_overrides
 
-NO_STABILIZER = "++case.collision.stabilizer=null"
+BGK = "collision@case.collision=bgk/bgk"
 
 UNADVECTED_CLOSURE = pytest.param(
     "testing/minimal",
@@ -37,41 +38,61 @@ NO_CLOSURE = pytest.param(
     r"states no equilibrium closure for the populations \['F'\] of 'acoustic'",
     id="a lattice run with no closure for a population",
 )
-STABILIZER_ON_MASS = pytest.param(
+METHOD_BESIDE_MASS = pytest.param(
     "testing/minimal_compressible",
     "train_solver",
-    ["model=corbetta"],
-    "a stabilizer would never run",
-    id="a stabilizer on the learned collision of the mass population",
+    ["model=corbetta", "model.collision.populations=[F]"],
+    r"relaxes F and leaves \['G'\] to the case's entropic collision, whose 'piecewise'",
+    id="a case collision with a method beside a learned mass population",
 )
 UNSIGNED_COLLISION = pytest.param(
     "taylor_green_vortex/Re-50k_Ma-1en1",
     "train_solver",
-    [NO_STABILIZER, "model=corbetta"],
+    [BGK, "model=corbetta"],
     r"collisions for \['G'\], which the .* physics does not advect as an unsigned",
     id="a collision for a population that is not an unsigned scalar",
 )
-STABILIZER_DATASET_TRAIN = pytest.param(
+COLLISION_DATASET_TRAIN = pytest.param(
     "doubly_periodic/shear_layer",
     "train_collision",
-    ["model=stabilizer_deq_fneq", "task.train.dataset.input_dists=[F]"],
-    r"stabilizer reads \['Feq'\] from each batch",
-    id="a stabilizer dataset without what the model reads, train",
+    ["model=entropic_deq_fneq", "task.train.dataset.input_dists=[F]"],
+    r"collision reads \['Feq'\] from each batch",
+    id="a collision dataset without what the model reads, train",
 )
-STABILIZER_DATASET_EVAL = pytest.param(
+COLLISION_DATASET_EVAL = pytest.param(
     "doubly_periodic/shear_layer",
     "eval_collision",
-    ["model=stabilizer_deq_fneq", "task.eval.dataset.input_dists=[F]"],
-    r"stabilizer reads \['Feq'\] from each batch",
-    id="a stabilizer dataset without what the model reads, eval",
+    ["model=entropic_deq_fneq", "task.eval.dataset.input_dists=[F]"],
+    r"collision reads \['Feq'\] from each batch",
+    id="a collision dataset without what the model reads, eval",
+)
+COLLISION_DATASET_FILTER = pytest.param(
+    "doubly_periodic/shear_layer",
+    "train_collision",
+    [
+        *learned_entropic_overrides(
+            "mlp",
+            layer_widths=[-1, 8, 1],
+            filter={
+                "type": "threshold",
+                "variable": "F",
+                "calculator": {"type": "neq", "variations": ["L2"]},
+                "cutoff": 1e-3,
+            },
+        ),
+        "task.train.dataset.input_dists=[F]",
+    ],
+    r"collision reads \['Feq'\] from each batch",
+    id="a collision dataset without what the model's filter reads",
 )
 REFUSED = [
     UNADVECTED_CLOSURE,
     NO_CLOSURE,
-    STABILIZER_ON_MASS,
+    METHOD_BESIDE_MASS,
     UNSIGNED_COLLISION,
-    STABILIZER_DATASET_TRAIN,
-    STABILIZER_DATASET_EVAL,
+    COLLISION_DATASET_TRAIN,
+    COLLISION_DATASET_EVAL,
+    COLLISION_DATASET_FILTER,
 ]
 
 
@@ -109,12 +130,12 @@ def test_compose_refuses_a_run_the_checks_refuse(
         (
             "testing/minimal_compressible",
             "train_solver",
-            [NO_STABILIZER, "model=corbetta"],
+            [BGK, "model=corbetta"],
         ),
         (
             "doubly_periodic/shear_layer",
             "train_collision",
-            ["model=stabilizer_deq_fneq"],
+            ["model=entropic_deq_fneq"],
         ),
         ("testing/minimal", "simulate", []),
     ],

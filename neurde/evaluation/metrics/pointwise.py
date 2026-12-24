@@ -5,7 +5,7 @@ The metric kernels that score a prediction cell by cell.
 
 The kernels are the error norms, the statistics of the prediction, the Huber loss and
 the total variation. ``PointwiseTerms`` is one of the four term families that
-``Metrics`` inherits. It is separate from the spectral, thermodynamic and stabilizer
+``Metrics`` inherits. It is separate from the spectral, thermodynamic and collision
 families by what each reads. These kernels read only the prediction and the target.
 Every kernel takes ``pred``, ``target``, ``batch``, ``model`` and ``params``, so that
 ``Metrics`` calls all of them the same way.

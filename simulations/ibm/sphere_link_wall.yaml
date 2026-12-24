@@ -6,9 +6,8 @@
 # Run: python -m neurde.apps.simulate case=ibm/sphere_link_wall
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
-  - /collision: entropic_bgk
+  - /collision: entropic/numeric/newton
   - /lattice: d3q27
-  - /collision/stabilizer@collision.stabilizer: entropic
   - /forecast: default
 
 equilibrium_closure:

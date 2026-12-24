@@ -6,7 +6,7 @@ rate.
 
 A population source built with the rate ``omega_s`` under a collision of rate ``omega``
 delivers ``F (1 + (omega - omega_s) / 2)`` [@Xiao2025, Eqs. A.15 and A.19]: exactly ``F``
-only when the two agree. A BGK collision has one ``omega``; an entropic stabilizer's is
+only when the two agree. A BGK collision has one ``omega``; an entropic collision's is
 ``alpha / (2 tau)`` per cell and per step. So the source takes the rate the collision
 reports, and for any state, equilibrium or not,
 
@@ -33,12 +33,12 @@ from tests.support.solvers import (
 
 GRID = 8
 COLLISIONS = [
-    pytest.param("bgk", id="bgk"),
-    pytest.param("entropic_bgk", id="entropic"),
-    pytest.param("regularized", id="regularized"),
-    pytest.param("recursive_regularized", id="recursive-regularized"),
-    pytest.param("hrr", id="hrr"),
-    pytest.param("mrt", id="mrt"),
+    pytest.param("bgk/bgk", id="bgk"),
+    pytest.param("entropic/numeric/newton", id="entropic"),
+    pytest.param("mrt/regularized", id="regularized"),
+    pytest.param("mrt/recursive_regularized", id="recursive-regularized"),
+    pytest.param("mrt/hrr", id="hrr"),
+    pytest.param("mrt/mrt", id="mrt"),
 ]
 
 
@@ -48,7 +48,6 @@ def test_the_sources_deliver_q_and_force_in_every_cell(collision: str) -> None:
         "testing/minimal_weakly",
         f"case.discretization.spatial.grid=[{GRID},{GRID}]",
         f"collision@case.collision={collision}",
-        *(() if collision == "entropic_bgk" else ("++case.collision.stabilizer=null",)),
     )
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)
@@ -72,7 +71,7 @@ def test_the_sources_deliver_q_and_force_in_every_cell(collision: str) -> None:
             units="lattice",
         )
         fields = solver.seed_populations_from_observables(fields)
-        # Away from equilibrium, so that an entropic stabilizer's alpha leaves 2.
+        # Away from equilibrium, so that an entropic collision's alpha leaves 2.
         populations = fields.dists["F"]
         fields.dists["F"] = populations * (
             1.0
@@ -88,7 +87,7 @@ def test_the_sources_deliver_q_and_force_in_every_cell(collision: str) -> None:
         physics.finalize_step_observables(fields)
         fields = solver.compute_equilibrium_populations(fields)
         solver.collide(fields)
-        rate = collide.time_scale(fields)
+        rate = collide.collision_time_scale(fields)
         after = fields.dists["F_collided"]
         velocity = fields.observables["velocity"]
 
@@ -99,17 +98,17 @@ def test_the_sources_deliver_q_and_force_in_every_cell(collision: str) -> None:
     torch.testing.assert_close(
         delivered_momentum, force + q * velocity, rtol=1e-10, atol=1e-13
     )
-    if collision == "entropic_bgk":
+    if collision == "entropic/numeric/newton":
         constant = physics.get_collision_time_scale()
         assert (rate - constant).abs().max() > 1e-3
 
 
-def test_the_stability_scale_does_not_see_the_source() -> None:
+def test_the_entropic_scale_does_not_see_the_source() -> None:
     """
     The entropic scale measures the populations' departure from their own equilibrium.
 
     The collision relaxes toward an equilibrium shifted by the sources' half steps, so
-    ``feq - f`` carries ``F/2`` and ``q/2``; the stabilizer is given the equilibrium of
+    ``feq - f`` carries ``F/2`` and ``q/2``; the scale is measured against the equilibrium of
     ``sum f`` and ``sum f c / sum f`` instead. For the same populations the scale is
     therefore the same with the source on or off, and the collision's ``Feq`` is back on the
     carrier afterwards.
@@ -132,11 +131,9 @@ def test_the_stability_scale_does_not_see_the_source() -> None:
     solver, _ = build_solver(run_cfg)
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)
-    physics = solver.physics
-    stabilizer = None if solver.collision is None else solver.collision.stabilizer
-    assert physics is not None and stabilizer is not None
-    assert solver.collision is not None
-    assert solver.collision.reads_state_equilibrium
+    physics, collision = solver.physics, solver.collision
+    assert physics is not None and collision is not None
+    assert collision.reads_state_equilibrium
     generator = torch.Generator().manual_seed(4)
     shape = (1, 1, GRID, GRID)
     dtype = torch.float64
@@ -174,12 +171,13 @@ def test_the_stability_scale_does_not_see_the_source() -> None:
             fields = solver.compute_equilibrium_populations(fields)
             fields.mesoscopic["time_scale"] = physics.get_collision_time_scale()
             carried = fields.dists["Feq"].clone()
-            stabilizer(
+            # No population: the collision measures the scale and relaxes nothing.
+            collision(
                 fields,
                 state_equilibrium=solver.populations_equilibrium(fields),
             )
             return (
-                fields.mesoscopic["stability_scale"],
+                fields.mesoscopic["entropic_scale"],
                 carried,
                 fields.dists["Feq"],
             )

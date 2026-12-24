@@ -1,0 +1,9 @@
+# entropic_mlp that is also told the Reynolds number of the case each sample is of.
+# At a fixed Mach number, tau - 1/2 goes as the number of cells over Re, so Re alone does
+# not say how a case relaxes once the grids differ (compare entropic_mlp_tau).
+# Chosen with model=entropic_mlp_reynolds.
+defaults:
+  - /collision@collision: entropic/learned/mlp
+collision:
+  input_dists: [F]
+  input_observables: [density, velocity, reynolds]

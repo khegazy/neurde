@@ -157,10 +157,10 @@ def _sample(**extra: dict[str, torch.Tensor]) -> SupervisedSample:
     return SupervisedSample.from_buckets(
         units="lattice",
         input_dists={"F": populations},
-        input_mesoscopic={"stability_scale": density.clone()},
+        input_mesoscopic={"entropic_scale": density.clone()},
         input_observables=observables,
         target_dists={"F": 2 * populations},
-        target_mesoscopic={"stability_scale": 2 * density},
+        target_mesoscopic={"entropic_scale": 2 * density},
         target_observables={
             **observables,
             "density": 2 * density,
@@ -190,8 +190,8 @@ def test_input_and_target_are_moved_by_the_same_element(
     )
     torch.testing.assert_close(moved.target.dists["F"], 2 * moved.input.dists["F"])
     torch.testing.assert_close(
-        moved.target.mesoscopic["stability_scale"],
-        2 * moved.input.mesoscopic["stability_scale"],
+        moved.target.mesoscopic["entropic_scale"],
+        2 * moved.input.mesoscopic["entropic_scale"],
     )
 
 

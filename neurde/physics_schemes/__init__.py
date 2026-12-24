@@ -7,7 +7,7 @@ Each physics encodes the equations of state of one physical system, such as comp
 fluids, shallow water, acoustics or MHD. It defines the macroscopic projection of the
 populations, the equilibrium and collision structure, and the collision time-scale. The
 ``solver`` package in ``neurde/solver/`` owns the integration loop (collide, advect, record)
-and the shared collision, equilibrium, stabilizer and advection sub-modules. The solver
+and the shared collision, equilibrium and advection sub-modules. The solver
 drives the physics.
 """
 

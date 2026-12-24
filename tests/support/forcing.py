@@ -37,29 +37,19 @@ RANDOM_MODES = (
 
 ENTROPIC_EQUILIBRIUM = "++case.equilibrium_closure.F=entropic"
 """KBC's entropic scalar products divide by a positive equilibrium."""
-KBC_STABILIZER = (
-    "++case.collision.stabilizer=null",
-    "++case.collision.stabilizer={type: kbc}",
-)
 COLLISIONS = {
     "bgk": (),
-    "entropic_bgk": (
-        "collision@case.collision=entropic_bgk",
-        "++case.collision.stabilizer=null",
-        "++case.collision.stabilizer={type: entropic, max_iterations: 50, "
-        "input_dists: [F, Feq]}",
-    ),
-    "mrt": ("collision@case.collision=mrt",),
-    "regularized": ("collision@case.collision=regularized",),
-    "recursive_regularized": ("collision@case.collision=recursive_regularized",),
-    "kbc": (ENTROPIC_EQUILIBRIUM, "collision@case.collision=kbc", *KBC_STABILIZER),
+    "entropic_bgk": ("collision@case.collision=entropic/numeric/newton",),
+    "mrt": ("collision@case.collision=mrt/mrt",),
+    "regularized": ("collision@case.collision=mrt/regularized",),
+    "recursive_regularized": ("collision@case.collision=mrt/recursive_regularized",),
+    "kbc": (ENTROPIC_EQUILIBRIUM, "collision@case.collision=kbc/numeric/closed_form"),
     "kbc_central": (
         ENTROPIC_EQUILIBRIUM,
-        "collision@case.collision=kbc_central",
-        *KBC_STABILIZER,
+        "collision@case.collision=kbc/numeric/closed_form_central",
     ),
 }
-"""The overrides that swap each LBM collision, and the stabilizer it reads, onto a
+"""The overrides that swap each LBM collision, with the method that sets its scale, onto a
 weakly compressible case: what a force is checked against, collision by collision."""
 
 

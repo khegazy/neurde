@@ -15,7 +15,7 @@ natively. The rules are about where a key lives:
   ``io``, ``boundary_conditions``, ``sampling`` and ``forecast``. They are also the
   blocks a case carries: ``runtime_logging``, ``runtime_control`` and
   ``equilibrium_closure``. A user writes
-  ``collision=bgk`` and ``io.save_every_n=5`` without the ``case.`` prefix, and they
+  ``collision=bgk/bgk`` and ``io.save_every_n=5`` without the ``case.`` prefix, and they
   mean the case's.
 * ``task=train_component`` and ``task=eval`` name a task whose recipe depends on its
   ``target``. The target is ``task.target=<name>`` or, for ``train_component``, the one
@@ -112,7 +112,7 @@ def _task_option(task: str, items: Sequence[str]) -> str:
         learned = (
             set(yaml.safe_load(path.read_text()) or {}) if path.is_file() else set()
         )
-        parts = {"equilibrium_closure": "closure", "stabilizer": "collision"}
+        parts = {"equilibrium_closure": "closure", "collision": "collision"}
         found = [name for key, name in parts.items() if key in learned]
         if len(found) != 1:
             raise ValueError(

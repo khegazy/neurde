@@ -101,7 +101,7 @@ def test_the_curriculum_is_offered_a_validation_loss_once(
 
 TWO_STAGES = (
     "model=corbetta",
-    "case.collision.stabilizer=null",
+    "collision@case.collision=bgk/bgk",
     "task.train.loop.curriculum.type=explicit",
     "task.train.loop.curriculum.pred_lengths=[1,2]",
     "task.train.loop.curriculum.N_epochs=[2,1]",

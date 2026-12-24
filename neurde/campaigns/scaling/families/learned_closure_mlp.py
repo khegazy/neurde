@@ -7,7 +7,7 @@ The family checks the scaling mode and hands the rest of its work to ``learned_c
 and ``flop_planner``.
 
 This is a separate file because ``families/__init__.py`` registers one module for each
-family in its table, as ``stabilizer_deq.py`` does for the DEQ. The logic of the ladder
+family in its table, as ``entropic_deq.py`` does for the DEQ. The logic of the ladder
 stays in ``learned_closure_capacity.py``.
 """
 

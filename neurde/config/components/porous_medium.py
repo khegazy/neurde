@@ -21,8 +21,9 @@ class PorousMediumConfig(BaseModel):
 
     The grid does not resolve the grains of the medium. ``eps`` is ``1`` in open fluid
     and ``0`` in solid. The run has it as an observable (``porosity``). The closures of
-    such a medium read it: the effective viscosity of ``bruggeman`` and ``tau_net``, the
-    drag law and the ``permeability`` calculator.
+    such a medium read it: the effective viscosity of ``bruggeman``, the drag law and the
+    ``permeability`` calculator. A learned relaxation rate (``tau_net``) may read it as a
+    feature.
 
     The block states either a uniform *value* or a *path* to a rollout file (HDF5 or
     ADIOS2) that records it. ``neurde.apps.coarse_grain`` writes such a file for a medium

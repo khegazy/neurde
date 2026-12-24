@@ -1,0 +1,22 @@
+# Learned KBC collision: an MLP predicts gamma (entropic_scale, 2 is BGK) in every cell,
+# through a chart bounded by gamma_min and gamma_max and fitted to the gamma of the numeric
+# KBC that made the data. The split of the departure is that of
+# kbc/numeric/closed_form.
+#
+# Forward inputs: declare on the model's ``collision`` block (``models/<name>.yaml``).
+#
+# Selected via: defaults: [/collision@collision: kbc/learned/mlp]
+type: KBC
+method: mlp
+basis: hermite
+layer_widths:
+  - -1
+  - 64
+  - 128
+  - 256
+  - 256
+  - 128
+  - 32
+  - 1
+gamma_min: 1.0
+gamma_max: 3.0

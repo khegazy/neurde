@@ -16,13 +16,13 @@ from tests.support.training import accumulate_gradients, trainer_for
 PERIODIC = "doubly_periodic/shear_layer"
 
 
-def test_a_stabilizer_model_trains_on_augmented_samples_and_validates_on_plain_ones(
+def test_a_collision_model_trains_on_augmented_samples_and_validates_on_plain_ones(
     tmp_path: Path,
 ) -> None:
     trainer, model = trainer_for(
         PERIODIC,
         "augmentation=geometric",
-        "model=stabilizer_mlp",
+        "model=entropic_mlp",
         task="train_collision",
         steps=80,
         batch_size=2,

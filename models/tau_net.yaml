@@ -1,0 +1,8 @@
+# A learned relaxation rate: TauNet reads F, density and velocity and predicts the rate
+# of a BGK relaxation in every cell. Chosen with model=tau_net; it trains inside the
+# solver (train_solver), not alone.
+defaults:
+  - /collision@collision: learned_relaxation_rate/tau_net
+collision:
+  input_dists: [F]
+  input_observables: [density, velocity]

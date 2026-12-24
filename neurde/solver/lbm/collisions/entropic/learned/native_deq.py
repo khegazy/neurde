@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold NativeDEQ, the entropy-root DEQ stabilizer on a native fixed-point solver.
+Hold NativeDEQ, the entropy-root DEQ collision on a native fixed-point solver.
 
 NativeDEQ is the same surrogate for the ELBM entropy root as
 :class:`~neurde.solver.lbm.collisions.entropic.learned.entropy_root_deq.EntropyRootDEQ`.
@@ -40,15 +40,19 @@ import torch.nn.functional as functional
 from torch import Tensor
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
-from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import NativeDEQStabilizerConfig
-from neurde.fields import Fields
-from neurde.fields.variables.spec import VariableSpec, mesoscopic
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    LearnedStabilizer,
+from neurde.config.collisions.entropic.learned.native_deq import (
+    EntropicNativeDEQCollision,
 )
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
-from neurde.solver.lbm.collisions.entropic.learned.deq_jac import attach_jacobian_probe
+from neurde.config.common.lattice import LatticeConfig
+from neurde.fields import Fields
+from neurde.fields.variables.spec import VariableSpec
+from neurde.simulation.flop_formulas import estimate_entropy_root_deq_forward_flops
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.entropic.learned.deq_jac import (
+    attach_jacobian_probe,
+    deq_variables,
+)
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
     ACTIVATIONS,
     EntropyProblem,
@@ -61,6 +65,8 @@ from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
 from neurde.solver.lbm.collisions.entropic.learned.fixed_point import solve
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
@@ -192,19 +198,24 @@ class UpdateMap(nn.Module):
             return self.net[1:](h + injected).to(latent.dtype)
 
 
-@register_stabilizer("native_deq")
-class NativeDEQ(LearnedStabilizer[NativeDEQStabilizerConfig]):
+@register_collision("entropic", method="native_deq")
+class NativeDEQ(LearnedEntropicBGK[EntropicNativeDEQCollision]):
     """
     The entropy-root DEQ surrogate for the ELBM scale, on the native solver.
 
     Args:
-        model_config: The configuration of the model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        site: Where the model keeps its checkpoints. The default keeps none.
-        logger: The process log of the run.
+        config: The configuration of the model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+        lattice_config: The configuration of the lattice, which the checkpoints
+            record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
     """
+
+    accepts_filter: ClassVar[bool] = False
+    """The network couples the cells of the grid (a convolution, attention or a
+    normalization over the grid), so it cannot skip a cell and refuses a filter."""
 
     compile_targets: ClassVar[tuple[str, ...]] = ("encoder", "update_block")
 
@@ -213,40 +224,28 @@ class NativeDEQ(LearnedStabilizer[NativeDEQStabilizerConfig]):
     @classmethod
     @override
     def variables(cls, D: int) -> tuple[VariableSpec, ...]:
-        """
-        Return the pre-collision H and the fixed-point report, with the stability scale.
-
-        Args:
-            D: The number of spatial dimensions.
-
-        Returns:
-            The specs of ``stability_scale``, ``h_pre`` and ``deq_info``.
-        """
-        return (
-            *super().variables(D),
-            mesoscopic("h_pre", owner=cls.__name__),
-            mesoscopic("deq_info", owner=cls.__name__),
-        )
+        """Return the entropic scale, the pre-collision H and the fixed-point report."""
+        return (*super().variables(D), *deq_variables(cls.__name__))
 
     def __init__(
         self,
-        model_config: NativeDEQStabilizerConfig,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
-        site: CheckpointSite = NO_CHECKPOINTS,
+        config: EntropicNativeDEQCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
         super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            site=site,
-            logger=logger,
+            config,
             context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
         )
-        cfg = self.model_config
+        cfg = self.config
         D = self.context.grid.D
 
         self.gains = HintGains(
@@ -284,16 +283,10 @@ class NativeDEQ(LearnedStabilizer[NativeDEQStabilizerConfig]):
             f"layers={cfg.num_layers}, solver={cfg.solver.model_dump()}"
         )
 
-    @torch.compiler.disable
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: Tensor,
-        mask: Tensor,
-    ) -> None:
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
         """
-        Write ``stability_scale`` as the projected root of the entropy balance.
+        Write ``entropic_scale`` as the projected root of the entropy balance.
 
         The method solves the latent fixed point with the native solver. It starts from the
         scale of the last step. It also writes ``h_pre`` and ``deq_info``, the report of
@@ -301,52 +294,72 @@ class NativeDEQ(LearnedStabilizer[NativeDEQStabilizerConfig]):
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end.
-            mask: Ignored.
         """
-        del mask
-        cfg = self.model_config
-        problem = EntropyProblem.from_fields(
-            fields,
-            dist_label=self.input_spec.input_dists[0],
-            lattice=self.lattice,
-            numeric=self.numeric,
+        features = self.front_end(self.build_features(fields))
+
+        # The solve stays out of compile; the front end above does not.
+        @torch.compiler.disable
+        def solve_scale(features: Tensor) -> None:
+            cfg = self.config
+            problem = EntropyProblem.from_fields(
+                fields,
+                dist_label=self.input_spec.input_dists[0],
+                lattice=self.lattice,
+                numeric=self.numeric,
+            )
+            B, _, *spatial_grid = problem.F.shape
+
+            features = features.to(dtype=self.precision.network).contiguous(
+                memory_format=self.memory_format
+            )
+            with self.network_autocast():
+                injected = self.update_block.inject(self.encoder(features))
+
+            # Last step's scale, detached: the warm start of this step's solve.
+            prev_alpha = fields.mesoscopic.get("entropic_scale")
+            if prev_alpha is not None and prev_alpha.shape[0] == B:
+                state_init = self.chart.state(prev_alpha.detach())
+            else:
+                state_init = self.numeric.zeros((B, 1, *spatial_grid))
+
+            def map_of(
+                problem: EntropyProblem, injected: Tensor
+            ) -> Callable[[Tensor], Tensor]:
+                def g(latent: Tensor) -> Tensor:
+                    hints = problem.hints(
+                        self.chart(latent), self.config.alpha_min, self.gains
+                    )
+                    return self.update_block(latent, injected, *hints)
+
+                return g
+
+            def on_rows(rows: Tensor) -> Callable[[Tensor], Tensor]:
+                return map_of(problem.select(rows), injected[rows])
+
+            state, info = solve(
+                map_of(problem, injected), state_init, cfg.solver, restrict=on_rows
+            )
+
+            def held_map() -> Callable[[Tensor], Tensor]:
+                hints = problem.hints(
+                    self.chart(state), self.config.alpha_min, self.gains
+                )
+                return lambda y: self.update_block(y, injected, *hints)
+
+            fields.mesoscopic["entropic_scale"] = problem.project(self.chart(state))
+            fields.mesoscopic["h_pre"] = problem.H_pre
+            fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, state)
+
+        solve_scale(features)
+
+    @override
+    def network_flops(self, n_cells: int) -> int:
+        """The FLOPs of one encode and of the update at each iteration of the solve."""
+        return estimate_entropy_root_deq_forward_flops(
+            in_channels=self.input_feature_channels(),
+            hidden_dim=self.config.hidden_dim,
+            num_layers=self.config.num_layers,
+            n_spatial_points=n_cells,
+            lattice_q=self.lattice.Q,
+            deq_max_iterations=self.config.solver.max_iterations,
         )
-        B, _, *spatial_grid = problem.F.shape
-
-        features = features.to(dtype=self.precision.network).contiguous(
-            memory_format=self.memory_format
-        )
-        with self.network_autocast():
-            injected = self.update_block.inject(self.encoder(features))
-
-        # Last step's scale, detached: the warm start of this step's solve.
-        prev_alpha = fields.mesoscopic.get("stability_scale")
-        if prev_alpha is not None and prev_alpha.shape[0] == B:
-            state_init = self.chart.state(prev_alpha.detach())
-        else:
-            state_init = self.numeric.zeros((B, 1, *spatial_grid))
-
-        def map_of(
-            problem: EntropyProblem, injected: Tensor
-        ) -> Callable[[Tensor], Tensor]:
-            def g(latent: Tensor) -> Tensor:
-                hints = problem.hints(self.chart.alpha(latent), self.chart, self.gains)
-                return self.update_block(latent, injected, *hints)
-
-            return g
-
-        def on_rows(rows: Tensor) -> Callable[[Tensor], Tensor]:
-            return map_of(problem.select(rows), injected[rows])
-
-        state, info = solve(
-            map_of(problem, injected), state_init, cfg.solver, restrict=on_rows
-        )
-
-        def held_map() -> Callable[[Tensor], Tensor]:
-            hints = problem.hints(self.chart.alpha(state), self.chart, self.gains)
-            return lambda y: self.update_block(y, injected, *hints)
-
-        fields.mesoscopic["stability_scale"] = problem.project(self.chart.alpha(state))
-        fields.mesoscopic["h_pre"] = problem.H_pre
-        fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, state)

@@ -32,7 +32,7 @@ from neurde.equilibrium_closures.learned.renormalization import (
 )
 
 ScalingModeName = ScalingMode
-FamilyName = Literal["learned_closure_mlp", "stabilizer_deq"]
+FamilyName = Literal["learned_closure_mlp", "entropic_deq"]
 
 
 class ReferenceConfig(BaseModel):
@@ -67,7 +67,7 @@ class AxesConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # The widths of a ``symmetric`` sweep. The fallback of ``coeff_only`` and of
-    # ``stabilizer_deq`` when its own list is unset.
+    # ``entropic_deq`` when its own list is unset.
     width: list[int] | None = None
     # The coefficient widths of a ``coeff_only`` sweep.
     coeff_width: list[int] | None = None
@@ -75,7 +75,7 @@ class AxesConfig(BaseModel):
     basis_width: list[int] | None = None
     # The ranks of a ``rank_only`` sweep.
     rank: list[int] | None = None
-    # The hidden widths of a ``stabilizer_deq`` sweep.
+    # The hidden widths of an ``entropic_deq`` sweep.
     hidden_width: list[int] | None = None
 
 
@@ -139,10 +139,10 @@ class TrainingConfig(BaseModel):
     # The equilibrium renormalization of the learned equilibrium that the FLOP estimate
     # assumes.
     renormalization: RenormalizationConfig = RenormalizationConfig(form="exponential")
-    # The ``BaseStabilizer`` feature channels of a ``stabilizer_deq`` campaign, before
+    # The feature channels of the learned collision of an ``entropic_deq`` campaign, before
     # the three DEQ hints.
-    stabilizer_feature_channels: int | None = None
-    # The most iterations of the DEQ stabilizer.
+    collision_feature_channels: int | None = None
+    # The most iterations of the DEQ.
     deq_max_iterations: int = 10
 
     @field_validator("renormalization")

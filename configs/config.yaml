@@ -2,7 +2,7 @@
 # goes on top, and the keys after `defaults` are what no group owns. See configs/README.md.
 defaults:
   - task: ???
-  - model: null # the learned closures and stabilizer a task trains or deploys (models/<name>.yaml)
+  - model: null # the learned closures and collision a task trains or deploys (models/<name>.yaml)
   - case: ??? # case config (e.g. acoustic/mvp, doubly_periodic/Re-50k_..., flow_around_objects/cylinder)
   - domain_decomposition: decomp
   - distributed: single_process
@@ -30,7 +30,7 @@ precision:
   # The precision of the physics, the data and the model weights: the one home of a run's
   # floating-point precision (a checkpoint is in the precision it was written in).
   dtype: torch.float64
-  # Autocast the learned stabilizer, closure and solver forwards (and the matching eval_*
+  # Autocast the learned collision, closure and solver forwards (and the matching eval_*
   # tasks) in amp_dtype; the physics stays in dtype. Opt-in: precision.amp_enabled=true.
   amp_enabled: false
   # The autocast dtype when amp_enabled: bf16 or fp16.

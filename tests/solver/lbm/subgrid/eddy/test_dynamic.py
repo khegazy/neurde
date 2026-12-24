@@ -351,8 +351,7 @@ def solver_with_closure(
     solver = fresh_solver_for(
         WEAKLY,
         f"case.discretization.spatial.grid=[{GRID[0]},{GRID[1]}]",
-        "collision@case.collision=bgk",
-        "++case.collision.stabilizer=null",
+        "collision@case.collision=bgk/bgk",
         f"+subgrid/eddy@case.subgrid.eddy={NAME}",
         *overrides,
     )
@@ -495,7 +494,7 @@ def test_the_preset_states_no_constant_and_moves_the_identity_key() -> None:
 
 
 @pytest.mark.parametrize(
-    "collision", ["bgk", "regularized", "recursive_regularized", "mrt"]
+    "collision", ["bgk/bgk", "mrt/regularized", "mrt/recursive_regularized", "mrt/mrt"]
 )
 def test_every_collision_carries_the_closure(collision: str) -> None:
     steps = 40
@@ -504,7 +503,6 @@ def test_every_collision_carries_the_closure(collision: str) -> None:
         WEAKLY,
         f"case.discretization.spatial.grid=[{nx},{ny}]",
         f"case.discretization.temporal.grid={steps}",
-        "++case.collision.stabilizer=null",
         f"collision@case.collision={collision}",
         f"+subgrid/eddy@case.subgrid.eddy={NAME}",
     )

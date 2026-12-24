@@ -1,6 +1,6 @@
 defaults:
   - /physics: compressible_mhd
-  - /collision: regularized
+  - /collision: mrt/regularized
   - /lattice: d2q9
   - /forecast: short
 equilibrium_closure:

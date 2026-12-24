@@ -21,18 +21,18 @@ from tests.support.fields import (
     nonequilibrium_carrier,
     predicted_scale,
 )
-from tests.support.solvers import learned_stabilizer_overrides, stabilizer_for
+from tests.support.solvers import learned_entropic_overrides, standalone_collision_for
 from tests.support.training import backward_gradients
 
-CASE = "testing/minimal_stabilizer"
+CASE = "testing/minimal_entropic"
 ALPHA_MIN, ALPHA_MAX = 1.0, 3.0
 
 
 def small_model(**params: object) -> NativeDEQ:
     torch.manual_seed(0)
     settings = {"hidden_dim": 8, "num_layers": 3, **params}
-    model = stabilizer_for(
-        CASE, *learned_stabilizer_overrides("native_deq", **settings)
+    model = standalone_collision_for(
+        CASE, *learned_entropic_overrides("native_deq", **settings)
     )
     assert isinstance(model, NativeDEQ)
     return model
@@ -83,14 +83,14 @@ def test_an_untrained_network_starts_at_alpha_init(alpha_init: float) -> None:
 def test_a_warm_start_far_from_the_fixed_point_solves_to_the_same_scale() -> None:
     model = small_model(alpha_init=1.5)
     fields = nonequilibrium_carrier()
-    fields.mesoscopic["stability_scale"] = torch.full(
+    fields.mesoscopic["entropic_scale"] = torch.full(
         (1, 1, 4, 4), 2.5, dtype=torch.float64
     )
 
     model(fields)
 
     torch.testing.assert_close(
-        fields.mesoscopic["stability_scale"],
+        fields.mesoscopic["entropic_scale"],
         torch.full((1, 1, 4, 4), 1.5, dtype=torch.float64),
         atol=1e-2,
         rtol=0.0,
@@ -125,7 +125,7 @@ def test_a_backward_pass_reaches_every_parameter_with_a_finite_gradient(
         fields = nonequilibrium_carrier()
         model(fields)
         reports.append(fields.mesoscopic["deq_info"])
-        return fields.mesoscopic["stability_scale"]
+        return fields.mesoscopic["entropic_scale"]
 
     gradients = backward_gradients(model, forward)
 
@@ -265,8 +265,8 @@ def test_a_batch_is_solved_as_each_of_its_samples_is_alone() -> None:
     steps = together.mesoscopic["deq_info"]["nstep"]
     assert len(set(steps.tolist())) > 1
     torch.testing.assert_close(
-        together.mesoscopic["stability_scale"],
-        torch.cat([f.mesoscopic["stability_scale"] for f in alone]),
+        together.mesoscopic["entropic_scale"],
+        torch.cat([f.mesoscopic["entropic_scale"] for f in alone]),
         atol=1e-10,
         rtol=0.0,
     )

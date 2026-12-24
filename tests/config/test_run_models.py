@@ -143,24 +143,45 @@ def test_a_learned_closure_takes_the_numeric_one_as_its_reference() -> None:
 @pytest.mark.parametrize(
     ("task", "expected"),
     [
-        pytest.param("simulate", "entropic", id="simulate"),
+        pytest.param("simulate", "newton", id="simulate"),
         pytest.param("train_solver", "entropy_root_deq", id="train"),
         pytest.param("eval_solver", "entropy_root_deq", id="eval"),
     ],
 )
-def test_the_stabilizer_model_follows_the_task(task: str, expected: str) -> None:
-    """Simulate uses the case's collision stabilizer; a deploy task the model's."""
+def test_the_collision_follows_the_task(task: str, expected: str) -> None:
+    """Simulate runs the case's collision; a deploy task the model's, when it states one."""
     run_cfg = compose_case(
-        "taylor_green_vortex/Re-50k_Ma-1en1", ["model=stabilizer_deq"], task=task
+        "taylor_green_vortex/Re-50k_Ma-1en1", ["model=entropic_deq"], task=task
     )
-    assert present(run_cfg.stabilizer).type == expected
+    collision = present(run_cfg.collision)
+    assert (collision.type, collision.method) == ("entropic", expected)
+    if task != "simulate":
+        assert collision == present(run_cfg.model).collision
 
 
-def test_a_model_without_a_stabilizer_model_leaves_the_cases_in_place() -> None:
+def test_a_model_without_a_collision_leaves_the_cases_in_place() -> None:
     run_cfg = compose_case(
         CYLINDER, ["model=learned_closure_mlp_g"], task="eval_solver"
     )
-    assert run_cfg.stabilizer == present(run_cfg.case.collision).stabilizer
+    assert present(run_cfg.model).collision is None
+    assert run_cfg.collision == run_cfg.case.collision
+
+
+@pytest.mark.parametrize("task", ["train_collision", "eval_collision"])
+@pytest.mark.parametrize(
+    ("case", "model"),
+    [
+        pytest.param("testing/minimal_compressible", "corbetta", id="corbetta"),
+        pytest.param("testing/minimal_weakly", "tau_net", id="tau_net"),
+    ],
+)
+def test_a_collision_task_refuses_a_collision_that_cannot_train_alone(
+    task: str, case: str, model: str
+) -> None:
+    """Only the learned entropic and KBC collisions train or are scored alone; the
+    others need data that no rollout records."""
+    with pytest.raises(ValidationError, match="a collision that trains alone"):
+        compose_case(case, [f"model={model}"], task=task)
 
 
 # --------------------------------------------------------------------------- #
@@ -199,7 +220,7 @@ def test_a_convection_selector_is_resolved_on_the_case() -> None:
     ("task", "extra"),
     [
         pytest.param("train_solver", [], id="train_solver"),
-        pytest.param("train_collision", ["model=stabilizer_mlp"], id="train_collision"),
+        pytest.param("train_collision", ["model=entropic_mlp"], id="train_collision"),
         pytest.param(
             "train_closure",
             ["model=learned_closure_mlp_g", "task.population=G"],

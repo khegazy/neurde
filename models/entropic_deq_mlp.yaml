@@ -1,0 +1,11 @@
+# An entropic collision whose DEQ, with a plain update net (`layer_widths`, the knob the width scaling
+# campaigns turn), predicts the scale, on F, density, velocity and vorticity. Chosen with model=entropic_deq_mlp.
+defaults:
+  - /collision@collision: entropic/learned/deq
+collision:
+  input_dists:
+    - F
+  input_observables:
+    - density
+    - velocity
+    - vorticity

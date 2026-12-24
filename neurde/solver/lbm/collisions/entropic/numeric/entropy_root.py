@@ -6,8 +6,8 @@ Hold the ELBM entropy root and the positivity window that bounds it.
 The root is the path length ``alpha`` along ``f -> feq`` at which the entropy returns to
 its value at ``f``. The file finds it cell by cell.
 
-The entropic stabilizer (``stabilizer.py``) and the learned entropy-root models
-(``learned/``) import the file. The stabilizer takes the root by a series where the
+The Newton realization (``newton.py``) and the learned entropy-root models
+(``learned/``) import the file. The Newton realization takes the root by a series where the
 departure is small and by a Newton iteration elsewhere (:func:`entropy_alpha`). The
 learned models train against the same balance (:func:`calculate_entropy_alpha` and
 :func:`project_alpha_positive_populations`). So the file sits under neither family. The H

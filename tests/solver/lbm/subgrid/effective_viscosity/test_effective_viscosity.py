@@ -16,12 +16,10 @@ from neurde.config.components.subgrid import (
     EFFECTIVE_VISCOSITY_CONFIGS,
     EffectiveViscosityConfigBase,
     SubgridConfig,
-    TauNetEffectiveViscosity,
 )
 from neurde.fields import Fields
 from neurde.simulation.access import kinetic_solver_of
 from neurde.solver.lbm.subgrid.effective_viscosity import (
-    ClosureContext,
     EffectiveViscosity,
 )
 from neurde.solver.lbm.subgrid.effective_viscosity.bruggeman import Bruggeman
@@ -29,8 +27,6 @@ from neurde.solver.lbm.subgrid.effective_viscosity.registry import (
     EFFECTIVE_VISCOSITY_REGISTRY,
     register_effective_viscosity,
 )
-from neurde.solver.lbm.subgrid.effective_viscosity.tau_net import TauNet
-from pydantic import ValidationError
 from tests.support.cases import CASE_SOD_SUBSONIC, compose_case
 from tests.support.fields import nonequilibrium_carrier
 from tests.support.lbm import lbm_solver
@@ -39,16 +35,11 @@ from tests.support.solvers import (
     flow_literal,
     rollout_from_case_initialize,
 )
-from tests.support.training import backward_gradients
 
 CASE = "testing/minimal_weakly"
 TAU_0 = 0.8
 DTYPE = torch.float64
-KBC = (
-    "++case.equilibrium_closure.F=entropic",
-    "++case.collision.stabilizer=null",
-    "++case.collision.stabilizer={type: kbc}",
-)
+KBC = ("++case.equilibrium_closure.F=entropic",)
 
 
 def closure_overrides(**block: object) -> list[str]:
@@ -69,22 +60,6 @@ def built(block: dict[str, object]) -> EffectiveViscosity[Any]:
 def bruggeman(**params: object) -> Bruggeman:
     closure = built({"type": "bruggeman", "porosity_observable": "density", **params})
     assert isinstance(closure, Bruggeman)
-    return closure
-
-
-def tau_net(**params: object) -> TauNet:
-    torch.manual_seed(0)
-    closure = built(
-        {
-            "type": "tau_net",
-            "input_dists": ["F"],
-            "input_observables": ["density", "velocity"],
-            "layer_widths": [-1, 4, 4, 1],
-            "kernel_size": 3,
-            **params,
-        }
-    )
-    assert isinstance(closure, TauNet)
     return closure
 
 
@@ -122,68 +97,6 @@ def test_bruggeman_reads_the_porosity_it_names() -> None:
     assert bruggeman(porosity_observable="density").reads == {"density"}
 
 
-def test_a_tau_net_states_no_normalization() -> None:
-    """The convolution stack builds none between layers, so the config has no key."""
-    assert "normalize" not in TauNetEffectiveViscosity.model_fields
-    with pytest.raises(ValidationError, match="normalize"):
-        TauNetEffectiveViscosity.model_validate({"type": "tau_net", "normalize": True})
-
-
-def test_an_untrained_tau_net_is_the_physical_time_scale() -> None:
-    tau = tau_net()(carrier(), dist_label="F", time_scale=tau_0())
-
-    torch.testing.assert_close(tau, tau_0())
-
-
-def test_a_tau_net_keeps_the_time_scale_above_one_half() -> None:
-    closure = tau_net()
-    for layer in closure.network.conv_model.layers:
-        if isinstance(layer, torch.nn.Conv2d):
-            torch.nn.init.normal_(layer.weight, std=5.0)
-
-    tau = closure(carrier(), dist_label="F", time_scale=tau_0())
-
-    assert torch.isfinite(tau).all()
-    assert (tau > 0.5).all()
-    assert tau.shape == (1, 1, 4, 4)
-
-
-def test_a_backward_pass_reaches_the_tau_net_through_the_time_scale() -> None:
-    closure = tau_net()
-    last = closure.network.conv_model.layers[-1]
-    assert isinstance(last, torch.nn.Conv2d)
-    torch.nn.init.normal_(last.weight, std=0.1)
-
-    gradients = backward_gradients(
-        closure.network,
-        lambda: closure(carrier(), dist_label="F", time_scale=tau_0()),
-    )
-
-    assert gradients
-    assert all(grad is not None for grad in gradients.values())
-    assert any(grad.abs().sum() > 0 for grad in gradients.values() if grad is not None)
-
-
-def test_a_learned_closure_is_a_learned_component_of_the_run() -> None:
-    run_cfg = compose_case(
-        CASE,
-        [
-            "case.discretization.spatial.grid=[4,4]",
-            *closure_overrides(
-                type="tau_net",
-                input_dists=["F"],
-                input_observables=["density", "velocity"],
-                layer_widths=[-1, 4, 4, 1],
-            ),
-        ],
-    )
-    solver = lbm_solver(build_solver(run_cfg)[0])
-
-    assert solver.learned_components()["effective_viscosity"] is (
-        solver.subgrid.effective.learned if solver.subgrid.effective else None
-    )
-
-
 def overrides(collision: str, *closure: str) -> list[str]:
     """The overrides of the weakly compressible case under *collision*, with the
     reference density 2 so that a closure that reads the density has something to scale
@@ -197,7 +110,6 @@ def overrides(collision: str, *closure: str) -> list[str]:
     ]
 
 
-UNSTABILIZED = ("++case.collision.stabilizer=null",)
 BRUGGEMAN = closure_overrides(
     type="bruggeman", porosity_observable="density", exponent=1.0
 )
@@ -228,12 +140,12 @@ def first_step(run_cfg: Any, *modules: str) -> dict[str, torch.Tensor]:
     return seen[0]
 
 
-@pytest.mark.parametrize("collision", ["bgk", "mrt", "regularized"])
+@pytest.mark.parametrize("collision", ["bgk/bgk", "mrt/mrt", "mrt/regularized"])
 def test_a_closure_reaches_every_collision_that_reads_the_time_scale(
     collision: str,
 ) -> None:
-    plain = compose_case(CASE, overrides(collision, *UNSTABILIZED))
-    closed = compose_case(CASE, overrides(collision, *UNSTABILIZED, *BRUGGEMAN))
+    plain = compose_case(CASE, overrides(collision))
+    closed = compose_case(CASE, overrides(collision, *BRUGGEMAN))
 
     physical = first_step(plain)["viscous"]
     scaled = first_step(closed)
@@ -243,17 +155,17 @@ def test_a_closure_reaches_every_collision_that_reads_the_time_scale(
 
 
 @pytest.mark.parametrize(
-    ("collision", "stabilizer"),
-    [("entropic_bgk", ()), ("kbc", KBC)],
+    ("collision", "closure"),
+    [("entropic/numeric/newton", ()), ("kbc/numeric/closed_form", KBC)],
     ids=["entropic_bgk", "kbc"],
 )
-def test_a_closure_composes_with_the_stabilizer_of_a_collision_that_reads_a_scale(
-    collision: str, stabilizer: tuple[str, ...]
+def test_a_closure_composes_with_a_collision_that_reads_a_scale(
+    collision: str, closure: tuple[str, ...]
 ) -> None:
     """The medium's viscosity and the entropic scale are different things in different
-    slots: a run may state both (it could not when both were stabilizers)."""
-    plain = compose_case(CASE, overrides(collision, *stabilizer))
-    closed = compose_case(CASE, overrides(collision, *stabilizer, *BRUGGEMAN))
+    slots: a run may state both."""
+    plain = compose_case(CASE, overrides(collision, *closure))
+    closed = compose_case(CASE, overrides(collision, *closure, *BRUGGEMAN))
 
     physical = first_step(plain)["viscous"]
     scaled = first_step(closed)
@@ -270,7 +182,7 @@ def test_the_medium_closes_the_viscosity_before_the_eddies_read_it() -> None:
     run_cfg = compose_case(
         CASE,
         [
-            *overrides("bgk", *UNSTABILIZED, *BRUGGEMAN),
+            *overrides("bgk/bgk", *BRUGGEMAN),
             "+subgrid/eddy@case.subgrid.eddy=smagorinsky",
         ],
     )
@@ -295,7 +207,7 @@ def test_the_medium_closes_the_viscosity_before_the_eddies_read_it() -> None:
         with_kwargs=True,
     )
     rollout_from_case_initialize(solver, run_cfg, discretization, steps=2)
-    plain = first_step(compose_case(CASE, overrides("bgk", *UNSTABILIZED)))
+    plain = first_step(compose_case(CASE, overrides("bgk/bgk")))
     viscous, subgrid, density = relaxed[0]
 
     medium = 0.5 + plain["viscous"] / density
@@ -304,25 +216,18 @@ def test_the_medium_closes_the_viscosity_before_the_eddies_read_it() -> None:
     assert float(subgrid.abs().max()) > 0.0
 
 
-@pytest.mark.parametrize("collision", ["bgk", "mrt"])
-def test_a_collision_that_reads_no_scale_refuses_a_stabilizer_it_would_discard(
+@pytest.mark.parametrize("collision", ["bgk/bgk", "mrt/mrt"])
+def test_a_collision_that_reads_no_scale_refuses_a_method_that_would_set_one(
     collision: str,
 ) -> None:
-    with pytest.raises(ValueError, match="discards a stabilizer"):
-        compose_case(
-            CASE,
-            overrides(
-                collision,
-                "++case.collision.stabilizer=null",
-                "++case.collision.stabilizer={type: entropic, input_dists: [F, Feq]}",
-            ),
-        )
+    with pytest.raises(ValueError, match="newton"):
+        compose_case(CASE, overrides(collision, "++case.collision.method=newton"))
 
 
 def test_a_physics_with_more_populations_than_one_refuses_a_closure() -> None:
     run_cfg = compose_case(
         CASE_SOD_SUBSONIC,
-        ["collision@case.collision=bgk", *UNSTABILIZED, *BRUGGEMAN],
+        ["collision@case.collision=bgk/bgk", "~case.collision.scales", *BRUGGEMAN],
     )
 
     with pytest.raises(ValueError, match="relaxation time of the one population"):
@@ -333,7 +238,7 @@ def test_a_closure_that_reads_the_porosity_needs_a_medium_to_read_it_from() -> N
     run_cfg = compose_case(
         CASE,
         [
-            *overrides("bgk", *UNSTABILIZED),
+            *overrides("bgk/bgk"),
             *closure_overrides(type="bruggeman", exponent=1.0),
         ],
     )
@@ -359,9 +264,6 @@ class ScaledViscosityConfig(EffectiveViscosityConfigBase):
 
 
 class ScaledViscosity(EffectiveViscosity[ScaledViscosityConfig]):
-    def __init__(self, config: ScaledViscosityConfig, ctx: ClosureContext) -> None:
-        super().__init__(config, ctx)
-
     def forward(
         self, fields: Fields, *, dist_label: str, time_scale: torch.Tensor
     ) -> torch.Tensor:

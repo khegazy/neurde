@@ -128,7 +128,7 @@ simulation checkpoint.
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `TrainerTrainConfig`     | The `task.train` block as the trainer needs it. `loop`, `dataset`, `optimizer` and `scheduler` are required.                           |
 | `ComponentTrainConfig`   | The training config of one model component. It forbids extra keys and is frozen. `gradient_clipping` is `None` by default.             |
-| `TrainingLoopConfig`     | The `loop:` block. `epochs` serves learned closure and stabilizer runs and `curriculum` serves solver runs. `max_steps` and `patience` are shared. |
+| `TrainingLoopConfig`     | The `loop:` block. `epochs` serves learned closure and collision runs and `curriculum` serves solver runs. `max_steps` and `patience` are shared. |
 | `CurriculumConfig`       | A curriculum: `type`, the horizons `pred_lengths`, the epochs `N_epochs` of each stage and an optional `patience`.                     |
 | `FlopEstimateConfig`     | The overrides of the analytical FLOP estimate of one optimizer step. `backward_multiplier` is 2.0 by default.                          |
 | `DatasetTrainConfig`     | The training data: the simulation directory, the fields that a sample reads as input and as target, the split and the batch size.      |

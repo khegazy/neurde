@@ -21,7 +21,7 @@
 # for an unbounded medium; the source is at (375, 150) m of the window.
 defaults:
   - /physics: acoustic
-  - /collision: bgk
+  - /collision: bgk/bgk
   - /lattice: d2q9
   - /forecast: default
 equilibrium_closure:

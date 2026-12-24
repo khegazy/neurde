@@ -22,7 +22,7 @@ from tests.support import strategies as st_k
     ("source", "key", "expected"),
     [
         ("dists", "F", "mesoscopic/dists/F"),
-        ("mesoscopic", "stability_scale", "mesoscopic/stability_scale"),
+        ("mesoscopic", "entropic_scale", "mesoscopic/entropic_scale"),
         ("observables", "density", "observables/density"),
         ("observables", "time", "time/time"),
         ("observables", "time_index", "time/time_index"),

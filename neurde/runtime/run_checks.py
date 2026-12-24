@@ -4,7 +4,7 @@
 Check a run against the physics and calculator registries.
 
 The checks refuse a model that the physics of the case cannot take, and a dataset that
-lacks what a stabilizer reads. They are separate from
+lacks what a collision reads. They are separate from
 :mod:`neurde.config.run_models` because they need the physics registry and the
 calculator registry, which lie above the config layer. The compose spine calls them
 after it validates a run (:func:`~neurde.runtime.hydra.compose.run_config_of`). They are
@@ -18,7 +18,7 @@ the initial state of the case.
 
 from __future__ import annotations
 
-from neurde.calculators.composite import populations_read
+from neurde.config.collisions.learned.learned_collisions import FullyLearnedCollision
 from neurde.config.run_models import NeurdeRunConfig, SolverRunConfig
 from neurde.config.task_models import (
     SimulateTaskConfig,
@@ -29,6 +29,7 @@ from neurde.config.task_models import (
 from neurde.initialization.loader import case_initial_conditions
 from neurde.physics_schemes.registry import get_populations, physics_solver_families
 from neurde.solver.finite_volume.run_validation import validate_finite_volume_run
+from neurde.solver.lbm.collisions import collision_class
 from neurde.solver.lbm.subgrid.eddy import eddy_closure_class
 
 
@@ -41,9 +42,8 @@ def check_run_against_registries(run_cfg: SolverRunConfig) -> None:
     The stability check applies to the runs of an app, which have a task.
 
     Each check raises a ``ValueError`` that names the fix. The model learns a closure
-    or a collision for a population that the physics does not advect. Or the learned
-    collision of the mass population meets a stabilizer. Or the dataset of a stabilizer
-    task does not load what the stabilizer reads. Or a lattice case names an eddy
+    or a collision for a population that the physics does not advect. Or the dataset
+    of a collision task does not load what the collision reads. Or a lattice case names an eddy
     closure that no one registered.
 
     Args:
@@ -54,11 +54,12 @@ def check_run_against_registries(run_cfg: SolverRunConfig) -> None:
     _a_model_learns_only_what_its_physics_advects(run_cfg)
     _a_learned_collision_acts_on_the_populations_its_physics_advects(run_cfg)
     _a_lattice_run_states_a_closure_for_each_population(run_cfg)
+    _each_collision_accepts_its_filter(run_cfg)
     if run_cfg.case.solver.type == "lbm" and run_cfg.case.subgrid.eddy is not None:
         # the lookup refuses a name that no closure is registered under
         eddy_closure_class(run_cfg.case.subgrid.eddy.type)
     if isinstance(run_cfg, NeurdeRunConfig):
-        _a_stabilizer_dataset_holds_what_the_model_reads(run_cfg)
+        _a_collision_dataset_holds_what_the_model_reads(run_cfg)
 
 
 def check_case_has_an_initializer(run_cfg: NeurdeRunConfig) -> None:
@@ -145,45 +146,82 @@ def _a_learned_collision_acts_on_the_populations_its_physics_advects(
     run_cfg: SolverRunConfig,
 ) -> None:
     """
-    Require a learned collision only for an unsigned scalar population.
+    Require a learned collision only for unsigned scalar populations it can relax.
 
-    The learned collision of the mass population sets its own relaxation, so a
-    stabilizer on it would never run. The config checks the other options that a
-    learned collision makes void (:class:`~neurde.config.run_models.SolverRunConfig`).
+    The case's collision relaxes the populations that the learned collision leaves
+    out. When the learned collision relaxes the mass population, nothing measures the
+    scale of a case collision with a method, which the populations left out would
+    reuse. A learned collision of every population is not refused: the case's
+    collision is then not used. The config checks the other options that a learned
+    collision makes void (:class:`~neurde.config.run_models.SolverRunConfig`).
 
     Args:
         run_cfg: The validated run config.
 
     Raises:
         ValueError: If the model learns a collision for a population that is not an
-            unsigned scalar. Also if the learned collision of the mass population meets
-            a stabilizer.
+            unsigned scalar. Also if the learned collision relaxes the mass population
+            and leaves another to a case collision with a method.
     """
     learned = run_cfg.model.collision if run_cfg.model else None
-    if not learned or not run_cfg.deploy or run_cfg.case.solver.type == "finite_volume":
+    if (
+        not isinstance(learned, FullyLearnedCollision)
+        or not run_cfg.deploy
+        or run_cfg.case.solver.type == "finite_volume"
+    ):
         return
     populations = get_populations(run_cfg.case.physics.type, "lbm")
     unsigned = populations.relaxed_by("unsigned")
-    if unknown := sorted(set(learned) - set(unsigned)):
+    if unknown := sorted(set(learned.populations) - set(unsigned)):
         raise ValueError(
             f"the model learns collisions for {unknown}, which the "
             f"{run_cfg.case.physics.type!r} physics does not advect as an unsigned "
             f"scalar population (those are {list(unsigned)})"
         )
-    if populations.mass_label in learned and run_cfg.stabilizer is not None:
+    left_out = sorted(set(populations.labels) - set(learned.populations))
+    case_collision = run_cfg.case.collision
+    if (
+        populations.mass_label in learned.populations
+        and left_out
+        and case_collision is not None
+        and case_collision.method is not None
+    ):
         raise ValueError(
-            f"the learned collision of {populations.mass_label} sets its own "
-            "relaxation, so a stabilizer would never run: take it off the case with "
-            "++case.collision.stabilizer=null and leave model.stabilizer out"
+            f"the learned collision relaxes {populations.mass_label} and leaves "
+            f"{left_out} to the case's {case_collision.type} collision, whose "
+            f"{case_collision.method!r} scale nothing would measure: name every "
+            "population in model.collision.populations, or take a case collision "
+            "with no method (collision=bgk/bgk)"
         )
 
 
-def _a_stabilizer_dataset_holds_what_the_model_reads(run_cfg: NeurdeRunConfig) -> None:
+def _each_collision_accepts_its_filter(run_cfg: SolverRunConfig) -> None:
     """
-    Require the dataset of a stabilizer task to hold what the model reads.
+    Refuse a filter on a collision class that cannot skip a cell.
 
-    A model reads its declared ``input_dists`` from the batch, and what its
-    calculators require, such as ``Feq`` for ``neq``. A dataset loads only the
+    The case's collision and the model's are both checked: a model trained alone is not
+    the run's collision (``SolverRunConfig.collision``) until it is deployed. The rule is
+    the class's own (``BaseCollision.check_filter``), which its constructor calls too,
+    and raises a ``ValueError`` for a filter that the class refuses.
+
+    Args:
+        run_cfg: The validated run config.
+    """
+    blocks = (
+        run_cfg.case.collision,
+        run_cfg.model.collision if run_cfg.model else None,
+    )
+    for block in blocks:
+        if block is not None and block.filter is not None:
+            collision_class(block).check_filter(block)
+
+
+def _a_collision_dataset_holds_what_the_model_reads(run_cfg: NeurdeRunConfig) -> None:
+    """
+    Require the dataset of a collision task to hold what the model reads.
+
+    A model reads its declared ``input_dists`` from the batch, what its calculators
+    require, such as ``Feq`` for ``neq``, and the populations its filter reads. A dataset loads only the
     populations that it names. A missing one is a ``KeyError`` at the first batch,
     after the data and the model are built.
 
@@ -195,15 +233,25 @@ def _a_stabilizer_dataset_holds_what_the_model_reads(run_cfg: NeurdeRunConfig) -
     """
     if not trains_or_scores_the_collision(run_cfg.task):
         return
+    from neurde.runtime.hydra.task_recipe import collision_populations_read
+
     dataset = rollout_dataset(run_cfg.task)
-    # Not every stabilizer declares inputs: ``bgk`` and ``none`` read nothing.
-    declared = getattr(run_cfg.stabilizer, "input_dists", None)
-    if dataset is None or not declared:
+    collision = run_cfg.collision
+    # Only a learned collision declares inputs; any collision may hold a filter.
+    if (
+        dataset is None
+        or collision is None
+        or (not getattr(collision, "input_dists", None) and collision.filter is None)
+    ):
         return
-    missing = populations_read(declared) - set(dataset.input_dists or ())
+    populations = get_populations(run_cfg.case.physics.type, "lbm")
+    masked = bool(run_cfg.case.obstacles)
+    missing = collision_populations_read(collision, populations, masked=masked) - set(
+        dataset.input_dists or ()
+    )
     if missing:
         raise ValueError(
-            f"the stabilizer reads {sorted(missing)} from each batch, which "
+            f"the collision reads {sorted(missing)} from each batch, which "
             f"the dataset does not load (input_dists {dataset.input_dists}): add "
             "them to the dataset's `input_dists`"
         )

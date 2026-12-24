@@ -7,15 +7,22 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from neurde.solver.lbm.collisions.learned.corbetta import Corbetta, LearnedRelaxation
 from neurde.training.flops import (
     FlopAccumulator,
     FlopBreakdown,
     TrainingFlopEstimator,
     require_spatial_shape_from_dataset,
 )
+from tests.support.assertions import narrow
 from tests.support.cases import compose_case
 from tests.support.datasets import tiny_dataset
-from tests.support.solvers import build_solver, learned_closure_for, stabilizer_for
+from tests.support.lbm import lbm_solver
+from tests.support.solvers import (
+    build_solver,
+    learned_closure_for,
+    standalone_collision_for,
+)
 
 
 def test_branch_fractions_appear_in_the_cumulative_log_dict() -> None:
@@ -87,28 +94,87 @@ def test_a_dataset_without_a_grid_is_refused_by_the_shape_and_the_estimator() ->
         TrainingFlopEstimator(model, "learned_closure", object(), 1)
 
 
-def test_a_learned_stabilizer_in_a_solver_is_part_of_each_steps_forward(
+def test_a_learned_collision_in_a_solver_is_part_of_each_steps_forward(
     tmp_path: Path,
 ) -> None:
-    """A solver trained on a learned stabilizer evaluates it at every step: that cost is
-    in the estimate, the same one the stabilizer alone is trained at."""
+    """A solver trained on a learned collision evaluates it at every step: that cost is
+    in the estimate, the same one the collision alone is trained at."""
     solver, _ = build_solver(
         compose_case(
-            "testing/minimal_stabilizer", ("model=stabilizer_mlp",), task="train_solver"
+            "testing/minimal_entropic", ("model=entropic_mlp",), task="train_solver"
         )
     )
-    alone = stabilizer_for(
-        "testing/minimal_stabilizer", "model=stabilizer_mlp", task="train_collision"
+    alone = standalone_collision_for(
+        "testing/minimal_entropic", "model=entropic_mlp", task="train_collision"
     )
     dataset = tiny_dataset(
-        "testing/minimal_stabilizer",
+        "testing/minimal_entropic",
         "case.discretization.spatial.grid=[8,8]",
         steps=6,
         tmp_path=tmp_path,
     )
 
     in_solver = TrainingFlopEstimator(solver, "solver", dataset, 1).estimate()
-    trained_alone = TrainingFlopEstimator(alone, "stabilizer", dataset, 1).estimate()
+    trained_alone = TrainingFlopEstimator(alone, "collision", dataset, 1).estimate()
 
-    assert in_solver.components == {"stabilizer_mlp": trained_alone.forward}
+    assert in_solver.components == {"collision/entropic_mlp": trained_alone.forward}
     assert in_solver.forward == trained_alone.forward > 0
+
+
+def test_the_corbetta_collision_counts_each_network_once_per_image_of_a_cell(
+    tmp_path: Path,
+) -> None:
+    """
+    Each population's network runs on every cell once per isometry it averages over.
+
+    A run costs two FLOPs per weight, counted here from the weights the networks hold.
+    """
+    solver, _ = build_solver(
+        compose_case(
+            "testing/minimal_compressible", ("model=corbetta",), task="train_solver"
+        )
+    )
+    dataset = tiny_dataset(
+        "testing/minimal_compressible",
+        "case.discretization.spatial.grid=[8,8]",
+        steps=6,
+        tmp_path=tmp_path,
+    )
+    collision = narrow(lbm_solver(solver).collision, Corbetta)
+    expected = 0
+    for module in collision.networks.values():
+        network = narrow(module, LearnedRelaxation)
+        weights = sum(
+            parameter.numel()
+            for name, parameter in network.net.named_parameters()
+            if name.endswith("weight")
+        )
+        expected += 2 * weights * 8 * 8 * network.n_images
+
+    estimate = TrainingFlopEstimator(solver, "solver", dataset, 1).estimate()
+
+    assert list(collision.networks) == ["F", "G"]
+    assert estimate.components == {"collision/learned_corbetta": expected}
+
+
+def test_a_deq_collision_is_counted_at_the_iteration_limit_it_runs(
+    tmp_path: Path,
+) -> None:
+    """A DEQ whose config states no limit runs the limit its module sets (30), and the
+    estimate counts that one, not a default of its own."""
+    dataset = tiny_dataset(
+        "testing/minimal_entropic",
+        "case.discretization.spatial.grid=[8,8]",
+        steps=6,
+        tmp_path=tmp_path,
+    )
+
+    def forward(limit: str) -> int:
+        model = standalone_collision_for(
+            "testing/minimal_entropic",
+            "model=entropic_deq_mlp",
+            f"model.collision.deq_max_iterations={limit}",
+        )
+        return TrainingFlopEstimator(model, "collision", dataset, 1).estimate().forward
+
+    assert forward("null") == forward("30") > forward("10") > 0

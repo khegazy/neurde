@@ -7,7 +7,7 @@ A preset that drifted from the config model it fills (a renamed key, a method th
 longer exists) is found only when a case selects it, which for most of them is never in
 the suite. Each preset under ``configs/<group>/`` is attached to the smallest case of
 each physics (`tests.support.cases.MINIMAL_LBM_CASES`) with the override spelling the case
-files use, composed into a validated run and, for the groups a solver is built from,
+files use (a preset in a subfolder is named by its path under the group), composed into a validated run and, for the groups a solver is built from,
 built. A grid the attachment states stays; the others are 8 cells a side. A preset passes when one case takes it: a collision or a closure belongs to one
 physics, so the others legitimately refuse it. A preset no case takes fails with what each
 refused it for.
@@ -24,6 +24,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+import yaml
+from neurde.config.collisions.common.base_collision import (
+    COLLISION_CONFIGS,
+    NumericCollision,
+)
 from neurde.config.components.closure_base import CLOSURE_CONFIGS
 from neurde.config.project import Project
 from tests.support.cases import MINIMAL_LBM_CASES, compose_case
@@ -69,8 +74,7 @@ def _forcing(preset: str) -> Iterator[Attachment]:
     yield (
         "testing/minimal_weakly",
         (
-            "collision@case.collision=bgk",
-            "++case.collision.stabilizer=null",
+            "collision@case.collision=bgk/bgk",
             "++case.equilibrium_closure.F=polynomial",
             f"+forcing@case.physics.forcing_term={preset}",
         ),
@@ -95,30 +99,16 @@ def _shock(preset: str) -> Iterator[Attachment]:
 
 
 def _collision(preset: str) -> Iterator[Attachment]:
-    selected = f"collision@case.collision={preset}"
+    # A numeric collision describes a simulation, so a case states it. A learned one is
+    # a model's; a fully learned one also names the populations it relaxes.
+    path = Path(Project.current().configs) / "collision" / f"{preset}.yaml"
+    (key,) = COLLISION_CONFIGS.keys(yaml.safe_load(path.read_text()))
+    if issubclass(COLLISION_CONFIGS.models[key], NumericCollision):
+        yield from _on_every_physics(f"collision@case.collision={preset}")(preset)
+        return
+    selected = f"+collision@model.collision={preset}"
     yield from _on_every_physics(selected)(preset)
-    # A KBC collision takes its stabilizer from the stabilizer of its own.
-    yield from _on_every_physics(
-        selected, "collision/stabilizer@case.collision.stabilizer=kbc"
-    )(preset)
-    # A collision that reads no scale refuses the case's entropic stabilizer,
-    # and the hybrid recursive regularized one takes only the weakly compressible physics.
-    yield (
-        "testing/minimal_weakly",
-        (selected, "++case.collision.stabilizer=null"),
-    )
-
-
-def _stabilizer(preset: str) -> Iterator[Attachment]:
-    # A case that ships a stabilizer has the preset swapped in, and one that ships none
-    # takes it added: each spelling composes on the cases of the other kind only.
-    for selected in (
-        "collision/stabilizer@case.collision.stabilizer={preset}",
-        "+collision/stabilizer@case.collision.stabilizer={preset}",
-    ):
-        yield from _on_every_physics(selected)(preset)
-        # A KBC stabilizer reads the shear ghost only the KBC collision leaves.
-        yield from _on_every_physics("collision@case.collision=kbc", selected)(preset)
+    yield from _on_every_physics(selected, "+model.collision.populations=[F]")(preset)
 
 
 def _closure(preset: str) -> Iterator[Attachment]:
@@ -144,15 +134,7 @@ GROUPS = {
         "conservation_monitor",
         _on_every_physics("+conservation_monitor@case.conservation_monitor={preset}"),
     ),
-    "collision/stabilizer": PresetGroup("collision/stabilizer", _stabilizer),
     "forcing": PresetGroup("forcing", _forcing),
-    "collision/stabilizer/learned": PresetGroup(
-        "collision/stabilizer/learned",
-        _on_every_physics(
-            "+collision/stabilizer/learned@model.stabilizer={preset}",
-        ),
-        builds_a_solver=False,
-    ),
     "equilibrium_closure/learned": PresetGroup(
         "equilibrium_closure/learned", _learned_closure, builds_a_solver=False
     ),
@@ -183,10 +165,10 @@ def _presets() -> Iterator[object]:
     for name in NUMERIC_CLOSURES:
         yield pytest.param(closures, name, id=f"equilibrium_closure/numeric/{name}")
     for name, group in GROUPS.items():
-        for path in sorted(
-            (Path(Project.current().configs) / group.directory).glob("*.yaml")
-        ):
-            yield pytest.param(group, path.stem, id=f"{name}/{path.stem}")
+        directory = Path(Project.current().configs) / group.directory
+        for path in sorted(directory.rglob("*.yaml")):
+            preset = path.relative_to(directory).with_suffix("").as_posix()
+            yield pytest.param(group, preset, id=f"{name}/{preset}")
 
 
 def _refusals(group: PresetGroup, preset: str) -> list[str] | None:
@@ -226,5 +208,5 @@ def test_every_numeric_closure_the_test_covers_is_registered() -> None:
 def test_every_group_the_test_covers_has_presets() -> None:
     for group in GROUPS.values():
         assert list(
-            (Path(Project.current().configs) / group.directory).glob("*.yaml")
+            (Path(Project.current().configs) / group.directory).rglob("*.yaml")
         ), group.directory

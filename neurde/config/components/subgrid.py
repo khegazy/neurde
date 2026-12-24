@@ -39,7 +39,6 @@ from pydantic import (
     model_validator,
 )
 
-from neurde.config.components.stabilizer import LearnedStabilizerConfig
 from neurde.config.variants import Variants
 
 DYNAMIC_CLOSURES = frozenset({"dynamic_gradient_smagorinsky"})
@@ -133,51 +132,6 @@ class BruggemanEffectiveViscosity(EffectiveViscosityConfigBase):
     would be amplified by the exponent. The floor is an algorithm threshold and not a
     dtype guard.
     """
-
-
-@EFFECTIVE_VISCOSITY_CONFIGS.register
-class TauNetEffectiveViscosity(LearnedStabilizerConfig, EffectiveViscosityConfigBase):
-    """
-    A learned viscosity ratio.
-
-    The relaxation time is ``tau = 1/2 + (tau_0 - 1/2) exp(net)``. The net learns the
-    log of the ratio, so ``tau > 1/2`` by construction and ``net = 0`` is the physical
-    ``tau_0``. The last layer starts at zero.
-
-    The model does not read the ``alpha_*`` fields of a learned stabilizer, because
-    there is no ``alpha``. A kernel above 1 reads the features of the neighbours, which
-    a decomposed domain does not exchange.
-    """
-
-    # The tag that selects this config in ``EFFECTIVE_VISCOSITY_CONFIGS``.
-    type: Literal["tau_net"] = "tau_net"
-    layer_widths: list[int] = Field(default_factory=lambda: [-1, 32, 32, 1])
-    """
-    The convolution widths.
-
-    A leading -1 is the input channel count, and the last is 1.
-    """
-    # The convolution kernel size, in cells. An int serves every layer, and a list gives
-    # one size per layer.
-    kernel_size: int | list[int] = 3
-    # The name of the activation between the convolutions. The last convolution has
-    # none.
-    activation: str = "gelu"
-    log_clamp: float = Field(default=15.0, gt=0.0)
-    """
-    The clamp ``+-log_clamp`` on the log ratio, applied before ``exp``.
-
-    The clamp only guards overflow. ``exp(15)`` is 3e6.
-    """
-
-    @model_validator(mode="after")
-    def _one_log_ratio_channel(self) -> TauNetEffectiveViscosity:
-        if self.layer_widths[-1] != 1:
-            raise ValueError(
-                f"effective_viscosity.layer_widths ends in 1 (one log-ratio channel), "
-                f"got {self.layer_widths}"
-            )
-        return self
 
 
 EffectiveViscosityConfig = Annotated[

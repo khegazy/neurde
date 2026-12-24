@@ -1,6 +1,6 @@
 # MLP learned closure with exponential renormalization (acoustic).
 #
-# Forward inputs: declare on the model's ``closure`` / ``stabilizer`` block (``models/<name>.yaml``).
+# Forward inputs: declare on the model's ``closure`` / ``collision`` block (``models/<name>.yaml``).
 #
 # Selected via: /equilibrium_closure/learned@equilibrium_closure.F: mlp_exponential
 type: learned_equilibrium

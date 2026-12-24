@@ -16,8 +16,8 @@ viscous time and the lattice that owns ``theta``. It is not a second formula.
   second-order discrete-time correction of the collision. The lattice step is one unit
   of time, so ``tau = 1/2 + nu / theta``. A finite-volume step takes it at its own
   ``dt``. :func:`viscous_time_of` is its inverse.
-* The **relaxation rate** ``omega = dt / tau`` (:func:`relaxation_rate` and
-  :func:`step_rate`) is the share of the distance to equilibrium that one step covers.
+* The **relaxation rate** ``omega = dt / tau`` (:func:`step_rate`, and ``1 / tau`` on
+  the lattice) is the share of the distance to equilibrium that one step covers.
 
 A weakly compressible, shallow-water or MHD fluid takes its kinematic viscosity over the
 ``theta`` of the fluid lattice. A magnetic population takes its resistivity over the
@@ -27,7 +27,7 @@ time for the energy. Those live with the physics
 (``neurde/physics_schemes/compressible_fluids``). Callers pass the reference temperature
 of the *owning* lattice and never a hardcoded ``1/3``.
 
-``time_scale_of``, ``viscous_time_of``, ``relaxation_rate`` and ``source_share`` accept
+``time_scale_of``, ``viscous_time_of`` and ``source_share`` accept
 Python floats or ``torch`` tensors, because plain arithmetic broadcasts over both.
 ``step_rate`` and ``floor_viscous_time`` take tensors.
 """
@@ -78,24 +78,6 @@ def viscous_time_of[T: (float, torch.Tensor)](time_scale: T, dt: T | float = 1.0
     return time_scale - 0.5 * dt
 
 
-def relaxation_rate[T: (float, torch.Tensor)](time_scale: T) -> T:
-    """
-    Compute the share of the distance to equilibrium that one lattice step covers.
-
-    The rate is ``omega = 1 / tau`` with ``tau`` the time scale, so
-    ``f' = (1 - omega) f + omega f_eq``. A finite-volume step has its own ``dt``. It
-    takes the rate from the viscous time with :func:`step_rate`, which equals this
-    function at ``dt = 1``.
-
-    Args:
-        time_scale: The time scale ``tau``, in lattice units.
-
-    Returns:
-        The relaxation rate ``omega``.
-    """
-    return 1.0 / time_scale
-
-
 def step_rate(
     viscous_time: torch.Tensor, dt: float | torch.Tensor = 1.0
 ) -> torch.Tensor:
@@ -107,7 +89,7 @@ def step_rate(
     physics, at its own ``dt``. The collide, bar-plus, face recovery and source
     coefficients of the finite-volume step are all functions of it
     (:mod:`neurde.solver.finite_volume.collision.relaxation`). At ``dt = 1`` it is the
-    :func:`relaxation_rate` of the :func:`time_scale_of` it.
+    ``1 / tau`` of the :func:`time_scale_of` it.
 
     Args:
         viscous_time: The viscous time ``t``, in the unit of ``dt``.

@@ -103,7 +103,7 @@ class BasePhysics[PhysicsParametersT: BasePhysicsParameters](ReadsVariables, abc
     :meth:`require_bound_lattice`. A swapped solver lattice then cannot diverge from
     ``self.lattice`` without an error.
 
-    The solver owns the collision, the stabilizer and the equilibria. It passes the
+    The solver owns the collision and the equilibria. It passes the
     collide step into :meth:`collide` at call time. Precision and device live on
     :attr:`~neurde.context.context.NeurdeContext.numeric`, which :attr:`numeric` returns.
     The solver builds the forcing law from the physics config. The authored parameters

@@ -7,7 +7,7 @@ block (`kind`, `area`, `status`, `opened`) and a `# title`.
 
 | Kind                            | Count |                                                                                     |
 | ------------------------------- | ----- | ----------------------------------------------------------------------------------- |
-| [issues](issues/index.md)       | 24    | Known defects. A note is deleted when its defect is fixed.                          |
+| [issues](issues/index.md)       | 27    | Known defects. A note is deleted when its defect is fixed.                          |
 | [plans](plans/index.md)         | 46    | Designs not built, or not all built. A note becomes a regular doc when it is built. |
 | [decisions](decisions/index.md) | 10    | Why something is unsupported or done a certain way, and what would reverse it.      |
 | [research](research/index.md)   | 27    | Dated measurements, surveys and reviews. A record, kept as it was written.          |

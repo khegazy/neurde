@@ -1,6 +1,6 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The stabilizer the entropic learned closure pipeline trains is the one the paper describes:
+"""The collision the entropic learned closure pipeline trains is the one the paper describes:
 the layers of its Table 3 have the counts of its Table 4, and it reads Algorithm 1's inputs."""
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ def test_the_convolutions_of_the_encoder_and_the_update_block_have_the_counts_of
 def test_the_pipeline_model_reads_the_inputs_of_algorithm_1(tmp_path: Path) -> None:
     _, model = trainer_for(
         "doubly_periodic/shear_layer",
-        "model=stabilizer_paper_entropy_root_deq",
+        "model=entropic_paper_entropy_root_deq",
         "case.discretization.spatial.grid=[16,16]",
         "case.discretization.temporal.grid=60",
         task="train_collision",
@@ -60,5 +60,5 @@ def test_the_pipeline_model_reads_the_inputs_of_algorithm_1(tmp_path: Path) -> N
     # F and F_eq (9 populations each), density, velocity (2) and vorticity.
     assert model.input_feature_channels() == 22
     assert _convolution_parameters(model.update_block) == TABLE_4_UPDATE_BLOCK
-    assert model.model_config.residual_hint_gain == 1e10
-    assert model.model_config.newton_hint_gain == 1e3
+    assert model.config.residual_hint_gain == 1e10
+    assert model.config.newton_hint_gain == 1e3

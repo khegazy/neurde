@@ -161,50 +161,57 @@ quartodoc:
         - api.physics.register_porous_physics
         - api.physics.resolve_N
         - api.physics.with_reference_length
-    - title: Collisions and stabilizers
-      desc: The collision of the lattice solver and its stabilizers.
+    - title: Collisions
+      desc: The collision of the lattice solver and its realizations.
       contents:
         - api.collisions.BGKCollision
-        - api.collisions.BGKStabilizerConfig
         - api.collisions.BaseCollision
-        - api.collisions.BaseStabilizer
-        - api.collisions.CNNStabilizerConfig
+        - api.collisions.BaseFilter
         - api.collisions.COLLISION_CONFIGS
         - api.collisions.COLLISION_REGISTRY
         - api.collisions.CollideStep
         - api.collisions.CollisionConfig
         - api.collisions.CollisionConfigBase
+        - api.collisions.CorbettaCollision
         - api.collisions.DEQSolverConfig
-        - api.collisions.DEQStabilizerConfig
+        - api.collisions.EntropicBGK
         - api.collisions.EntropicBGKCollision
-        - api.collisions.EntropicStabilizerConfig
-        - api.collisions.EntropyLimiterStabilizerConfig
-        - api.collisions.EntropyRootDEQStabilizerConfig
-        - api.collisions.FilterConfig
+        - api.collisions.EntropicCNNCollision
+        - api.collisions.EntropicDEQCollision
+        - api.collisions.EntropicEntropyLimiterCollision
+        - api.collisions.EntropicEntropyRootDEQCollision
+        - api.collisions.EntropicMLPCollision
+        - api.collisions.EntropicNativeDEQCollision
+        - api.collisions.EntropicNewtonCollision
+        - api.collisions.EntropicPaperEntropyRootDEQCollision
+        - api.collisions.EntropicPiecewiseCollision
+        - api.collisions.EntropicSwinCollision
+        - api.collisions.EntropicUNetCollision
+        - api.collisions.EntropicViTCollision
+        - api.collisions.FILTER_CONFIGS
+        - api.collisions.FILTER_REGISTRY
+        - api.collisions.FilterConfigBase
+        - api.collisions.FullyLearnedCollision
+        - api.collisions.KBC
+        - api.collisions.KBCClosedFormCollision
         - api.collisions.KBCCollision
-        - api.collisions.KBCStabilizerConfig
-        - api.collisions.LearnedCollisionConfig
-        - api.collisions.LearnedStabilizer
-        - api.collisions.MLPStabilizerConfig
+        - api.collisions.KBCMLPCollision
+        - api.collisions.LearnedCollisionBase
+        - api.collisions.LearnedEntropicBGK
+        - api.collisions.LearnedEntropicBGKCollision
+        - api.collisions.LearnedKBC
+        - api.collisions.LearnedKBCCollision
+        - api.collisions.LearnedRelaxationRate
+        - api.collisions.LearnedRelaxationRateCollision
         - api.collisions.MRTBasis
         - api.collisions.MRTCollision
-        - api.collisions.NUMERIC_STABILIZER_CONFIGS
-        - api.collisions.NativeDEQStabilizerConfig
-        - api.collisions.NumericStabilizer
-        - api.collisions.NumericStabilizerConfig
-        - api.collisions.PaperEntropyRootDEQStabilizerConfig
-        - api.collisions.PiecewiseStabilizerConfig
-        - api.collisions.STABILIZER_CONFIGS
-        - api.collisions.STABILIZER_REGISTRY
-        - api.collisions.StabilizerConfig
-        - api.collisions.StabilizerConfigBase
-        - api.collisions.SwinStabilizerConfig
-        - api.collisions.UNetStabilizerConfig
-        - api.collisions.ViTStabilizerConfig
+        - api.collisions.NumericCollision
+        - api.collisions.TauNetCollision
+        - api.collisions.ThresholdFilterConfig
         - api.collisions.list_collision_types
-        - api.collisions.list_stabilizer_types
+        - api.collisions.list_filter_types
         - api.collisions.register_collision
-        - api.collisions.register_stabilizer
+        - api.collisions.register_filter
     - title: Equilibrium closures
       desc: The numeric and learned closures and the learned methods.
       contents:
@@ -302,7 +309,6 @@ quartodoc:
       contents:
         - api.subgrid.BaseEddyClosure
         - api.subgrid.BruggemanEffectiveViscosity
-        - api.subgrid.ClosureContext
         - api.subgrid.DucrosSensor
         - api.subgrid.EDDY_CLOSURE_REGISTRY
         - api.subgrid.EFFECTIVE_VISCOSITY_CONFIGS
@@ -320,7 +326,6 @@ quartodoc:
         - api.subgrid.ShockViscosityConfigBase
         - api.subgrid.ShockViscositySensor
         - api.subgrid.SubgridConfig
-        - api.subgrid.TauNetEffectiveViscosity
         - api.subgrid.register_eddy_closure
         - api.subgrid.register_effective_viscosity
         - api.subgrid.register_gradient_operator

@@ -42,12 +42,13 @@ def test_hit_initialize(case: str, grid: list[int], velocity_dim: int) -> None:
     fields = run_initialize(kinetic_solver_of(solver), run_cfg, discretization).fields
     grid_shape = tuple(present(discretization.spatial.grid))
 
-    # The seeded stability scale is the only mesoscopic leaf an observable-only IC paints.
-    assert set(fields.mesoscopic) == {"stability_scale"}
+    # The seeded entropic scale, which the entropic collision declares, is the only
+    # mesoscopic leaf an observable-only IC paints.
+    assert set(fields.mesoscopic) == {"entropic_scale"}
     assert len(fields.dists) == 0
     assert fields.observables["density"].shape == (1, 1, *grid_shape)
     assert fields.observables["velocity"].shape == (1, velocity_dim, *grid_shape)
-    assert fields.mesoscopic["stability_scale"].shape == (1, 1, *grid_shape)
+    assert fields.mesoscopic["entropic_scale"].shape == (1, 1, *grid_shape)
 
     velocity = fields.observables["velocity"][0]
     assert fields.observables["density"].min().item() > 0.0
@@ -82,6 +83,22 @@ class _DispatchReachedError(Exception):
     def __init__(self, kwargs: dict[str, float]) -> None:
         super().__init__("the distributed initializer was called")
         self.kwargs = kwargs
+
+
+def test_a_bgk_case_paints_no_mesoscopic_leaf() -> None:
+    """BGK declares no entropic scale, so the initializer paints none."""
+    run_cfg = compose_case(
+        "homogeneous_isotropic_turbulence/Re-1k_Ma-1en1_linear_forced_3d",
+        [
+            "case.discretization.spatial.grid=[8,8,8]",
+            "case.discretization.temporal.grid=10",
+        ],
+    )
+    solver, discretization = build_solver(run_cfg)
+    fields = run_initialize(kinetic_solver_of(solver), run_cfg, discretization).fields
+
+    assert set(fields.mesoscopic) == set()
+    assert fields.observables["velocity"].shape == (1, 3, 8, 8, 8)
 
 
 @pytest.mark.parametrize(

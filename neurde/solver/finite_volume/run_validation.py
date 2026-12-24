@@ -24,7 +24,7 @@ from typing import Any
 
 import torch
 
-from neurde.config.common.collision import BGKCollision
+from neurde.config.collisions.bgk.bgk import BGKCollision
 from neurde.config.components.solver import FiniteVolumeSolverConfig
 from neurde.config.components.subgrid import (
     DYNAMIC_CLOSURES,
@@ -135,8 +135,8 @@ def _validate_finite_volume_collision(
     - the shock viscosities (a physics with a pressure of its own),
     - the Bruggeman ratio of the medium.
 
-    The step refuses another closure and does not run without it. It also refuses a
-    stabilizer.
+    The step refuses another closure and does not run without it. It also refuses
+    every collision but BGK, the learned ones included.
 
     Args:
         run_cfg: The composed run config.
@@ -144,29 +144,24 @@ def _validate_finite_volume_collision(
         dim: The number of physics dimensions.
 
     Raises:
-        ValueError: If the run states a collision, stabilizer or closure that the
-            step does not take.
+        ValueError: If the run states a collision or closure that the step does not
+            take.
     """
     case = run_cfg.case
-    if case.collision is not None and not isinstance(case.collision, BGKCollision):
+    collision = run_cfg.collision
+    if collision is not None and not isinstance(collision, BGKCollision):
         raise ValueError(
-            f"case.collision is {case.collision.type!r}, and the finite-volume step "
-            "relaxes by BGK only. Its frame hops are Grad transforms, which keep the "
-            "moments of each population's contract (total order 3 for f, 2 for g) and "
-            "drop every other mode, so the damping of ghost modes that MRT and the "
-            "regularized collisions add is already done (a ghost rate of 1 or 0.5 changes "
-            "a rollout by 1e-14), and KBC and the entropic collision need positive "
-            "populations, which a Grad transform does not keep "
-            "(docs/notes/plans/dugks_solver_port.md)."
-        )
-    stabilizer = run_cfg.stabilizer
-    if stabilizer is not None:
-        raise ValueError(
-            f"a stabilizer ({stabilizer.type!r}) corrects the lattice step's "
-            "relaxation time from its populations (the entropic scale, KBC's gamma, a "
-            "learned correction), and the finite-volume step has no such correction. "
-            "case.subgrid.shock is the viscosity of a shock it takes, which reads "
-            "the observables of the cells."
+            f"the run's collision is {collision.type!r} (method {collision.method!r}), "
+            "and the finite-volume step relaxes by BGK only. Its frame hops are Grad "
+            "transforms, which keep the moments of each population's contract (total "
+            "order 3 for f, 2 for g) and drop every other mode, so the damping of ghost "
+            "modes that MRT and the regularized collisions add is already done (a ghost "
+            "rate of 1 or 0.5 changes a rollout by 1e-14), and KBC and the entropic "
+            "collision need positive populations, which a Grad transform does not keep "
+            "(docs/notes/plans/dugks_solver_port.md). A learned collision corrects the "
+            "lattice step's relaxation from its populations, which the finite-volume "
+            "step has no place for: case.subgrid.shock is the viscosity of a shock it "
+            "takes, which reads the observables of the cells."
         )
     if case.porous_medium is not None:
         porous_family(physics_cls)  # refuses a physics with no porous variant
@@ -174,9 +169,9 @@ def _validate_finite_volume_collision(
         case.subgrid.effective, BruggemanEffectiveViscosity
     ):
         raise ValueError(
-            f"case.subgrid.effective ({case.subgrid.effective.type!r}) is a learned "
-            "closure of the lattice step's relaxation time; the finite-volume step takes "
-            "the 'bruggeman' ratio of the porosity of its cells."
+            f"case.subgrid.effective ({case.subgrid.effective.type!r}) is a closure of "
+            "the lattice step's relaxation time; the finite-volume step takes the "
+            "'bruggeman' ratio of the porosity of its cells."
         )
     if case.subgrid.shock is not None:
         if physics_cls.pressure_convention is not PressureConvention.ABSOLUTE:

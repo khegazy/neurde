@@ -121,14 +121,14 @@ def test_a_read_nothing_declares_is_refused_with_every_reader_named() -> None:
         catalog.refuse_unmet_reads(
             {
                 "the equilibrium": {"density", "magnetic_field"},
-                "the stabilizer": {"kbc_shear_ghost"},
+                "the collision": {"kbc_shear_ghost"},
                 "the physics": {"density"},
             }
         )
 
     message = str(refused.value)
     assert "the equilibrium reads ['magnetic_field']" in message
-    assert "the stabilizer reads ['kbc_shear_ghost']" in message
+    assert "the collision reads ['kbc_shear_ghost']" in message
     assert "the physics" not in message
 
 

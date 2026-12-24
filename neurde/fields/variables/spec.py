@@ -185,7 +185,7 @@ def mesoscopic(
     Declare a mesoscopic scalar that the step carries between collide and stream.
 
     With *components* it is a vector of that many components, one for each axis.
-    Relaxation scales, stabilizer outputs and solver diagnostics are all ratios of
+    Relaxation scales, collision outputs and solver diagnostics are all ratios of
     lattice quantities. So they are dimensionless whatever the unit system of the run.
 
     Args:
@@ -292,6 +292,35 @@ def obstacle_field(
         components=D if kind in ("pose", "markers") else 1,
         record=record,
         owner=owner,
+    )
+
+
+FLUID_MASK: Final = "fluid_mask"
+"""The obstacle field that is true, or 1, in a fluid cell and false, or 0, elsewhere."""
+
+
+def fluid_mask_field(D: int, *, owner: str) -> VariableSpec:
+    """
+    Declare ``fluid_mask``, the fluid cells of the step: a pure number, never converted.
+
+    The wall manager, the surrogate's obstacles and a collision that trains alone each
+    declare it, from this one spec.
+
+    Args:
+        D: The number of spatial axes.
+        owner: The contributor that declares it.
+
+    Returns:
+        The spec, in the ``obstacles`` partition, with no dimension.
+    """
+    return VariableSpec(
+        FLUID_MASK,
+        "obstacles",
+        "passthrough",
+        components=1,
+        record=False,
+        owner=owner,
+        dimension=None,
     )
 
 

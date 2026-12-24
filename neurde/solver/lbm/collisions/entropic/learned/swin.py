@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold Swin, the learned stabilizer that predicts the scale with a Swin transformer.
+Hold Swin, the learned entropic collision whose scale is a Swin transformer's.
 
 The model uses shifted-window self-attention [@Liu2021]. It has no absolute
 positional encoding, only a relative bias inside each window. So the weights transfer
@@ -15,31 +15,30 @@ References:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, override
 
 import torch.nn as nn
-from torch import Tensor
 
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
+from neurde.config.collisions.entropic.learned.swin import EntropicSwinCollision
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.components.stabilizer import SwinStabilizerConfig
 from neurde.fields import Fields
-from neurde.solver.lbm.collisions.common.base_stabilizer import (
-    LearnedStabilizer,
-)
-from neurde.solver.lbm.collisions.common.stabilizer_registry import register_stabilizer
+from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.utils.ml.swin import SwinBlock
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
 
 
-@register_stabilizer("swin")
-class Swin(LearnedStabilizer[SwinStabilizerConfig]):
+@register_collision("entropic", method="swin")
+class Swin(LearnedEntropicBGK[EntropicSwinCollision]):
     """
-    The stabilizer that predicts the scale ``alpha`` with a Swin transformer.
+    The learned entropic collision that predicts ``alpha`` with a Swin transformer.
 
     The blocks alternate between window attention (W-MSA) and shifted-window attention
     (SW-MSA), with a relative window bias and no absolute positional encoding. The stem is
@@ -48,17 +47,22 @@ class Swin(LearnedStabilizer[SwinStabilizerConfig]):
     takes a two-dimensional grid.
 
     Args:
-        model_config: The configuration of the Swin model.
-        lattice_config: The configuration of the lattice.
-        lattice: The velocity set. ``None`` builds one from *lattice_config*.
-        site: Where the model keeps its checkpoints. The default keeps none.
-        logger: The process log of the run.
+        config: The configuration of the Swin model.
         context: The run's context.
+        logger: The process log of the run.
+        lattices: The velocity sets of the populations, by label.
+        lattice_config: The configuration of the lattice, which the checkpoints
+            record.
+        site: Where the collision keeps its checkpoints. The default keeps none.
 
     Raises:
         ValueError: If ``window_size`` is below 2, ``depth`` is below 1 or the number of
             input channels is below 1.
     """
+
+    accepts_filter: ClassVar[bool] = False
+    """The network couples the cells of the grid (a convolution, attention or a
+    normalization over the grid), so it cannot skip a cell and refuses a filter."""
 
     compile_targets: ClassVar[tuple[str, ...]] = ("blocks", "head")
 
@@ -81,23 +85,23 @@ class Swin(LearnedStabilizer[SwinStabilizerConfig]):
 
     def __init__(
         self,
-        model_config: SwinStabilizerConfig,
-        lattice_config: LatticeConfig,
-        lattice: Lattice | None = None,
-        site: CheckpointSite = NO_CHECKPOINTS,
+        config: EntropicSwinCollision,
         *,
-        logger: NeurdeProcessLog,
         context: NeurdeContext,
+        logger: NeurdeProcessLog,
+        lattices: Mapping[str, Lattice] | None = None,
+        lattice_config: LatticeConfig,
+        site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
         super().__init__(
-            model_config=model_config,
-            lattice_config=lattice_config,
-            lattice=lattice,
-            site=site,
-            logger=logger,
+            config,
             context=context,
+            logger=logger,
+            lattices=lattices,
+            lattice_config=lattice_config,
+            site=site,
         )
-        cfg = self.model_config
+        cfg = self.config
 
         configured_in_channels = cfg.in_channels if cfg.in_channels is not None else -1
         if configured_in_channels == -1:
@@ -168,32 +172,25 @@ class Swin(LearnedStabilizer[SwinStabilizerConfig]):
             nn.init.zeros_(self.head.bias)
 
         logger.info(
-            "Swin stabilizer: windowed+shifted attention "
+            "Swin collision: windowed+shifted attention "
             f"(embed_dim={self.embed_dim}, depth={self.depth}, "
             f"num_heads={self.num_head}, window_size={self.window_size}, "
             f"shift_size={self.shift_size}, "
             f"alpha=[{cfg.alpha_min:g},{cfg.alpha_max:g}])"
         )
 
-    def predict_scale(
-        self,
-        fields: Fields,
-        *,
-        features: Tensor,
-        mask: Tensor,
-    ) -> None:
+    @override
+    def entropic_scale(self, fields: Fields) -> None:
         """
-        Write ``stability_scale`` from the Swin output of *features*.
+        Write ``entropic_scale`` from the Swin output of the learned features.
 
-        The model acts in every cell.
+        The model acts in every cell. The features have shape ``(batch, channels, nx,
+        ny)``.
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end, shape
-                ``(batch, channels, nx, ny)``.
-            mask: Ignored.
         """
-        del mask
+        features = self.front_end(self.build_features(fields))
         if self.nx is None or self.ny is None:
             self.nx = features.shape[-2]
             self.ny = features.shape[-1]
@@ -211,4 +208,4 @@ class Swin(LearnedStabilizer[SwinStabilizerConfig]):
             x = x.permute(0, 3, 1, 2).contiguous()
             logits = self.head(x)
 
-        fields.mesoscopic["stability_scale"] = self.chart.alpha(logits)
+        fields.mesoscopic["entropic_scale"] = self.chart(logits)

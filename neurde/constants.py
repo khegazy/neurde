@@ -69,7 +69,7 @@ ELBM_OVERRELAX_ALPHA = 1.0
 #   ``alpha_init`` / ``α_max`` fallback elsewhere.
 ELBM_BGK_ALPHA = 2.0
 
-# What the stabilizer is asked to resolve of the isoentropy root ``alpha``, and where its
+# What the collision is asked to resolve of the isoentropy root ``alpha``, and where its
 # series stands in for the root. ``G(alpha) = H(f + alpha (feq - f)) - H(f)`` is ``O(S2)`` with
 # ``S2 = sum (feq - f)^2 / feq``, computed from ``O(1)`` entropies and conserved moments that
 # are zero only to rounding, so Newton on it resolves ``alpha`` to about ``eps / S2``. The

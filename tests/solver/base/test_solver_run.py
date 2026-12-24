@@ -224,8 +224,7 @@ COLLISION_CASES = {
         "testing/minimal_weakly",
         [
             "case.discretization.spatial.grid=[16,16]",
-            "collision=mrt",
-            "case.collision.stabilizer=null",
+            "collision=mrt/mrt",
         ],
     ),
 }

@@ -201,8 +201,7 @@ def test_the_isothermal_polynomial_equilibrium_expands_the_mass_its_physics_name
             "testing/minimal_weakly",
             "++case.discretization.spatial.grid=[16,16]",
             "++case.equilibrium_closure.F=polynomial",
-            "collision=bgk",
-            "++case.collision.stabilizer=null",
+            "collision=bgk/bgk",
         )
         solver = kinetic_solver_of(solver)
         with torch.no_grad(), solver_default_dtype(solver):
