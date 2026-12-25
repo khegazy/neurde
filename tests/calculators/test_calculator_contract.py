@@ -335,9 +335,13 @@ def test_a_variable_converts_only_when_the_unit_table_gives_it_a_dimension() -> 
 
 
 def test_a_calculator_that_differentiates_says_that_it_is_not_pointwise() -> None:
-    """A calculator whose code, or the code of a class it extends, reads the host's
-    spatial derivative looks at the neighbours of a cell. A learned closure with such a
-    feature is not cell-local, so the calculator has to say it."""
+    """
+    A calculator whose code, or the code of a class it extends, reads the host's
+    spatial derivative looks at the neighbours of a cell.
+
+    A learned closure with such a feature is not cell-local, so the calculator has to
+    say it.
+    """
     import inspect
 
     for label, calculator in CALCULATOR_REGISTRY.items():
