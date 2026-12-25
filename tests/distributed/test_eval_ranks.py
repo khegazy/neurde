@@ -31,14 +31,13 @@ def test_the_eval_app_starts_a_cpu_group_and_finishes_on_two_ranks(
 
     result = run_on_ranks(
         "neurde.apps.eval",
-        f"sim={CASE}",
+        f"data=[{CASE}]",
         "launch.device=cpu",
         "launch.compile=false",
         "launch.tracker.enabled=false",
         "distributed=torchrun",
         f"++paths.data_root={tmp_path}",
         f"++paths.run_dir={run_dir}",
-        STEPS,
         "task=eval",
         # The global batch splits over the two ranks.
         "task.eval.training_eval.dataset.batch_size=2",
@@ -55,14 +54,16 @@ def test_the_eval_app_starts_a_cpu_group_and_finishes_on_two_ranks(
 
 @pytest.mark.distributed
 def test_a_backend_that_the_run_names_reaches_the_group(tmp_path: Path) -> None:
+    written_rollout(CASE, tmp_path=tmp_path, steps=2)
     run_dir = tmp_path / "runs" / "eval" / "run"
 
     result = run_on_ranks(
         "neurde.apps.eval",
-        f"sim={CASE}",
+        f"data=[{CASE}]",
         "launch.device=cpu",
         "distributed=torchrun",
         "distributed.backend=nccl",
+        f"++paths.data_root={tmp_path}",
         f"++paths.run_dir={run_dir}",
         "task=eval",
         module=True,
