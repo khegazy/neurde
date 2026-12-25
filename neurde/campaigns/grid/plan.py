@@ -68,9 +68,9 @@ def derive_grid(runner: TrialRunner, params: dict[str, Any], pid: str) -> Path |
     derives its own grid, and the app is cheap: seconds on a CPU. A grid already derived
     from the same physics is kept.
 
-    The app receives only the overrides of the simulation, and those of ``case``,
-    ``launch``, ``paths.`` and ``precision``. The grid has
-    nothing to do with the task, the model or the io of the run it is for.
+    The app receives only the overrides of the simulation, and ``sim=``, ``launch``,
+    ``paths.`` and ``precision``. The grid has nothing to do with the task, the model
+    or the io of the run it is for.
 
     Args:
         runner: The launcher of the stage. It gives the run directory and the overrides.

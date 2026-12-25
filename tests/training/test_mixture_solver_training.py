@@ -35,7 +35,7 @@ def _trainer(
         case,
         "model=learned_closure_mlp_g",
         # An untrained ``exponential`` closure starts at 1 and diverges in a rollout.
-        "model.equilibrium_closure.G.renormalization=energy_softmax",
+        "model.equilibrium_closure.G.renormalization.form=softmax",
         *overrides,
         task="train_solver",
         mixed_with=list(mixed_with),

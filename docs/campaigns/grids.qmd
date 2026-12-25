@@ -178,8 +178,8 @@ axis) therefore changes the grid. Planning runs `optimize_grid` for each such po
 own `<run_root>/<name>/<point id>/preprocessing/`. It launches the point with
 `paths.preprocessing_dir` set to that directory (recorded as `preprocessing_dir` in `manifest.json`). So
 no point overwrites another's grid or the case's shared file under `simulations/`. The app
-gets only the overrides that reach the case and the launch (`case…`, `collision@case…`,
-`launch…`), and not the task, the model or the io. It is cheap (seconds on a CPU), so it runs on
+gets only the overrides of the simulation (`sim=` and its keys) and of `launch`, `paths` and
+`precision`, and not the task, the model or the io. It is cheap (seconds on a CPU), so it runs on
 the machine that plans, also for a Slurm launch. Planning keeps a grid already derived from the same
 physics. It derives a grid again when the physics differ. `--dry-run` derives too,
 because the planner cannot compose the points without their grids.

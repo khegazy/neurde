@@ -177,12 +177,12 @@ def test_a_value_typed_for_an_eval_goes_on_top_of_the_recorded_model(
         "neural_equilibria",
         "eval",
         f"weights.solver={trained_run}",
-        "model.equilibrium_closure.G.renormalization=energy_softmax",
+        "model.equilibrium_closure.G.renormalization.form=softmax",
     )
 
     assert run.model is not None
     closure = present(run.model.equilibrium_closure)["G"]
-    assert narrow(closure, LearnedClosure).renormalization == "energy_softmax"
+    assert narrow(closure, LearnedClosure).renormalization.form == "softmax"
 
 
 def test_an_eval_of_weights_with_no_record_has_to_name_its_model(

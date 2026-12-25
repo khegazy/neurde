@@ -132,20 +132,20 @@ CYLINDER = (
     SMALL[1],
 )
 SKIPPING_SOLIDS = {
-    "piecewise": ("collision@case.collision=entropic/numeric/piecewise",),
+    "piecewise": ("collision=entropic/numeric/piecewise",),
     "entropy_limiter": (
-        "collision@case.collision=entropic/numeric/entropy_limiter",
+        "collision=entropic/numeric/entropy_limiter",
         "collision.mode=trim",
     ),
-    "mrt": ("collision@case.collision=mrt/mrt",),
-    "kbc": ("collision@case.collision=kbc/numeric/closed_form",),
+    "mrt": ("collision=mrt/mrt",),
+    "kbc": ("collision=kbc/numeric/closed_form",),
     "kbc_mlp": (
         "model=kbc_mlp",
-        "collision@case.collision=kbc/numeric/closed_form",
+        "collision=kbc/numeric/closed_form",
     ),
     "entropic_mlp": (
         "model=entropic_mlp",
-        "collision@case.collision=entropic/numeric/piecewise",
+        "collision=entropic/numeric/piecewise",
     ),
 }
 
@@ -162,6 +162,8 @@ def test_a_collision_with_solid_cells_has_no_shape_that_depends_on_data(
     # ``eval`` runs the collision of a named model. ``simulate`` runs the case's.
     run = run_for((case, *collision, *rest), 4, task="eval")
     assert run.deploy == any(override.startswith("model=") for override in collision)
+    # ``eval`` files a run under the dataset it read, and this one changes its physics.
+    run.simulation.simulation_subdir = None
 
     with dynamo_graphs(monkeypatch) as graphs:
         simulate(run, compile=True)
