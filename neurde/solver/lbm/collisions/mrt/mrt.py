@@ -86,7 +86,7 @@ class MRT(BaseCollision[MRTCollision]):
     relaxations: ModalRelaxationSet
 
     accepts_filter: ClassVar[bool] = True
-    gathers_acting: ClassVar[bool] = False
+    gathers_acting = False
     """The MRT collision accepts a filter, except with ``sigma`` set
     (:meth:`check_filter`): a cell outside the acting cells takes the BGK collide."""
 

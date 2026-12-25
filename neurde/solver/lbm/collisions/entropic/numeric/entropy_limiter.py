@@ -34,7 +34,7 @@ The median mode reads the neighbours. So none of the modes run on a decomposed d
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar, override
+from typing import TYPE_CHECKING, override
 
 import torch
 
@@ -79,7 +79,7 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
             population.
     """
 
-    gathers_acting: ClassVar[bool] = False
+    gathers_acting = False
 
     def __init__(
         self,

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, override
 
+import torch
+
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
 from neurde.config.common.lattice import LatticeConfig
@@ -35,7 +37,9 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
     The learned entropic collision that predicts ``alpha`` of each cell with an MLP.
 
     The network acts on the features of one cell at a time. When the config sets a filter,
-    the network runs only on the acting cells. The other cells take ``alpha = 2``, BGK.
+    the network runs only on the acting cells. With a run mask and no filter, it runs on
+    every cell, so that a compiled step stays one graph. In both cases the cells that do
+    not act take ``alpha = 2``, BGK.
 
     Args:
         config: The configuration of the MLP model.
@@ -81,21 +85,27 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
             device=self.numeric.device,
             input_dim=self.input_feature_channels(),
         )
+        # A filter can leave out most cells. The run mask alone leaves out too few to
+        # pay for a gathered step, which splits the compiled graph.
+        self.gathers_acting = self.filter is not None
 
     @override
     def entropic_scale(self, fields: Fields) -> None:
         """
         Write ``entropic_scale`` from the MLP output of the learned features.
 
-        The front end, the network and the chart run on the acting cells only; the
-        others take ``alpha = 2``, BGK, without being computed. With no filter that is
-        every cell.
+        With a filter, the front end, the network and the chart run on the acting cells
+        only. With no filter, they run on every cell, on zero features outside the
+        acting cells, so that a solid cell cannot make the gradients non-finite. In both
+        cases the cells that do not act take ``alpha = 2``, BGK.
 
         Args:
             fields: The run's fields. The method also adds the FLOPs of the network.
         """
         features = self.build_features(fields)
         cells = self.acting_cells(fields)
+        if cells is not None and not self.gathers_acting:
+            features = torch.where(cells, features, 0.0)
         scale = self.per_cell_scale(
             self.mlp_model,
             self.gather_acting(features, cells),

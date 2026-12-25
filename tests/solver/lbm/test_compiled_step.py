@@ -23,9 +23,11 @@ CASES = {
 }
 
 
-def run_for(case: tuple[str, ...], steps: int):
+def run_for(case: tuple[str, ...], steps: int, *, task: str = "simulate"):
     return compose_case(
-        case[0], [*case[1:], f"case.discretization.temporal.grid={steps}"]
+        case[0],
+        [*case[1:], f"case.discretization.temporal.grid={steps}"],
+        task=task,
     )
 
 
@@ -113,6 +115,10 @@ SKIPPING_SOLIDS = {
         "model=kbc_mlp",
         "collision@case.collision=kbc/numeric/closed_form",
     ),
+    "entropic_mlp": (
+        "model=entropic_mlp",
+        "collision@case.collision=entropic/numeric/piecewise",
+    ),
 }
 
 
@@ -125,7 +131,11 @@ def test_a_collision_with_solid_cells_has_no_shape_that_depends_on_data(
     """The number of fluid cells is known at run time, so selecting them by it would
     split the compiled step."""
     case, *rest = CYLINDER
+    # ``eval`` runs the collision of a named model. ``simulate`` runs the case's.
+    run = run_for((case, *collision, *rest), 4, task="eval")
+    assert run.deploy == any(override.startswith("model=") for override in collision)
+
     with dynamo_graphs(monkeypatch) as graphs:
-        simulate(run_for((case, *collision, *rest), 4), compile=True)
+        simulate(run, compile=True)
 
     assert [reason for reason in graphs.breaks if "Dynamic shape" in reason] == []

@@ -97,11 +97,12 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     it reads the neighbours of a cell, sets it back to ``False`` on its own class. A
     class that covers both cases refuses by config in :meth:`check_filter`.
     """
-    gathers_acting: ClassVar[bool] = True
+    gathers_acting: bool = True
     """
     Whether the class computes the acting cells alone, gathered from the grid.
 
-    A class whose work per cell is cheap sets it to ``False``. It then computes every
+    A class whose work per cell is cheap sets it to ``False``. A class whose work is
+    worth skipping only under a filter sets it on the instance. It then computes every
     cell and keeps the values of the acting cells, which gives the same result. The
     number of acting cells is known only at run time, so a gathered step is not traced
     into one compiled graph.

@@ -10,7 +10,7 @@ registers as ``piecewise``. It is one model per file, like its numeric siblings,
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar, override
+from typing import TYPE_CHECKING, override
 
 import torch
 
@@ -53,7 +53,7 @@ class Piecewise(EntropicBGK[EntropicPiecewiseCollision]):
         lattices: The velocity sets of the populations, by label.
     """
 
-    gathers_acting: ClassVar[bool] = False
+    gathers_acting = False
 
     def __init__(
         self,
