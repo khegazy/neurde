@@ -505,3 +505,24 @@ def test_newton_with_statistics_on_steps_when_its_filter_selects_no_cell() -> No
     collision(carrier, dist_label="F", is_normalized=True)
 
     assert torch.isfinite(carrier.dists["F_collided"]).all()
+
+
+def test_a_solid_cell_at_equilibrium_gives_no_nan_gradient_to_the_smooth_limiter() -> (
+    None
+):
+    model = solver_collision(
+        "entropic/numeric/entropy_limiter",
+        "case.collision.mode=smooth",
+        "case.collision.exponent=0.5",
+    )
+    fields = skipping_carrier()
+    fluid = torch.ones((4, 4), dtype=torch.bool)
+    fluid[1:3, 1:3] = False
+    fields.obstacles["fluid_mask"] = fluid
+    F = torch.where(fluid, fields.dists["F"], fields.dists["Feq"]).requires_grad_(True)
+    fields.dists["F"] = F
+
+    model(fields, dist_label="F", is_normalized=True)
+    fields.dists["F_collided"][..., fluid].sum().backward()
+
+    assert torch.isfinite(present(F.grad)).all()

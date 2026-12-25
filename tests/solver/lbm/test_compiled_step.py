@@ -23,9 +23,11 @@ CASES = {
 }
 
 
-def run_for(case: tuple[str, ...], steps: int):
+def run_for(case: tuple[str, ...], steps: int, *, task: str = "simulate"):
     return compose_case(
-        case[0], [*case[1:], f"case.discretization.temporal.grid={steps}"]
+        case[0],
+        [*case[1:], f"case.discretization.temporal.grid={steps}"],
+        task=task,
     )
 
 
@@ -89,3 +91,51 @@ def test_a_compiled_step_is_traced_once(
         simulate(run_for(case, 8), compile=True)
 
     assert len(graphs.sizes) == len(set(graphs.sizes))
+
+
+# A cylinder, whose solid cells a collision skips. It has no sound source, which only
+# some collisions take.
+CYLINDER = (
+    "flow_around_objects/cylinder_acoustic",
+    "~case.physics.forcing_term",
+    "case.discretization.spatial.grid=[120,80]",
+    "case.obstacles.0.center.cell=[40,40]",
+    "case.obstacles.0.radius=8",
+    SMALL[1],
+)
+SKIPPING_SOLIDS = {
+    "piecewise": ("collision@case.collision=entropic/numeric/piecewise",),
+    "entropy_limiter": (
+        "collision@case.collision=entropic/numeric/entropy_limiter",
+        "case.collision.mode=trim",
+    ),
+    "mrt": ("collision@case.collision=mrt/mrt",),
+    "kbc": ("collision@case.collision=kbc/numeric/closed_form",),
+    "kbc_mlp": (
+        "model=kbc_mlp",
+        "collision@case.collision=kbc/numeric/closed_form",
+    ),
+    "entropic_mlp": (
+        "model=entropic_mlp",
+        "collision@case.collision=entropic/numeric/piecewise",
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "collision", SKIPPING_SOLIDS.values(), ids=SKIPPING_SOLIDS.keys()
+)
+def test_a_collision_with_solid_cells_has_no_shape_that_depends_on_data(
+    collision: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The number of fluid cells is known at run time, so selecting them by it would
+    split the compiled step."""
+    case, *rest = CYLINDER
+    # ``eval`` runs the collision of a named model. ``simulate`` runs the case's.
+    run = run_for((case, *collision, *rest), 4, task="eval")
+    assert run.deploy == any(override.startswith("model=") for override in collision)
+
+    with dynamo_graphs(monkeypatch) as graphs:
+        simulate(run, compile=True)
+
+    assert [reason for reason in graphs.breaks if "Dynamic shape" in reason] == []

@@ -182,6 +182,7 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
     relaxes: Relaxes = "mass"
 
     accepts_filter: ClassVar[bool] = True
+    gathers_acting = False
     """
     The KBC collision accepts a filter: a cell outside the acting cells takes the
     closed-form ``gamma`` with the contraction bound (:meth:`bounded_gamma`).

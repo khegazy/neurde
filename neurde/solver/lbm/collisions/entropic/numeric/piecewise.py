@@ -53,6 +53,8 @@ class Piecewise(EntropicBGK[EntropicPiecewiseCollision]):
         lattices: The velocity sets of the populations, by label.
     """
 
+    gathers_acting = False
+
     def __init__(
         self,
         config: EntropicPiecewiseCollision,
@@ -137,8 +139,8 @@ class Piecewise(EntropicBGK[EntropicPiecewiseCollision]):
         """
         Write ``entropic_scale`` and ``stability_eps`` from the tolerance bands.
 
-        With a filter or a run mask the method measures the acting cells only
-        (:meth:`acting_cells`). The others take ``alpha = 2`` and a ``stability_eps`` of 0,
+        With a filter or a run mask the method keeps the measure of the acting cells only
+        (:meth:`acting_cells`). It computes every cell (:attr:`gathers_acting`). The others take ``alpha = 2`` and a ``stability_eps`` of 0,
         no departure measured, so :meth:`step_diagnostics` counts them in the lowest band.
 
         Args:

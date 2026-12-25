@@ -123,7 +123,11 @@ is built, and it computes every cell, solid ones included.
 
 Newton's cells with a negative population, where the entropy is not defined, still take `alpha = 2 tau` and relax to
 `Feq`, inside or outside a filter. A filter is compared in the solver's units: the carrier is normalized before the
-collision measures, so the `cutoff` of a variable with a dimension is in lattice units. Skipping cells has a cost. The
+collision measures, so the `cutoff` of a variable with a dimension is in lattice units.
+
+The `MRT`, `KBC`, `piecewise` and `entropy_limiter` collisions compute every cell and keep the values of the acting
+ones, so a filter saves them no work. The `mlp` collision does the same when only the run mask selects, and it
+gathers the acting cells when its config has a filter. Gathering has a cost. The
 selection of the acting cells is a graph break of a compiled step unless `torch._dynamo.config` sets
 `capture_dynamic_output_shape_ops` and `capture_scalar_outputs`, and it adds a device sync. On a CPU, a filtered Newton
 step with a tenth of its cells acting was measured 9% slower than an unfiltered one, because its near-equilibrium cells

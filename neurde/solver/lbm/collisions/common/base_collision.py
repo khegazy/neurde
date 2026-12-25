@@ -97,6 +97,16 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     it reads the neighbours of a cell, sets it back to ``False`` on its own class. A
     class that covers both cases refuses by config in :meth:`check_filter`.
     """
+    gathers_acting: bool = True
+    """
+    Whether the class computes the acting cells alone, gathered from the grid.
+
+    A class whose work per cell is cheap sets it to ``False``. A class whose work is
+    worth skipping only under a filter sets it on the instance. It then computes every
+    cell and keeps the values of the acting cells, which gives the same result. The
+    number of acting cells is known only at run time, so a gathered step is not traced
+    into one compiled graph.
+    """
     config: ConfigT
     filter: BaseFilter[Any] | None
     """The filter of the config, which selects the cells the collision computes."""
@@ -456,10 +466,12 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             cells: The acting cells, shape ``(batch, 1, *grid)``, or ``None``.
 
         Returns:
-            The gathered tensor. *field* itself when the class accepts no filter or
-            *cells* is ``None``.
+            The gathered tensor. *field* itself when the class accepts no filter, does
+            not gather (:attr:`gathers_acting`) or *cells* is ``None``.
         """
-        if not self.accepts_filter or cells is None or field.dim() == 0:
+        if not (self.accepts_filter and self.gathers_acting) or cells is None:
+            return field
+        if field.dim() == 0:
             return field
         batch, spatial = cells.shape[0], cells.shape[2:]
         padded = field.reshape(*field.shape, *[1] * (2 + len(spatial) - field.dim()))
@@ -492,14 +504,16 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         """
         if not self.accepts_filter or cells is None:
             return values
+        if isinstance(outside, torch.Tensor):
+            outside = outside.to(dtype=values.dtype, device=values.device)
+        if not self.gathers_acting:
+            return torch.where(cells, values, outside)
         batch, spatial = cells.shape[0], cells.shape[2:]
         channels = values.shape[1]
         rows = values.reshape(channels, -1).T
         inside = values.new_zeros((batch, *spatial, channels)).index_put(
             (cells[:, 0],), rows
         )
-        if isinstance(outside, torch.Tensor):
-            outside = outside.to(dtype=values.dtype, device=values.device)
         return torch.where(cells, inside.movedim(-1, 1), outside)
 
     def input_feature_channels(self) -> int:
