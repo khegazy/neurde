@@ -20,7 +20,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
-from omegaconf import DictConfig, OmegaConf, open_dict
+from omegaconf import DictConfig, ListConfig, OmegaConf, open_dict
 
 from neurde.config.simulation_models import SIMULATION_KEYS
 from neurde.config.task_models import DATA_TASKS, TRAIN_TASKS
@@ -124,6 +124,39 @@ def _forget_derived_lengths(recorded: DictConfig, typed: dict[Any, Any]) -> None
                 recorded.discretization[axis].pop("length", None)
 
 
+def _apply_to_lists(recorded: DictConfig, typed: dict[Any, Any]) -> None:
+    """
+    Apply what the run typed where the record holds a list and ``typed`` a mapping.
+
+    ``OmegaConf.merge`` refuses that pair. With no case file, Hydra composes
+    ``obstacles.0.radius=8`` as ``{0: {radius: 8}}``, which changes one item of the
+    list. A record also states a position as ``[x, y]``, and a typed
+    ``center.cell=[i, j]`` takes the place of the whole list.
+
+    Args:
+        recorded: The recorded block, which the function updates in place.
+        typed: What the run typed under the same key. The function removes what it
+            applied, so that the merge sees only the rest.
+    """
+    for key, value in list(typed.items()):
+        if not isinstance(value, dict) or key not in recorded:
+            continue
+        node = recorded._get_node(key)
+        if isinstance(node, DictConfig):
+            _apply_to_lists(node, value)
+        elif isinstance(node, ListConfig):
+            if not all(str(index).isdigit() for index in value):
+                del recorded[key]
+                continue
+            for index, change in value.items():
+                item = node._get_node(int(index))
+                if isinstance(item, DictConfig) and isinstance(change, dict):
+                    _apply_to_lists(item, change)
+                    change = OmegaConf.merge(item, change)
+                node[int(index)] = change
+            del typed[key]
+
+
 def apply_recorded_case(cfg: DictConfig) -> None:
     """
     Take the simulation of a run from the record of its first dataset.
@@ -191,6 +224,7 @@ def apply_recorded_case(cfg: DictConfig) -> None:
                         replaced.add(name)
         for name in replaced & set(recorded.keys()):
             del recorded[name]
+        _apply_to_lists(recorded, typed)
         case = OmegaConf.merge(recorded, typed)
         assert isinstance(case, DictConfig)
         for path in (change[1:] for change in changes if change.startswith("-")):

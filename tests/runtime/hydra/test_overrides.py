@@ -114,3 +114,35 @@ def test_an_override_composes_the_same_when_typed_with_its_prefix(
     assert OmegaConf.to_container(typed, resolve=True) == OmegaConf.to_container(
         prefixed, resolve=True
     )
+
+
+@pytest.mark.parametrize(
+    ("override", "key", "value"),
+    [
+        pytest.param("obstacles.0.radius=3", "radius", 3, id="one value of an item"),
+        pytest.param(
+            "obstacles.0.center.cell=[12,8]",
+            "center",
+            [12.5, 8.5],
+            id="a mapping over a recorded position",
+        ),
+    ],
+)
+def test_a_value_typed_for_one_item_of_a_recorded_list_changes_only_it(
+    override: str, key: str, value: object
+) -> None:
+    """A run that reads data takes its simulation from the record, where the obstacles
+    are a list."""
+    base = [
+        *training_data("flow_around_objects/cylinder_acoustic"),
+        "task=eval",
+        "launch=local",
+    ]
+    recorded = OmegaConf.to_container(compose_cfg(base).obstacles, resolve=True)
+
+    typed = compose_cfg([*base, override]).obstacles
+
+    assert isinstance(recorded, list)
+    assert recorded[0][key] != value
+    recorded[0][key] = value
+    assert OmegaConf.to_container(typed, resolve=True) == recorded
