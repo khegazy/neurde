@@ -53,8 +53,7 @@ $$ {#eq-closure-logit}
 
 In @eq-closure-logit, $p$ is the last width of both branches, `coeff_layers[-1]` and
 `basis_layers[-1]`. The output map `renormalization` turns the raw output $z_q$ into the
-population. For `exponential` the population is $\exp(z_q)$. For `weighted_exponential` it is
-$w_q \exp(z_q)$, with the lattice weights $w_q$.
+population. For `renormalization.form: exponential` the population is $\exp(z_q)$.
 
 Both branches are dense networks with one activation after each layer except the last. A
 branch with widths $(n_0, n_1, \dots, n_L)$ has $\sum_{l=1}^{L} (n_{l-1} + 1)\, n_l$
@@ -85,7 +84,9 @@ has this form. The network replaces the iterative solve with one forward pass.
 ### What the form assumes
 
 - The target is a function of the observables of one cell. The network reads no neighbour, and
-  every cell uses the same weights.
+  every cell uses the same weights. The equilibrium is therefore cell-local: a boundary or a
+  fixed region asks it for its own cells and does not evaluate the grid. A method that reads
+  neighbours, as `cnn_lambda` and `vit_lambda` do, is evaluated on the grid.
 - The basis branch runs once for each call, on the $Q$ lattice velocities. The cost for
   each cell is the cost of the coefficient branch.
 - The basis branch reads the lattice velocities of the run, with the shift added. The

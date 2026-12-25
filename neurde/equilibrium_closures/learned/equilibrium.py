@@ -32,6 +32,7 @@ from neurde.equilibrium_closures.registry import register_equilibrium
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import learned_closure_forward_flops
 from neurde.simulation.flops import add_simulation_flops
+from neurde.simulation.statistics import RenormalizationStats
 from neurde.solver.base.learned import LearnedComponent
 from neurde.utils.ml.layers import resolve_method_config_layer_widths
 from neurde.utils.newton.warm_start import BULK
@@ -39,12 +40,13 @@ from neurde.utils.newton.warm_start import BULK
 from .method import EquilibriumMethod
 from .registry import get_equilibrium_method
 from .renormalization import get_equilibrium_renormalization
-from .vector_renormalization import get_vector_equilibrium_renormalization
 
 if TYPE_CHECKING:
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
+    from neurde.physics_schemes.base.physics import BasePhysics
+    from neurde.simulation.metrics import PendingSample
     from neurde.utils.newton.warm_start import LambdaWarmStart
 
 
@@ -55,9 +57,13 @@ class LearnedEquilibrium(LearnedComponent, BaseEquilibrium[LearnedClosure]):
 
     The method is an ``EquilibriumMethod`` and the renormalization is an
     ``EquilibriumRenormalization``. The ``type`` of the method block and the
-    renormalization name of the config select them. The ``vector_2`` output layout
-    selects the vector renormalization. An unknown method or renormalization name
-    raises ``ValueError``.
+    ``renormalization.form`` of the config select them. The ``vector_2`` output layout
+    takes a form that states ``vector_layout``, with no correction. An unknown method or
+    form raises ``ValueError``.
+
+    The equilibrium is cell-local when the method is and the input features are pointwise
+    (``cell_local`` of the method, ``pointwise`` of the input spec). A fixed region then
+    asks it for its own cells and not for the grid.
 
     Args:
         population_label: Label of the population that the equilibrium belongs to.
@@ -70,10 +76,12 @@ class LearnedEquilibrium(LearnedComponent, BaseEquilibrium[LearnedClosure]):
         equilibrium_key: Key in ``fields.dists`` that ``equilibrium`` writes. ``None``
             selects ``{label}eq``.
         site: Where the equilibrium keeps its checkpoints. The default keeps none.
+        physics: The physics that states the moment method of the population. A form or
+            a correction that needs a moment refuses ``None``.
 
     Attributes:
         supports_autocast: True. The network body runs in an autocast region.
-        renormalization_name: Registered name of the renormalization.
+        renormalization_name: The name of the renormalization form.
         output_layout: The output layout of the method, from the config.
         method: The method, or the ``torch.compile`` wrapper that replaces it. The type
             checker sees a function and the run sees a module.
@@ -98,6 +106,7 @@ class LearnedEquilibrium(LearnedComponent, BaseEquilibrium[LearnedClosure]):
         context: NeurdeContext,
         equilibrium_key: str | None = None,
         site: CheckpointSite = NO_CHECKPOINTS,
+        physics: BasePhysics[Any] | None = None,
     ) -> None:
         super().__init__(
             population_label=population_label,
@@ -117,7 +126,8 @@ class LearnedEquilibrium(LearnedComponent, BaseEquilibrium[LearnedClosure]):
                 self.model_config, lattice_config, name=population_label
             ),
         )
-        self.renormalization_name = self.model_config.renormalization
+        renormalization = self.model_config.renormalization
+        self.renormalization_name = renormalization.form
         self.output_layout = self.model_config.output_layout
 
         method_cls = get_equilibrium_method(self.model_config.method.type)
@@ -134,25 +144,29 @@ class LearnedEquilibrium(LearnedComponent, BaseEquilibrium[LearnedClosure]):
         )
         method.initialize_for_renormalization(self.renormalization_name)
         self.method = method
+        self.cell_local = method.cell_local and self.input_spec.pointwise
 
-        if self.output_layout == "vector_2":
-            self.renormalization = get_vector_equilibrium_renormalization(
-                self.renormalization_name
-            )(
-                lattice=self.lattice,
-                physics_parameters=self.physics_parameters,
-                label=self.label,
+        form = get_equilibrium_renormalization(self.renormalization_name)
+        if self.output_layout == "vector_2" and (
+            not form.vector_layout or renormalization.correct
+        ):
+            raise ValueError(
+                "the vector_2 output layout takes a renormalization form with "
+                f"vector_layout and no correction, not {self.renormalization_name!r} "
+                f"with correct={list(renormalization.correct)}"
             )
-        else:
-            self.renormalization = get_equilibrium_renormalization(
-                self.renormalization_name
-            )(
-                lattice=self.lattice,
-                physics_parameters=self.physics_parameters,
-                numeric=self.numeric,
-                label=self.label,
-                mass_observable=self.context.physics_cls.populations.mass_observable,
-            )
+        moment = None
+        if physics is not None and self.label in physics.populations.labels:
+            name = physics.populations.named(self.label).moment
+            moment = None if name is None else getattr(physics, name)
+        self.renormalization = form(
+            lattice=self.lattice,
+            physics_parameters=self.physics_parameters,
+            numeric=self.numeric,
+            label=self.label,
+            moment=moment,
+            correct=renormalization.correct,
+        )
         self.precision = PrecisionPolicy(physics=self.numeric.dtype)
 
     def input_feature_channels(self) -> int:
@@ -218,8 +232,8 @@ class LearnedEquilibrium(LearnedComponent, BaseEquilibrium[LearnedClosure]):
         The method builds the features and runs the network inside the autocast region,
         with the features cast to the network dtype. It then casts the raw output to the
         dtype of the physics and renormalizes outside the autocast region, because the
-        renormalization is physics. It writes the populations to ``equilibrium_key`` and
-        each extra output to its own key. It adds the FLOP count of the network.
+        renormalization is physics. It writes the populations to ``equilibrium_key``. It
+        adds the FLOP count of the network.
 
         Args:
             fields: The carrier. The method reads its observables and writes its
@@ -249,10 +263,7 @@ class LearnedEquilibrium(LearnedComponent, BaseEquilibrium[LearnedClosure]):
 
         # The renormalization is physics: never inside the autocast region.
         raw_phys = raw_output.to(dtype=self.numeric.dtype)
-        eq, extra_outputs = self.renormalization(raw_phys, observables)
-        fields.dists[self.equilibrium_key] = eq
-        for key, value in extra_outputs.items():
-            fields.dists[key] = value
+        fields.dists[self.equilibrium_key] = self.renormalization(raw_phys, observables)
         spatial_shape = tuple(features.shape[2:])
         batch_size = features.shape[0]
         n_points = batch_size * math.prod(spatial_shape)
@@ -265,3 +276,26 @@ class LearnedEquilibrium(LearnedComponent, BaseEquilibrium[LearnedClosure]):
             spatial_dim=self.context.grid.D,
         )
         add_simulation_flops(self, f"equilibrium/{self.label}/learned_closure", flops)
+
+    @override
+    def step_diagnostics(self, fields: Fields) -> PendingSample | None:
+        """
+        Return how negative a corrected equilibrium is, over all its values.
+
+        Args:
+            fields: The carrier, after the step.
+
+        Returns:
+            The pending sample, or ``None`` for a config that corrects no moment.
+        """
+        if not self.model_config.renormalization.correct:
+            return None
+        populations = fields.dists[self.equilibrium_key].to(torch.float64)
+        return RenormalizationStats.pending(
+            torch.stack(
+                [
+                    (populations < 0).to(torch.float64).mean(),
+                    (-populations).clamp_min(0.0).max(),
+                ]
+            )
+        )

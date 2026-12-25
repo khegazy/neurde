@@ -23,6 +23,7 @@ from neurde.config.components.learned_closure import (
     CNNLambdaMethodConfig,
     LearnedClosure,
     MLPMethodConfig,
+    RenormalizationConfig,
     ViTLambdaMethodConfig,
 )
 from neurde.simulation.flop_formulas.ops import (
@@ -389,7 +390,7 @@ def vit_lambda_learned_closure_forward_flop_breakdown(
 
 
 def renormalization_forward_flops(
-    name: str,
+    renormalization: RenormalizationConfig,
     *,
     n_spatial_points: int,
     lattice_q: int,
@@ -398,12 +399,12 @@ def renormalization_forward_flops(
     """
     Count the forward FLOPs of ``EquilibriumRenormalization`` on one batch.
 
-    The count covers the elementwise operations at ``n_spatial_points`` sites with
-    ``lattice_q`` directions. The einsum-heavy steps use the same MAC = 2 convention as
-    the rest of the package.
+    The count is that of the form plus that of the correction, at ``n_spatial_points``
+    sites with ``lattice_q`` directions. It leaves out the moment method. The
+    einsum-heavy steps use the same MAC = 2 convention as the rest of the package.
 
     Args:
-        name: The renormalization name. ``identity`` and the empty name cost nothing.
+        renormalization: The form and the corrected orders.
         n_spatial_points: The number of spatial sites in the batch.
         lattice_q: The number of lattice velocities.
         spatial_dim: The number of spatial dimensions.
@@ -412,38 +413,20 @@ def renormalization_forward_flops(
         The FLOPs.
 
     Raises:
-        ValueError: If the renormalization has no analytical FLOP estimate.
+        ValueError: If the form has no analytical FLOP estimate.
     """
-    n = n_spatial_points
-    q = lattice_q
-    d = spatial_dim
-    if name in ("identity", "", None):
-        return 0
-    if name == "exponential":
-        return n * q
-    if name == "weighted_exponential":
-        return 3 * n * q
-    if name == "density_exponential":
-        return 2 * n * q
-    if name == "density_weighted_exponential":
-        return 4 * n * q
-    if name == "energy_softmax":
-        return 8 * n * q + 4 * n * d
-    if name == "energy_softmax_flux_correction":
-        m = 1 + d
-        return 8 * n * q + 4 * n * d + 2 * n * q + 4 * m * n * q + 4 * n * d
-    if name == "softmax_mass":
-        return 6 * n * q
-    if name == "linear_mass_correction":
-        return 5 * n * q
-    if name == "conservative_projection":
-        m = 1 + d
-        return 2 * n * q + 4 * m * n * q
-    if name == "softmax_momentum_correction":
-        return 6 * n * q + 4 * n * q * d
-    raise ValueError(
-        f"Unsupported equilibrium renormalization {name!r} for analytical FLOP estimates."
+    values = n_spatial_points * lattice_q
+    per_value = {"identity": 0, "exponential": 1, "softmax": 6}
+    if renormalization.form not in per_value:
+        raise ValueError(
+            f"Unsupported equilibrium renormalization form {renormalization.form!r} "
+            "for analytical FLOP estimates."
+        )
+    # One row for each distinct component of each corrected order.
+    rows = sum(
+        math.comb(spatial_dim + order - 1, order) for order in renormalization.correct
     )
+    return (per_value[renormalization.form] + 4 * rows) * values
 
 
 def learned_closure_forward_flops(
@@ -515,7 +498,7 @@ def learned_closure_forward_flops(
         spatial_dim=spatial_dim,
     )
     if r_flops:
-        extra[f"renormalization_{learned_closure_cfg.renormalization}"] = r_flops
+        extra[f"renormalization_{learned_closure_cfg.renormalization.form}"] = r_flops
         flops += r_flops
     return flops, suffix, extra
 

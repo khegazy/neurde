@@ -38,6 +38,7 @@ from neurde.config.components.learned_closure import (
     MhdGSharedCoeffVecHeadMethodConfig,
     MhdGTraceless2x2MethodConfig,
     MLPMethodConfig,
+    RenormalizationConfig,
     ViTLambdaMethodConfig,
 )
 from neurde.equilibrium_closures.base_equilibrium import BaseEquilibrium
@@ -50,11 +51,6 @@ from neurde.equilibrium_closures.learned.renormalization import (
     RENORMALIZATION_REGISTRY,
     EquilibriumRenormalization,
     register_equilibrium_renormalization,
-)
-from neurde.equilibrium_closures.learned.vector_renormalization import (
-    VECTOR_RENORMALIZATION_REGISTRY,
-    VectorEquilibriumRenormalization,
-    register_vector_equilibrium_renormalization,
 )
 from neurde.equilibrium_closures.registry import (
     EQUILIBRIUM_REGISTRY,
@@ -91,11 +87,9 @@ __all__ = [
     "MhdGTraceless2x2MethodConfig",
     "PolynomialClosure",
     "RENORMALIZATION_REGISTRY",
-    "VECTOR_RENORMALIZATION_REGISTRY",
-    "VectorEquilibriumRenormalization",
+    "RenormalizationConfig",
     "ViTLambdaMethodConfig",
     "register_equilibrium",
     "register_equilibrium_method",
     "register_equilibrium_renormalization",
-    "register_vector_equilibrium_renormalization",
 ]

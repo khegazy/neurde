@@ -57,7 +57,7 @@ class LBMShallowWater(
     """
 
     populations: ClassVar[LBMPopulationModel] = LBMPopulationModel(
-        (LBMPopulation("F"),),
+        (LBMPopulation("F", moment="height_moment"),),
         (Moment("height", Term("F", 0)), Moment("momentum_density", Term("F", 1))),
         mass_label="F",
     )

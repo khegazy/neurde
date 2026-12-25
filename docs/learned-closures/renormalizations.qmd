@@ -28,7 +28,7 @@ the data. The one exception is `zscore`, which reads the training split and is t
 
 | Network | Map | Config key | Reads data? |
 | ------- | --- | ---------- | ----------- |
-| Closure | Output form: raw output to populations | `renormalization` | no |
+| Closure | Output form and correction: raw output to populations | `renormalization` | no |
 | Closure | Input map: observables to features | `method.input_transform` | no |
 | Closure and step | Loss: error to a scalar | `task.train.loss` | no |
 | Step | Representation: state to network channels, and back | `representation` | `zscore` only |
@@ -51,47 +51,57 @@ the population $f_q$. Let $\rho$ be the density, $\mathbf{u}$ the velocity and $
 temperature. Let $E = C_v T + |\mathbf{u}|^2/2$ be the specific energy, with $C_v = R/(\gamma - 1)$.
 Let $w_q(T)$ be the lattice weights at the temperature $T$. They sum to 1.
 
-| `renormalization` | $f_q$ | Positive | Sum of $f_q$ | Value at $z = 0$ |
-| ----------------- | ----- | -------- | ------------ | ---------------- |
+The `renormalization` block has a form and a list of corrected orders.
+
+```yaml
+renormalization:
+  form: softmax # identity, exponential or softmax
+  correct: [1] # moment orders, empty by default
+```
+
+The moment of order $n$ is $\mathbf{m}_n = \sum_q f_q\, \mathbf{c}_q^{\otimes n}$. The
+block names no population. The physics scheme states the moments of each population at
+equilibrium (@tbl-moments), in a method such as `total_energy_moment`.
+
+| Population | $m_0$ | $\mathbf{m}_1$ |
+| ---------- | ----- | -------------- |
+| mass population, as $F$ | $\rho$, or the height of a shallow layer | $m_0 \mathbf{u}$ |
+| energy population $G$ of a compressible gas | $2\rho E$ | $2(\rho E + p)\mathbf{u}$, with $p = \rho R T$ |
+
+: The moments of the populations. {#tbl-moments}
+
+| `form` | $f_q$ | Positive | Sum of $f_q$ | Value at $z = 0$ |
+| ------ | ----- | -------- | ------------ | ---------------- |
+| `identity` | $z_q$ | no | free | $0$ |
 | `exponential` | $e^{z_q}$ | yes | free | $1$ |
-| `weighted_exponential` | $w_q\, e^{z_q}$ | yes | free | $w_q$ |
-| `density_exponential` | $\rho\, e^{z_q}$ | yes | free, proportional to $\rho$ | $\rho$ |
-| `density_weighted_exponential` | $\rho\, w_q\, e^{z_q}$ | yes | free, proportional to $\rho$ | $\rho\, w_q$ |
-| `energy_softmax` | $2\rho E \;\dfrac{w_q\, e^{z_q}}{\sum_p w_p\, e^{z_p}}$ | yes | $2\rho E$ | $2\rho E\, w_q$ |
+| `softmax` | $m_0 \;\dfrac{w_q\, e^{z_q}}{\sum_p w_p\, e^{z_p}}$ | yes | $m_0$ | $m_0\, w_q$ |
 
-: The output forms of the study. {#tbl-output-forms}
+: The output forms. {#tbl-output-forms}
 
-`energy_softmax` is for the energy population $G$, whose sum is $2\rho E$. The softmax runs over
-the lattice directions, and the code holds $w_q$ above the floor of the precision. The other
-forms of the registry follow.
+The softmax runs over the lattice directions, and the code holds $w_q$ above the floor of the
+precision. `softmax` on a population with no moment method is refused.
 
-| `renormalization` | $f_q$ | What it conserves |
-| ----------------- | ----- | ----------------- |
-| `identity` | $z_q$ | nothing |
-| `softmax_mass` | $\rho \cdot \mathrm{softmax}_q(z_q + \log w_q)$ | the mass $\rho$ |
-| `linear_mass_correction` | $w_q\,(\rho + z_q - \sum_p w_p z_p)$ | the mass $\rho$, with no sign constraint |
-| `conservative_projection` | $\hat f_q + [M^\top (M M^\top)^{-1}(m - M \hat f)]_q$ | the mass and the momentum, with no sign constraint |
-| `softmax_momentum_correction` | $\rho\, \mathrm{softmax}_q(z_q + \log w_q) + w_q\, \mathbf{c}_q \cdot \Delta\mathbf{p} / T$ | the mass, with no sign constraint. The momentum too when $\sum_q w_q \mathbf{c}_q \mathbf{c}_q = T I$ |
-| `energy_softmax_flux_correction` | $s_q + [M^\top (M M^\top)^{-1}(m_E - M s)]_q$ | the energy $2\rho E$ and its flux $2(\rho E + p)\mathbf{u}$, with no sign constraint |
+`correct` adds to the output $f$ of the form the smallest change, in the Euclidean norm of the
+populations, that gives the listed moments:
 
-: The other output forms. {#tbl-other-output-forms}
+$$
+f + M^\top (M M^\top)^{-1}(m - M f)
+$$ {#eq-moment-correction}
 
-In @tbl-other-output-forms, $\hat f_q = w_q e^{z_q}$ is the candidate of the projection. $M$ is the
-moment map of the lattice, with the rows $1$ and $\mathbf{c}_q$. $m = (\rho, \rho\mathbf{u})$ is the
-target moment. $\Delta\mathbf{p} = \rho\mathbf{u} - \sum_q \mathbf{c}_q f_q$ is the momentum that the softmax
-leaves. `conservative_projection` is the smallest correction in the Euclidean norm of the
-populations.
+In @eq-moment-correction, $M$ has one row for each distinct component of each listed order, and
+$m$ is the target from the physics. $M$ is fixed by the lattice, so the correction needs no
+solve. A lattice that cannot give the rows independently is refused. A correction can make a
+population negative. A rollout of the lattice Boltzmann solver reports the share of negative
+values and the largest magnitude, under `lbm.equilibrium.<label>`.
 
-In `energy_softmax_flux_correction`, $s_q$ is the output of `energy_softmax`. The target moment is
-$m_E = (2\rho E,\; 2(\rho E + p)\mathbf{u})$, with the pressure $p = \rho R T$. The softmax already
-has the sum, so the correction changes the first moment only. The energy equilibrium of the gas
-has that first moment. A closure that does not carry it moves energy between cells at the
-wrong rate. The error matters most in a cell where $\rho E$ is small.
-The correction is the same smallest one in the Euclidean norm as that of
-`conservative_projection`. It is a fixed matrix of the lattice, and it needs no solve.
+For $G$, `softmax` already has the sum, so `correct: [1]` changes the first moment only. A
+closure that does not carry that moment moves energy between cells at the wrong rate. The error
+matters most in a cell where $\rho E$ is small.
 
-The last coefficient layer of the network starts at zero for every form but `identity` and
-`conservative_projection`. At $z = 0$ the output equals the last column of @tbl-output-forms for the forms of that table.
+The last coefficient layer of the network starts at zero for every form but `identity`.
+
+The study below ran more forms than the code now has. Its `energy_softmax` is `softmax` on $G$.
+Its density forms, $\rho\, e^{z_q}$ and $\rho\, w_q\, e^{z_q}$, and $w_q\, e^{z_q}$ are removed.
 
 ### Why these forms
 
@@ -100,17 +110,17 @@ The maximum-entropy equilibrium has three properties. Each form builds in some o
 - **Positivity.** The equilibrium is an exponential, so it is positive. The exponential and the
   softmax return positive populations whatever the network returns.
 - **Homogeneity.** The moment constraints of $G$ are linear in $\rho$ at fixed $\mathbf{u}$ and $T$.
-  The equilibrium is therefore $\rho\, G(1, \mathbf{u}, T)$. The density forms apply the factor
-  $\rho$ exactly, so the network does not learn the dependence on $\rho$.
-- **The energy balance.** The population of $G$ sums to $2\rho E$. `energy_softmax` applies that
+  The equilibrium is therefore $\rho\, G(1, \mathbf{u}, T)$. The density forms of the study apply the
+  factor $\rho$ exactly, so their network does not learn the dependence on $\rho$.
+- **The energy balance.** The population of $G$ sums to $2\rho E$. `softmax` applies that
   sum exactly. The network then learns the shape across the directions and not the scale.
 
-A fourth property reduces the size of the task for `energy_softmax`. The multipliers of $G$ are
+A fourth property reduces the size of the task for `softmax` on $G$. The multipliers of $G$ are
 those of the moment functions $1$ and $\mathbf{c}$, so $\log(G_q/w_q) = \lambda_0 + \boldsymbol{\lambda}\cdot\mathbf{c}_q$. The
 softmax removes $\lambda_0$. The network then needs the $D$ components of $\boldsymbol{\lambda}$ and
 no other, where $D$ is the number of spatial dimensions.
 
-At $z = 0$ the output of `energy_softmax` is $2\rho E\, w_q$. This is the exact $G$ of a gas at rest
+At $z = 0$ the output of `softmax` on $G$ is $2\rho E\, w_q$. This is the exact $G$ of a gas at rest
 on an unshifted lattice. The Sod and cylinder cases use shifted lattices, which break the
 symmetry. On the subsonic tube the output at rest differs from the exact $G$ by 0.064 in median
 relative error.
@@ -120,21 +130,20 @@ relative error.
 - The label is positive. The forms that keep the sign cannot return the negative populations of
   a state with no equilibrium on the lattice. The sampler can keep its states to those that have
   one, with `sampling.support.max_edge_ratio`.
-- `energy_softmax` needs $\gamma$ or $C_v$, from the variables or the physics parameters.
+- `softmax` on $G$ needs $\gamma$ or $C_v$, from the variables or the physics parameters.
 - The weights $w_q(T)$ are positive. On a shifted lattice they can fall below zero at some
   temperatures, so the code holds them above the precision floor.
-- The forms of the density apply to a population that is proportional to $\rho$. A population
-  that does not scale with $\rho$ has no use for them.
+- The density forms of the study apply to a population that is proportional to $\rho$.
 
 ### Hypotheses
 
 | Hypothesis | What refutes it | Status |
 | ---------- | --------------- | ------ |
-| A form that fixes the scale lowers the error against `exponential`. | The error of `energy_softmax` and the density forms is not below that of `exponential`. | Supported. Error on the flow after the training window, 3 problems, 3 seeds: `energy_softmax` is 2.0 to 2.5 times lower than `exponential`. The density forms are between 1 percent higher and 1.6 times lower. |
-| A form that applies the energy balance survives a rollout in the solver. | Runs with `energy_softmax` diverge as often as runs with `exponential`. | Supported at small counts. Trained on draw B3, all 18 runs of `energy_softmax` are stable. 11 of 42 runs of the other forms are stable. The paper arm is stable in 1 of 9 runs. |
-| A form that applies the energy balance extrapolates better in $\gamma$. | The error of `energy_softmax` is not below that of `exponential` outside the trained range. | Supported. At $\gamma = 2$, for a network trained from 1.2 to 1.5, `energy_softmax` is 2.7 times lower on the cylinder and 4.6 times lower on the transonic tube. |
-| `energy_softmax` needs a basis of rank $D$ and no more. | The error does not rise when the basis width falls from 3 to $D$, or it needs more than 3. | Open. The log-linearity of the label holds to $5 \times 10^{-7}$ on the subsonic tube. The width study has not run for this form. |
-| A form that fixes the scale does not help a population that is not proportional to $\rho$. | `density_exponential` lowers the error of a population with no density factor. | Open. No such population has run. |
+| A form that fixes the scale lowers the error against `exponential`. | The error of `softmax` on $G$ and the density forms is not below that of `exponential`. | Supported. Error on the flow after the training window, 3 problems, 3 seeds: `softmax` on $G$ is 2.0 to 2.5 times lower than `exponential`. The density forms are between 1 percent higher and 1.6 times lower. |
+| A form that applies the energy balance survives a rollout in the solver. | Runs with `softmax` on $G$ diverge as often as runs with `exponential`. | Supported at small counts. Trained on draw B3, all 18 runs of `softmax` on $G$ are stable. 11 of 42 runs of the other forms are stable. The paper arm is stable in 1 of 9 runs. |
+| A form that applies the energy balance extrapolates better in $\gamma$. | The error of `softmax` on $G$ is not below that of `exponential` outside the trained range. | Supported. At $\gamma = 2$, for a network trained from 1.2 to 1.5, `softmax` on $G$ is 2.7 times lower on the cylinder and 4.6 times lower on the transonic tube. |
+| `softmax` on $G$ needs a basis of rank $D$ and no more. | The error does not rise when the basis width falls from 3 to $D$, or it needs more than 3. | Open. The log-linearity of the label holds to $5 \times 10^{-7}$ on the subsonic tube. The width study has not run for this form. |
+| A form that fixes the scale does not help a population that is not proportional to $\rho$. | $\rho\, e^{z_q}$ lowers the error of a population with no density factor. | Open. No such population has run. |
 
 : Hypotheses of the output forms. {#tbl-output-hypotheses}
 
@@ -175,8 +184,8 @@ The map is the closure counterpart of the `physics` representation of a step net
 
 | Hypothesis | What refutes it | Status |
 | ---------- | --------------- | ------ |
-| The dimensionless input lowers the error against raw observables. | The errors of the two inputs agree. | Mixed. With `energy_softmax` and `relative_l2` the error falls 2.6 to 3.8 times on the Sod tubes. On the cylinder it moves by 5 to 12 percent. With `exponential` and `mse` it falls 1.4 to 2.3 times on all three problems. |
-| The gain of the input map does not depend on the output form. | The gain differs between `exponential` and `energy_softmax`. | Refuted on the cylinder. See above. |
+| The dimensionless input lowers the error against raw observables. | The errors of the two inputs agree. | Mixed. With `softmax` on $G$ and `relative_l2` the error falls 2.6 to 3.8 times on the Sod tubes. On the cylinder it moves by 5 to 12 percent. With `exponential` and `mse` it falls 1.4 to 2.3 times on all three problems. |
+| The gain of the input map does not depend on the output form. | The gain differs between `exponential` and `softmax`. | Refuted on the cylinder. See above. |
 
 : Hypotheses of the closure input map. {#tbl-input-hypotheses}
 

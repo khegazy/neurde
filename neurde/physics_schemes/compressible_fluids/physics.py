@@ -30,6 +30,10 @@ from neurde.physics_schemes.common.capabilities import (
     StatedByPressure,
     StencilReader,
 )
+from neurde.physics_schemes.common.equation_of_state import (
+    pressure_from_internal_energy,
+)
+from neurde.physics_schemes.common.moments import density_moment
 from neurde.physics_schemes.compressible_fluids.corrections import LatticeCorrections
 from neurde.physics_schemes.compressible_fluids.parameters import (
     CompressibleFluidsPhysicsParameters,
@@ -59,6 +63,8 @@ class CompressibleFluids(
         context: The run's context.
         logger: The process log of the run.
     """
+
+    density_moment = density_moment
 
     PhysicsParameters: Final = CompressibleFluidsPhysicsParameters
 
@@ -138,8 +144,9 @@ class CompressibleFluids(
         Return the observables of the moments.
 
         The velocity is ``u = j / rho``. The specific total energy is ``E = (rho E) / rho``, equal
-        to ``Cv T + |u|^2/2``, in L^2/t^2. The method then computes the temperature that is left and
-        the ideal-gas pressure.
+        to ``Cv T + |u|^2/2``, in L^2/t^2. The method then computes the temperature that is left. The
+        pressure is ``(gamma - 1)`` times :meth:`internal_energy`. It is ``R rho T`` where the
+        density is above the floor.
 
         Args:
             moments: The density, the momentum density and the energy density.
@@ -157,8 +164,29 @@ class CompressibleFluids(
             "specific_energy": energy,
             "temperature": self.get_temperature_from_energy(velocity, energy),
         }
-        observables["pressure"] = self.get_pressure(observables)
+        observables["pressure"] = pressure_from_internal_energy(
+            self.internal_energy(moments),
+            self.physics_parameters.specific_heat_ratio,
+        )
         return observables
+
+    def internal_energy(self, moments: Mapping[str, Tensor]) -> Tensor:
+        """
+        Return the internal energy per volume ``E - |m|^2 / 2 rho``, unfloored.
+
+        Args:
+            moments: The density, the momentum density and the energy density.
+
+        Returns:
+            The internal energy, shape ``(B, 1, *spatial)``. It is negative where the
+            kinetic energy is more than the total energy.
+        """
+        mass = self.numeric.clamp_floor(moments["density"])
+        momentum = moments["momentum_density"]
+        return (
+            moments["energy_density"]
+            - 0.5 * (momentum * momentum).sum(dim=1, keepdim=True) / mass
+        )
 
     def get_temperature_from_energy(self, velocity: Tensor, energy: Tensor) -> Tensor:
         """
@@ -174,6 +202,144 @@ class CompressibleFluids(
         return (
             energy - torch.sum(velocity**2, dim=1, keepdim=True) / 2
         ) / self.physics_parameters.Cv
+
+    def total_energy_moment(
+        self, variables: Mapping[str, Tensor], order: int
+    ) -> Tensor:
+        """
+        Return the moment of the energy population: ``2 rho E`` or ``2 (rho E + p) u``.
+
+        ``E = C_v T + |u|^2 / 2``. ``C_v`` is ``R / (gamma - 1)`` for the
+        ``specific_heat_ratio`` of the variables when they carry one, and the ``Cv`` of
+        the parameters otherwise.
+
+        Args:
+            variables: The observables, with ``density``, ``velocity`` and
+                ``temperature``.
+            order: The order of the moment, 0 or 1.
+
+        Returns:
+            ``2 rho E``, shape ``(B, 1, *spatial)``, or the flux ``2 (rho E + p) u``,
+            with the components of the velocity.
+        """
+        parameters = self.physics_parameters
+        gamma = variables.get("specific_heat_ratio")
+        heat_capacity = (
+            parameters.Cv if gamma is None else parameters.R_specific / (gamma - 1.0)
+        )
+        return self.energy_moment(
+            variables,
+            order,
+            heat_capacity=heat_capacity,
+            r_specific=parameters.R_specific,
+        )
+
+    @classmethod
+    def energy_moment(
+        cls,
+        variables: Mapping[str, Tensor],
+        order: int,
+        *,
+        heat_capacity: Tensor,
+        r_specific: Tensor,
+    ) -> Tensor:
+        """
+        Return ``2 rho E`` or ``2 (rho E + p) u`` for the given gas constants.
+
+        :meth:`total_energy_moment` passes the constants of the run. The Levermore
+        equilibrium passes those of each cell, which a synthetic sample can carry, and a
+        density of 1 for the moments per unit mass.
+
+        Args:
+            variables: The observables, with ``density``, ``velocity`` and
+                ``temperature``. The components are on axis 1.
+            order: The order of the moment, 0 or 1.
+            heat_capacity: ``C_v``, broadcastable to the temperature.
+            r_specific: ``R``, broadcastable to the temperature.
+
+        Returns:
+            ``2 rho E``, with one component on axis 1, or the flux, with the
+            components of the velocity.
+
+        Raises:
+            ValueError: If the order is not 0 or 1.
+        """
+        velocity = variables["velocity"]
+        energy = heat_capacity * variables["temperature"] + 0.5 * (
+            velocity.square().sum(dim=1, keepdim=True)
+        )
+        moment0 = 2.0 * variables["density"] * energy
+        match order:
+            case 0:
+                return moment0
+            case 1:
+                pressure = cls.ideal_gas_pressure(
+                    variables["density"], variables["temperature"], r_specific
+                )
+                return 2.0 * torch.cat(
+                    [
+                        cls.energy_flux(0.5 * moment0, pressure, velocity, axis)
+                        for axis in range(velocity.shape[1])
+                    ],
+                    dim=1,
+                )
+            case _:
+                raise ValueError(f"total_energy_moment has no order {order}")
+
+    @staticmethod
+    def momentum_flux(
+        momentum: Tensor, velocity: Tensor, pressure: Tensor, axis: int
+    ) -> Tensor:
+        """
+        Return ``rho u u_a + p e_a``, the momentum flux of the Euler equations.
+
+        Args:
+            momentum: ``rho u``.
+            velocity: ``u``.
+            pressure: The pressure.
+            axis: The spatial axis of the flux.
+
+        Returns:
+            The flux, shaped like the momentum.
+        """
+        diagonal = torch.zeros_like(momentum)
+        diagonal[:, axis] = 1.0
+        return momentum * velocity[:, axis : axis + 1] + pressure * diagonal
+
+    @staticmethod
+    def energy_flux(
+        energy: Tensor, pressure: Tensor, velocity: Tensor, axis: int
+    ) -> Tensor:
+        """
+        Return ``(E + p) u_a``, the energy flux of the Euler equations.
+
+        Args:
+            energy: The total energy per volume ``E``.
+            pressure: The pressure.
+            velocity: ``u``.
+            axis: The spatial axis of the flux.
+
+        Returns:
+            The flux, shaped like the energy.
+        """
+        return (energy + pressure) * velocity[:, axis : axis + 1]
+
+    @staticmethod
+    def ideal_gas_pressure(
+        density: Tensor, temperature: Tensor, r_specific: Tensor
+    ) -> Tensor:
+        """
+        Return ``p = R rho T``, the equation of state of the gas.
+
+        Args:
+            density: The density.
+            temperature: The temperature.
+            r_specific: The specific gas constant.
+
+        Returns:
+            The pressure.
+        """
+        return r_specific * density * temperature
 
     # -------------------------------------------------------------------------------- #
     #                                    RELAXATION                                    #
@@ -309,10 +475,10 @@ class CompressibleFluids(
         Returns:
             The pressure.
         """
-        return (
-            self.physics_parameters.R_specific
-            * observables["density"]
-            * observables["temperature"]
+        return self.ideal_gas_pressure(
+            observables["density"],
+            observables["temperature"],
+            self.physics_parameters.R_specific,
         )
 
     @override

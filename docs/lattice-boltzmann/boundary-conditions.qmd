@@ -132,10 +132,11 @@ One LBM trial applies boundaries in this order:
 4. Apply the obstacle and thin-wall policies after streaming.
 5. Recompute the observables and the equilibrium populations.
 
-Obstacle walls run eagerly through
-`LBMSolver._apply_obstacles`. They stay outside the compiled collide/advect
-graph on purpose, because the static link lists require irregular per-direction
-indexing.
+Obstacle walls run through `LBMSolver._apply_obstacles`, and the domain faces through
+`LBMSolver._apply_domain_faces`. Both are in the compiled step. The static link lists
+index each direction on its own, and Dynamo traces that indexing without a graph
+break. The halo exchange, the absorbing sponge and the continuum IBM manager mark
+their own eager stages.
 
 The post-stream placement matters. A fluid population that streams along
 direction \(q\) into a solid neighbor is available at the solid-side endpoint

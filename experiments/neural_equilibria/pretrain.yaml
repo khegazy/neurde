@@ -31,7 +31,8 @@ model:
   equilibrium_closure:
     G:
       type: learned_equilibrium
-      renormalization: exponential
+      renormalization:
+        form: exponential
       method:
         type: mlp
         activation: gelu

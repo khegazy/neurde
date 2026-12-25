@@ -778,6 +778,7 @@ class KineticSolver(BaseSolver, abc.ABC):
             },
             context=self.context,
             site=site,
+            physics=self.physics,
         )
 
     def validate_lattice(self) -> None:

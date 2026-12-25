@@ -38,6 +38,10 @@ class GasRealizability(Realizability):
     The entropy is ``e rho^(-gamma)`` of that internal energy per volume. It is a function of the
     specific entropy ``log(e rho^(-gamma))`` up to a constant.
 
+    The flux and the speed read the velocity and the pressure from
+    ``physics.get_observables``, so that the equation of state is stated once. The set and
+    the entropy read the unfloored internal energy, because the set detects a negative one.
+
     Args:
         physics: The physics whose state the limiter reads. The class takes the parameters and
             the numeric floors from it.
@@ -69,26 +73,7 @@ class GasRealizability(Realizability):
         Returns:
             The internal energy ``E - |m|^2 / 2 rho``, shape ``(B, 1, *spatial)``.
         """
-        mass = self.physics.numeric.clamp_floor(state["density"])
-        momentum = state["momentum_density"]
-        return (
-            state["energy_density"]
-            - 0.5 * (momentum * momentum).sum(dim=1, keepdim=True) / mass
-        )
-
-    def pressure(self, state: State) -> Tensor:
-        """
-        Return the pressure of the state, ``(gamma - 1)`` times the internal energy.
-
-        Args:
-            state: The conserved state of the cells.
-
-        Returns:
-            The pressure, shape ``(B, 1, *spatial)``.
-        """
-        return (
-            self.physics.physics_parameters.specific_heat_ratio - 1.0
-        ) * self.internal_energy(state)
+        return self.physics.internal_energy(state)
 
     @override
     def mirror(self, state: State, axis: int) -> dict[str, Tensor]:
@@ -98,17 +83,17 @@ class GasRealizability(Realizability):
 
     @override
     def flux(self, state: State, axis: int) -> dict[str, Tensor]:
-        momentum, energy = state["momentum_density"], state["energy_density"]
-        along = momentum[:, axis : axis + 1] / self.physics.numeric.clamp_floor(
-            state["density"]
-        )
-        pressure = self.pressure(state)
-        diagonal = torch.zeros_like(momentum)
-        diagonal[:, axis] = 1.0
+        momentum = state["momentum_density"]
+        observables = self.physics.get_observables(state)
+        velocity, pressure = observables["velocity"], observables["pressure"]
         return {
             "density": momentum[:, axis : axis + 1],
-            "momentum_density": momentum * along + pressure * diagonal,
-            "energy_density": (energy + pressure) * along,
+            "momentum_density": self.physics.momentum_flux(
+                momentum, velocity, pressure, axis
+            ),
+            "energy_density": self.physics.energy_flux(
+                state["energy_density"], pressure, velocity, axis
+            ),
         }
 
     @override
@@ -118,7 +103,7 @@ class GasRealizability(Realizability):
         mass = numeric.clamp_floor(state["density"])
         sound = torch.sqrt(
             self.physics.physics_parameters.specific_heat_ratio
-            * numeric.clamp_floor(self.pressure(state))
+            * numeric.clamp_floor(self.physics.get_observables(state)["pressure"])
             / mass
         )
         return state["momentum_density"][:, axis : axis + 1].abs() / mass + sound

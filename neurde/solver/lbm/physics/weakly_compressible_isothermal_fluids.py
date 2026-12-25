@@ -55,7 +55,7 @@ class LBMWeaklyCompressibleIsothermalFluids(
     """
 
     populations: ClassVar[LBMPopulationModel] = LBMPopulationModel(
-        (LBMPopulation("F"),),
+        (LBMPopulation("F", moment="density_moment"),),
         (Moment("density", Term("F", 0)), Moment("momentum_density", Term("F", 1))),
         mass_label="F",
     )

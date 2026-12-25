@@ -79,6 +79,8 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
             population.
     """
 
+    gathers_acting = False
+
     def __init__(
         self,
         config: EntropicEntropyLimiterCollision,
@@ -226,7 +228,7 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
         """
         Write ``entropic_scale`` as ``2 tau - 2 phi (tau - 1)`` and the entropy.
 
-        With a filter or a run mask the method measures the acting cells only
+        With a filter or a run mask the method keeps the measure of the acting cells only
         (:meth:`acting_cells`), except in the ``median`` mode. The others take
         ``alpha = 2`` and an entropy of 0.
 
@@ -236,6 +238,11 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
         # The median reads the neighbours of a cell, so that mode computes every cell.
         cells = None if self.config.mode == "median" else self.acting_cells(fields)
         entropy = self.nonequilibrium_entropy(fields, cells)
+        if cells is not None:
+            # A solid cell at equilibrium has an entropy of 0, where the gradient of
+            # the smooth limit is not finite for an exponent below 1. ``where`` stops
+            # that gradient.
+            entropy = torch.where(cells, entropy, 0.0)
         tau = self.numeric.clamp_eps(
             self.gather_acting(fields.mesoscopic["time_scale"], cells)
         )

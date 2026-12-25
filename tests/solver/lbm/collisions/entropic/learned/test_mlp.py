@@ -13,6 +13,7 @@ import torch
 from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.constants import ELBM_BGK_ALPHA
+from neurde.data.fields_from_model import fields_from_model
 from neurde.fields import Fields
 from neurde.logging import NeurdeProcessLog
 from neurde.solver.lbm.collisions.entropic.learned.mlp import MLP
@@ -255,6 +256,80 @@ def test_an_mlp_without_a_filter_acts_in_every_cell() -> None:
 
     assert model.filter is None
     assert model.acting_cells(nonequilibrium_carrier()) is None
+
+
+def obstacle_mlp(*, cutoff: float | None = None) -> MLP:
+    """A small MLP of a case with an obstacle, with a departure filter if *cutoff* is
+    given."""
+    params: dict[str, object] = {"layer_widths": [-1, 8, 1]}
+    if cutoff is not None:
+        params["filter"] = {
+            "type": "threshold",
+            "variable": "F",
+            "calculator": {"type": "neq", "variations": ["L2"]},
+            "cutoff": cutoff,
+        }
+    model = standalone_collision_for(
+        "testing/minimal_entropic",
+        "+obstacles=[{kind: Box, enforcement: link_wall, low: [1, 1], high: "
+        "[2, 2], wall: {type: solid_wall, momentum: stationary_noslip}}]",
+        *learned_entropic_overrides("mlp", **params),
+    )
+    assert isinstance(model, MLP)
+    return model
+
+
+def masked_fields(model: MLP) -> Fields:
+    """A carrier whose run mask marks the four middle cells of the grid solid."""
+    carrier = nonequilibrium_carrier()
+    fluid = torch.ones((1, 1, 4, 4), dtype=torch.float64)
+    fluid[..., 1:3, 1:3] = 0.0
+    return fields_from_model(
+        model,
+        dists=dict(carrier.dists),
+        observables=dict(carrier.observables),
+        obstacles={"fluid_mask": fluid},
+        units=present(model.context.units.system.name),
+    )
+
+
+@pytest.mark.parametrize(("cutoff", "cells"), [(None, 16), (0.0, 12)])
+def test_the_mlp_gathers_its_acting_cells_only_when_it_has_a_filter(
+    cutoff: float | None, cells: int
+) -> None:
+    """
+    Without a filter only the run mask leaves cells out, and the network computes
+    every cell so that a compiled step stays whole.
+
+    With a filter it runs on the acting cells alone, here the 12 fluid cells of 16.
+    """
+    model = obstacle_mlp(cutoff=cutoff)
+
+    assert network_inputs(model, masked_fields(model)).shape[0] == cells
+
+
+def test_a_nan_in_a_solid_cell_reaches_no_fluid_value_and_no_gradient() -> None:
+    model = obstacle_mlp()
+    scales, gradients = [], []
+    for value in (None, torch.nan):
+        fields = masked_fields(model)
+        if value is not None:
+            density = fields.observables["density"].clone()
+            density[0, 0, 1, 1] = value
+            fields.observables["density"] = density
+        model.zero_grad()
+        model(fields)
+        scale = fields.mesoscopic["entropic_scale"]
+        scale.sum().backward()
+        scales.append(scale.detach())
+        gradients.append(
+            torch.cat([present(p.grad).flatten() for p in model.parameters()])
+        )
+
+    assert torch.equal(scales[0], scales[1])
+    assert torch.isfinite(gradients[0]).all()
+    assert gradients[0].any()
+    torch.testing.assert_close(gradients[1], gradients[0])
 
 
 def test_alone_it_measures_from_what_the_recipe_loads_and_collides_nothing() -> None:

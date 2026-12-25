@@ -230,11 +230,21 @@ def test_a_region_that_held_nothing_marks_the_cells_it_did_not_solve_unconverged
     assert not bool(converged[:, :, ~cells.mask].any())
 
 
-def test_a_learned_equilibrium_is_solved_on_the_grid_and_read_on_the_cells() -> None:
-    """A network may read its neighbours or the batch's statistics, so it is not asked
-    for the cells alone."""
+def test_a_learned_equilibrium_that_reads_neighbours_is_solved_on_the_grid_and_read_on_the_cells() -> (
+    None
+):
+    """A convolution reads the neighbours of a cell, so the equilibrium is not asked for
+    the cells alone."""
     learned = learned_closure_for(
-        "testing/minimal_compressible", population="G", grid=GRID
+        "testing/minimal_compressible",
+        "~model.equilibrium_closure.G.method",
+        "+model.equilibrium_closure.G.method.type=cnn_lambda",
+        "+model.equilibrium_closure.G.method.activation=relu",
+        "+model.equilibrium_closure.G.method.coeff_conv_layers=[-1,8,6]",
+        "+model.equilibrium_closure.G.method.coeff_kernels=3",
+        "+model.equilibrium_closure.G.method.basis_layers=[2,8,6]",
+        population="G",
+        grid=GRID,
     )
     cells = _cells()
     fields = varied_lattice_fields(GRID, seed=0)

@@ -23,7 +23,6 @@ from neurde.utils.ml.layers import ConvNet, DenseNet
 
 from .method import (
     EquilibriumMethod,
-    renormalization_zero_inits_coeff_output,
 )
 from .registry import register_equilibrium_method
 
@@ -80,9 +79,9 @@ class CNNLambdaMethod(EquilibriumMethod[CNNLambdaMethodConfig]):
         Zero the last convolution when the renormalization needs it.
 
         Args:
-            renormalization: Registered name of the renormalization.
+            renormalization: The name of the renormalization form.
         """
-        if not renormalization_zero_inits_coeff_output(renormalization):
+        if renormalization == "identity":
             return
         last_conv = next(
             layer

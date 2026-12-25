@@ -104,7 +104,7 @@ Guide: [Equilibrium closures in Python](closures.qmd).
 
 A closure gives the equilibrium population from the moments. A plugin registers one with `register_equilibrium` and a learned method with `register_equilibrium_method`.
 
-`BaseEquilibrium`, `CLOSURE_CONFIGS`, `CNNLambdaMethodConfig`, `ClosureConfigBase`, `EntropicClosure`, `EquilibriumMethod`, `EquilibriumRenormalization`, `ExtendedClosure`, `GradClosure`, `LambdaWarmStart`, `LearnedClosure`, `LevermoreClosure`, `LevermoreIsothermalClosure`, `LinearFluxClosure`, `METHOD_CONFIGS`, `MLPMethodConfig`, `MethodConfigBase`, `MhdFClosure`, `MhdGClosure`, `MhdGPercompCoeffMethodConfig`, `MhdGSharedCoeffVecHeadMethodConfig`, `MhdGTraceless2x2MethodConfig`, `PolynomialClosure`, `VECTOR_RENORMALIZATION_REGISTRY`, `VectorEquilibriumRenormalization`, `ViTLambdaMethodConfig`, `register_equilibrium`, `register_equilibrium_method`, `register_equilibrium_renormalization`, `register_vector_equilibrium_renormalization`
+`BaseEquilibrium`, `CLOSURE_CONFIGS`, `CNNLambdaMethodConfig`, `ClosureConfigBase`, `EntropicClosure`, `EquilibriumMethod`, `EquilibriumRenormalization`, `ExtendedClosure`, `GradClosure`, `LambdaWarmStart`, `LearnedClosure`, `LevermoreClosure`, `LevermoreIsothermalClosure`, `LinearFluxClosure`, `METHOD_CONFIGS`, `MLPMethodConfig`, `MethodConfigBase`, `MhdFClosure`, `MhdGClosure`, `MhdGPercompCoeffMethodConfig`, `MhdGSharedCoeffVecHeadMethodConfig`, `MhdGTraceless2x2MethodConfig`, `PolynomialClosure`, `RENORMALIZATION_REGISTRY`, `RenormalizationConfig`, `ViTLambdaMethodConfig`, `register_equilibrium`, `register_equilibrium_method`, `register_equilibrium_renormalization`
 
 ## Forcing
 
