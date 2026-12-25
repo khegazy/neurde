@@ -156,8 +156,14 @@ def _ensure_record(name: str, overrides: Sequence[str], root: Path) -> None:
         return
     if any(map(simulation_complete, (root / name).glob("*"))):
         return
+    # A value under a group that the run chooses (``collision.mode`` with
+    # ``collision=``) may not fit the case's own block, and goes on top of the record.
+    chosen = {o.partition("=")[0] for o in overrides if not changes_values(o)}
     case_overrides = [
-        o for o in overrides if changes_values(o) or o.startswith("precision.")
+        o
+        for o in overrides
+        if (changes_values(o) and o.partition(".")[0] not in chosen)
+        or o.startswith("precision.")
     ]
     run_cfg = compose_case(name, [f"paths.data_root={root}", *case_overrides])
     directory = simulation_dir(run_cfg)
