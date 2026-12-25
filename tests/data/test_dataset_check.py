@@ -92,7 +92,7 @@ def test_verify_locates_the_dataset_in_the_simulation_directory_of_the_run() -> 
     """The check and the run name one directory, also for a config that carries no
     ``simulation_subdir`` of its own."""
     run_cfg = compose_case("testing/minimal", task="train_solver")
-    run_cfg.paths.data_root = "/nonexistent/neurde_data_root"
+    run_cfg.paths.data_root = Path("/nonexistent/neurde_data_root")
     unfiled = run_cfg.model_copy(deep=True)
     unfiled.simulation.simulation_subdir = None
 

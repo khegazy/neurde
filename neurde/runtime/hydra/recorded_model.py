@@ -12,7 +12,7 @@ the steps that read the model. It is a separate file because it reads run direct
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from omegaconf import DictConfig, OmegaConf, open_dict
 
@@ -71,7 +71,11 @@ def apply_recorded_model(cfg: DictConfig) -> None:
     if OmegaConf.select(cfg, "solver.type") == "surrogate":
         return
     block = cfg.get("model")
-    stated = None if block is None else OmegaConf.to_container(block, resolve=False)
+    stated = (
+        None
+        if block is None
+        else cast("dict[str, Any]", OmegaConf.to_container(block, resolve=False))
+    )
     recorded: dict[str, Any] = {}
     found = False
     for name in sorted(weights, key=lambda name: name == "solver"):
