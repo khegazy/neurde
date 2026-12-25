@@ -136,7 +136,7 @@ def test_a_physical_case_relaxes_at_its_lattice_time_from_the_build() -> None:
     ``1/2 + 200 / theta_0 = 600.5`` until the first rollout settled it again.
     """
     solver = solver_for(
-        "acoustic/xia-homogeneous", "case.discretization.spatial.grid=[16,16]"
+        "acoustic/xia-homogeneous", "discretization.spatial.grid=[16,16]"
     )
     physics = kinetic_solver_of(solver).physics
     assert isinstance(physics, ViscousPhysics)
@@ -149,7 +149,7 @@ def test_a_viscous_time_is_taken_over_the_parameters_in_force() -> None:
     so a viscosity set in the case's units is the whole of the update. Doubling ``nu``
     doubles the viscous time ``nu_l / theta_0``."""
     solver = fresh_solver_for(
-        "acoustic/xia-homogeneous", "case.discretization.spatial.grid=[16,16]"
+        "acoustic/xia-homogeneous", "discretization.spatial.grid=[16,16]"
     )
     physics = kinetic_solver_of(solver).physics
     assert isinstance(physics, ViscousPhysics)
@@ -276,10 +276,10 @@ def test_a_finer_grid_of_a_box_is_the_same_fluid_when_the_length_is_stated() -> 
     measured on its own domain it would be another fluid, on the box's length it is the
     box's.
     """
-    length = "++case.physics.parameters.reference.length=32.0"
+    length = "++physics.parameters.reference.length=32.0"
     patch = (
-        "case.discretization.spatial.grid=[40,40]",
-        "case.discretization.spatial.length=[20.0,20.0]",
+        "discretization.spatial.grid=[40,40]",
+        "discretization.spatial.length=[20.0,20.0]",
     )
 
     def viscosity(*overrides: str) -> float:
@@ -311,7 +311,7 @@ def test_the_reynolds_length_is_a_case_length_whatever_the_units() -> None:
         solver = fresh_solver_for(
             "testing/minimal_weakly",
             *UNIT_VARIANTS["SI_scaled"],
-            f"++case.physics.parameters.reference.length={length}",
+            f"++physics.parameters.reference.length={length}",
         )
         return float(
             kinetic_solver_of(solver).physics.require_kinematic_viscosity_lattice()

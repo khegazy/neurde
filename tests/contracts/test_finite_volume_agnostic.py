@@ -107,8 +107,8 @@ CASE = "testing/finite_volume_weakly_compressible_2d"
 TRANSPORTS = {
     "face_flux": (),
     "semi_lagrangian": (
-        "~case.solver.transport",
-        "++case.solver.transport={type: semi_lagrangian}",
+        "~solver.transport",
+        "++solver.transport={type: semi_lagrangian}",
     ),
 }
 """The two transports of the finite-volume solver, by the overrides that move the case from one to the

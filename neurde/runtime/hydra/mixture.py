@@ -18,7 +18,11 @@ from typing import Any
 from neurde.config.components.training import DatasetTrainConfig, MixtureMember
 from neurde.config.plain import to_plain_value
 from neurde.config.run_models import NeurdeRunConfig
-from neurde.config.task_models import rollout_dataset
+from neurde.config.task_models import (
+    TrainComponentTaskConfig,
+    TrainSolverTaskConfig,
+    rollout_dataset,
+)
 from neurde.utils.dict_utils import flatten_nested_dict
 
 
@@ -33,9 +37,18 @@ def _without_recording(block: object) -> object:
     return block
 
 
+def _builds_a_model_per_case(run_cfg: NeurdeRunConfig) -> bool:
+    """Whether the run builds a model for each case: closure or solver training."""
+    task = run_cfg.task
+    if isinstance(task, TrainSolverTaskConfig):
+        return True
+    return isinstance(task, TrainComponentTaskConfig) and task.target == "closure"
+
+
 def _structure(run_cfg: NeurdeRunConfig) -> dict[str, Any]:
     """What the cases of a mixture share: the form of the problem, not its values."""
-    case = run_cfg.case
+    case = run_cfg.simulation
+    per_case = _builds_a_model_per_case(run_cfg)
     discretization = to_plain_value(case.discretization)
     # The cells a grid has and the steps a rollout ran are not what a model is built for.
     # The spacing and the step are.
@@ -43,9 +56,15 @@ def _structure(run_cfg: NeurdeRunConfig) -> dict[str, Any]:
         axis: discretization[axis]["resolution"] for axis in ("spatial", "temporal")
     }
     return (
-        {
-            name: to_plain_value(getattr(case, name))
-            for name in ("lattice", "collision", "units", "solver")
+        {name: to_plain_value(getattr(case, name)) for name in ("units", "solver")}
+        # A model per case brings its own shifts and collision.
+        | {
+            "lattice": {
+                name: value
+                for name, value in to_plain_value(case.lattice).items()
+                if not (per_case and name == "shifts")
+            },
+            "collision": None if per_case else to_plain_value(case.collision),
         }
         | {
             # What the run recorded of its closures (``output_dists``) is not what made the data.
@@ -70,43 +89,59 @@ def with_members(
     The members are the run's other cases, composed as it is. The cases can differ in
     their physics parameters, such as a Reynolds number or an initial condition. They
     can differ in how many cells they have. They must not differ in the physics type,
-    the lattice, the collision and the solver. They must not differ in the cell size,
-    the step, the units, the precision and the closures that produced the data. One
-    model is built for the first case and applied to every sample.
+    the velocity set and the solver. They must not differ in the cell size, the step,
+    the units, the precision and the closures that produced the data.
+
+    Closure pretraining and solver training build a model for each case, so their cases
+    can also differ in the lattice shifts and in the collision. A collision that trains
+    on its own is built once for the first case, so there they must not.
 
     Args:
         run_cfg: The run of the first case.
         members: The runs of the other cases.
 
     Returns:
-        A deep copy of ``run_cfg`` whose training dataset lists the members as its mixture.
+        A deep copy of ``run_cfg`` that holds the members' simulations and whose training
+        dataset lists them as its mixture.
 
     Raises:
-        ValueError: If a member differs from ``run_cfg`` in more than its physics
-            parameters. The message lists each leaf that differs.
+        ValueError: If a member differs from ``run_cfg`` in what the cases must share.
+            The message lists each leaf that differs. Also if the run augments its
+            samples and the lattices differ.
     """
     reference = _structure(run_cfg)
     for member in members:
         a, b = flatten_nested_dict(reference), flatten_nested_dict(_structure(member))
         differences = [
-            f"  {path}: {run_cfg.case_path} {a.get(path)!r}, {member.case_path} {b.get(path)!r}"
+            f"  {path}: {run_cfg.simulation_name} {a.get(path)!r}, {member.simulation_name} {b.get(path)!r}"
             for path in sorted(a.keys() | b.keys())
             if a.get(path) != b.get(path)
         ]
         if differences:
             raise ValueError(
-                f"{member.case_path} cannot be mixed with {run_cfg.case_path}; they differ "
+                f"{member.simulation_name} cannot be mixed with {run_cfg.simulation_name}; they differ "
                 "in more than their physics parameters:\n" + "\n".join(differences)
             )
     mixed = run_cfg.model_copy(deep=True)
     dataset = rollout_dataset(mixed.task)
     assert isinstance(dataset, DatasetTrainConfig)
-    assert all(member.case.simulation_subdir for member in members)
+    if dataset.augmentation is not None and any(
+        member.simulation.lattice != run_cfg.simulation.lattice for member in members
+    ):
+        raise ValueError(
+            "augmentation moves a sample on the lattice of the first case: the cases "
+            "of a mixture that augments must share their lattice"
+        )
+    assert all(member.simulation.simulation_subdir for member in members)
     dataset.mixture = [
         MixtureMember(
-            simulation=str(member.case.simulation_subdir),
-            physics_config=to_plain_value(member.case.physics),
+            simulation=str(member.simulation.simulation_subdir),
+            physics_config=to_plain_value(member.simulation.physics),
+            lattice_config=to_plain_value(member.simulation.lattice),
         )
         for member in members
+    ]
+    mixed.other_simulations = [
+        member.simulation.model_copy(deep=True) for member in members
     ]
     return mixed

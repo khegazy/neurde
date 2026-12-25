@@ -29,8 +29,8 @@ CELLS = 32
 ACROSS = 8
 AMPLITUDE = 0.02
 RECONSTRUCTIONS = {
-    "muscl": ["++case.solver.transport.reconstruction.muscl=true"],
-    "first_order": ["++case.solver.transport.reconstruction.muscl=false"],
+    "muscl": ["++solver.transport.reconstruction.muscl=true"],
+    "first_order": ["++solver.transport.reconstruction.muscl=false"],
 }
 
 
@@ -173,15 +173,15 @@ def rollout(
     first axis, with a *ripple* of that amplitude across it, on *cells* by
     ``ACROSS``."""
     overrides = [
-        f"case.discretization.spatial.grid=[{cells},{ACROSS}]",
-        f"case.discretization.spatial.length=[{cells}.0,{ACROSS}.0]",
-        f"++case.discretization.temporal.grid={steps}",
+        f"discretization.spatial.grid=[{cells},{ACROSS}]",
+        f"discretization.spatial.length=[{cells}.0,{ACROSS}.0]",
+        f"++discretization.temporal.grid={steps}",
         *RECONSTRUCTIONS[reconstruction],
     ]
     if faces is not None:
         overrides += [
-            "++case.boundary_conditions.Periodic.axes=[y]",
-            "++case.boundary_conditions.x=" + faces,
+            "++boundary_conditions.Periodic.axes=[y]",
+            "++boundary_conditions.x=" + faces,
         ]
     run_cfg = compose_case(GAS, overrides)
     solver = build_finite_volume(run_cfg)

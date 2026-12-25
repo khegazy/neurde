@@ -45,7 +45,7 @@ CYLINDER = "flow_around_objects/cylinder"
 )
 def test_the_simulation_subdir_is_group_case_and_hash(case: str) -> None:
     run_cfg = compose_case(case)
-    subdir = present(run_cfg.case.simulation_subdir)
+    subdir = present(run_cfg.simulation.simulation_subdir)
     assert subdir == simulation_subdir_from_run(run_cfg)
     *named, key = subdir.split("/")
     assert named == case.split("/")
@@ -54,7 +54,7 @@ def test_the_simulation_subdir_is_group_case_and_hash(case: str) -> None:
 
 def test_simulation_dir_under_data_root(tmp_path: Path) -> None:
     run_cfg = compose_case(CASE_SOD_SUBSONIC, [f"paths.data_root={tmp_path}"])
-    expected = tmp_path / present(run_cfg.case.simulation_subdir)
+    expected = tmp_path / present(run_cfg.simulation.simulation_subdir)
     assert simulation_dir(run_cfg) == expected.resolve()
 
 
@@ -74,7 +74,7 @@ def test_train_tasks_share_the_simulate_identity_key(
     """Train/eval must locate rollout data written under the simulate identity."""
     simulate = compose_case(case)
     train = compose_case(case, overrides, task=task)
-    assert simulate.case.simulation_subdir == train.case.simulation_subdir
+    assert simulate.simulation.simulation_subdir == train.simulation.simulation_subdir
 
 
 def test_the_collision_methods_differ_on_the_row_that_pins_the_task_independence() -> (
@@ -88,7 +88,10 @@ def test_the_collision_methods_differ_on_the_row_that_pins_the_task_independence
 def test_a_learned_closure_train_dataset_reads_the_simulate_subdir() -> None:
     simulate = compose_case(CYLINDER)
     train = compose_case(CYLINDER, ["task.population=G"], task="train_closure")
-    assert train_task(train).train.dataset.simulation == simulate.case.simulation_subdir
+    assert (
+        train_task(train).train.dataset.simulation
+        == simulate.simulation.simulation_subdir
+    )
 
 
 def test_a_composed_run_fills_the_directory_that_it_was_named_for(
@@ -103,7 +106,7 @@ def test_a_run_changed_after_compose_does_not_fill_the_directory_it_was_named_fo
     tmp_path: Path,
 ) -> None:
     run_cfg = compose_case("testing/minimal", [f"paths.data_root={tmp_path}"])
-    set_spatial_grid(run_cfg.case.discretization, [32, 32])
+    set_spatial_grid(run_cfg.simulation.discretization, [32, 32])
 
     with pytest.raises(ValueError, match="changed after it was composed"):
         require_simulation_dir_of_run(run_cfg)
@@ -123,8 +126,8 @@ def test_a_task_that_reads_rollouts_is_filed_under_the_runs_identity(task: str) 
 
     filed_dataset = rollout_dataset(filed.task)
     assert filed_dataset is not None
-    assert filed.case.simulation_subdir == simulation_subdir_from_run(run_cfg)
-    assert filed_dataset.simulation == filed.case.simulation_subdir
+    assert filed.simulation.simulation_subdir == simulation_subdir_from_run(run_cfg)
+    assert filed_dataset.simulation == filed.simulation.simulation_subdir
     assert dataset.simulation == "elsewhere", "the run it was given is not edited"
 
 
@@ -133,13 +136,13 @@ def test_a_synthetic_dataset_has_no_simulation_to_file_under() -> None:
 
     dataset = rollout_dataset(run_cfg.task)
     assert dataset is not None and dataset.simulation is None
-    assert present(run_cfg.case.simulation_subdir) is not None
+    assert present(run_cfg.simulation.simulation_subdir) is not None
 
 
 def test_a_task_that_reads_no_rollouts_has_no_dataset_to_file() -> None:
     run_cfg = compose_case(CASE_SOD_SUBSONIC)
 
     assert rollout_dataset(run_cfg.task) is None
-    assert apply_simulation_paths(run_cfg).case.simulation_subdir == (
-        present(run_cfg.case.simulation_subdir)
+    assert apply_simulation_paths(run_cfg).simulation.simulation_subdir == (
+        present(run_cfg.simulation.simulation_subdir)
     )

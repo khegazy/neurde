@@ -35,7 +35,7 @@ from tests.support.assertions import narrow, present
 from tests.support.datasets import tiny_dataset
 from tests.support.rollout_files import written_rollout
 
-GRID = "case.discretization.spatial.grid=[8,8]"
+GRID = "discretization.spatial.grid=[8,8]"
 
 
 def _data(

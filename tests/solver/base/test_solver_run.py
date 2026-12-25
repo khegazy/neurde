@@ -34,13 +34,13 @@ from tests.support.solvers import (
 
 # A monopole this strong drives the density non-finite within a few dozen steps.
 BLOW_UP = (
-    "++case.physics.forcing_term.sources=[{type: monopole, control_id: monopole, "
+    "++physics.forcing_term.sources=[{type: monopole, control_id: monopole, "
     "position: [24, 24], amplitude: 5.0, width: 3.0, "
     "drive: {gain: {type: sinusoid, omega: 0.08, ramp_periods: 1.0}}}]"
 )
-FORCED = ("testing/minimal_random_modes", "case.discretization.spatial.grid=[8,8]")
-MAXENT = ("testing/control_steady_stop", "case.discretization.spatial.grid=[8,6]")
-FINITE_VOLUME = ("sod/default", "case.discretization.spatial.grid=[8]")
+FORCED = ("testing/minimal_random_modes", "discretization.spatial.grid=[8,8]")
+MAXENT = ("testing/control_steady_stop", "discretization.spatial.grid=[8,6]")
+FINITE_VOLUME = ("sod/default", "discretization.spatial.grid=[8]")
 
 
 def _stepped(case: str, grid: str, *, steps: int = 3) -> BaseSolver:
@@ -165,7 +165,7 @@ def test_a_diverged_rollout_is_returned_with_the_step_it_reached_not_raised() ->
 def _forward(steps: int, *, spy: list[bool] | None = None) -> tuple[Fields, Fields]:
     """The carrier a fresh rollout started from and the one ``forward`` returned."""
     run_cfg = compose_case(
-        "testing/minimal_weakly", ["case.discretization.spatial.grid=[16,16]"]
+        "testing/minimal_weakly", ["discretization.spatial.grid=[16,16]"]
     )
     solver, discretization = build_solver(run_cfg)
     if spy is not None:
@@ -216,14 +216,14 @@ def test_forward_returns_the_forecast_the_steps_made_on_the_carrier_not_the_seed
 
 
 COLLISION_CASES = {
-    "bgk": ("testing/minimal_weakly", ["case.discretization.spatial.grid=[16,16]"]),
+    "bgk": ("testing/minimal_weakly", ["discretization.spatial.grid=[16,16]"]),
     # The gas adds the lattice anomaly compensation to what the relaxation gave.
     "compressible-gas": ("testing/minimal_compressible", []),
     # One relaxation time per step and not one for each cell.
     "mrt": (
         "testing/minimal_weakly",
         [
-            "case.discretization.spatial.grid=[16,16]",
+            "discretization.spatial.grid=[16,16]",
             "collision=mrt/mrt",
         ],
     ),
@@ -280,7 +280,7 @@ def test_a_rollout_file_does_not_hold_the_collided_populations(
     """Only the forecast kept in memory records ``F_collided``: a file is not doubled."""
     path = written_rollout(
         "testing/minimal_weakly",
-        "case.discretization.spatial.grid=[16,16]",
+        "discretization.spatial.grid=[16,16]",
         tmp_path=tmp_path,
         steps=3,
     )
@@ -306,7 +306,7 @@ def test_a_rollout_frees_its_recorder_without_the_cyclic_collector() -> None:
         return sum(isinstance(obj, ResultRecorder) for obj in gc.get_objects())
 
     run_cfg = compose_case(
-        "testing/minimal_weakly", ["case.discretization.spatial.grid=[16,16]"]
+        "testing/minimal_weakly", ["discretization.spatial.grid=[16,16]"]
     )
     solver, discretization = build_solver(run_cfg)
     gc.collect()
@@ -339,15 +339,15 @@ def test_a_lattice_boltzmann_run_has_unit_steps_under_lattice_and_none(
     with pytest.raises(ValueError, match=rf"units: {system} means") as caught:
         fresh_solver_for(
             "testing/minimal_weakly",
-            f"++case.units={system}",
-            "++case.discretization.spatial.resolution=0.5",
+            f"++units={system}",
+            "++discretization.spatial.resolution=0.5",
         )
 
     assert "discretization.spatial.resolution = 0.5" in str(caught.value)
 
 
 def test_a_finite_volume_run_with_no_unit_system_keeps_its_mesh_coordinates() -> None:
-    solver = fresh_solver_for(*FINITE_VOLUME, "case.units=none")
+    solver = fresh_solver_for(*FINITE_VOLUME, "units=none")
 
     assert solver.context.units.system.name is None
     assert solver.context.grid.case.dx != 1

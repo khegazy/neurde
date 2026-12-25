@@ -44,13 +44,13 @@ tracker:
 Hydra overrides:
 
 ```bash
-python -m neurde.apps.train case=… model=<model> task=train_solver \
+python -m neurde.apps.train 'data=[…]' model=<model> task=train_solver \
   launch.tracker.enabled=true \
   launch.tracker.backend=wandb \
   launch.tracker.project=neurde \
   launch.tracker.entity=my-entity
 
-python -m neurde.apps.simulate case=… \
+python -m neurde.apps.simulate sim=… \
   launch.tracker.enabled=true \
   launch.tracker.backend=mlflow \
   launch.tracker.project=neurde \

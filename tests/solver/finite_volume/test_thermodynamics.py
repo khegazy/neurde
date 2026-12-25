@@ -17,7 +17,7 @@ from tests.support.finite_volume_solver import finite_volume_solver
 from tests.support.solvers import build_finite_volume, fresh_solver_for, solver_for
 
 RAW_SOD = "testing/finite_volume_raw_sod"
-SMALL_SOD = "case.discretization.spatial.grid=[16]"
+SMALL_SOD = "discretization.spatial.grid=[16]"
 
 
 # --------------------------------------------------------------------------- #
@@ -50,9 +50,9 @@ def test_the_cell_equilibria_hold_the_density_and_the_internal_energy() -> None:
 
 
 DUAL_LATTICE = (
-    "++case.physics.population_lattices.g.type=D2Q9",
-    "++case.physics.population_lattices.g.shifts=[0.0,0.0]",
-    "++case.physics.population_lattices.g.use_static_weights=true",
+    "++physics.population_lattices.g.type=D2Q9",
+    "++physics.population_lattices.g.shifts=[0.0,0.0]",
+    "++physics.population_lattices.g.use_static_weights=true",
 )
 
 

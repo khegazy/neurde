@@ -38,7 +38,7 @@ def uses_lattice_units(run_cfg: SolverRunConfig) -> bool:
     Returns:
         ``True`` when the case's units are ``lattice``.
     """
-    units = run_cfg.case.units
+    units = run_cfg.simulation.units
     return (units if isinstance(units, str) else units.system) == "lattice"
 
 
@@ -66,7 +66,7 @@ def refined_run[R: SolverRunConfig](
         ValueError: If the coarse level does not state its grid, length and cell, or if
             its dimension differs from the patch's.
     """
-    spatial = run_cfg.case.discretization.spatial
+    spatial = run_cfg.simulation.discretization.spatial
     if (
         spatial.type != "provided"
         or spatial.grid is None
@@ -83,13 +83,13 @@ def refined_run[R: SolverRunConfig](
         )
     lattice = counted_in_cells
     fine = run_cfg.model_copy(deep=True)
-    fine.case.refinement = None
-    fine.case.discretization.spatial.resolution = (
+    fine.simulation.refinement = None
+    fine.simulation.discretization.spatial.resolution = (
         1.0 if lattice else spatial.resolution / patch.ratio
     )
-    fine.case.discretization.update_from_spatial_grid(list(patch.shape))
+    fine.simulation.discretization.update_from_spatial_grid(list(patch.shape))
 
-    parameters = fine.case.physics.parameters
+    parameters = fine.simulation.physics.parameters
     reference = getattr(parameters, "reference", None)
     if (
         parameters is not None
@@ -101,7 +101,7 @@ def refined_run[R: SolverRunConfig](
             spatial.length[0] if reference.length is None else reference.length
         )
         length = coarse_length * patch.ratio if lattice else coarse_length
-        fine.case.physics = fine.case.physics.model_copy(
+        fine.simulation.physics = fine.simulation.physics.model_copy(
             update={
                 "parameters": parameters.model_copy(
                     update={

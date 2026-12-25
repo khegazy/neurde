@@ -104,9 +104,7 @@ def test_a_viscosity_reaches_both_relaxation_times_with_nothing_to_refresh() -> 
     """Neither the viscous nor the resistive time is kept: a viscosity set (here the
     Reynolds number the case states, halved) is read by the next call, and the resistivity
     follows from it and ``prandtl_m``, so both times double."""
-    solver = fresh_solver_for(
-        "testing/minimal_mhd", "case.physics.parameters.prandtl_m=2.0"
-    )
+    solver = fresh_solver_for("testing/minimal_mhd", "physics.parameters.prandtl_m=2.0")
     physics = kinetic_solver_of(solver).physics
     assert isinstance(physics, MHD)
 
@@ -132,14 +130,14 @@ def _mhd_solver_stating(system: str, viscosity: float) -> BaseSolver:
     run_cfg = compose_case(
         "testing/minimal_mhd",
         [
-            "~case.physics.parameters.reynolds",
-            f"+case.physics.parameters.kinematic_viscosity={viscosity!r}",
-            "case.physics.parameters.prandtl_m=2.0",
+            "~physics.parameters.reynolds",
+            f"+physics.parameters.kinematic_viscosity={viscosity!r}",
+            "physics.parameters.prandtl_m=2.0",
         ],
     )
     if system != "lattice":
-        run_cfg.case.discretization.spatial.set_resolution(SI_LENGTH)
-        run_cfg.case.discretization.temporal.set_resolution(SI_TIME)
+        run_cfg.simulation.discretization.spatial.set_resolution(SI_LENGTH)
+        run_cfg.simulation.discretization.temporal.set_resolution(SI_TIME)
         apply_unit_system(run_cfg, system=system, density=SI_DENSITY)
     return build_solver(run_cfg)[0]
 
@@ -194,7 +192,7 @@ def test_magnetic_mode_decay_recovers_resistivity(collision: str) -> None:
     b0 = 1e-3
     k = 2.0 * math.pi / n_x
 
-    run_cfg = compose_case(CASE_MHD_ORSZAG, [f"collision@case.collision={collision}"])
+    run_cfg = compose_case(CASE_MHD_ORSZAG, [f"collision={collision}"])
     apply_periodic_box(run_cfg, (n_x, n_y), steps=n_steps)
     parameters = parameters_of(run_cfg, MhdParameters)
     # Pin the transport coefficients directly (exactly one of each pair).
@@ -259,14 +257,14 @@ def test_a_run_that_does_not_depend_on_z_is_the_two_dimensional_run() -> None:
     record = ["density", "velocity", "magnetic_field"]
 
     plane = fresh_solver_for(
-        "testing/minimal_mhd", f"case.discretization.spatial.grid=[{n},{n}]"
+        "testing/minimal_mhd", f"discretization.spatial.grid=[{n},{n}]"
     )
     box = fresh_solver_for(
         "testing/minimal_mhd",
-        f"case.discretization.spatial.grid=[{n},{n},{n_z}]",
-        "case.lattice.type=D3Q27",
-        "case.lattice.shifts=[0.0,0.0,0.0]",
-        "++case.boundary_conditions.Periodic.axes=[x,y,z]",
+        f"discretization.spatial.grid=[{n},{n},{n_z}]",
+        "lattice.type=D3Q27",
+        "lattice.shifts=[0.0,0.0,0.0]",
+        "++boundary_conditions.Periodic.axes=[x,y,z]",
     )
 
     def along_z(field_2d: torch.Tensor) -> torch.Tensor:
@@ -322,10 +320,10 @@ def test_the_three_dimensional_vortex_conserves_mass_and_the_mean_field() -> Non
     component of ``B`` (the sum of ``Gmag`` over the lattice and the box moves only by
     what streams across, which is nothing in a periodic box), and stays finite.
     """
-    grid = "case.discretization.spatial.grid=[12,12,12]"
+    grid = "discretization.spatial.grid=[12,12,12]"
     run_cfg = compose_case("mhd/vortex_3d", [grid])
     solver = fresh_solver_for("mhd/vortex_3d", grid)
-    discretization = resolve_discretization(run_cfg.case.discretization)
+    discretization = resolve_discretization(run_cfg.simulation.discretization)
 
     _, observed = rollout_from_case_initialize(
         solver, run_cfg, discretization, steps=20
@@ -346,8 +344,8 @@ def test_each_magnetic_component_relaxes_at_the_resistive_rate() -> None:
     grid = 6
     solver = fresh_solver_for(
         "testing/minimal_mhd",
-        f"case.discretization.spatial.grid=[{grid},{grid}]",
-        "case.physics.parameters.prandtl_m=2.0",
+        f"discretization.spatial.grid=[{grid},{grid}]",
+        "physics.parameters.prandtl_m=2.0",
     )
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)
@@ -396,9 +394,7 @@ def test_a_collision_that_needs_a_mass_like_population_is_refused_for_a_field() 
     magnetic component crosses zero, so there is no such velocity (the run went non-
     finite)."""
     with pytest.raises(ValueError, match="vector population"):
-        fresh_solver_for(
-            "testing/minimal_mhd", "collision@case.collision=mrt/recursive_regularized"
-        )
+        fresh_solver_for("testing/minimal_mhd", "collision=mrt/recursive_regularized")
 
 
 @pytest.mark.parametrize(

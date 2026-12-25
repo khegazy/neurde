@@ -18,7 +18,7 @@ from tests.support.solvers import build_solver, solver_default_dtype
 def test_isothermal_initial_conditions_f_only() -> None:
     run_cfg = compose_case(
         "flow_around_objects/cylinder_acoustic",
-        ["case.discretization.spatial.grid=[32,24]"],
+        ["discretization.spatial.grid=[32,24]"],
     )
     solver, discretization = build_solver(run_cfg)
 
@@ -40,7 +40,7 @@ def test_the_case_carries_the_dipole_it_authors() -> None:
     the multipole gates: the dipole block is applied, not composed and ignored."""
     run_cfg = compose_case(
         "flow_around_objects/cylinder_acoustic",
-        ["case.discretization.spatial.grid=[32,24]"],
+        ["discretization.spatial.grid=[32,24]"],
     )
 
     solver, _ = build_solver(run_cfg)
@@ -72,14 +72,14 @@ def test_the_kick_follows_the_cylinder_of_the_case() -> None:
     half a radius of it across, wherever the case puts the cylinder and whatever its
     radius."""
     assert kicked_cells([]) == ((110, 129), (115, 125))
-    grid = "case.discretization.spatial.grid=[200,100]"
-    shifted = kicked_cells([grid, "case.obstacles.0.center.cell=[40,50]"])
+    grid = "discretization.spatial.grid=[200,100]"
+    shifted = kicked_cells([grid, "obstacles.0.center.cell=[40,50]"])
     assert shifted == ((50, 69), (45, 55))
     moved = kicked_cells(
         [
             grid,
-            "case.obstacles.0.center.cell=[60,30]",
-            "case.obstacles.0.radius=6",
+            "obstacles.0.center.cell=[60,30]",
+            "obstacles.0.radius=6",
         ]
     )
     assert moved == ((66, 77), (27, 33))
@@ -91,9 +91,9 @@ def test_the_kick_is_symmetric_about_the_centre_of_the_cylinder(radius: int) -> 
     as above it."""
     _, (low, high) = kicked_cells(
         [
-            "case.discretization.spatial.grid=[200,100]",
-            "case.obstacles.0.center.cell=[40,50]",
-            f"case.obstacles.0.radius={radius}",
+            "discretization.spatial.grid=[200,100]",
+            "obstacles.0.center.cell=[40,50]",
+            f"obstacles.0.radius={radius}",
         ]
     )
 
@@ -106,8 +106,8 @@ def test_the_kick_and_the_solid_share_the_frame_of_the_authored_position() -> No
     run_cfg = compose_case(
         "flow_around_objects/cylinder_acoustic",
         [
-            "case.discretization.spatial.grid=[200,100]",
-            "case.obstacles.0.center.cell=[40,50]",
+            "discretization.spatial.grid=[200,100]",
+            "obstacles.0.center.cell=[40,50]",
         ],
     )
     solver, _ = build_solver(run_cfg)
@@ -116,8 +116,8 @@ def test_the_kick_and_the_solid_share_the_frame_of_the_authored_position() -> No
 
     (x_first, _), _ = kicked_cells(
         [
-            "case.discretization.spatial.grid=[200,100]",
-            "case.obstacles.0.center.cell=[40,50]",
+            "discretization.spatial.grid=[200,100]",
+            "obstacles.0.center.cell=[40,50]",
         ]
     )
 

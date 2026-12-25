@@ -1,3 +1,4 @@
+# @package _global_
 # A runtime-control track driving the linear forcing law's own rate.
 #
 # `forcing.params.rate` reaches the configured law rather than the run's
@@ -5,13 +6,12 @@
 # applied value is written to `fields.forcing["rate"]` each accepted step, so
 # the drive is on disk beside the fields it shaped.
 #
-# Run: python -m neurde.apps.simulate case=testing/control_forcing_ramp
+# Run: python -m neurde.apps.simulate sim=testing/control_forcing_ramp
 
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: short
 
 equilibrium_closure:
   F: polynomial

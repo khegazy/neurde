@@ -18,27 +18,27 @@ from tests.support.fields import rest_box_fields
 from tests.support.solvers import build_finite_volume, solver_default_dtype
 
 SEMI_LAGRANGIAN = (
-    "~case.solver.transport",
-    "++case.solver.transport={type: semi_lagrangian}",
+    "~solver.transport",
+    "++solver.transport={type: semi_lagrangian}",
 )
 
 PHYSICS: dict[str, tuple[str, tuple[str, ...]]] = {
     "compressible_fluids": (
         "testing/finite_volume_2d_uniform",
-        ("case.discretization.spatial.grid=[16,16]",),
+        ("discretization.spatial.grid=[16,16]",),
     ),
     "weakly_compressible": (
         "testing/finite_volume_weakly_compressible_2d",
         (
-            "case.discretization.spatial.grid=[16,16]",
-            "case.discretization.spatial.length=[16.0,16.0]",
+            "discretization.spatial.grid=[16,16]",
+            "discretization.spatial.length=[16.0,16.0]",
         ),
     ),
     "shallow_water": (
         "shallow_water/finite_volume_wave",
         (
-            "case.discretization.spatial.grid=[16,16]",
-            "case.discretization.spatial.length=[16.0,16.0]",
+            "discretization.spatial.grid=[16,16]",
+            "discretization.spatial.length=[16.0,16.0]",
         ),
     ),
     "compressible_mhd": ("testing/minimal_compressible_mhd_finite_volume", ()),
@@ -92,7 +92,7 @@ def test_a_law_the_physics_takes_steps_and_every_other_is_refused_at_build(
     steps = law in STEPS[physics]
     try:
         run_cfg = compose_case(
-            case, (*grid, *transport, f"+case.physics.forcing_term={LAWS[law]}")
+            case, (*grid, *transport, f"+physics.forcing_term={LAWS[law]}")
         )
         solver = build_finite_volume(run_cfg)
     except (ValueError, NotImplementedError) as refusal:

@@ -14,7 +14,7 @@ opened: 2026-12-22
 A learned method that was trained on open fluid must not be evaluated, or deployed, with the
 equilibrium of a porous medium.
 
-A porous medium (`case.porous_medium`) has a fluid fraction `eps` in every cell, recorded as the
+A porous medium (`porous_medium`) has a fluid fraction `eps` in every cell, recorded as the
 observable `porosity`. Its physics is the _porous variant_ of the case's physics
 (`neurde/porous/physics.py`). Both solvers carry the pore variables of [@Gusev2026, Eqs. 2-4]: the
 mass per bulk volume `eps rho` and the pore velocity `w = u / eps`. The equilibrium is built from

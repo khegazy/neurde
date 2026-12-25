@@ -31,7 +31,7 @@ from tests.support.solvers import build_solver
 
 CASE = "testing/minimal_compressible"
 """Two populations, F and G, whose case collision is entropic with ``piecewise``."""
-BGK = "collision@case.collision=bgk/bgk"
+BGK = "collision=bgk/bgk"
 LEARNED = (BGK, "model=corbetta")
 NUMERIC = (BGK,)
 LEARNED_G = ("model=corbetta", "model.collision.populations=[G]")
@@ -137,10 +137,10 @@ def test_the_case_collision_beside_a_network_is_told_which_axes_wrap() -> None:
             CASE,
             (
                 *LEARNED_G,
-                "++case.collision=null",
-                f"++case.collision={block}",
-                "++case.boundary_conditions.Periodic.axes=[y]",
-                "++case.boundary_conditions.x={low: {type: neuman}, high: {type: neuman}}",
+                "++collision=null",
+                f"++collision={block}",
+                "++boundary_conditions.Periodic.axes=[y]",
+                "++boundary_conditions.x={low: {type: neuman}, high: {type: neuman}}",
             ),
             task="train_solver",
         )
@@ -156,7 +156,7 @@ def test_a_case_collision_that_cannot_relax_a_population_left_out_is_refused() -
 
     It is not built when the network names every population, so that run is not refused.
     """
-    kbc = "collision@case.collision=kbc/numeric/closed_form"
+    kbc = "collision=kbc/numeric/closed_form"
     every, _ = build_solver(
         compose_case(CASE, (kbc, "model=corbetta"), task="train_solver")
     )

@@ -219,7 +219,7 @@ def test_a_source_centered_outside_the_grid_is_warned_of(axis: int, side: str) -
     """A source does not wrap around a periodic edge, so one that is out of the grid
     loses part of its profile and breaks the symmetry of an array of them."""
     run_cfg = compose_case("testing/minimal")
-    cells = tuple(present(run_cfg.case.discretization.spatial.grid))
+    cells = tuple(present(run_cfg.simulation.discretization.spatial.grid))
     position = [cells[0] / 2, cells[1] / 2]
     position[axis] = -0.5 if side == "low" else cells[axis] + 0.5
     set_multipole_sources(
@@ -298,7 +298,7 @@ def test_a_binding_on_a_source_the_case_does_not_declare_is_refused_at_compose()
         compose_case(
             "testing/control_forcing_ramp",
             (
-                "++case.runtime_control.bindings="
+                "++runtime_control.bindings="
                 "[{target: forcing.params.sources.ghost.gain, track: rate_ramp}]",
             ),
         )

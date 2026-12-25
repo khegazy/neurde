@@ -4,8 +4,8 @@
 # from one the command line set.
 #
 # Paths derive from the composed case physics:
-#   input:  paths.data_root/<case.simulation_subdir>/tiers/full/rollout.*
-#   output: paths.data_root/<case.simulation_subdir>/tiers/<N>/rollout.*
+#   input:  paths.data_root/<simulation_subdir>/tiers/full/rollout.*
+#   output: paths.data_root/<simulation_subdir>/tiers/<N>/rollout.*
 #
 # Set data_tier=<tier> or override task.targets_spatial=[128,128] directly.
 name: coarse_grain

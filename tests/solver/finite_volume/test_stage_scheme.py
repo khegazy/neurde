@@ -45,11 +45,11 @@ def stage(tableau: str, *overrides: str, cfl: float = 2.0, cells: int = CELLS):
     run_cfg = compose_case(
         CASE,
         [
-            f"case.discretization.spatial.grid=[{cells}]",
-            "~case.solver.transport",
-            "++case.solver.transport={type: semi_lagrangian, reconstruction: parabolic3}",
-            f"case.solver.cfl={cfl}",
-            f"++case.solver.time_scheme={{tableau: {tableau}}}",
+            f"discretization.spatial.grid=[{cells}]",
+            "~solver.transport",
+            "++solver.transport={type: semi_lagrangian, reconstruction: parabolic3}",
+            f"solver.cfl={cfl}",
+            f"++solver.time_scheme={{tableau: {tableau}}}",
             *overrides,
         ],
     )
@@ -111,11 +111,11 @@ def totals(fields) -> torch.Tensor:
 def test_a_run_that_names_no_time_scheme_holds_the_trapezoid_and_its_key_has_no_entry() -> (
     None
 ):
-    run_cfg = compose_case(CASE, [f"case.discretization.spatial.grid=[{CELLS}]"])
+    run_cfg = compose_case(CASE, [f"discretization.spatial.grid=[{CELLS}]"])
     solver = finite_volume_solver(build_finite_volume(run_cfg))
 
     assert isinstance(solver.time_scheme, TrapezoidScheme)
-    assert "time_scheme" not in to_plain_value(run_cfg.case.solver)
+    assert "time_scheme" not in to_plain_value(run_cfg.simulation.solver)
 
 
 @pytest.mark.parametrize("tableau", TABLEAUX)
@@ -137,8 +137,8 @@ def test_the_face_flux_transport_is_refused() -> None:
     run_cfg = compose_case(
         "sod/default",
         [
-            f"case.discretization.spatial.grid=[{CELLS}]",
-            "++case.solver.time_scheme={tableau: lobatto_iiic_2}",
+            f"discretization.spatial.grid=[{CELLS}]",
+            "++solver.time_scheme={tableau: lobatto_iiic_2}",
         ],
     )
 
@@ -175,7 +175,7 @@ def test_the_collision_rate_at_a_prandtl_number_below_one_is_the_one_of_the_prod
     """
     run_cfg, solver = stage(
         "radau_iia_2",
-        "case.physics.parameters.prandtl=0.71",
+        "physics.parameters.prandtl=0.71",
     )
     scheme = solver.time_scheme
     assert isinstance(scheme, StageScheme)
@@ -229,7 +229,7 @@ def test_the_rate_of_a_stage_relaxes_at_the_viscous_time_of_the_stage(
     """
     viscosity = 0.01
     run_cfg, solver = stage(
-        tableau, f"case.physics.parameters.dynamic_viscosity={viscosity}"
+        tableau, f"physics.parameters.dynamic_viscosity={viscosity}"
     )
     scheme = solver.time_scheme
     assert isinstance(scheme, StageScheme)
@@ -282,7 +282,7 @@ def test_a_smooth_wave_at_a_viscosity_that_varies_with_the_pressure_loses_no_ord
         for steps in (16, 32):
             run_cfg, solver = stage(
                 "radau_iia_2",
-                "case.physics.parameters.dynamic_viscosity=0.1",
+                "physics.parameters.dynamic_viscosity=0.1",
                 cells=cells,
                 cfl=3.0,
             )
@@ -332,7 +332,7 @@ def test_the_heat_flux_of_a_moving_maxwellian_vanishes_about_its_own_fluid() -> 
     """
     run_cfg, solver = stage(
         "radau_iia_2",
-        "case.physics.parameters.prandtl=0.71",
+        "physics.parameters.prandtl=0.71",
     )
     scheme = solver.time_scheme
     assert isinstance(scheme, StageScheme)
@@ -364,7 +364,7 @@ def test_a_fluid_at_the_velocity_of_the_start_gives_the_heat_flux_of_the_collisi
 ):
     run_cfg, solver = stage(
         "radau_iia_2",
-        "case.physics.parameters.prandtl=0.71",
+        "physics.parameters.prandtl=0.71",
     )
     scheme = solver.time_scheme
     assert isinstance(scheme, StageScheme)
@@ -397,7 +397,7 @@ def test_a_periodic_box_at_a_prandtl_number_below_one_keeps_its_conserved_moment
 ) -> None:
     run_cfg, solver = stage(
         tableau,
-        "case.physics.parameters.prandtl=0.71",
+        "physics.parameters.prandtl=0.71",
         cfl=2.99,
     )
     with torch.no_grad(), solver_default_dtype(solver):
@@ -419,7 +419,7 @@ def entropy_decay_rate(prandtl: str) -> float:
     ``1 / Pr``. The method fits the rate over the steps from a clock of 0.06 on.
     """
     run_cfg, solver = stage(
-        "lobatto_iiic_2", f"case.physics.parameters.prandtl={prandtl}", cfl=2.0
+        "lobatto_iiic_2", f"physics.parameters.prandtl={prandtl}", cfl=2.0
     )
 
     def observables(x: torch.Tensor) -> dict[str, torch.Tensor]:
@@ -476,7 +476,7 @@ def test_noise_on_a_uniform_gas_does_not_grow_at_a_step_of_three_cells() -> None
 def test_a_stage_solve_that_does_not_converge_refuses_the_trial_and_halves_the_cfl() -> (
     None
 ):
-    run_cfg, solver = stage("lobatto_iiic_2", "++case.solver.time_scheme.max_newton=1")
+    run_cfg, solver = stage("lobatto_iiic_2", "++solver.time_scheme.max_newton=1")
     with torch.no_grad(), solver_default_dtype(solver):
         fields = noisy(run_cfg, solver, amplitude=0.2)
         fields.observables["time"] = torch.zeros(())
@@ -521,7 +521,7 @@ def test_a_density_jump_of_three_hundred_is_stepped_at_a_cfl_number_above_a_quar
     number under 1, because the stage of Radau IIA-2 at a third of the step holds a
     negative energy in the dilute cell beside the jump at 2.
     """
-    run_cfg, solver = stage("radau_iia_2", "++case.solver.cfl_min=0.25", cfl=2.0)
+    run_cfg, solver = stage("radau_iia_2", "++solver.cfl_min=0.25", cfl=2.0)
     with torch.no_grad(), solver_default_dtype(solver):
         fields = solver.seed_populations_from_observables(
             initial_state(solver, run_cfg, jump_of(333.0)), settle=False
@@ -539,9 +539,7 @@ def test_a_density_jump_of_three_hundred_is_stepped_at_a_cfl_number_above_a_quar
 def solved_stages(tableau: str, cfl: float = 1.5):
     """The operators, the solve and the solution of one step of a moving gas at the CFL
     number *cfl*, and the limiter."""
-    run_cfg, solver = stage(
-        tableau, "++case.solver.transport.reconstruction=mp5", cfl=cfl
-    )
+    run_cfg, solver = stage(tableau, "++solver.transport.reconstruction=mp5", cfl=cfl)
     scheme = solver.time_scheme
     assert isinstance(scheme, StageScheme)
     with torch.no_grad(), solver_default_dtype(solver):
@@ -616,8 +614,8 @@ def test_a_trial_without_a_root_is_solved_again_with_limited_stages() -> None:
         for flag in ("true", "false"):
             run_cfg, solver = stage(
                 "lobatto_iiic_2",
-                f"++case.solver.time_scheme.limit_stages={flag}",
-                "++case.solver.cfl_min=0.01",
+                f"++solver.time_scheme.limit_stages={flag}",
+                "++solver.cfl_min=0.01",
                 cfl=2.0,
             )
             with solver_default_dtype(solver):
@@ -647,7 +645,7 @@ def test_a_step_that_the_plain_solve_finishes_is_the_same_with_limited_stages(
     with torch.no_grad():
         for flag in ("true", "false"):
             run_cfg, solver = stage(
-                tableau, f"++case.solver.time_scheme.limit_stages={flag}", cfl=1.5
+                tableau, f"++solver.time_scheme.limit_stages={flag}", cfl=1.5
             )
             with solver_default_dtype(solver):
                 fields = moving(run_cfg, solver)
@@ -713,7 +711,7 @@ def test_a_stage_solve_of_the_mp5_transport_takes_the_newton_steps_of_its_own_re
     this step and 7 for ``parabolic3`` itself.
     """
     run_cfg, solver = stage(
-        "radau_iia_2", "++case.solver.transport.reconstruction=mp5", cfl=2.99
+        "radau_iia_2", "++solver.transport.reconstruction=mp5", cfl=2.99
     )
     scheme = solver.time_scheme
     assert isinstance(scheme, StageScheme)

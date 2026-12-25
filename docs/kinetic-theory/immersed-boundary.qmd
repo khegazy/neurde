@@ -123,7 +123,7 @@ obstacles:
 
 On DUGKS compressible cases, thermal obstacles stage the same population sources
 as any other force (`W+Q` on `gt`). The LBM Couette verification is
-`python -m neurde.apps.verify case=ibm/thermal_couette …`
+`python -m neurde.apps.verify sim=ibm/thermal_couette …`
 ([Case verification](../utils/verification.qmd)).
 
 ## Open leftovers

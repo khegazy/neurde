@@ -87,7 +87,7 @@ Example: [`campaigns/scaling/cylinder_learned_closure_g.yaml`](https://github.co
 ```yaml
 name: cylinder_learned_closure_G
 
-case: flow_around_objects/cylinder
+sim: flow_around_objects/cylinder
 task: train_component
 population: G
 

@@ -21,7 +21,7 @@ FINITE_VOLUME_CASE = "sod/default"
 
 
 OBSTACLE = (
-    "++case.obstacles=[{kind: Cylinder, enforcement: link_wall, center: {cell: [16, 16]}, "
+    "++obstacles=[{kind: Cylinder, enforcement: link_wall, center: {cell: [16, 16]}, "
     "radius: 4, wall: {type: solid_wall, momentum: stationary_noslip, "
     "thermal: isothermal}}]"
 )
@@ -33,13 +33,13 @@ def refined(*extra: str) -> NeurdeRunConfig:
 
 
 def test_a_refined_run_the_patch_can_carry_is_accepted() -> None:
-    assert refined().case.refinement is not None
+    assert refined().simulation.refinement is not None
 
 
 def test_a_run_without_a_patch_may_be_decomposed_if_its_solver_allows() -> None:
     run_cfg = compose_case(CASE, ["domain_decomposition.enabled=true"])
 
-    assert run_cfg.case.refinement is None
+    assert run_cfg.simulation.refinement is None
 
 
 def test_a_decomposed_domain_is_refused() -> None:
@@ -54,17 +54,17 @@ def test_obstacles_are_refused() -> None:
 
 def test_a_forcing_term_is_refused() -> None:
     with pytest.raises(ValidationError, match="forcing term"):
-        refined("++case.physics.forcing_term={type: linear, rate: 0.001}")
+        refined("++physics.forcing_term={type: linear, rate: 0.001}")
 
 
 def test_a_coarse_grid_the_run_does_not_state_is_refused() -> None:
     with pytest.raises(ValidationError, match="spatial.grid"):
-        refined("case.discretization.spatial.grid=null")
+        refined("discretization.spatial.grid=null")
 
 
 def test_a_patch_of_another_dimension_than_the_grid_is_refused() -> None:
     with pytest.raises(ValidationError, match="dimensions"):
-        refined("++case.refinement={lo: [8], hi: [24], ratio: 2}")
+        refined("++refinement={lo: [8], hi: [24], ratio: 2}")
 
 
 def test_runtime_control_is_refused() -> None:
@@ -75,24 +75,24 @@ def test_runtime_control_is_refused() -> None:
 
 
 def test_an_empty_runtime_control_is_not_control() -> None:
-    assert refined("++runtime_control={}").case.refinement is not None
+    assert refined("++runtime_control={}").simulation.refinement is not None
 
 
 @pytest.mark.parametrize(
     ("override", "match"),
     [
         pytest.param(
-            "case.discretization.temporal.type=provided",
+            "discretization.temporal.type=provided",
             "must be 'adaptive'",
             id="fixed step",
         ),
         pytest.param(
-            "case.discretization.temporal.length=null",
+            "discretization.temporal.length=null",
             "requires length",
             id="no end time",
         ),
         pytest.param(
-            "case.discretization.temporal.grid=null",
+            "discretization.temporal.grid=null",
             "requires length",
             id="no step cap",
         ),

@@ -106,7 +106,7 @@ import neurde
 import torch
 from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -188,7 +188,7 @@ accelerations, because the sources add. The cell uses no Hydra and writes no fil
 ```{python}
 #| label: step
 def forced_run(forcing):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="forcing_guide",
         group=None,
         units="lattice",
@@ -210,7 +210,7 @@ def forced_run(forcing):
             x=AxisFaces(low=NeumanFace(), high=NeumanFace())
         ),
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def at_rest(x):

@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import torch
-from neurde.config.case_models import CaseConfig
 from neurde.config.common.boundary_conditions import (
     AxisFaces,
     BoundaryConditions,
@@ -23,6 +22,7 @@ from neurde.config.physics.compressible_fluids import (
     CompressibleFluidsPhysicsConfig,
 )
 from neurde.config.run_models import SolverRunConfig
+from neurde.config.simulation_models import SimulationConfig
 
 CELLS = 16
 STEPS = 4
@@ -30,7 +30,7 @@ STEPS = 4
 
 def typed_sod_run() -> SolverRunConfig:
     """A finite-volume solver Sod tube written in Python: a case with no group."""
-    case = CaseConfig(
+    case = SimulationConfig(
         id="library_sod",
         group=None,
         units="lattice",
@@ -53,7 +53,7 @@ def typed_sod_run() -> SolverRunConfig:
             x=AxisFaces(low=NeumanFace(), high=NeumanFace())
         ),
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def sod_tube(x: torch.Tensor) -> tuple[torch.Tensor, ...]:

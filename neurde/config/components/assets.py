@@ -3,7 +3,7 @@
 """
 Define AssetSpec, the url, checksum, compression and citation of an external file.
 
-A case lists such a file under ``case.assets`` by name. This file is separate so that
+A case lists such a file under ``assets`` by name. This file is separate so that
 :mod:`neurde.context.assets` fetches and caches files without importing the case model.
 
 A consumer asks for a file by its name, and :func:`neurde.context.assets.fetch` puts it

@@ -5,15 +5,15 @@ Check a composed run before submission: obstacles, dataset paths and config.
 
 Run it locally before ``sbatch``, because it can ask a question at the terminal::
 
-    python -m neurde.apps.check case=acoustic/mvp model=learned_closure_mlp_f task=train_solver
-    python -m neurde.apps.check case=flow_around_objects/cylinder task=simulate \
+    python -m neurde.apps.check 'data=[acoustic/mvp]' model=learned_closure_mlp_f task=train_solver
+    python -m neurde.apps.check sim=flow_around_objects/cylinder task=simulate \
         check_yes=true
 
 A synthetic pretraining run (``task=train_component recipe=synthetic``) can also write the
 panel it validates on. The panel holds the states that its sampling profile draws. Use
 it for inspection or for ``scripts/calibrate_synthetic_sampling.py``::
 
-    python -m neurde.apps.check case=... model=learned_closure_mlp_g task=train_component \
+    python -m neurde.apps.check sim=... model=learned_closure_mlp_g task=train_component \
         recipe=synthetic check_synthetic=/tmp/synthetic.h5
 
 The app is separate from the task apps because it runs before a job and prompts at the
@@ -89,7 +89,9 @@ def main(cfg: DictConfig) -> None:
     # A wall or geometry the solver cannot build fails here, not on the cluster.
     load_case_obstacles(
         run_cfg,
-        SpatialGrid.from_config(resolve_discretization(run_cfg.case.discretization)),
+        SpatialGrid.from_config(
+            resolve_discretization(run_cfg.simulation.discretization)
+        ),
         Numeric(dtype=run_cfg.precision.torch_dtype, device=torch.device("cpu")),
     )
     result = verify_run_config(run_cfg)

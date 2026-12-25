@@ -24,7 +24,7 @@ BOX = "testing/minimal_random_modes"
 """A periodic BGK box on the polynomial equilibrium: an observable-only start."""
 FORCE = 1.0e-5
 STEPS = 5
-GRID = "case.discretization.spatial.grid=[32,32]"
+GRID = "discretization.spatial.grid=[32,32]"
 VISCOSITIES = [
     pytest.param(1000.0, id="tau_0.5055"),
     pytest.param(5.5, id="tau_1.5"),
@@ -44,8 +44,8 @@ RANDOM_MODES = (
 def _law(body: str) -> tuple[str, str]:
     """The overrides that make *body* (a law's settings) the box's forcing."""
     return (
-        "~case.physics.forcing_term",
-        f"+case.physics.forcing_term={{{body}}}",
+        "~physics.forcing_term",
+        f"+physics.forcing_term={{{body}}}",
     )
 
 
@@ -55,7 +55,7 @@ def _box(
     return written_rollout(
         BOX,
         *law,
-        f"case.physics.parameters.reynolds={reynolds}",
+        f"physics.parameters.reynolds={reynolds}",
         GRID,
         tmp_path=tmp_path,
         steps=steps,
@@ -137,7 +137,7 @@ def test_a_resumed_forced_run_is_not_shifted_again(tmp_path: Path) -> None:
     adds nothing to them and the run continues as if it had not stopped."""
     overrides = (
         *_law(CONSTANT),
-        "case.physics.parameters.reynolds=1000",
+        "physics.parameters.reynolds=1000",
         GRID,
     )
     straight = written_rollout(
@@ -171,8 +171,8 @@ def test_a_linear_law_adds_its_rate_times_the_velocity_in_the_first_step(
     forced_path = _box(_law(LINEAR), 1000.0, tmp_path / "forced", steps=1)
     unforced_path = written_rollout(
         BOX,
-        "~case.physics.forcing_term",
-        "case.physics.parameters.reynolds=1000",
+        "~physics.forcing_term",
+        "physics.parameters.reynolds=1000",
         GRID,
         tmp_path=tmp_path / "unforced",
         steps=1,

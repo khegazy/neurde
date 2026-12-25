@@ -1,3 +1,4 @@
+# @package _global_
 # A monopole and a dipole emitter at omega = 0.07 in a periodic 256 x 256 box at tau = 0.51: the
 # Learned closure training set of the heterogeneous-acoustic work (its `mvp-source`).
 #
@@ -11,7 +12,6 @@ defaults:
   - /physics: acoustic
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: default
 equilibrium_closure:
   F: polynomial
 id: mvp-source

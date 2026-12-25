@@ -204,9 +204,9 @@ def sigma_solver(
     """A real three-dimensional solver that carries the closure."""
     solver = fresh_solver_for(
         TGV_3D,
-        f"case.discretization.spatial.grid=[{N},{N},{N}]",
-        "+subgrid/eddy@case.subgrid.eddy=sigma",
-        f"++case.subgrid.eddy.constant={CONSTANT}",
+        f"discretization.spatial.grid=[{N},{N},{N}]",
+        "+subgrid/eddy@subgrid.eddy=sigma",
+        f"++subgrid.eddy.constant={CONSTANT}",
         *overrides,
     )
     solver = kinetic_solver_of(solver)
@@ -281,9 +281,7 @@ def test_a_lattice_of_two_dimensions_refuses_the_closure() -> None:
     with pytest.raises(ValueError, match="sigma is zero for any flow in 2 dimensions"):
         closure(lattice("D2Q9"))
     with pytest.raises(ValueError, match="sigma is zero for any flow in 2 dimensions"):
-        fresh_solver_for(
-            "testing/minimal_weakly", "+subgrid/eddy@case.subgrid.eddy=sigma"
-        )
+        fresh_solver_for("testing/minimal_weakly", "+subgrid/eddy@subgrid.eddy=sigma")
 
 
 @pytest.mark.parametrize(
@@ -318,11 +316,11 @@ def test_a_periodic_domain_is_accepted() -> None:
 
 
 def test_the_preset_is_the_constant_of_the_proceedings() -> None:
-    run_cfg = compose_case(TGV_3D, ["+subgrid/eddy@case.subgrid.eddy=sigma"])
+    run_cfg = compose_case(TGV_3D, ["+subgrid/eddy@subgrid.eddy=sigma"])
 
-    assert run_cfg.case.subgrid.eddy is not None
-    assert run_cfg.case.subgrid.eddy.type == "sigma"
-    assert run_cfg.case.subgrid.eddy.constant == 1.5
+    assert run_cfg.simulation.subgrid.eddy is not None
+    assert run_cfg.simulation.subgrid.eddy.type == "sigma"
+    assert run_cfg.simulation.subgrid.eddy.constant == 1.5
 
 
 def test_the_closure_and_its_constant_move_the_identity_key() -> None:
@@ -331,11 +329,9 @@ def test_the_closure_and_its_constant_move_the_identity_key() -> None:
 
     keys = {
         key(),
-        key("+subgrid/eddy@case.subgrid.eddy=wale"),
-        key("+subgrid/eddy@case.subgrid.eddy=sigma"),
-        key(
-            "+subgrid/eddy@case.subgrid.eddy=sigma", "++case.subgrid.eddy.constant=1.35"
-        ),
+        key("+subgrid/eddy@subgrid.eddy=wale"),
+        key("+subgrid/eddy@subgrid.eddy=sigma"),
+        key("+subgrid/eddy@subgrid.eddy=sigma", "++subgrid.eddy.constant=1.35"),
     }
 
     assert len(keys) == 4
@@ -347,8 +343,8 @@ def test_the_closure_and_its_constant_move_the_identity_key() -> None:
 def test_a_collision_carries_the_closure(collision: str) -> None:
     steps = 12
     solver, _ = sigma_solver(
-        f"case.discretization.temporal.grid={steps}",
-        f"collision@case.collision={collision}",
+        f"discretization.temporal.grid={steps}",
+        f"collision={collision}",
     )
 
     _, recorded = rollout_populations_and_observables(

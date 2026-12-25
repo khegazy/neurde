@@ -7,7 +7,7 @@ or a model (that is [`models/`](../models/)); this directory holds the pieces th
 from.
 
 ```bash
-python -m neurde.apps.train case=sod/subsonic model=learned_closure_mlp_g task=train_solver optimizer.lr=1e-4
+python -m neurde.apps.train 'data=[sod/subsonic]' model=learned_closure_mlp_g task=train_solver optimizer.lr=1e-4
 #                          └ simulations/   └ models/           └ configs/task/   └ a key of configs/optimizer/adamw.yaml
 ```
 
@@ -15,12 +15,12 @@ python -m neurde.apps.train case=sod/subsonic model=learned_closure_mlp_g task=t
 
 | You want to…                            | You edit or add                                                 | You select it with                    |
 | --------------------------------------- | --------------------------------------------------------------- | ------------------------------------- |
-| Run another simulation                  | `simulations/<group>/<id>.yaml` (+ the group's `initialize.py`) | `case=<group>/<id>`                   |
+| Run another simulation                  | `simulations/<group>/<id>.yaml` (+ the group's `initialize.py`) | `sim=<group>/<id>`                    |
 | Train or deploy other learned closures  | `models/<name>.yaml` (flat, no case inside)                     | `model=<name>`                        |
 | Change how a task trains                | `configs/task/<task>/<recipe>.yaml`                             | `task=<task> recipe=<recipe>`         |
 | Change an optimizer, scheduler, machine | `configs/<group>/<preset>.yaml`                                 | `optimizer=…`, `launch=…`, …          |
 | Run a paper's pipeline                  | `experiments/<paper>/pipeline.yaml`                             | `python -m neurde.campaigns.grid.run` |
-| Read one run in a single file           | `experiments/<paper>/train.yaml` (flat, generated)              | `--config-dir … --config-name train`  |
+| Read one run step by step               | `experiments/<paper>/{simulate,pretrain,train,eval}.yaml`       | `--config-dir … --config-name train`  |
 
 Everything is in the project on purpose (the directory that holds `configs/`, `models/`
 and `simulations/`; this repository is one, and `neurde init <dir>` copies it): a case reads
@@ -30,7 +30,7 @@ group's directory; nothing registers it.
 
 ## The groups
 
-`who` is who picks the preset: the **root** (`config.yaml`'s defaults, overridable on the
+`who` is who picks the preset: the **root** (`base.yaml`'s defaults, overridable on the
 command line), the **case** (its `defaults:` list; the command line overrides it without the
 `case.` prefix), a **task** recipe, or the **model**. `python -m neurde.apps.<app> --help`
 prints every group and its presets.
@@ -52,19 +52,19 @@ precision), so it does not change with the machine in `launch/`.
 
 ### Of the physics and the numerics (a case chooses them)
 
-| Group                             | What a preset is                                                                                                                                                                                                                                                                          | Select with                                   |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `solver/`                         | The solver: `lbm`, `surrogate`, and the finite-volume transports `finite_volume_dugks`, `finite_volume_semi_lagrangian` and `finite_volume_semi_lagrangian_tvd`                                                                                                                           | `solver=finite_volume_dugks`                  |
-| `physics/`                        | The equations and their parameters                                                                                                                                                                                                                                                        | `physics=acoustic`                            |
-| `lattice/`                        | The velocity set                                                                                                                                                                                                                                                                          | `lattice=d2q9`                                |
-| `boundary_conditions/`            | The domain's boundary conditions                                                                                                                                                                                                                                                          | `boundary_conditions=periodic_2d`             |
-| `collision/`                      | The LBM collision, one group by `type/method`: `collision/bgk/`, `collision/mrt/`, `collision/entropic/numeric/`, `collision/kbc/numeric/` (a case's), `collision/entropic/learned/`, `collision/kbc/learned/`, `collision/learned_relaxation_rate/` and `collision/learned/` (a model's) | `collision=entropic/numeric/piecewise`        |
-| `equilibrium_closure/learned/`    | A learned closure's architecture (a `model` selects it, not a case)                                                                                                                                                                                                                       | in `models/<name>.yaml`                       |
-| `conservation_monitor/`           | What a run logs and fails on for mass, momentum and energy                                                                                                                                                                                                                                | `conservation_monitor=closed`                 |
-| `forcing/`                        | A body force (`constant`, `linear`, `random_modes`)                                                                                                                                                                                                                                       | `+forcing@case.physics.forcing_term=constant` |
-| `subgrid/eddy/`, `subgrid/shock/` | An eddy closure; a shock viscosity                                                                                                                                                                                                                                                        | `+subgrid/eddy@case.subgrid.eddy=smagorinsky` |
-| `forecast/`                       | The horizons a rollout is evaluated at                                                                                                                                                                                                                                                    | `forecast=long`                               |
-| `sampling/`                       | How a synthetic pretraining set draws macroscopic states                                                                                                                                                                                                                                  | `sampling=compressible_macroscopic`           |
+| Group                             | What a preset is                                                                                                                                                                                                                                                                          | Select with                              |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `solver/`                         | The solver: `lbm`, `surrogate`, and the finite-volume transports `finite_volume_dugks`, `finite_volume_semi_lagrangian` and `finite_volume_semi_lagrangian_tvd`                                                                                                                           | `solver=finite_volume_dugks`             |
+| `physics/`                        | The equations and their parameters                                                                                                                                                                                                                                                        | `physics=acoustic`                       |
+| `lattice/`                        | The velocity set                                                                                                                                                                                                                                                                          | `lattice=d2q9`                           |
+| `boundary_conditions/`            | The domain's boundary conditions                                                                                                                                                                                                                                                          | `boundary_conditions=periodic_2d`        |
+| `collision/`                      | The LBM collision, one group by `type/method`: `collision/bgk/`, `collision/mrt/`, `collision/entropic/numeric/`, `collision/kbc/numeric/` (a case's), `collision/entropic/learned/`, `collision/kbc/learned/`, `collision/learned_relaxation_rate/` and `collision/learned/` (a model's) | `collision=entropic/numeric/piecewise`   |
+| `equilibrium_closure/learned/`    | A learned closure's architecture (a `model` selects it, not a case)                                                                                                                                                                                                                       | in `models/<name>.yaml`                  |
+| `conservation_monitor/`           | What a run logs and fails on for mass, momentum and energy                                                                                                                                                                                                                                | `conservation_monitor=closed`            |
+| `forcing/`                        | A body force (`constant`, `linear`, `random_modes`)                                                                                                                                                                                                                                       | `+forcing@physics.forcing_term=constant` |
+| `subgrid/eddy/`, `subgrid/shock/` | An eddy closure; a shock viscosity                                                                                                                                                                                                                                                        | `+subgrid/eddy@subgrid.eddy=smagorinsky` |
+| `forecast/`                       | The horizons a rollout is evaluated at                                                                                                                                                                                                                                                    | `forecast=long`                          |
+| `sampling/`                       | How a synthetic pretraining set draws macroscopic states                                                                                                                                                                                                                                  | `sampling=compressible_macroscopic`      |
 
 A numeric equilibrium closure is not a group. A case states it by population in its own body, as `equilibrium_closure: {F: entropic}`, and writes a mapping (`F: {type: levermore, atol: 1.0e-8}`) when it sets an option. The command line is `equilibrium_closure.F=polynomial`.
 
@@ -96,7 +96,7 @@ comment lines, and, when it is not obvious from the group, how a case selects it
 ```yaml
 # Smagorinsky closure: an eddy viscosity (C_s dx)^2 |S| folded into the relaxation time.
 #
-# Selected via: subgrid/eddy@case.subgrid.eddy=smagorinsky
+# Selected via: subgrid/eddy@subgrid.eddy=smagorinsky
 type: smagorinsky
 constant: 0.1 # C_s; 0.1 to 0.17 for 3-D turbulence
 ```
@@ -127,4 +127,4 @@ Composition is the default: a case names its physics, lattice and boundary condi
 presets, so a change to a preset reaches every case that uses it. A case with no `defaults:`
 list and every value written out composes to the same run, so a flat case is as supported as
 a composed one; start from `--cfg job` and delete what you do not need. A paper's run is
-kept flat in `experiments/<paper>/train.yaml` (generated, `python scripts/flat_run.py`).
+shown step by step in `experiments/<paper>/` (generated, `python scripts/experiment_examples.py`).

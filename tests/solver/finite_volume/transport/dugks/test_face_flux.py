@@ -52,7 +52,7 @@ PRECISIONS = [
     pytest.param(torch.float64, RTOL, ATOL, id="float64"),
     pytest.param(torch.float32, 1e-4, 1e-4, id="float32"),
 ]
-MUSCL_2D = ("case.solver.transport.reconstruction.muscl=true",)
+MUSCL_2D = ("solver.transport.reconstruction.muscl=true",)
 
 
 MINMOD = build_reconstruction("minmod")
@@ -268,7 +268,7 @@ def test_the_face_flux_config_is_immutable() -> None:
 
 
 def test_advect_stages_the_advected_populations_and_finishes_the_face_pass() -> None:
-    run_cfg = compose_case("sod/default", ["case.discretization.spatial.grid=[64]"])
+    run_cfg = compose_case("sod/default", ["discretization.spatial.grid=[64]"])
     solver = build_finite_volume(run_cfg)
     solver = finite_volume_solver(solver)
     fields = initial_fields(run_cfg, solver)
@@ -291,7 +291,7 @@ def test_advect_stages_the_advected_populations_and_finishes_the_face_pass() -> 
 
 def test_a_2d_face_stencil_has_normal_and_tangent_muscl_support() -> None:
     solver = fresh_solver_for(
-        FINITE_VOLUME_2D, "case.discretization.spatial.grid=[6,6]", *MUSCL_2D
+        FINITE_VOLUME_2D, "discretization.spatial.grid=[6,6]", *MUSCL_2D
     )
     solver = finite_volume_solver(solver)
 
@@ -323,7 +323,7 @@ def test_a_face_whose_bars_sum_to_no_density_keeps_the_density_it_had() -> None:
 
     Another face takes the recovered one.
     """
-    run_cfg = compose_case("sod/default", ["case.discretization.spatial.grid=[32]"])
+    run_cfg = compose_case("sod/default", ["discretization.spatial.grid=[32]"])
     solver = finite_volume_solver(build_finite_volume(run_cfg))
     stencil = staged_face_pass_stencil(solver, initial_fields(run_cfg, solver))
     context = face_pass_context(solver, stencil)
@@ -363,12 +363,12 @@ def test_the_compiled_face_pass_of_an_isothermal_wall_hands_on_the_eager_fluxes(
     run_cfg = compose_case(
         "testing/finite_volume_2d_uniform",
         [
-            "case.discretization.spatial.grid=[18,18]",
-            "case.discretization.spatial.length=[0.5,0.5]",
-            "case.solver.transport.reconstruction.muscl=true",
-            "+case.physics.forcing_term={type: constant, force: [3.0, 0.0], "
+            "discretization.spatial.grid=[18,18]",
+            "discretization.spatial.length=[0.5,0.5]",
+            "solver.transport.reconstruction.muscl=true",
+            "+physics.forcing_term={type: constant, force: [3.0, 0.0], "
             "force_centering: trapezoid_corrector}",
-            "++case.obstacles=[{kind: Cylinder, enforcement: link_wall, control_id: body, "
+            "++obstacles=[{kind: Cylinder, enforcement: link_wall, control_id: body, "
             "center: [0.25, 0.25], radius: 0.1, wall: {type: solid_wall, "
             "reconstruction: grad, thermal: isothermal, wall_temperature: 1.2}}]",
         ],
@@ -416,9 +416,7 @@ def test_a_face_stencil_refuses_a_boundary_that_is_periodic_on_one_side_only() -
                 return PeriodicFace(type="periodic")
             return OutflowFace(type="outflow")
 
-    solver = fresh_solver_for(
-        FINITE_VOLUME_2D, "case.discretization.spatial.grid=[8,8]"
-    )
+    solver = fresh_solver_for(FINITE_VOLUME_2D, "discretization.spatial.grid=[8,8]")
     solver = finite_volume_solver(solver)
     fields = uniform_fields(solver)
     staged_face_pass_stencil(solver, fields)

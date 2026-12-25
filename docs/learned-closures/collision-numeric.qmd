@@ -230,7 +230,7 @@ learned model (whose chart is centred on 2) takes the place of the numeric one. 
 scale does. $\alpha$ scales the relaxation of the whole departure. $\gamma$ scales only the relaxation of the part outside the
 stress. A model trained on the teacher of one collision is therefore not a model of the other.
 
-`collision@case.collision=kbc/numeric/closed_form` is the entropy's $\gamma$
+`collision=kbc/numeric/closed_form` is the entropy's $\gamma$
 [@Bosch2015, Eq. 39]. It comes from the two entropic scalar products that the collision hands over, $\langle\Delta s|\Delta h\rangle$
 and $\langle\Delta h|\Delta h\rangle$. These are all of the collision's partition that a $\gamma$ depends
 on. They are Q-independent, so a model of them is not tied to a lattice. Composition refuses a KBC run with a
@@ -251,7 +251,7 @@ A probe that is not part of the repository measured the range of $\gamma$ above.
 That distance cannot tell a numerical shock from a thick viscous one. A sensor reads the flow
 instead, the curvature of the pressure or the compression of the velocity. It adds a
 viscosity where a shock is. That is a shock viscosity, a closure of the viscous time
-and not a realization. The case block `case.subgrid.shock` authors it
+and not a realization. The case block `subgrid.shock` authors it
 ([subgrid closures](../kinetic-theory/subgrid.qmd#shock-viscosity)).
 
 **`entropy_limiter`** [@Brownlee2008] scales the departure of a cell from equilibrium by $\phi$ before the
@@ -268,7 +268,7 @@ neighbours of a cell, and the code refuses the other modes alike.
 ### Mach 2 cylinder (`ibm/cylinder_ma2`, Re 300)
 
 The sensors ran as realizations when this was measured. The arithmetic is the one that
-`case.subgrid.shock` applies. The table gives the standoff $\Delta_{shock}/D$ against the paper's 0.72 (Cd 1.60), from `verify` with
+`subgrid.shock` applies. The table gives the standoff $\Delta_{shock}/D$ against the paper's 0.72 (Cd 1.60), from `verify` with
 `task.protocol=spinup`, 150·$D/\Delta x$ steps (600 for the $D/\Delta x$ = 80 screens).
 The numbers entered the page on 2026-10-12, the date of the commit that added them:
 

@@ -35,7 +35,7 @@ def rollout(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The fine rollout: ``FRAMES`` frames on a ``GRID`` x ``GRID`` periodic box."""
     return written_rollout(
         "testing/minimal",
-        f"case.discretization.spatial.grid=[{GRID},{GRID}]",
+        f"discretization.spatial.grid=[{GRID},{GRID}]",
         tmp_path=tmp_path_factory.mktemp("fine"),
         steps=FRAMES,
     )
@@ -47,7 +47,7 @@ def thinned_rollout(tmp_path_factory: pytest.TempPathFactory) -> Path:
     the fill value."""
     return written_rollout(
         "testing/minimal",
-        f"case.discretization.spatial.grid=[{GRID},{GRID}]",
+        f"discretization.spatial.grid=[{GRID},{GRID}]",
         tmp_path=tmp_path_factory.mktemp("thinned"),
         steps=FRAMES,
         io={"save_every_n": 3},
@@ -235,7 +235,7 @@ def test_a_mean_over_a_thinned_rollout_averages_the_frames_a_window_recorded(
     frame: the coarse frame is that frame, not a mean with the fill value."""
     thinned = written_rollout(
         "testing/minimal",
-        f"case.discretization.spatial.grid=[{GRID},{GRID}]",
+        f"discretization.spatial.grid=[{GRID},{GRID}]",
         tmp_path=tmp_path / "fine",
         steps=FRAMES,
         io={"save_every_n": 2},
@@ -331,7 +331,7 @@ def test_a_time_reduction_of_a_thinned_rollout_reads_the_recorded_last_steps(
     """
     thinned = written_rollout(
         "testing/minimal",
-        f"case.discretization.spatial.grid=[{GRID},{GRID}]",
+        f"discretization.spatial.grid=[{GRID},{GRID}]",
         tmp_path=tmp_path / "fine",
         steps=FRAMES,
         io={"save_every_n": 2},
@@ -398,7 +398,7 @@ def test_coarse_graining_compresses_with_the_codec_and_level_of_a_rollout(
     and a rollout written under the same ``io`` carry the same Blosc2 filter."""
     fine = written_rollout(
         "testing/minimal",
-        f"case.discretization.spatial.grid=[{GRID},{GRID}]",
+        f"discretization.spatial.grid=[{GRID},{GRID}]",
         tmp_path=tmp_path / "fine",
         steps=FRAMES,
         io={"compression": "blosc2"},

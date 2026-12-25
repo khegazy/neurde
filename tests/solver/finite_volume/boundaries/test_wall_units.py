@@ -27,10 +27,8 @@ def _isothermal_cylinder(variant: str, cell: float) -> BaseSolver:
     )
     return fresh_solver_for(
         BOX,
-        f"+case.obstacles=[{body}]",
-        f"++case.discretization.spatial.length={[BOX_CELLS * cell] * 2}".replace(
-            " ", ""
-        ),
+        f"+obstacles=[{body}]",
+        f"++discretization.spatial.length={[BOX_CELLS * cell] * 2}".replace(" ", ""),
         variant=variant,
     )
 

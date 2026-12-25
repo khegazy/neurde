@@ -74,7 +74,7 @@ def _dataset_row(directory: Path) -> dict[str, object] | None:
     if not config_path.is_file():
         return None
     config = yaml.safe_load(config_path.read_text())
-    row: dict[str, object] = _leaves(config.get("case", {}))
+    row: dict[str, object] = _leaves(config.get("simulation", {}))
     row["dtype"] = (config.get("precision") or {}).get("dtype")
     manifest = load_manifest(directory)
     tiers = []

@@ -59,7 +59,7 @@ from neurde.api.boundaries import (
 from neurde.api.closures import PolynomialClosure
 from neurde.api.collisions import BGKCollision
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -556,7 +556,7 @@ def lbm_run():
         ],
     )  # fmt: skip
     sponge = AbsorbingSponge(width=SPONGE, sigma_max=0.3)
-    case = CaseConfig(
+    case = SimulationConfig(
         id="acoustic_walkthrough",
         group=None,
         units="lattice",
@@ -581,7 +581,7 @@ def lbm_run():
             Periodic=PeriodicAxes(axes=["y"]),
         ),
     )  # fmt: skip
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def at_rest(x, y):

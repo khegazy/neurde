@@ -24,7 +24,7 @@ coarsened velocity.
 ## Quick start
 
 ```bash
-python -m neurde.apps.coarse_grain case=<group>/<case> task=coarse_grain \
+python -m neurde.apps.coarse_grain 'data=[<group>/<case>]' task=coarse_grain \
     task.targets_spatial=[128,128]
 ```
 

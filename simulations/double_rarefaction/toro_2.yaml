@@ -1,15 +1,16 @@
+# @package _global_
 # Finite-volume double rarefaction, Toro's test 2 (the "123 problem") — 1D.
 #
 # Same velocities as `default` ([@Kallikounis2022, Eq. 58]) at p = 0.4 instead of 0.1: a
 # plateau of rho* = 0.022 forms at the centre and no vacuum opens.
 #
-# Run: python -m neurde.apps.simulate case=double_rarefaction/toro_2
+# Run: python -m neurde.apps.simulate sim=double_rarefaction/toro_2
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: open_ends
+  - override /io: finite_volume_hdf5
 
 id: toro_2
 group: double_rarefaction

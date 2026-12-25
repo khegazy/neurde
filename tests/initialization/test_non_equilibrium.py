@@ -39,7 +39,7 @@ def random_state(dim: int, grid: list[int]) -> tuple[torch.Tensor, torch.Tensor]
 def test_the_part_has_no_mass_no_momentum_and_the_chapman_enskog_stress(
     case: str, grid: list[int]
 ) -> None:
-    solver = fresh_solver_for(case, f"case.discretization.spatial.grid={grid}")
+    solver = fresh_solver_for(case, f"discretization.spatial.grid={grid}")
     trial = kinetic_solver_of(solver)
     density, strain = random_state(len(grid), grid)
 
@@ -63,7 +63,7 @@ def test_the_part_has_no_mass_no_momentum_and_the_chapman_enskog_stress(
 
 def test_the_part_has_the_dtype_of_the_strain() -> None:
     case, grid = CASES[0]
-    solver = fresh_solver_for(case, f"case.discretization.spatial.grid={grid}")
+    solver = fresh_solver_for(case, f"discretization.spatial.grid={grid}")
     trial = kinetic_solver_of(solver)
     density, strain = random_state(len(grid), grid)
 

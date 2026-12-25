@@ -24,13 +24,13 @@ The cases use the continuum immersed boundary method (Peskin and Guo). The cases
 
 Run a case with the simulate app, for example::
 
-    python -m neurde.apps.simulate case=ibm/cylinder_stationary
+    python -m neurde.apps.simulate sim=ibm/cylinder_stationary
 
 The two unit tests ``thermal_couette_link_wall`` and ``thermal_conduction`` run with the
 verify app. Add ``task.protocol=hold_analytic`` and ``task.steps=1000``::
 
-    python -m neurde.apps.verify case=ibm/thermal_couette_link_wall
-    python -m neurde.apps.verify case=ibm/thermal_conduction
+    python -m neurde.apps.verify sim=ibm/thermal_couette_link_wall
+    python -m neurde.apps.verify sim=ibm/thermal_conduction
 
 The loader imports this file for the group ``ibm``. ``verify.py`` also imports its plate
 helpers, so the Couette geometry has one definition for the initial state and for the

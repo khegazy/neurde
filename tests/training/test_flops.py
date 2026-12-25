@@ -76,7 +76,7 @@ def test_accumulator_sums_forward_train_step_and_components() -> None:
 def test_spatial_shape_is_the_grid_of_the_dataset(tmp_path: Path) -> None:
     dataset = tiny_dataset(
         "testing/minimal",
-        "case.discretization.spatial.grid=[8,8]",
+        "discretization.spatial.grid=[8,8]",
         steps=6,
         tmp_path=tmp_path,
     )
@@ -109,7 +109,7 @@ def test_a_learned_collision_in_a_solver_is_part_of_each_steps_forward(
     )
     dataset = tiny_dataset(
         "testing/minimal_entropic",
-        "case.discretization.spatial.grid=[8,8]",
+        "discretization.spatial.grid=[8,8]",
         steps=6,
         tmp_path=tmp_path,
     )
@@ -136,7 +136,7 @@ def test_the_corbetta_collision_counts_each_network_once_per_image_of_a_cell(
     )
     dataset = tiny_dataset(
         "testing/minimal_compressible",
-        "case.discretization.spatial.grid=[8,8]",
+        "discretization.spatial.grid=[8,8]",
         steps=6,
         tmp_path=tmp_path,
     )
@@ -164,7 +164,7 @@ def test_a_deq_collision_is_counted_at_the_iteration_limit_it_runs(
     estimate counts that one, not a default of its own."""
     dataset = tiny_dataset(
         "testing/minimal_entropic",
-        "case.discretization.spatial.grid=[8,8]",
+        "discretization.spatial.grid=[8,8]",
         steps=6,
         tmp_path=tmp_path,
     )

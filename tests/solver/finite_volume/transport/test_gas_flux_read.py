@@ -19,9 +19,9 @@ from tests.solver.finite_volume.transport.test_gas_realizability import (
 from tests.support.finite_volume_solver import invoke_step, run_through_refusals
 
 READ = (
-    "~case.solver.transport",
-    "++case.solver.transport={type: semi_lagrangian, reconstruction: parabolic3, limiter: k3_tvd}",
-    "++case.solver.cfl=0.5",
+    "~solver.transport",
+    "++solver.transport={type: semi_lagrangian, reconstruction: parabolic3, limiter: k3_tvd}",
+    "++solver.cfl=0.5",
 )
 """The overrides that put the case on the flux-form read."""
 STEPS = 300

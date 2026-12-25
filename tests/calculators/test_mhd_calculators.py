@@ -105,7 +105,7 @@ def test_the_dilatation_of_a_linear_flow_is_the_sum_of_its_rates_in_the_interior
     """``u = (a x, b y)`` expands at ``a + b`` everywhere the stencil does not wrap the
     periodic box."""
     a, b = 0.02, -0.005
-    solver = solver_for(CASE, f"case.discretization.spatial.grid=[{N},{N}]")
+    solver = solver_for(CASE, f"discretization.spatial.grid=[{N},{N}]")
     x = torch.arange(N, dtype=torch.float64).view(N, 1).expand(N, N)
     y = torch.arange(N, dtype=torch.float64).view(1, N).expand(N, N)
     fields = Fields.build(
@@ -130,7 +130,7 @@ def test_the_divergence_and_the_current_of_a_linear_field_are_their_closed_forms
     """``B = (a x + c y, b y)``: ``div B = a + b`` and ``J = dB_y/dx - dB_x/dy = -c``
     in the interior."""
     a, b, c = 0.02, -0.005, 0.01
-    solver = solver_for(CASE, f"case.discretization.spatial.grid=[{N},{N}]")
+    solver = solver_for(CASE, f"discretization.spatial.grid=[{N},{N}]")
     x = torch.arange(N, dtype=torch.float64).view(N, 1).expand(N, N)
     y = torch.arange(N, dtype=torch.float64).view(1, N).expand(N, N)
     fields = Fields.build(
@@ -161,8 +161,8 @@ def test_a_rollout_records_the_regime_numbers_of_the_state_it_holds() -> None:
     they are made of and equal their closed forms on them."""
     solver = fresh_solver_for(
         CASE,
-        f"++case.discretization.spatial.grid=[{N},{N}]",
-        "++case.physics.output_variables=[mhd_regime, dilatation, mhd_b_gradients]",
+        f"++discretization.spatial.grid=[{N},{N}]",
+        "++physics.output_variables=[mhd_regime, dilatation, mhd_b_gradients]",
     )
     generator = torch.Generator().manual_seed(0)
 

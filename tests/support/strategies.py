@@ -745,7 +745,7 @@ def bc_payloads(draw: st.DrawFn) -> dict[str, object]:
 
 
 _OVERRIDE_VALUES: dict[str, st.SearchStrategy[object]] = {
-    "case.discretization.temporal.grid": st.integers(1, 50),
+    "discretization.temporal.grid": st.integers(1, 50),
     "task.train.dataset.batch_size": st.integers(1, 16),
     "task.train.loop.max_steps": st.integers(1, 100),
     "optimizer.lr": st.sampled_from([1e-4, 5e-4, 1e-3]),

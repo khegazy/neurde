@@ -34,8 +34,8 @@ def test_hit_initialize(case: str, grid: list[int], velocity_dim: int) -> None:
     run_cfg = compose_case(
         case,
         [
-            f"case.discretization.spatial.grid={grid}",
-            "case.discretization.temporal.grid=10",
+            f"discretization.spatial.grid={grid}",
+            "discretization.temporal.grid=10",
         ],
     )
     solver, discretization = build_solver(run_cfg)
@@ -90,8 +90,8 @@ def test_a_bgk_case_paints_no_mesoscopic_leaf() -> None:
     run_cfg = compose_case(
         "homogeneous_isotropic_turbulence/Re-1k_Ma-1en1_linear_forced_3d",
         [
-            "case.discretization.spatial.grid=[8,8,8]",
-            "case.discretization.temporal.grid=10",
+            "discretization.spatial.grid=[8,8,8]",
+            "discretization.temporal.grid=10",
         ],
     )
     solver, discretization = build_solver(run_cfg)
@@ -107,8 +107,8 @@ def test_a_bgk_case_paints_no_mesoscopic_leaf() -> None:
         ([], 1.0, None, None),
         (
             [
-                "case.initial_conditions.density=1.25",
-                "case.initial_conditions.velocity=0.03",
+                "initial_conditions.density=1.25",
+                "initial_conditions.velocity=0.03",
             ],
             1.25,
             0.03,
@@ -132,7 +132,7 @@ def test_the_distributed_initializer_gets_the_density_and_amplitude_the_serial_p
     """
     run_cfg = compose_case(
         "homogeneous_isotropic_turbulence/Re-50k_Ma-1en1",
-        ["case.discretization.spatial.grid=[16, 16]", *overrides],
+        ["discretization.spatial.grid=[16, 16]", *overrides],
     )
     solver, discretization = build_solver(run_cfg)
     solver = kinetic_solver_of(solver)
@@ -169,7 +169,7 @@ def test_the_serial_initializer_hands_the_numbers_of_the_painted_field_to_the_ch
     """The check receives what a reader of the painted observables computes from them."""
     run_cfg = compose_case(
         "homogeneous_isotropic_turbulence/Re-50k_Ma-1en1_3d",
-        ["case.discretization.spatial.grid=[8, 8, 8]"],
+        ["discretization.spatial.grid=[8, 8, 8]"],
     )
     solver, discretization = build_solver(run_cfg)
     solver = kinetic_solver_of(solver)
@@ -260,7 +260,7 @@ def test_the_painted_density_solves_the_pressure_poisson_equation(
     case: str, grid: list[int]
 ) -> None:
     """``p = cs^2 (rho - rho0)`` obeys ``laplacian(p) = -rho0 d_a d_b (u_a u_b)``."""
-    run_cfg = compose_case(case, [f"case.discretization.spatial.grid={grid}"])
+    run_cfg = compose_case(case, [f"discretization.spatial.grid={grid}"])
     solver, discretization = build_solver(run_cfg)
     trial = kinetic_solver_of(solver)
     fields = run_initialize(trial, run_cfg, discretization).fields

@@ -32,7 +32,7 @@ def tau_net_solver() -> LBMSolver:
     """A solver of the weakly compressible case on 4 x 4 that deploys a small TauNet."""
     torch.manual_seed(0)
     run_cfg = compose_case(
-        CASE, ["case.discretization.spatial.grid=[4,4]", *SMALL], task="eval_solver"
+        CASE, ["discretization.spatial.grid=[4,4]", *SMALL], task="eval_solver"
     )
     return lbm_solver(build_solver(run_cfg)[0])
 

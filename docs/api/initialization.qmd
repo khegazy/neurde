@@ -55,7 +55,7 @@ and the error then names the painter and the keys.
 
 | Name                    | What it is for                                                                                                                                                    |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CaseInitialConditions` | The block as the case file states it. It accepts any key, because the group says what a key means. `CaseConfig.initial_conditions` has this type.                 |
+| `CaseInitialConditions` | The block as the case file states it. It accepts any key, because the group says what a key means. `SimulationConfig.initial_conditions` has this type.                 |
 | `InitialConditions`     | The base of a group's model. It states `density`, `temperature`, `pressure`, `velocity` and `height`, all `None` by default. It forbids other keys and is frozen. |
 | `RiemannState`          | One side of a Riemann problem: `density`, `velocity` (default `0.0`), and either `pressure` or `temperature`.                                                     |
 | `RiemannIC`             | Two states, `left` and `right`, that meet at `interface`, a fraction of the box, strictly between 0 and 1. `normal` and `boost` make it oblique and moving.       |
@@ -82,7 +82,7 @@ and the error then names the painter and the keys.
 
 The methods of `Initializer` do four jobs:
 
-- `validate(block, case=...)` returns the block as an instance of the model. A mismatch raises `ValueError`, and the message names the case.
+- `validate(block, sim=...)` returns the block as an instance of the model. A mismatch raises `ValueError`, and the message names the case.
 - `for_cases(*ids)` returns the same painter, model, corrector and parameters hook for other case ids.
 - `population_corrector` registers the non-equilibrium seed that an LBM case reads in place of the consistent initialization. A second registration raises `ValueError`.
 - `parameters` registers a function that derives physics parameters before the solver builds. A second registration raises `ValueError`.
@@ -129,7 +129,7 @@ import neurde
 import torch
 from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -167,7 +167,7 @@ from neurde.api.solvers import FiniteVolumeSolverConfig
 
 
 def library_run(block, cells=(16,), lengths=(1.0,), case_id="initial_states_guide"):
-    case = CaseConfig(
+    case = SimulationConfig(
         id=case_id,
         group=None,
         units="lattice",
@@ -194,7 +194,7 @@ def library_run(block, cells=(16,), lengths=(1.0,), case_id="initial_states_guid
         ),
         initial_conditions=block,
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def build(run_cfg):

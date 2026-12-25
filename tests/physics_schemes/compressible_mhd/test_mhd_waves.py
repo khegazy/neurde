@@ -34,8 +34,8 @@ def small(case: str, n: int, steps: int, *extra: str):
     run_cfg = compose_case(
         f"{GROUP}/{case}",
         (
-            f"case.discretization.spatial.grid=[{n},{n}]",
-            f"case.discretization.temporal.grid={steps}",
+            f"discretization.spatial.grid=[{n},{n}]",
+            f"discretization.temporal.grid={steps}",
             *extra,
         ),
     )
@@ -60,7 +60,7 @@ def test_a_wave_case_paints_the_exact_wave_at_time_zero(case: str) -> None:
     run_cfg, solver = small(case, n, 4)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            kinetic_solver_of(solver), run_cfg, run_cfg.case.discretization
+            kinetic_solver_of(solver), run_cfg, run_cfg.simulation.discretization
         )
     painted = initial.fields.observables
     exact = reference(case, n, 0.0)
@@ -83,7 +83,7 @@ def test_the_lattice_carries_a_wave_to_the_exact_field(case: str) -> None:
     n, steps = 32, 160
     run_cfg, solver = small(case, n, steps)
     _, recorded = rollout_from_case_initialize(
-        solver, run_cfg, run_cfg.case.discretization, steps=steps
+        solver, run_cfg, run_cfg.simulation.discretization, steps=steps
     )
     exact = reference(case, n, float(steps))
 
@@ -122,8 +122,8 @@ def test_the_group_reference_has_the_components_of_the_case() -> None:
 
 def test_the_circular_wave_on_two_components_is_refused() -> None:
     """The wave moves the field along z: a run without it says so before it steps."""
-    run_cfg, solver = small("alfven_wave", 8, 2, "~case.physics.parameters.dimension")
+    run_cfg, solver = small("alfven_wave", 8, 2, "~physics.parameters.dimension")
     with pytest.raises(ValueError, match="dimension: 3"):
         rollout_from_case_initialize(
-            solver, run_cfg, run_cfg.case.discretization, steps=2
+            solver, run_cfg, run_cfg.simulation.discretization, steps=2
         )

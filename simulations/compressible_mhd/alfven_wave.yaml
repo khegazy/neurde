@@ -1,3 +1,4 @@
+# @package _global_
 # A circularly polarised Alfvén wave on a two-dimensional grid, an exact solution of ideal MHD
 # at any amplitude: the field along the wave vector, the transverse field rotating in the
 # plane and along z, 0.5 of the uniform field. The wave vector is oblique to the grid, one
@@ -9,12 +10,11 @@
 # BGK damps it at (tau - 1/2) theta (1 - a^2 / theta) k^2, with `a` the Alfvén speed.
 #
 # Run:
-#   python -m neurde.apps.simulate case=compressible_mhd/alfven_wave launch.device=cuda
+#   python -m neurde.apps.simulate sim=compressible_mhd/alfven_wave launch.device=cuda
 defaults:
   - /physics: compressible_mhd
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: short
 equilibrium_closure:
   F: flux_mass
   Gmom: flux_momentum

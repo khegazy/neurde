@@ -50,11 +50,11 @@ def hartmann_flow() -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Ten
     )
     solver = fresh_solver_for(
         "mhd/orszag_tang_vortex",
-        f"case.discretization.spatial.grid=[{NX},{NY}]",
-        "case.physics.parameters.reynolds=1.2",
-        "++case.obstacles=[{kind: Box, enforcement: link_wall, "
+        f"discretization.spatial.grid=[{NX},{NY}]",
+        "physics.parameters.reynolds=1.2",
+        "++obstacles=[{kind: Box, enforcement: link_wall, "
         f"low: [0, 0], high: [{NX - 1}, {SOLID - 1}], wall: {wall}}}]",
-        f"++case.physics.forcing_term={{type: constant, force: [{FORCE}, 0.0]}}",
+        f"++physics.forcing_term={{type: constant, force: [{FORCE}, 0.0]}}",
     )
     physics = lbm_solver(solver).physics
     assert isinstance(physics, MHD)

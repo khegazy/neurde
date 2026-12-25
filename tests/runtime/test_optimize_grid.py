@@ -958,7 +958,7 @@ def test_derivation_gives_the_tau_target_grid(tmp_path: Path) -> None:
 
     document = yaml.safe_load(path.read_text())
     assert document["schema_version"] == SCHEMA_VERSION
-    assert document["case_path"] == OPTIMAL_CASE
+    assert document["simulation_name"] == OPTIMAL_CASE
     assert document["discretization"]["spatial"]["grid"] == [n, n]
     assert "grid" not in document["discretization"]["temporal"]
     assert document["units"]["characteristic_scales"] == {
@@ -971,11 +971,12 @@ def test_derivation_gives_the_tau_target_grid(tmp_path: Path) -> None:
 
 def test_missing_inputs_are_all_named(tmp_path: Path) -> None:
     run_cfg = compose_after_optimal_derived(OPTIMAL_CASE, "optimize_grid", tmp_path)
-    params = present(run_cfg.case.physics.parameters).model_copy(
+    params = present(run_cfg.simulation.physics.parameters).model_copy(
         update={"reynolds": None}
     )
     run_cfg = with_case_update(
-        run_cfg, physics=run_cfg.case.physics.model_copy(update={"parameters": params})
+        run_cfg,
+        physics=run_cfg.simulation.physics.model_copy(update={"parameters": params}),
     )
     with pytest.raises(ValueError, match=r"missing: reynolds \(or reference.velocity"):
         optimize_grid_for_run(run_cfg, logger=LOG)
@@ -983,7 +984,7 @@ def test_missing_inputs_are_all_named(tmp_path: Path) -> None:
 
 def test_lattice_units_are_refused(tmp_path: Path) -> None:
     run_cfg = compose_after_optimal_derived(
-        OPTIMAL_CASE, "optimize_grid", tmp_path, "++case.units=lattice"
+        OPTIMAL_CASE, "optimize_grid", tmp_path, "++units=lattice"
     )
     with pytest.raises(ValueError, match="physical unit system"):
         optimize_grid_for_run(run_cfg, logger=LOG)
@@ -1008,5 +1009,5 @@ def test_a_failing_derived_setup_is_stopped_by_strict_validation(
             OPTIMAL_CASE,
             tmp_path,
             logger=LOG,
-            extra_overrides=("++case.physics.parameters.mach=1.3",),
+            extra_overrides=("++physics.parameters.mach=1.3",),
         )

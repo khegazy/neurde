@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Define the subgrid closure configs of a case (``case.subgrid``).
+Define the subgrid closure configs of a case (``subgrid``).
 
 The closures close what the grid does not resolve. Both step families read them from the
 same block, and :mod:`neurde.subgrid` holds what they compute. This file is separate
@@ -11,7 +11,7 @@ population that differences the velocity with a periodic wrap.
 
 ``eddy`` is a subgrid-scale closure of the filtered equations, an eddy viscosity raised
 into the relaxation time. ``effective`` is the effective viscosity of a homogenized
-medium whose grains the grid does not resolve (``case.porous_medium``). ``shock``
+medium whose grains the grid does not resolve (``porous_medium``). ``shock``
 is the viscosity that a flow sensor adds where the scheme cannot carry a shock.
 
 Volume-averaging a flow through a medium leaves three unclosed terms. The sources are
@@ -100,7 +100,7 @@ class EffectiveViscosityConfigBase(BaseModel):
 EFFECTIVE_VISCOSITY_CONFIGS = Variants(
     "effective viscosity", EffectiveViscosityConfigBase
 )
-"""The models of ``case.subgrid.effective`` by ``type``: a closure registers its own."""
+"""The models of ``subgrid.effective`` by ``type``: a closure registers its own."""
 
 
 @EFFECTIVE_VISCOSITY_CONFIGS.register
@@ -153,7 +153,7 @@ class ShockViscosityConfigBase(BaseModel):
 
 
 SHOCK_VISCOSITY_CONFIGS = Variants("shock viscosity", ShockViscosityConfigBase)
-"""The sensors of ``case.subgrid.shock`` by ``type``; a sensor registers itself."""
+"""The sensors of ``subgrid.shock`` by ``type``; a sensor registers itself."""
 
 
 @SHOCK_VISCOSITY_CONFIGS.register

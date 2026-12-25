@@ -32,45 +32,45 @@ and emits override strings per point, as a sweep does.
 ```bash
 # Plan the points, compose each one (a bad override fails here), print the commands
 python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml \
-    case=testing/minimal --dry-run
+    sim=testing/minimal --dry-run
 
 # Run what has not run, one point after another on this machine
 python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml \
-    case=testing/minimal launch=local_cuda
+    sim=testing/minimal launch=local_cuda
 
 # On Perlmutter: one Slurm job per point, all submitted at once
 python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml \
-    case=doubly_periodic/shear_layer \
+    sim=doubly_periodic/shear_layer \
     launch=perlmutter_regular io.save_results=true
 
 # The table of the manifest of an earlier plan or run, without running anything
 python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml \
-    case=testing/minimal --status
+    sim=testing/minimal --status
 ```
 
-The grid applies every override on the command line other than `case=` and `launch=` to every
+The grid applies every override on the command line other than `sim=` and `launch=` to every
 point.
 
 ## The spec
 
 ```yaml
 name: re_ladder
-case: null                     # required on CLI: case=<group>/<case>
+sim: null                      # required on CLI: sim=<group>/<case>
 task: simulate                 # simulate, or a training task
 launch: local                  # a preset of configs/launch/
 fixed_overrides: []            # applied to every point
 
 axes:                          # the points are the product of these factors
-  - case.physics.parameters.reynolds: [50000, 62500, 75000]
+  - physics.parameters.reynolds: [50000, 62500, 75000]
   - zip:                       # keys that vary together (equal lengths)
-      case.discretization.spatial.grid: [[256, 256], [512, 512]]
+      discretization.spatial.grid: [[256, 256], [512, 512]]
       launch.slurm.time: ["02:00:00", "08:00:00"]
   - points:                    # an explicit list of points
-      - {case.physics.parameters.mach: 0.05, case.discretization.temporal.grid: 400}
-      - {case.physics.parameters.mach: 0.1, case.discretization.temporal.grid: 200}
+      - {physics.parameters.mach: 0.05, discretization.temporal.grid: 400}
+      - {physics.parameters.mach: 0.1, discretization.temporal.grid: 200}
 
 exclude:                       # drop the points that match every key of an entry
-  - {case.physics.parameters.reynolds: 75000, case.physics.parameters.mach: 0.1}
+  - {physics.parameters.reynolds: 75000, physics.parameters.mach: 0.1}
 
 run_root: outputs/grids        # <run_root>/<name>/ holds the points and the results
 report: [stop_reason, accepted_steps, wall_time_s]
@@ -85,7 +85,12 @@ report: [stop_reason, accepted_steps, wall_time_s]
 | `run_root` | Output root (default `outputs/grids`) |
 | `report` | Keys of each point's `metrics` shown beside its parameters |
 
-A key is a Hydra override path, so group swaps work (`collision@case.collision` with
+A training point names its `sim` like any other, and the campaign passes it on as `data=[<case>]`. A point
+that must read one of several datasets of a case states `data` itself. In a pipeline, the plan checks a
+training point against what an earlier stage will record, so the dataset need not exist yet. One pipeline
+cannot write two datasets of a case that a later stage trains on.
+
+A key is a Hydra override path, so group swaps work (`collision` with
 `[bgk, regularized]`). An override that adds a key takes the `++` prefix in the key
 (`++case.x.y`). A key must appear in only one factor. There are three kinds of factor:
 
@@ -173,8 +178,8 @@ axis) therefore changes the grid. Planning runs `optimize_grid` for each such po
 own `<run_root>/<name>/<point id>/preprocessing/`. It launches the point with
 `paths.preprocessing_dir` set to that directory (recorded as `preprocessing_dir` in `manifest.json`). So
 no point overwrites another's grid or the case's shared file under `simulations/`. The app
-gets only the overrides that reach the case and the launch (`case…`, `collision@case…`,
-`launch…`), and not the task, the model or the io. It is cheap (seconds on a CPU), so it runs on
+gets only the overrides of the simulation (`sim=` and its keys) and of `launch`, `paths` and
+`precision`, and not the task, the model or the io. It is cheap (seconds on a CPU), so it runs on
 the machine that plans, also for a Slurm launch. Planning keeps a grid already derived from the same
 physics. It derives a grid again when the physics differ. `--dry-run` derives too,
 because the planner cannot compose the points without their grids.
@@ -197,7 +202,7 @@ stages:
     task: simulate
     axes:
       - case: [group/dpsl_50k, group/dpsl_100k]
-      - case.discretization.spatial.grid: [[64, 64], [32, 32]]
+      - discretization.spatial.grid: [[64, 64], [32, 32]]
   - name: collision
     task: train_component
     fixed_overrides: [model=entropic_deq_fneq]
@@ -206,7 +211,7 @@ stages:
       - launch.seed: [1, 2, 3, 4]
     after:
       - stage: data
-        match: [case]
+        match: [sim]
   - name: solver
     task: train_solver
     launch: frontier_batch
@@ -214,13 +219,13 @@ stages:
     axes:
       - case: [group/dpsl_50k, group/dpsl_100k]
       - launch.seed: [1, 2, 3, 4]
-      - case.discretization.spatial.grid: [[64, 64], [32, 32]]
+      - discretization.spatial.grid: [[64, 64], [32, 32]]
     after:
       - stage: collision                  # the head of each chain starts from the
-        match: [case, launch.seed]        # collision ...
+        match: [sim, launch.seed]        # collision ...
         link: weights.collision
-        first_of: case.discretization.spatial.grid
-      - chain: case.discretization.spatial.grid
+        first_of: discretization.spatial.grid
+      - chain: discretization.spatial.grid
         link: weights.solver              # ... and the rest from the solver before
 ```
 
@@ -228,7 +233,7 @@ A stage is a grid (the fields above). It takes the pipeline's `case` and `launch
 its own. Its `fixed_overrides` follow those of the pipeline. It writes
 under `<run_root>/<pipeline>/<stage>/`. `case` can be an axis key, so one stage can span
 several cases (`case: [a, b]`, or `points:` for a different list of grids per case). The
-campaign's `case=` fills in a stage that has no case axis.
+campaign's `sim=` fills in a stage that has no case axis.
 
 ### What a stage waits on
 

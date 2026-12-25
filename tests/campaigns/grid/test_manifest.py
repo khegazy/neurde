@@ -131,7 +131,7 @@ def test_a_diverged_simulation_is_failed_and_a_finished_dataset_wins(
 def test_a_manifest_reads_back_what_was_written(tmp_path: Path) -> None:
     manifest = GridManifest(
         name="unit",
-        case="testing/minimal",
+        sim="testing/minimal",
         task="simulate",
         launch="local",
         points=[

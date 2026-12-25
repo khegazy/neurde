@@ -27,11 +27,11 @@ from neurde.runtime.resume import (
     load_resolved_config,
     store_resolved_config,
 )
-from tests.support.cases import compose_case, compose_resumed, train_task
+from tests.support.cases import compose_case, compose_resumed, train_task, training_data
 
 CYLINDER = "flow_around_objects/cylinder"
 _CYLINDER_LEARNED_CLOSURE = [
-    f"case={CYLINDER}",
+    *training_data(CYLINDER),
     "task=train_closure",
     "model=learned_closure_mlp_g",
     "task.population=G",
@@ -40,14 +40,14 @@ _CYLINDER_LEARNED_CLOSURE = [
 
 def _train_solver(**train: object) -> dict[str, object]:
     return {
-        "case": {"id": "cylinder"},
+        "simulation": {"id": "cylinder"},
         "task": {"name": "train_solver", "train": train},
     }
 
 
 def _train_learned_closure(**train: object) -> dict[str, object]:
     return {
-        "case": {"id": "cylinder"},
+        "simulation": {"id": "cylinder"},
         "task": {"name": "train_closure", "population": "G", "train": train},
     }
 
@@ -104,8 +104,8 @@ def test_an_allowed_override_is_a_difference_the_policy_lets_through(
 
 
 def test_invariant_solver_mismatch_raises() -> None:
-    stored = {"case": {"solver": {"type": "lbm"}}}
-    current = {"case": {"solver": {"type": "finite_volume"}}}
+    stored = {"simulation": {"solver": {"type": "lbm"}}}
+    current = {"simulation": {"solver": {"type": "finite_volume"}}}
     with pytest.raises(ResumeConfigMismatchError):
         assert_resume_compatible(stored, current, DEFAULT_TRAIN_POLICY)
 
@@ -113,16 +113,16 @@ def test_invariant_solver_mismatch_raises() -> None:
 def test_boundary_conditions_enrichment_is_not_invariant() -> None:
     stored = _train_learned_closure(dataset={"batch_size": 32}, loss={"mse": {}})
     current = _train_learned_closure(dataset={"batch_size": 32}, loss={"mse": {}})
-    stored["case"] = {
+    stored["simulation"] = {
         "id": "cylinder",
         "boundary_conditions": {"x": {"low": {"type": "inlet"}}},
     }
-    current["case"] = {
+    current["simulation"] = {
         "id": "cylinder",
         "boundary_conditions": {"x": {"high": {"type": "inlet"}}},
     }
     warnings = assert_resume_compatible(stored, current, DEFAULT_TRAIN_POLICY)
-    assert any("case.boundary_conditions" in item for item in warnings)
+    assert any("boundary_conditions" in item for item in warnings)
 
 
 def test_scheduler_change_is_blocked_while_the_scheduler_is_resumed() -> None:
@@ -180,7 +180,7 @@ def test_the_launch_announce_stores_the_runs_config_in_its_run_dir(
 ) -> None:
     run_cfg = compose_case(CYLINDER, [f"paths.run_dir={tmp_path.as_posix()}"])
     announce_run_config(run_cfg)
-    assert load_resolved_config(tmp_path)["case"]["id"] == run_cfg.case.id
+    assert load_resolved_config(tmp_path)["simulation"]["id"] == run_cfg.simulation.id
 
 
 def test_a_resume_of_the_same_launch_is_compatible(tmp_path: Path) -> None:

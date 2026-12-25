@@ -203,9 +203,7 @@ def test_with_every_cell_or_no_filter_the_gather_and_scatter_return_their_input(
 ):
     accepting = mlp_with_filter(variable="density", cutoff=1.0)
     refusing = narrow(
-        kinetic_solver_of(
-            fresh_solver_for(CASE, "collision@case.collision=bgk/bgk")
-        ).collision,
+        kinetic_solver_of(fresh_solver_for(CASE, "collision=bgk/bgk")).collision,
         BaseCollision,
     )
     assert not refusing.accepts_filter
@@ -247,7 +245,7 @@ def test_a_reduced_precision_network_is_handed_its_dtype_and_returns_the_physics
 SKIPPING = {
     "newton": ("entropic/numeric/newton",),
     "piecewise": ("entropic/numeric/piecewise",),
-    "entropy_limiter": ("entropic/numeric/entropy_limiter", "case.collision.mode=trim"),
+    "entropy_limiter": ("entropic/numeric/entropy_limiter", "collision.mode=trim"),
     "closed_form": ("kbc/numeric/closed_form",),
     "mrt": ("mrt/mrt",),
 }
@@ -256,7 +254,7 @@ SKIPPING = {
 
 def solver_collision(preset: str, *overrides: str) -> BaseCollision[Any]:
     """The collision *preset* of the minimal entropic case, as its solver builds it."""
-    solver = fresh_solver_for(CASE, f"collision@case.collision={preset}", *overrides)
+    solver = fresh_solver_for(CASE, f"collision={preset}", *overrides)
     return narrow(kinetic_solver_of(solver).collision, BaseCollision)
 
 
@@ -276,7 +274,7 @@ def median_departure_filter() -> str:
     fields = skipping_carrier()
     norm = (fields.dists["F"] - fields.dists["Feq"]).square().sum(1).sqrt()
     return (
-        "+case.collision.filter={type: threshold, variable: F, calculator: "
+        "+collision.filter={type: threshold, variable: F, calculator: "
         f"{{type: neq, variations: [L2]}}, cutoff: {norm.median().item()!r}}}"
     )
 
@@ -424,7 +422,7 @@ def test_a_batch_of_an_obstacle_case_holding_the_run_mask_runs_through_the_mlp(
     model = standalone_collision_for(
         CASE,
         *(UNIT_VARIANTS[units] if units != "lattice" else ()),
-        "+case.obstacles=[{kind: Box, enforcement: link_wall, low: [1, 1], high: "
+        "+obstacles=[{kind: Box, enforcement: link_wall, low: [1, 1], high: "
         "[2, 2], wall: {type: solid_wall, momentum: stationary_noslip}}]",
         *learned_entropic_overrides("mlp", layer_widths=[-1, 8, 1]),
     )
@@ -497,7 +495,7 @@ def test_newton_with_statistics_on_steps_when_its_filter_selects_no_cell() -> No
     rather than reducing an empty tensor."""
     collision = solver_collision(
         *SKIPPING["newton"],
-        "+case.collision.filter={type: threshold, variable: density, cutoff: 1.0e9}",
+        "+collision.filter={type: threshold, variable: density, cutoff: 1.0e9}",
     )
     collision.simulation_statistics = SimulationStatistics()
     carrier = skipping_carrier()
@@ -512,8 +510,8 @@ def test_a_solid_cell_at_equilibrium_gives_no_nan_gradient_to_the_smooth_limiter
 ):
     model = solver_collision(
         "entropic/numeric/entropy_limiter",
-        "case.collision.mode=smooth",
-        "case.collision.exponent=0.5",
+        "collision.mode=smooth",
+        "collision.exponent=0.5",
     )
     fields = skipping_carrier()
     fluid = torch.ones((4, 4), dtype=torch.bool)

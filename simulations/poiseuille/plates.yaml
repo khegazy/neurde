@@ -1,3 +1,4 @@
+# @package _global_
 # Plane Poiseuille flow between two bounce-back walls: the exact steady profile.
 #
 # A uniform body force g along x drives a gas at rest between two plates (no-slip,
@@ -18,12 +19,11 @@
 # (the physics the LBM's body force is written for).
 #
 # Run:
-#   python -m neurde.apps.simulate case=poiseuille/plates
+#   python -m neurde.apps.simulate sim=poiseuille/plates
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: short
 
 equilibrium_closure:
   F: polynomial

@@ -40,14 +40,14 @@ from tests.support.cases import compose_case, load_case_initialize
 from tests.support.solvers import build_solver, solver_default_dtype
 
 BOX = "testing/minimal_random_modes"
-GRID = "case.discretization.spatial.grid=[16,16]"
-VISCOSITY = "case.physics.parameters.reynolds=1000"
+GRID = "discretization.spatial.grid=[16,16]"
+VISCOSITY = "physics.parameters.reynolds=1000"
 
 
 def _law(body: str) -> tuple[str, ...]:
     return (
-        "~case.physics.forcing_term",
-        f"+case.physics.forcing_term={{{body}}}",
+        "~physics.forcing_term",
+        f"+physics.forcing_term={{{body}}}",
     )
 
 
@@ -101,7 +101,7 @@ SOURCES = {
     ),
     "powell source, compressible mhd": Source(
         "compressible_mhd/orszag_tang_vortex",
-        ("case.discretization.spatial.grid=[16,16]",),
+        ("discretization.spatial.grid=[16,16]",),
         _divergent_field,
     ),
     "multipole mass and force on the grid": Source(
@@ -290,7 +290,7 @@ def test_an_obstacle_and_a_law_are_read_as_one_total_before_a_collision() -> Non
         (
             GRID,
             VISCOSITY,
-            "+case.obstacles=[{kind: Cylinder, enforcement: continuum_ibm, "
+            "+obstacles=[{kind: Cylinder, enforcement: continuum_ibm, "
             "control_id: body, center: [8.0, 8.0], radius: 3.0, "
             "ibm: {thermal: none, marker_spacing: 1.0}}]",
             *_law(f"type: constant, force: [{law[0]}, {law[1]}]"),

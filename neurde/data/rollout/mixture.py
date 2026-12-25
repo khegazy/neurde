@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections.abc import Sequence
+from dataclasses import replace
 from itertools import accumulate
 from typing import Any
 
@@ -45,6 +46,19 @@ def _what_a_model_is_built_for(dataset: NeurdeDataset) -> dict[str, Any]:
         "cell size and step": (grid.dx, time.dt),
         "spatial dimensions": dataset.N_spatial_dims,
     }
+
+
+def first_case[T](dataset: T) -> T | NeurdeDataset:
+    """
+    Return the dataset of the first case of a mixture.
+
+    Args:
+        dataset: A dataset of a split.
+
+    Returns:
+        The first member of a mixture, or ``dataset`` itself.
+    """
+    return dataset.members[0] if isinstance(dataset, MixtureDataset) else dataset
 
 
 class MixtureDataset(Dataset[SupervisedSample]):
@@ -125,4 +139,5 @@ class MixtureDataset(Dataset[SupervisedSample]):
 
     def __getitem__(self, index: int) -> SupervisedSample:
         k = bisect_right(self.stops, index)
-        return self.members[k][index - (self.stops[k - 1] if k else 0)]
+        sample = self.members[k][index - (self.stops[k - 1] if k else 0)]
+        return replace(sample, member=k)

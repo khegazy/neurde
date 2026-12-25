@@ -14,7 +14,7 @@ A file lives in ``assets/<first 16 hex of its checksum>/``. So a changed upstrea
 is a new entry and never the old one under a new name.
 
 A true value of ``NEURDE_OFFLINE`` (see `neurde.utils.env.env_flag`) refuses a download.
-A compute node without a network is served by ``python -m neurde.apps.fetch case=...``
+A compute node without a network is served by ``python -m neurde.apps.fetch sim=...``
 on a login node that has one. That run fills a cache that the job can read.
 
 Under a process group every rank calls ``fetch`` at the same point. Rank 0 downloads and
@@ -90,7 +90,7 @@ def fetch(spec: AssetSpec) -> Path:
         if env_flag(OFFLINE_ENV):
             raise FileNotFoundError(
                 f"{target} is not cached and {OFFLINE_ENV} is set: fetch {spec.url} with "
-                "`python -m neurde.apps.fetch case=...` where there is a network"
+                "`python -m neurde.apps.fetch sim=...` where there is a network"
             )
         _download(spec, target)
     barrier(world_size)

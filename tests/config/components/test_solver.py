@@ -7,7 +7,6 @@ operator it builds."""
 from __future__ import annotations
 
 import pytest
-from neurde.config.case_models import CaseConfig
 from neurde.config.components.solver import (
     FiniteVolumeSolverConfig,
     InterpolationKernelConfig,
@@ -16,6 +15,7 @@ from neurde.config.components.solver import (
     SurrogateSolverConfig,
 )
 from neurde.config.finite_volume_policy_models import SemiLagrangianTransportConfig
+from neurde.config.simulation_models import SimulationConfig
 from neurde.simulation.access import kinetic_solver_of
 from neurde.solver.base import BaseSolver
 from neurde.solver.lbm.stream.fixed.standard import StandardStream
@@ -141,10 +141,10 @@ def test_the_type_picks_the_member_of_the_union(
 
 def test_a_case_without_a_solver_block_is_an_lbm_case() -> None:
     assert isinstance(
-        CaseConfig.model_fields["solver"].get_default(call_default_factory=True),
+        SimulationConfig.model_fields["solver"].get_default(call_default_factory=True),
         LBMSolverConfig,
     )
-    assert compose_case("testing/minimal").case.solver.type == "lbm"
+    assert compose_case("testing/minimal").simulation.solver.type == "lbm"
 
 
 def test_a_finite_volume_solver_without_a_cfl_number_is_refused_with_the_field_named() -> (

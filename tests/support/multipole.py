@@ -32,13 +32,13 @@ PHYSICS = {
     "weakly_compressible": (
         "testing/minimal_weakly",
         [
-            "collision@case.collision=bgk/bgk",
-            "case.physics.parameters.reynolds=5000",
+            "collision=bgk/bgk",
+            "physics.parameters.reynolds=5000",
         ],
     ),
     "weakly_compressible_entropic": (
         "testing/minimal_weakly",
-        ["case.physics.parameters.reynolds=5000"],
+        ["physics.parameters.reynolds=5000"],
     ),
 }
 """A quiet case of each physics and collision that carries the sources."""
@@ -86,8 +86,8 @@ def source_run(
     run_cfg = compose_case(
         case,
         [
-            f"case.discretization.spatial.grid=[{GRID},{GRID}]",
-            f"case.discretization.temporal.grid={steps}",
+            f"discretization.spatial.grid=[{GRID},{GRID}]",
+            f"discretization.temporal.grid={steps}",
             *overrides,
         ],
     )
@@ -161,7 +161,7 @@ def forced_step(
     without, against the one it relaxes toward.
     """
     run_cfg = compose_case(
-        "testing/minimal_weakly", [f"case.discretization.spatial.grid=[{grid},{grid}]"]
+        "testing/minimal_weakly", [f"discretization.spatial.grid=[{grid},{grid}]"]
     )
     set_multipole_sources(
         run_cfg,

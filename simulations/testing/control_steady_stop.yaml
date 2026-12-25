@@ -1,3 +1,4 @@
+# @package _global_
 # Density pulse + absorbing sponges; stop when bulk observable Δ stays small.
 #
 # Demonstrates runtime_control alarms/signals: relative L2 density change
@@ -6,12 +7,11 @@
 # signals that never fired.
 #
 # Run:
-#   python -m neurde.apps.simulate case=testing/control_steady_stop
+#   python -m neurde.apps.simulate sim=testing/control_steady_stop
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
 
 equilibrium_closure:
   G: levermore

@@ -1,3 +1,4 @@
+# @package _global_
 # Flat water over a Gaussian bed bump, periodic: the lake at rest, then a surface wave.
 #
 # The still surface (h + z_b = reference.height) is a steady state, so any motion is the
@@ -5,13 +6,12 @@
 # "Bed topography"). A surface_amplitude above 0 adds a Gaussian hump on the surface that
 # scatters off the bump.
 #
-# Run: python -m neurde.apps.simulate case=shallow_water/bump
+# Run: python -m neurde.apps.simulate sim=shallow_water/bump
 
 defaults:
   - /physics: shallow_water
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: short
 
 equilibrium_closure:
   F:

@@ -32,12 +32,12 @@ def lake_at_rest_drift(split: str, nx: int) -> tuple[float, float]:
     steps = 600
     solver = fresh_solver_for(
         "testing/minimal_swe",
-        f"case.discretization.spatial.grid=[{nx},{NY}]",
-        f"case.discretization.temporal.grid={steps}",
-        "case.physics.parameters.gravity=0.04",
-        "~case.physics.parameters.reynolds",
-        f"+case.physics.parameters.kinematic_viscosity={VISCOSITY[split]}",
-        f"+case.physics.parameters.pressure_split={split}",
+        f"discretization.spatial.grid=[{nx},{NY}]",
+        f"discretization.temporal.grid={steps}",
+        "physics.parameters.gravity=0.04",
+        "~physics.parameters.reynolds",
+        f"+physics.parameters.kinematic_viscosity={VISCOSITY[split]}",
+        f"+physics.parameters.pressure_split={split}",
         "io.save_every_n=1",
     )
 

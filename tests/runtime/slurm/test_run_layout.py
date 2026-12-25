@@ -63,9 +63,9 @@ done
 def test_hydra_run_dir_static_expands_case_fields() -> None:
     code, out, hydra = _run_layout(
         [
-            "case=flow_around_objects/cylinder",
+            "sim=flow_around_objects/cylinder",
             "task=train_solver",
-            "hydra.run.dir=outputs/${case.group}/${case.id}/${task.name}/static_job",
+            "hydra.run.dir=outputs/${group}/${id}/${task.name}/static_job",
         ]
     )
     assert code == 0
@@ -83,7 +83,7 @@ def test_hydra_run_dir_static_expands_case_fields() -> None:
 def test_paths_run_dir_injects_hydra_run_dir_extra() -> None:
     code, out, hydra = _run_layout(
         [
-            "case=acoustic/mvp",
+            "sim=acoustic/mvp",
             "task=train_closure",
             "paths.run_dir=outputs/acoustic/mvp/train_closure/my_run",
         ]
@@ -99,7 +99,7 @@ def test_paths_run_dir_injects_hydra_run_dir_extra() -> None:
 def test_hydra_run_dir_expands_paths_run_dir_and_nested_stamp() -> None:
     code, out, hydra = _run_layout(
         [
-            "case=flow_around_objects/cylinder_synthetic_pretrain",
+            "sim=flow_around_objects/cylinder_synthetic_pretrain",
             "task=train_closure",
             "paths.run_dir=outputs/scaling/cw128/seed",
             "hydra.run.dir=${paths.run_dir}/hydra/job_${oc.env:STAMP,${now:%y%m%d_%H%M%S_%f}}",
@@ -118,7 +118,7 @@ def test_resume_from_nests_fresh_hydra_job_dir() -> None:
     resume = "/tmp/prior_run"
     code, out, hydra = _run_layout(
         [
-            "case=acoustic/mvp",
+            "sim=acoustic/mvp",
             "task=train_closure",
             f"paths.resume_from={resume}",
         ],
@@ -137,7 +137,7 @@ def test_resume_from_rewrites_colocated_hydra_run_dir() -> None:
     resume = "/tmp/prior_run"
     code, out, hydra = _run_layout(
         [
-            "case=acoustic/mvp",
+            "sim=acoustic/mvp",
             "task=train_closure",
             f"paths.resume_from={resume}",
             f"hydra.run.dir={resume}",
@@ -156,7 +156,7 @@ def test_resume_from_keeps_distinct_hydra_run_dir() -> None:
     resume = "/tmp/prior_run"
     code, out, hydra = _run_layout(
         [
-            "case=acoustic/mvp",
+            "sim=acoustic/mvp",
             "task=train_closure",
             f"paths.resume_from={resume}",
             "hydra.run.dir=outputs/scaling/w64/seed/hydra/job_fresh_stamp",
@@ -173,7 +173,7 @@ def test_resume_from_keeps_distinct_hydra_run_dir() -> None:
 def test_default_timestamp_injects_hydra_run_dir() -> None:
     code, out, hydra = _run_layout(
         [
-            "case=acoustic/mvp",
+            "sim=acoustic/mvp",
             "task=simulate",
         ],
         env={"STAMP": "250628_120000_1"},

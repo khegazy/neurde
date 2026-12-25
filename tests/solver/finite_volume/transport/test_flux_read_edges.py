@@ -22,8 +22,8 @@ from tests.solver.finite_volume.transport.test_gas_realizability import (
 COLD = "{density: 0.125, pressure: 0.1}"
 """The cold gas of the closed tubes: the pressure of the hot gas over eight."""
 CLOSED = (
-    "case.boundary_conditions.x.low={type: reflective}",
-    "case.boundary_conditions.x.high={type: reflective}",
+    "boundary_conditions.x.low={type: reflective}",
+    "boundary_conditions.x.high={type: reflective}",
 )
 
 
@@ -42,9 +42,9 @@ def test_a_box_closed_by_reflective_faces_keeps_its_mass_and_its_energy() -> Non
 
 
 SYMMETRIC_READ = (
-    "~case.solver.transport",
-    "++case.solver.transport={type: semi_lagrangian, reconstruction: van_leer}",
-    "++case.solver.cfl=0.5",
+    "~solver.transport",
+    "++solver.transport={type: semi_lagrangian, reconstruction: van_leer}",
+    "++solver.cfl=0.5",
 )
 """The flux-form read on the limited slope, with no K3 function."""
 
@@ -123,7 +123,7 @@ def test_a_gas_held_at_an_inlet_is_unchanged_and_lets_its_mass_flux_in() -> None
         cold="{density: 1.0, pressure: 1.0, velocity: 0.3}",
         extra=(
             *READ,
-            f"case.boundary_conditions.x.low={{type: inlet, state: {state}}}",
+            f"boundary_conditions.x.low={{type: inlet, state: {state}}}",
         ),
     )
     before = totals(solver, limiter, fields)

@@ -49,7 +49,7 @@ def test_a_collision_that_reads_vorticity_trains_on_a_rollout_that_recorded_it(
     trainer, model = trainer_for(
         CASE,
         "model=entropic_deq",
-        "case.physics.output_variables=[vorticity]",
+        "physics.output_variables=[vorticity]",
         task="train_collision",
         tmp_path=tmp_path,
     )

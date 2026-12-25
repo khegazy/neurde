@@ -174,8 +174,8 @@ def test_the_patch_resolves_what_the_coarse_level_alone_does_not(
     hierarchy = built.hierarchy
     overrides = (
         *TRANSPORTS[transport],
-        f"case.discretization.spatial.grid=[{BOX},{BOX}]",
-        f"case.discretization.spatial.length=[{float(BOX)},{float(BOX)}]",
+        f"discretization.spatial.grid=[{BOX},{BOX}]",
+        f"discretization.spatial.length=[{float(BOX)},{float(BOX)}]",
     )
     alone_host = fresh_solver_for(GAS_CASE, *overrides)
     alone_solver = finite_volume_solver(alone_host)

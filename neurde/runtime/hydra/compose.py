@@ -4,7 +4,7 @@
 Composition of a Hydra config into a validated :class:`NeurdeRunConfig`.
 
 Hydra's ``defaults:`` mechanism loads the composable config groups onto the root and
-onto ``case.*``. Examples are ``physics``, ``collision``, ``lattice``, ``model``,
+onto the keys of the simulation. Examples are ``physics``, ``collision``, ``lattice``, ``model``,
 ``io``, ``optimizer``, ``scheduler`` and ``gradient_clipping``. Then
 :func:`finalize_composed_cfg` runs these steps:
 
@@ -13,7 +13,7 @@ onto ``case.*``. Examples are ``physics``, ``collision``, ``lattice``, ``model``
 3. Validate the boundary conditions of the case.
 4. Settle the solver and the convection selector on the case
    (:func:`apply_case_physics`).
-5. Build ``task.train`` and ``task.eval`` from the task recipe and the ``case.*``
+5. Build ``task.train`` and ``task.eval`` from the task recipe and the simulation's
    groups.
 6. Promote the root optimizer, scheduler, gradient clipping and augmentation into
    ``task.train``.
@@ -34,6 +34,7 @@ from neurde.checkpoints.files import resolve_weights_ref
 from neurde.config.plain import to_plain_dict
 from neurde.config.project import Project
 from neurde.config.run_models import NeurdeRunConfig
+from neurde.config.simulation_models import SIMULATION_KEYS
 from neurde.config.task_models import (
     EVAL_TASKS,
     TRAIN_TASKS,
@@ -48,10 +49,14 @@ from neurde.runtime.hydra.cell_addresses import resolve_cell_addresses
 from neurde.runtime.hydra.mixture import with_members
 from neurde.runtime.hydra.optimal_grid import MARKER_KEY, apply_optimal_grid
 from neurde.runtime.hydra.overrides import (
-    OVERLAID_BLOCKS,
+    CLEARED_BLOCKS,
+    NEW_BLOCKS,
+    REMOVED_BLOCKS,
     rewrite_overrides,
 )
 from neurde.runtime.hydra.plugins import require_project_plugins
+from neurde.runtime.hydra.recorded_case import apply_recorded_case
+from neurde.runtime.hydra.recorded_model import apply_recorded_model
 from neurde.runtime.hydra.standalone import compose_in_dir
 from neurde.runtime.hydra.task_recipe import apply_task_recipe
 from neurde.runtime.run_checks import check_run_against_registries
@@ -96,8 +101,8 @@ def apply_data_tier_to_task_datasets(cfg: DictConfig) -> None:
     """
     Apply the data tier to the datasets of the task.
 
-    The tier is the root ``data_tier``, else ``case.data_tier``. A root tier is copied
-    onto ``case.data_tier`` when the case has none. The function sets the
+    The tier is the root ``data_tier``, else ``data_tier``. A root tier is copied
+    onto ``data_tier`` when the case has none. The function sets the
     ``spatial_resolution`` and the ``data_tier`` of the train or eval dataset from the
     tier. For ``coarse_grain`` it sets ``task.targets_spatial`` when that is unset. It
     does not touch ``file_name``.
@@ -105,16 +110,10 @@ def apply_data_tier_to_task_datasets(cfg: DictConfig) -> None:
     Args:
         cfg: The composed root config, which the function updates in place.
     """
-    root_tier = OmegaConf.select(cfg, "data_tier")
-    case_tier = OmegaConf.select(cfg, "case.data_tier")
-    tier = root_tier if root_tier is not None else case_tier
+    tier = OmegaConf.select(cfg, "data_tier")
     if tier is None:
         return
-    # Promote root data_tier onto case.data_tier so CaseConfig carries it.
-    if root_tier is not None and case_tier is None:
-        with open_dict(cfg):
-            cfg.case.data_tier = root_tier
-    simulate_grid = OmegaConf.select(cfg, "case.discretization.spatial.grid")
+    simulate_grid = OmegaConf.select(cfg, "discretization.spatial.grid")
     spatial = spatial_resolution_for_tier(
         tier,
         simulate_grid=list(simulate_grid) if simulate_grid is not None else None,
@@ -174,25 +173,26 @@ def strip_dataset_file_names(cfg: DictConfig) -> None:
                 del block.file_name
 
 
-def fold_case_blocks(cfg: DictConfig) -> None:
+def remove_blocks(cfg: DictConfig) -> None:
     """
-    Merge the blocks a case carries into the root ones.
-
-    The blocks are ``case.io``, ``case.runtime_logging`` and ``case.runtime_control``.
-    The root blocks are their one home. The command line writes the case's block,
-    because :func:`rewrite_overrides` maps ``io.x=1`` to ``case.io.x=1``. So the case's
-    block is what the user and the case file settled together, and the function lays it
-    over the root preset. The ``drive:`` entries are not folded here. The run model
-    folds them when it validates, so a case built in Python gets the same fold.
+    Take out the blocks that the command line deleted or set to ``null``.
 
     Args:
         cfg: The composed root config, which the function updates in place.
+
+    Raises:
+        ValueError: If a ``~<block>`` names a block that the run does not have.
     """
     with open_dict(cfg):
-        for key in OVERLAID_BLOCKS:
-            overlay = cfg.case.pop(key, None)
-            if overlay:
-                cfg[key] = OmegaConf.merge(cfg.get(key) or {}, overlay)
+        removed = cfg.pop(REMOVED_BLOCKS, None) or []
+        cleared = cfg.pop(CLEARED_BLOCKS, None) or []
+        for name in removed:
+            if name not in cfg:
+                raise ValueError(f"~{name}: the run has no such block")
+        for name in (*removed, *cleared):
+            cfg.pop(name, None)
+        for name, block in (cfg.pop(NEW_BLOCKS, None) or {}).items():
+            cfg[name] = block
 
 
 def finalize_composed_cfg(cfg: DictConfig) -> None:
@@ -202,6 +202,12 @@ def finalize_composed_cfg(cfg: DictConfig) -> None:
     Args:
         cfg: The composed root config, which the function updates in place.
     """
+    # A training run that names its datasets reads its case from their record.
+    apply_recorded_case(cfg)
+    # An evaluation reads its model from the run that wrote its weights.
+    apply_recorded_model(cfg)
+    remove_blocks(cfg)
+
     # A derived (optimal) grid, before anything reads the grid or the units.
     apply_optimal_grid(cfg)
 
@@ -214,25 +220,22 @@ def finalize_composed_cfg(cfg: DictConfig) -> None:
     # The solver and the convection selector, settled on the case.
     apply_case_physics(cfg)
 
-    # Train/eval recipes from case.* groups, under what the command line put on task.*.
+    # Train/eval recipes from the simulation's groups, under what the command line put on task.*.
     apply_task_recipe(cfg)
-    with open_dict(cfg.case):
+    with open_dict(cfg):
         # The case's sampling profile and forecast horizons went into the recipe.
         for key in ("sampling", "forecast"):
-            cfg.case.pop(key, None)
+            cfg.pop(key, None)
 
     # Optimizer/scheduler/gradient-clipping promotion (presets loaded natively
     # by Hydra via the task defaults list).
     promote_training_sections(cfg)
 
-    # The blocks a case carries for io, runtime logging and runtime control.
-    fold_case_blocks(cfg)
-
     # A coarse-graining case's own settings, under what the command line put on task.*
     # (the task preset carries none, so what task.* has is what was typed).
     if OmegaConf.select(cfg, "task.name") == "coarse_grain":
         with open_dict(cfg):
-            cfg.task = OmegaConf.merge(cfg.case.get("coarse_grain") or {}, cfg.task)
+            cfg.task = OmegaConf.merge(cfg.get("coarse_grain") or {}, cfg.task)
 
     # Dataset tier / simulation-subdir / path resolution.
     apply_data_tier_to_task_datasets(cfg)
@@ -255,7 +258,6 @@ COMPOSE_ONLY_KEYS = (
     "augmentation",
     "surrogate",
     # Root-level helpers consumed at compose, not at runtime.
-    "data_tier",
     "plugins",
     MARKER_KEY,
 )
@@ -276,12 +278,38 @@ def run_config_of(cfg: DictConfig) -> NeurdeRunConfig:
     Returns:
         The run that the config states. The compose-only keys are removed.
     """
+    run_cfg = NeurdeRunConfig.model_validate(run_fields(cfg))
+    check_run_against_registries(run_cfg)
+    return apply_simulation_paths(run_cfg)
+
+
+def run_fields(cfg: DictConfig) -> dict[str, object]:
+    """
+    The fields of :class:`NeurdeRunConfig` that a finalized composed config states.
+
+    Args:
+        cfg: The finalized composed config.
+
+    Returns:
+        The config without its compose-only keys, the keys of the simulation gathered
+        under ``simulation``.
+
+    Raises:
+        ValueError: If a key of the simulation is spelled with a prefix.
+    """
     plain = to_plain_dict(cfg)
     for key in COMPOSE_ONLY_KEYS:
         plain.pop(key, None)
-    run_cfg = NeurdeRunConfig.model_validate(plain)
-    check_run_against_registries(run_cfg)
-    return apply_simulation_paths(run_cfg)
+    for prefix in ("case", "simulation"):
+        if plain.get(prefix):
+            raise ValueError(
+                f"a key of the simulation has no {prefix}. prefix: "
+                f"{sorted(plain[prefix])}"
+            )
+    plain["simulation"] = {
+        key: plain.pop(key) for key in SIMULATION_KEYS & plain.keys()
+    }
+    return plain
 
 
 def compose_hydra(
@@ -400,11 +428,10 @@ def compose_mixture(
     run_cfg: NeurdeRunConfig, overrides: Sequence[str]
 ) -> NeurdeRunConfig:
     """
-    Make a run read the rollouts of every case it lists in ``data``.
+    Make a run read the rollouts of every dataset it lists in ``data``.
 
-    Each other case is composed from the same overrides with only ``case`` swapped. So a
-    ``case.discretization.spatial.grid`` override reaches every one, and each is filed
-    under its own identity.
+    Each other dataset is composed from the same overrides with only ``data`` swapped.
+    So an override of the simulation reaches every one.
 
     Args:
         run_cfg: The run for the first case of ``data``.
@@ -414,17 +441,17 @@ def compose_mixture(
         ``run_cfg`` unchanged when ``data`` is empty, else ``run_cfg`` with the other cases as
         its mixture.
     """
-    if not run_cfg.data:
+    if len(run_cfg.data) < 2:
         return run_cfg
     shared = [
         item
         for item in overrides
-        if item.partition("=")[0].lstrip("+") not in ("case", "data")
+        if item.partition("=")[0].lstrip("+") not in ("sim", "data", "group", "id")
         and not item.startswith("hydra.")
     ]
     return with_members(
         run_cfg,
-        [compose_run_config([*shared, f"case={case}"]) for case in run_cfg.data[1:]],
+        [compose_run_config([*shared, f"data=[{e}]"]) for e in run_cfg.data[1:]],
     )
 
 
@@ -441,9 +468,9 @@ def tracker_run_name(run_cfg: NeurdeRunConfig) -> str:
     """
     task = run_cfg.task
     cases = (
-        f"{run_cfg.case.id}+{len(run_cfg.data) - 1}"
+        f"{run_cfg.simulation.id}+{len(run_cfg.data) - 1}"
         if len(run_cfg.data) > 1
-        else run_cfg.case.id
+        else run_cfg.simulation.id
     )
     if isinstance(task, TrainComponentTaskConfig) and task.target == "closure":
         return f"{cases}_{task_label(task)}_{task.population}"

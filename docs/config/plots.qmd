@@ -83,7 +83,7 @@ Select a preset on the CLI of the visualize app: `rollout_plots=snapshot`, or `r
 ```bash
 python -m neurde.apps.visualize rollout.h5 rollout_plots=snapshot \
   rollout_plots.output.format=pdf
-python -m neurde.apps.eval case=... plots=forecast plots.output.dpi=300
+python -m neurde.apps.eval 'data=[...]' plots=forecast plots.output.dpi=300
 ```
 
 ### Colour scales
@@ -247,7 +247,7 @@ module (for example doubly periodic) plot without a dashed reference curve.
 
 ### Standalone visualize app
 
-The app takes no physics `case=`. Its Hydra root is `configs/standalone/visualize.yaml`, and its presets are in `configs/rollout_plots/`.
+The app takes no physics `sim=`. Its Hydra root is `configs/standalone/visualize.yaml`, and its presets are in `configs/rollout_plots/`.
 
 ```bash
 python -m neurde.apps.visualize \
@@ -272,13 +272,13 @@ Output lands in `<hydra_run_dir>/plots/` (or `task.output_dir` when set). `check
 After simulate, point `task.input_file` at the rollout under the run directory (for example `.../tiers/full/rollout.h5`):
 
 ```bash
-python -m neurde.apps.simulate case=sod/default
+python -m neurde.apps.simulate sim=sod/default
 python -m neurde.apps.visualize task.input_file=/path/to/run/tiers/full/rollout.h5
 ```
 
 ### Standalone periodic-flow diagnostics
 
-The app follows the same slim pattern (no `case=`). Its Hydra root is `configs/standalone/analyze_periodic_flow.yaml`, and its task preset is `configs/task/analyze_periodic_flow.yaml`. Full guide: [Periodic-flow diagnostics](../utils/diagnostics.qmd).
+The app follows the same slim pattern (no `sim=`). Its Hydra root is `configs/standalone/analyze_periodic_flow.yaml`, and its task preset is `configs/task/analyze_periodic_flow.yaml`. Full guide: [Periodic-flow diagnostics](../utils/diagnostics.qmd).
 
 ```bash
 python -m neurde.apps.analyze_periodic_flow /path/to/tiers/full/rollout.h5 \

@@ -46,7 +46,7 @@ TASK_SMOKE = [
 @pytest.mark.parametrize(("case", "task"), TASK_SMOKE)
 def test_a_case_composes_for_every_task_kind(case: str, task: str) -> None:
     run_cfg = compose_case(case, task=task)
-    assert run_cfg.case_path == case
+    assert run_cfg.simulation_name == case
     assert task_label(run_cfg.task) == task
 
 
@@ -86,8 +86,8 @@ def test_a_collision_task_composes_when_the_dataset_loads_what_the_model_reads(
     [
         pytest.param(
             "simulate",
-            ["case.discretization.temporal.grid=100"],
-            lambda run_cfg: run_cfg.case.discretization.temporal.grid,
+            ["discretization.temporal.grid=100"],
+            lambda run_cfg: run_cfg.simulation.discretization.temporal.grid,
             100,
             id="case_discretization",
         ),
@@ -189,8 +189,15 @@ def test_a_collision_task_composes_when_the_dataset_loads_what_the_model_reads(
     ],
 )
 def test_a_cli_override_reaches_the_typed_field_that_reads_it(
-    task: str, overrides: list[str], read: Reader, expected: object
+    task: str,
+    overrides: list[str],
+    read: Reader,
+    expected: object,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # A relative data root is made where the test runs.
+    monkeypatch.chdir(tmp_path)
     run_cfg = compose_case("testing/minimal", overrides, task=task)
     assert read(run_cfg) == expected
 
@@ -307,7 +314,7 @@ def test_no_augmentation_is_the_default() -> None:
 @pytest.mark.parametrize("tier", [16, 64, 128])
 def test_data_tier_sets_the_dataset_spatial_resolution(tier: int) -> None:
     run_cfg = compose_case(TGV, [f"data_tier={tier}"], task="train_solver")
-    assert run_cfg.case.data_tier == tier
+    assert run_cfg.simulation.data_tier == tier
     assert train_task(run_cfg).train.dataset.spatial_resolution == [tier, tier]
     assert train_task(run_cfg).train.dataset.data_tier == tier
     assert train_task(run_cfg).train.dataset.file_name is None
@@ -318,18 +325,18 @@ def test_data_tier_sets_the_dataset_spatial_resolution(tier: int) -> None:
 
 @pytest.mark.parametrize(
     "spelling",
-    ["io.save_results=false", "case.io.save_results=false"],
+    ["io.save_results=false", "io.save_results=false"],
     ids=["root_override", "case_io_override"],
 )
 def test_a_save_results_false_survives_the_case_io_merge(spelling: str) -> None:
     """
     Root ``io.save_results=false`` is not clobbered by the case's ``io`` block, and the
-    ``case.io.*`` spelling reaches the root.
+    ``io.*`` spelling reaches the root.
 
     Composed without the suite's own
     ``io.save_results=false``, which would hide a clobber.
     """
-    run_cfg = compose_run_config(["case=sod/default", "task=simulate", spelling])
+    run_cfg = compose_run_config(["sim=sod/default", "task=simulate", spelling])
     assert run_cfg.io.save_results is False
 
 
@@ -341,8 +348,8 @@ def test_compose_folds_obstacle_drive_onto_top_level_runtime_control() -> None:
 
 
 def test_a_case_with_a_drive_block_takes_a_unit_override() -> None:
-    """A `++case.*` override makes compose finalize twice; the drive folds once."""
-    run_cfg = compose_case("motion/cylinder_radius_ramp", ["++case.units=lattice"])
+    """An override of the simulation makes compose finalize twice; the drive folds once."""
+    run_cfg = compose_case("motion/cylinder_radius_ramp", ["++units=lattice"])
     targets = [binding.target for binding in present(run_cfg.runtime_control).bindings]
     assert targets.count("geometry.body.params.radius") == 1
 
@@ -352,21 +359,21 @@ def test_a_case_with_a_drive_block_takes_a_unit_override() -> None:
     [
         (
             "acoustic/xia-homogeneous",
-            "case.physics.forcing_term.sources.0.drive.gain.frequency=30.0",
+            "physics.forcing_term.sources.0.drive.gain.frequency=30.0",
             "source.gain",
             "frequency",
             30.0,
         ),
         (
             "acoustic/xia-homogeneous",
-            "++case.physics.forcing_term.sources.0.drive.gain.delay=0.1",
+            "++physics.forcing_term.sources.0.drive.gain.delay=0.1",
             "source.gain",
             "delay",
             0.1,
         ),
         (
             "motion/cylinder_radius_ramp",
-            "case.obstacles.0.drive.radius.y1=30.0",
+            "obstacles.0.drive.radius.y1=30.0",
             "body.radius",
             "y1",
             30.0,

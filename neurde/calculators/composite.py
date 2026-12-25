@@ -219,7 +219,7 @@ class Calculator:
             observable(
                 name,
                 D,
-                owner="case.output_variables",
+                owner="output_variables",
                 vector=name in VECTOR_OBSERVABLES,
                 frame_policy="convert" if has_dimension else "passthrough",
             )

@@ -27,7 +27,7 @@ DT = torch.float64
 
 def _compressible_solver() -> BaseSolver:
     return solver_for(
-        "testing/minimal_compressible", "case.discretization.spatial.grid=[16,16]"
+        "testing/minimal_compressible", "discretization.spatial.grid=[16,16]"
     )
 
 
@@ -92,9 +92,7 @@ def test_region_writes_its_velocity_and_the_equilibrium_of_it_on_its_cells(
 
 
 def test_region_with_no_temperature_leaves_the_fluid_temperature_alone() -> None:
-    solver = solver_for(
-        "testing/minimal_weakly", "case.discretization.spatial.grid=[16,16]"
-    )
+    solver = solver_for("testing/minimal_weakly", "discretization.spatial.grid=[16,16]")
     obstacle = cylinder([8, 8], 3, grid=GRID)
     region = FixedEquilibriumRegion(
         mask=obstacle.mask,
@@ -127,9 +125,7 @@ def test_region_with_no_temperature_leaves_the_fluid_temperature_alone() -> None
 def test_region_leaves_an_isothermal_physics_scalar_temperature_alone() -> None:
     """A blanked IBM region always carries a temperature; an isothermal physics'
     temperature is one scalar the solver hands over, not a field to write."""
-    solver = solver_for(
-        "testing/minimal_weakly", "case.discretization.spatial.grid=[16,16]"
-    )
+    solver = solver_for("testing/minimal_weakly", "discretization.spatial.grid=[16,16]")
     obstacle = cylinder([8, 8], 3, grid=GRID)
     region = FixedEquilibriumRegion(
         mask=obstacle.mask,

@@ -18,10 +18,10 @@ from tests.support.fields import uniform_fields
 from tests.support.finite_volume_solver import finite_volume_solver, prepare_trial_dt
 from tests.support.solvers import fresh_solver_for, solver_for
 
-SMALL_1D = ("testing/finite_volume_raw_sod", "case.discretization.spatial.grid=[16]")
+SMALL_1D = ("testing/finite_volume_raw_sod", "discretization.spatial.grid=[16]")
 SMALL_2D = (
     "testing/finite_volume_2d_uniform",
-    "case.discretization.spatial.grid=[8,8]",
+    "discretization.spatial.grid=[8,8]",
 )
 CASES = [SMALL_1D, SMALL_2D]
 CASE_IDS = ("1d", "2d")
@@ -38,9 +38,9 @@ def perturbed(populations: torch.Tensor, seed: int) -> torch.Tensor:
 
 
 DUAL_LATTICE = (
-    "++case.physics.population_lattices.g.type=D2Q9",
-    "++case.physics.population_lattices.g.shifts=[0.0,0.0]",
-    "++case.physics.population_lattices.g.use_static_weights=true",
+    "++physics.population_lattices.g.type=D2Q9",
+    "++physics.population_lattices.g.shifts=[0.0,0.0]",
+    "++physics.population_lattices.g.use_static_weights=true",
 )
 
 
@@ -94,9 +94,7 @@ def test_the_compiled_collide_stages_the_eager_collided_and_prepared(
     """The collided and the prepared (bar-plus) populations, staged by one compiled
     function of tensors (the equilibria handed in), are the eager ones to rounding, with
     and without a heat flux of their own."""
-    solver = fresh_solver_for(
-        case, grid, f"++case.physics.parameters.prandtl={prandtl}"
-    )
+    solver = fresh_solver_for(case, grid, f"++physics.parameters.prandtl={prandtl}")
     solver = finite_volume_solver(solver)
     fields = uniform_fields(solver)
     fields.dists["ft"] = perturbed(fields.dists["ft"], 3)
@@ -146,7 +144,7 @@ def test_the_compiled_collide_of_an_isothermal_physics_takes_its_time_over_the_p
     ones."""
     solver = fresh_solver_for(
         "testing/finite_volume_weakly_compressible_2d",
-        "case.discretization.spatial.grid=[8,8]",
+        "discretization.spatial.grid=[8,8]",
     )
     solver = finite_volume_solver(solver)
     fields = uniform_fields(solver)
@@ -183,8 +181,8 @@ def test_a_collide_takes_the_time_the_closures_added_when_the_staging_read_it(
     they give adds twice as much, in the compiled collide as in the eager one."""
     solver = fresh_solver_for(
         "testing/finite_volume_weakly_compressible_2d",
-        "case.discretization.spatial.grid=[8,8]",
-        "+subgrid/eddy@case.subgrid.eddy=wale",
+        "discretization.spatial.grid=[8,8]",
+        "+subgrid/eddy@subgrid.eddy=wale",
     )
     solver = finite_volume_solver(solver)
     fields = uniform_fields(solver)

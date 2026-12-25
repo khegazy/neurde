@@ -35,18 +35,18 @@ RANDOM_MODES = (
 )
 """The random-modes law with the settings its tests share."""
 
-ENTROPIC_EQUILIBRIUM = "++case.equilibrium_closure.F=entropic"
+ENTROPIC_EQUILIBRIUM = "++equilibrium_closure.F=entropic"
 """KBC's entropic scalar products divide by a positive equilibrium."""
 COLLISIONS = {
     "bgk": (),
-    "entropic_bgk": ("collision@case.collision=entropic/numeric/newton",),
-    "mrt": ("collision@case.collision=mrt/mrt",),
-    "regularized": ("collision@case.collision=mrt/regularized",),
-    "recursive_regularized": ("collision@case.collision=mrt/recursive_regularized",),
-    "kbc": (ENTROPIC_EQUILIBRIUM, "collision@case.collision=kbc/numeric/closed_form"),
+    "entropic_bgk": ("collision=entropic/numeric/newton",),
+    "mrt": ("collision=mrt/mrt",),
+    "regularized": ("collision=mrt/regularized",),
+    "recursive_regularized": ("collision=mrt/recursive_regularized",),
+    "kbc": (ENTROPIC_EQUILIBRIUM, "collision=kbc/numeric/closed_form"),
     "kbc_central": (
         ENTROPIC_EQUILIBRIUM,
-        "collision@case.collision=kbc/numeric/closed_form_central",
+        "collision=kbc/numeric/closed_form_central",
     ),
 }
 """The overrides that swap each LBM collision, with the method that sets its scale, onto a
@@ -73,13 +73,13 @@ def forcing_solver(
     """
     case = _CASE_3D if len(grid) == 3 else _CASE_2D
     overrides = (
-        *(("~case.runtime_control",) if len(grid) == 2 else ()),
+        *(("~runtime_control",) if len(grid) == 2 else ()),
         # A few cells at Re 1000 leave BGK below its stable time scale, and the startup
         # check then works out the grid that would hold (a minute on D3Q27).
-        *(("case.physics.parameters.reynolds=100",) if len(grid) == 3 else ()),
-        "~case.physics.forcing_term",
-        f"+case.physics.forcing_term={forcing}",
-        f"case.discretization.spatial.grid={list(grid)}".replace(" ", ""),
+        *(("physics.parameters.reynolds=100",) if len(grid) == 3 else ()),
+        "~physics.forcing_term",
+        f"+physics.forcing_term={forcing}",
+        f"discretization.spatial.grid={list(grid)}".replace(" ", ""),
         f"precision.dtype={precision}",
         *extra,
     )

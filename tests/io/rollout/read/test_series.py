@@ -34,7 +34,7 @@ def test_a_time_slice_of_a_two_dimensional_rollout_is_a_whole_frame(
     """``data[..., t]`` would pick a spatial column; the slice keeps every cell."""
     path = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[6,4]",
+        "discretization.spatial.grid=[6,4]",
         tmp_path=tmp_path,
         steps=3,
     )
@@ -55,7 +55,7 @@ def test_only_the_cadence_frames_of_a_thinned_rollout_are_written(
     ``use_fill_value``."""
     path = written_rollout(
         "sod/default",
-        "case.discretization.spatial.grid=[8]",
+        "discretization.spatial.grid=[8]",
         tmp_path=tmp_path,
         steps=STEPS,
         io={"save_every_n": 3, "use_fill_value": use_fill_value},
@@ -77,7 +77,7 @@ def test_only_the_cadence_frames_of_a_thinned_rollout_are_written(
 def test_a_series_can_be_truncated_along_its_time_axis(tmp_path: Path) -> None:
     path = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         steps=5,
     )

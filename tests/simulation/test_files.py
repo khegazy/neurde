@@ -83,13 +83,13 @@ def test_the_manifest_names_the_rollout_only_once_it_is_on_disk(
     assert files.publish()
     manifest = present(load_manifest(files.directory))
     assert manifest.identity_key == files.identity_key
-    assert manifest.case_path == "testing/minimal"
+    assert manifest.simulation_name == "testing/minimal"
 
 
 def test_a_run_changed_after_compose_does_not_get_the_directory_it_was_named_for(
     run_cfg: NeurdeRunConfig,
 ) -> None:
-    set_spatial_grid(run_cfg.case.discretization, [32, 32])
+    set_spatial_grid(run_cfg.simulation.discretization, [32, 32])
 
     with pytest.raises(ValueError, match="changed after it was composed"):
         SimulationFiles.of(run_cfg, RANK_0)

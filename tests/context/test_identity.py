@@ -42,7 +42,7 @@ def test_identity_separates_its_concerns() -> None:
                 "testing/minimal",
                 (
                     *UNIT_VARIANTS["lattice"],
-                    "++case.discretization.spatial.grid=[32,32]",
+                    "++discretization.spatial.grid=[32,32]",
                 ),
             )
         )
@@ -55,7 +55,7 @@ def test_identity_separates_its_concerns() -> None:
 def test_identity_key_does_not_move_when_the_dimension_is_defaulted() -> None:
     authored = compose_case(
         "testing/minimal",
-        (*UNIT_VARIANTS["lattice"], "++case.physics.parameters.dimension=2"),
+        (*UNIT_VARIANTS["lattice"], "++physics.parameters.dimension=2"),
     )
     defaulted = compose_case("testing/minimal", UNIT_VARIANTS["lattice"])
     assert Identity.from_run(authored).key == Identity.from_run(defaulted).key
@@ -72,10 +72,10 @@ def test_the_same_composed_inputs_give_the_same_key() -> None:
 @pytest.mark.parametrize(
     "override",
     [
-        pytest.param("++case.physics.parameters.prandtl=0.8", id="physics_parameter"),
-        pytest.param("++case.initial_conditions.interface=0.4", id="initial_condition"),
-        pytest.param("++case.discretization.temporal.grid=7", id="temporal_grid"),
-        pytest.param("++case.discretization.spatial.grid=[32]", id="spatial_grid"),
+        pytest.param("++physics.parameters.prandtl=0.8", id="physics_parameter"),
+        pytest.param("++initial_conditions.interface=0.4", id="initial_condition"),
+        pytest.param("++discretization.temporal.grid=7", id="temporal_grid"),
+        pytest.param("++discretization.spatial.grid=[32]", id="spatial_grid"),
     ],
 )
 def test_a_changed_physics_or_numerics_leaf_moves_the_key(override: str) -> None:
@@ -89,8 +89,8 @@ def test_a_changed_physics_or_numerics_leaf_moves_the_key(override: str) -> None
         pytest.param("launch.seed=7", id="launch_seed"),
         pytest.param("launch.compile=true", id="launch_compile"),
         pytest.param("io.save_every_n=3", id="io_cadence"),
-        pytest.param("++case.units=SI", id="unit_system"),
-        pytest.param("++case.id=renamed", id="case_name"),
+        pytest.param("++units=SI", id="unit_system"),
+        pytest.param("++id=renamed", id="case_name"),
     ],
 )
 def test_a_leaf_that_does_not_change_the_data_leaves_the_key_alone(
@@ -104,9 +104,9 @@ def _reading(sha256: str) -> Identity:
         compose_case(
             CASE_SOD_SUBSONIC,
             (
-                "++case.assets.vp.url='file:///data/vp.segy'",
-                f"++case.assets.vp.sha256={sha256}",
-                "++case.assets.vp.citation='a test'",
+                "++assets.vp.url='file:///data/vp.segy'",
+                f"++assets.vp.sha256={sha256}",
+                "++assets.vp.citation='a test'",
             ),
         )
     )
@@ -132,17 +132,17 @@ def test_the_data_a_case_reads_is_part_of_its_physics() -> None:
 def test_a_closure_a_case_states_is_part_of_its_physics(closure: str) -> None:
     """A homogenized medium's effective viscosity changes the flow, so two runs that
     differ in it are not the same data; the closure's own exponent counts too."""
-    medium = ["++case.porous_medium={value: 0.5}"]
+    medium = ["++porous_medium={value: 0.5}"]
     bare = Identity.from_run(compose_case("testing/minimal_weakly", medium))
     closed = Identity.from_run(
         compose_case(
-            "testing/minimal_weakly", [*medium, f"+case.subgrid.effective={closure}"]
+            "testing/minimal_weakly", [*medium, f"+subgrid.effective={closure}"]
         )
     )
     other = Identity.from_run(
         compose_case(
             "testing/minimal_weakly",
-            [*medium, "+case.subgrid.effective={type: bruggeman, exponent: 1.0}"],
+            [*medium, "+subgrid.effective={type: bruggeman, exponent: 1.0}"],
         )
     )
 
@@ -159,8 +159,8 @@ def test_a_shock_viscosity_a_case_states_is_part_of_its_physics() -> None:
         return Identity.from_run(compose_case("testing/minimal_compressible", block))
 
     bare = identity()
-    weak = identity("+case.subgrid.shock={type: pressure_sensor, coefficient: 1.0}")
-    strong = identity("+case.subgrid.shock={type: pressure_sensor, coefficient: 2.0}")
+    weak = identity("+subgrid.shock={type: pressure_sensor, coefficient: 1.0}")
+    strong = identity("+subgrid.shock={type: pressure_sensor, coefficient: 2.0}")
 
     assert weak.physics != bare.physics
     assert strong.physics != weak.physics
@@ -179,8 +179,8 @@ def test_the_method_of_a_collision_is_part_of_its_physics() -> None:
         return Identity.from_run(compose_case("testing/minimal_weakly", block))
 
     entropic = identity()
-    bare = identity("collision@case.collision=bgk/bgk")
-    retuned = identity("++case.collision.max_iterations=7")
+    bare = identity("collision=bgk/bgk")
+    retuned = identity("++collision.max_iterations=7")
 
     assert bare.physics != entropic.physics
     assert retuned.physics != entropic.physics
@@ -205,8 +205,8 @@ def _piston(*overrides: str) -> Identity:
 def test_a_changed_driven_track_moves_the_key_and_only_the_control() -> None:
     """The same case driven differently is different data: the track is the one
     thing the run's physics, numerics and generator digests do not see."""
-    slow = _piston("++case.runtime_control.tracks.face_x.y1=120")
-    fast = _piston("++case.runtime_control.tracks.face_x.y1=160")
+    slow = _piston("++runtime_control.tracks.face_x.y1=120")
+    fast = _piston("++runtime_control.tracks.face_x.y1=160")
 
     assert fast.control != slow.control
     assert fast.key != slow.key
@@ -220,10 +220,10 @@ def test_a_changed_driven_track_moves_the_key_and_only_the_control() -> None:
 def test_a_changed_driven_track_moves_the_simulation_directory() -> None:
     """The directory is named at compose, once every block has been folded into the root
     `runtime_control`."""
-    slow = compose_case(_BOX_PISTON, ("++case.runtime_control.tracks.face_x.y1=120",))
-    fast = compose_case(_BOX_PISTON, ("++case.runtime_control.tracks.face_x.y1=160",))
+    slow = compose_case(_BOX_PISTON, ("++runtime_control.tracks.face_x.y1=120",))
+    fast = compose_case(_BOX_PISTON, ("++runtime_control.tracks.face_x.y1=160",))
 
-    assert slow.case.simulation_subdir != fast.case.simulation_subdir
+    assert slow.simulation.simulation_subdir != fast.simulation.simulation_subdir
 
 
 def test_a_run_with_no_runtime_control_has_no_control_digest() -> None:
@@ -239,7 +239,7 @@ def test_the_cadence_of_an_alarm_that_stops_the_run_moves_the_key() -> None:
     case = "testing/control_steady_stop"
     base = Identity.from_run(compose_case(case))
     slower = Identity.from_run(
-        compose_case(case, ("++case.runtime_control.alarms.flow_delta.every_n=9",))
+        compose_case(case, ("++runtime_control.alarms.flow_delta.every_n=9",))
     )
 
     assert base.control is not None

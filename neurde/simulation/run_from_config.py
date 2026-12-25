@@ -62,7 +62,7 @@ def build_run_solver(
         ValueError: If the run has several ranks and the solver does not support domain
             decomposition.
     """
-    solver_cls = get_solver_class(run_cfg.case.solver)
+    solver_cls = get_solver_class(run_cfg.simulation.solver)
     if process_config.world_size > 1 and not solver_cls.supports_domain_decomposition:
         raise ValueError(
             f"{solver_cls.name} runs on a single rank: its step has no halo "
@@ -74,7 +74,7 @@ def build_run_solver(
         global_grid=discretization.spatial.require_grid(),
         process_config=process_config,
         decomposition_config=run_cfg.domain_decomposition,
-        periodic=run_cfg.case.boundary_conditions.is_periodic,
+        periodic=run_cfg.simulation.boundary_conditions.is_periodic,
     )
     solver = build_solver(
         run_cfg,
@@ -181,10 +181,10 @@ def generate_data_from_run_config(
         already complete and took no step.
     """
     log = NeurdeProcessLog("neurde.simulation", process_config)
-    log.info("Simulating case %s (task=simulate)", run_cfg.case.id)
+    log.info("Simulating case %s (task=simulate)", run_cfg.simulation.id)
 
     files = SimulationFiles.of(run_cfg, process_config)
-    discretization = resolve_discretization(run_cfg.case.discretization)
+    discretization = resolve_discretization(run_cfg.simulation.discretization)
     solver = build_run_solver(
         run_cfg, process_config, discretization, logger=log, compile=compile
     )

@@ -58,8 +58,8 @@ if "/" in case_path:
     group, case_id = case_path.rsplit("/", 1)
 else:
     group = case_id = case_path
-out = template.replace("${case.group}", group)
-out = out.replace("${case.id}", case_id)
+out = template.replace("${group}", group)
+out = out.replace("${id}", case_id)
 out = out.replace("${task.name}", task)
 if paths_run_dir:
     out = out.replace("${paths.run_dir}", paths_run_dir.rstrip("/"))
@@ -130,8 +130,8 @@ neurde_prepare_run_layout() {
         # continue under resume_from via build_run_config.
         local hydra_out=""
         if [[ -n "${hydra_run_dir}" ]]; then
-            case_path="$(neurde_hydra_arg_value case "${_args[@]}")" || {
-                echo "run_layout: hydra args must include case=<group>/<id> when setting hydra.run.dir with paths.resume_from" >&2
+            case_path="$(neurde_hydra_arg_value sim "${_args[@]}")" || {
+                echo "run_layout: hydra args must include sim=<group>/<id> when setting hydra.run.dir with paths.resume_from" >&2
                 return 1
             }
             task="$(neurde_hydra_arg_value task "${_args[@]}")" || {
@@ -173,8 +173,8 @@ neurde_prepare_run_layout() {
     NEURDE_RESUME_FROM=""
 
     if [[ -n "${hydra_run_dir}" ]] || [[ -n "${run_dir_override}" ]]; then
-        case_path="$(neurde_hydra_arg_value case "${_args[@]}")" || {
-            echo "run_layout: hydra args must include case=<group>/<id> when setting hydra.run.dir or paths.run_dir" >&2
+        case_path="$(neurde_hydra_arg_value sim "${_args[@]}")" || {
+            echo "run_layout: hydra args must include sim=<group>/<id> when setting hydra.run.dir or paths.run_dir" >&2
             return 1
         }
         task="$(neurde_hydra_arg_value task "${_args[@]}")" || {
@@ -184,7 +184,7 @@ neurde_prepare_run_layout() {
         group="${case_path%/*}"
         case_id="${case_path##*/}"
         if [[ "${group}" == "${case_id}" ]]; then
-            echo "run_layout: case must be <group>/<id>, got ${case_path}" >&2
+            echo "run_layout: sim must be <group>/<id>, got ${case_path}" >&2
             return 1
         fi
     fi
@@ -215,8 +215,8 @@ neurde_prepare_run_layout() {
         return 0
     fi
 
-    case_path="$(neurde_hydra_arg_value case "${_args[@]}")" || {
-        echo "run_layout: hydra args must include case=<group>/<id>" >&2
+    case_path="$(neurde_hydra_arg_value sim "${_args[@]}")" || {
+        echo "run_layout: hydra args must include sim=<group>/<id>" >&2
         return 1
     }
     task="$(neurde_hydra_arg_value task "${_args[@]}")" || {
@@ -227,7 +227,7 @@ neurde_prepare_run_layout() {
     group="${case_path%/*}"
     case_id="${case_path##*/}"
     if [[ "${group}" == "${case_id}" ]]; then
-        echo "run_layout: case must be <group>/<id>, got ${case_path}" >&2
+        echo "run_layout: sim must be <group>/<id>, got ${case_path}" >&2
         return 1
     fi
 

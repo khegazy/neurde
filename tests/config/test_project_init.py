@@ -87,7 +87,7 @@ def test_a_user_makes_a_project_and_runs_an_app_in_it(tmp_path: Path) -> None:
             sys.executable,
             "-m",
             "neurde.apps.check",
-            "case=sod/default",
+            "sim=sod/default",
             "task=simulate",
             "launch.device=cpu",
             "launch.tracker.enabled=false",

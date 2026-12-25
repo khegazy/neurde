@@ -47,7 +47,7 @@ exception: its `type` is a plain string, and the solver looks the name up when i
 
 | Name                       | What it is for                                                                                                                         |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `SubgridConfig`            | The `case.subgrid` block. It has the optional fields `eddy`, `effective` and `shock`, each `None` by default, and forbids others.      |
+| `SubgridConfig`            | The `subgrid` block. It has the optional fields `eddy`, `effective` and `shock`, each `None` by default, and forbids others.      |
 | `EddyConfig`               | The `eddy` block: a `type` (the name of a closure) and a `constant`. A dynamic closure takes no constant and every other needs one.    |
 | `EffectiveViscosityConfig` | The annotated type of the `effective` field. It validates a mapping into the model that its `type` selects.                            |
 | `ShockConfig`              | The annotated type of the `shock` field. It validates a mapping into the sensor model that its `type` selects.                         |
@@ -208,7 +208,7 @@ import math
 import neurde
 from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -226,7 +226,7 @@ from neurde.api.runtime import NeurdeProcessLog, single_process_config
 
 
 def lattice_run(subgrid, porosity=None):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="subgrid_guide",
         group=None,
         units="lattice",
@@ -244,7 +244,7 @@ def lattice_run(subgrid, porosity=None):
         porous_medium=None if porosity is None else PorousMediumConfig(value=porosity),
         boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=("x", "y"))),
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def step_lattice(subgrid, porosity=None):
@@ -311,7 +311,7 @@ hand_error = (expected - added).abs().max().item()
 print(f"theta {theta:.4f}, hand computation agrees: {hand_error < 1e-12}")
 ```
 
-A closure of a homogenized medium reads the porosity of `case.porous_medium`. The Bruggeman
+A closure of a homogenized medium reads the porosity of `porous_medium`. The Bruggeman
 closure scales the viscous time by the porosity to the power `-exponent`. A uniform porosity of
 0.6 and the default exponent 0.5 give a ratio of `0.6 ** -0.5`.
 
@@ -382,7 +382,7 @@ from neurde.api.solvers import FiniteVolumeSolverConfig
 
 
 def sod_run(subgrid):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="subgrid_guide_sod",
         group=None,
         units="lattice",
@@ -404,7 +404,7 @@ def sod_run(subgrid):
             x=AxisFaces(low=NeumanFace(), high=NeumanFace())
         ),
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def sod(x):
@@ -464,7 +464,7 @@ imports it is in [Extending Neurde with plugins](../tutorials/plugins.qmd).
 
 A gradient closure is a function. It takes the velocity gradient and the run's `Numeric` and
 returns the frequency `D`. The decorator `register_gradient_operator` stores it under a name. A
-case then states the name as `case.subgrid.eddy.type` with a `constant`. The lattice step and the
+case then states the name as `subgrid.eddy.type` with a `constant`. The lattice step and the
 finite-volume step both take it, and the lattice step needs no class for it. Both steps refuse a
 physics that is not one isothermal population, as the
 [subgrid closures page](../kinetic-theory/subgrid.qmd) explains. The `dimensions`

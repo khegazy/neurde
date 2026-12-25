@@ -37,7 +37,7 @@ def launch_app(
     evaluates by looking for a sibling training run (``run_dir.parent.parent /
     "train_solver"``), so the apps of one pipeline sit beside each other under *root*, as
     they do under ``outputs/``, and share its ``paths.data_root``. The identity key names
-    the simulation directory, so every app of a pipeline must be given the same ``case.*``
+    the simulation directory, so every app of a pipeline must be given the same simulation overrides
     overrides.
 
     ``torch.compile`` is off unless *compile* (Inductor cannot build kernels on every
@@ -58,7 +58,17 @@ def launch_app(
             sys.executable,
             "-m",
             f"neurde.apps.{app}",
-            f"case={case}",
+            (
+                f"data=[{case}]"
+                if any(
+                    o.lstrip("+").startswith(
+                        ("task=train", "task=eval", "task=coarse_grain")
+                    )
+                    for o in overrides
+                )
+                and not any("synthetic" in o for o in overrides)
+                else f"sim={case}"
+            ),
             "launch.device=cpu",
             f"launch.compile={str(compile).lower()}",
             "launch.tracker.enabled=false",

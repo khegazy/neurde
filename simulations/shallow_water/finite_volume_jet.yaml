@@ -1,15 +1,16 @@
+# @package _global_
 # A geostrophic jet: the exact steady state of a rotating plane, h = 1 + A sin(k y) and u = -(g / f) A k cos(k y), finite-volume DUGKS: a rotating plane (the inertial frequency f = 0.05) whose
 # source `-f h z x u` the physics states, staged at the start of the step and recovered at the
 # velocity the half step is taken at (`ForceShift.revise`).
 #
-# Run: python -m neurde.apps.simulate case=shallow_water/finite_volume_jet
+# Run: python -m neurde.apps.simulate sim=shallow_water/finite_volume_jet
 
 defaults:
   - /solver: finite_volume_dugks
   - /physics: shallow_water
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: periodic_2d
+  - override /io: finite_volume_hdf5
 
 id: finite_volume_jet
 group: shallow_water

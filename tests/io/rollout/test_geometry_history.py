@@ -52,7 +52,7 @@ def _recorded(
     was and passes none.
     """
     solver = solver_for(
-        "testing/minimal_weakly", f"case.discretization.spatial.grid={list(GRID)}"
+        "testing/minimal_weakly", f"discretization.spatial.grid={list(GRID)}"
     )
     fields = uniform_lbm_fields(solver, temperature=1.0)
     recorder = recorder_for(solver, {"backend": backend})
@@ -129,7 +129,7 @@ def test_remasks_between_two_saved_frames_record_the_last_one(
     records it as one change.
     """
     solver = solver_for(
-        "testing/minimal_weakly", f"case.discretization.spatial.grid={list(GRID)}"
+        "testing/minimal_weakly", f"discretization.spatial.grid={list(GRID)}"
     )
     fields = uniform_lbm_fields(solver, temperature=1.0)
     recorder = recorder_for(solver, {"backend": backend})
@@ -156,7 +156,7 @@ def test_remasks_between_two_saved_frames_record_the_last_one(
 
 def test_an_hdf5_history_grows_by_one_entry_for_each_change(tmp_path: Path) -> None:
     solver = solver_for(
-        "testing/minimal_weakly", f"case.discretization.spatial.grid={list(GRID)}"
+        "testing/minimal_weakly", f"discretization.spatial.grid={list(GRID)}"
     )
     fields = uniform_lbm_fields(solver, temperature=1.0)
     recorder = recorder_for(solver, {"backend": "hdf5"})

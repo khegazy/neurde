@@ -36,7 +36,11 @@ def test_the_weights_to_evaluate_are_the_newest_optimal_checkpoint_of_the_run_na
     newest = _checkpoint(run / "checkpoints" / "_save-optimal_step-7.pt")
     run_cfg = compose_case(
         "testing/minimal",
-        [f"paths.run_dir={tmp_path / 'eval'}", f"weights.solver={run}"],
+        [
+            f"paths.run_dir={tmp_path / 'eval'}",
+            "model=learned_closure_mlp_f",
+            f"weights.solver={run}",
+        ],
         task="eval_solver",
     )
 
@@ -107,7 +111,10 @@ def test_only_a_task_with_weights_gets_a_checkpoint_directory(
 ) -> None:
     run_dir = tmp_path / "eval_job"
     weights = (
-        [f"weights.solver={_checkpoint(tmp_path / 'weights.pt')}"]
+        [
+            "model=learned_closure_mlp_f",
+            f"weights.solver={_checkpoint(tmp_path / 'weights.pt')}",
+        ]
         if has_checkpoint_tree
         else []
     )

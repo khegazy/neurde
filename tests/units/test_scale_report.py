@@ -72,8 +72,8 @@ def test_solver_plan_carries_pressure_policy() -> None:
     lattice Taylor-Green case engages no p_ref."""
     solver = solver_for(
         CASE_TGV_RE50K,
-        "++case.discretization.spatial.grid=[16,16]",
-        "++case.discretization.temporal.grid=4",
+        "++discretization.spatial.grid=[16,16]",
+        "++discretization.temporal.grid=4",
     )
 
     report = solver.scale_report
@@ -98,8 +98,8 @@ def test_plan_declares_no_policy_for_a_pressure_free_physics() -> None:
     """
     solver = solver_for(
         CASE_MHD_ORSZAG,
-        "++case.discretization.spatial.grid=[16,16]",
-        "++case.discretization.temporal.grid=2",
+        "++discretization.spatial.grid=[16,16]",
+        "++discretization.temporal.grid=2",
     )
 
     report = solver.scale_report

@@ -26,7 +26,7 @@ def test_the_umbrella_current_equals_the_current_density_calculators() -> None:
     the inline stencil `CurrentDensity` re-uses from `Vorticity`.
     """
     solver = solver_for(
-        "testing/minimal_mhd", f"case.discretization.spatial.grid=[{NX},{NY}]"
+        "testing/minimal_mhd", f"discretization.spatial.grid=[{NX},{NY}]"
     )
     fields = Fields.build(
         catalog=None,

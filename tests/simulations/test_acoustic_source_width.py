@@ -31,7 +31,7 @@ percent."""
     ],
 )
 def test_a_source_is_at_least_one_cell_wide(case: str) -> None:
-    cfg = compose_case_cfg(case).case
+    cfg = compose_case_cfg(case)
     # The cases are in lattice units: a length is in cells when the resolution is 1.
     assert cfg.discretization.spatial.resolution == 1
     widths = [s.width for s in cfg.physics.forcing_term.sources]
@@ -49,7 +49,7 @@ def test_the_line_source_is_a_uniform_array_across_the_periodic_edge() -> None:
     radiates a wave that is not planar: it was 22 percent of the rms with one element
     at the edge, and 3 percent with the array centered.
     """
-    cfg = compose_case_cfg("acoustic/line_source").case
+    cfg = compose_case_cfg("acoustic/line_source")
     (n_x, n_y) = cfg.discretization.spatial.grid
     sources = cfg.physics.forcing_term.sources
     ys = sorted(s.position[1] for s in sources)

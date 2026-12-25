@@ -282,7 +282,7 @@ def test_a_pressure_outlet_in_a_medium_holds_the_density_of_the_fluids_pressure(
         case="testing/minimal_weakly",
         pressure=pressure,
         overrides=(
-            f"++case.porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity)}}}",
+            f"++porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity)}}}",
         ),
     )
     solver = lbm_solver(solver)
@@ -327,7 +327,7 @@ def test_a_pressure_outlet_in_a_medium_holds_the_bulk_mass_of_the_density_it_sta
         case="testing/minimal_weakly",
         mass=stated,
         overrides=(
-            f"++case.porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity)}}}",
+            f"++porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity)}}}",
         ),
     )
     solver = lbm_solver(solver)
@@ -382,7 +382,7 @@ def test_a_pressure_outlet_with_no_temperature_of_its_own_takes_the_next_one(
         grid=grid,
         pressure=0.5,
         overrides=(
-            ("++case.initial_conditions.temperature=0.3",)
+            ("++initial_conditions.temperature=0.3",)
             if source == "initial_condition"
             else ()
         ),

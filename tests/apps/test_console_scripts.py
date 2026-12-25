@@ -70,6 +70,6 @@ def test_an_app_with_a_required_case_prints_its_help_without_one() -> None:
     )
 
     assert process.returncode == 0, process.stderr[-2000:]
-    assert "usage: python -m neurde.apps.train case=<group>/<id> task=<name>" in (
+    assert "usage: python -m neurde.apps.train 'data=[<group>/<id>]' task=<name>" in (
         process.stdout
     )

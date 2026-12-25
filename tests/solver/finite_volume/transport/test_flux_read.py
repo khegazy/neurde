@@ -35,18 +35,16 @@ from tests.support.finite_volume_solver import finite_volume_solver, invoke_step
 from tests.support.solvers import build_solver
 
 FLUX = (
-    "++case.solver.transport.reconstruction=parabolic3",
-    "++case.solver.transport.limiter=k3_tvd",
+    "++solver.transport.reconstruction=parabolic3",
+    "++solver.transport.limiter=k3_tvd",
 )
 """The overrides that put a semi-Lagrangian case on the flux-form read."""
 
 READS = [
     pytest.param(FLUX, id="k3_tvd"),
-    pytest.param(("++case.solver.transport.reconstruction=teno5",), id="teno5"),
-    pytest.param(("++case.solver.transport.reconstruction=mp5",), id="mp5"),
-    pytest.param(
-        ("++case.solver.transport.reconstruction=teno6thinc",), id="teno6thinc"
-    ),
+    pytest.param(("++solver.transport.reconstruction=teno5",), id="teno5"),
+    pytest.param(("++solver.transport.reconstruction=mp5",), id="mp5"),
+    pytest.param(("++solver.transport.reconstruction=teno6thinc",), id="teno6thinc"),
 ]
 """The flux-form read of the K3 profile with its limiter, of the two fifth-order profiles and
 of TENO with a tanh step: the books are the flux's, whatever profile it integrates."""
@@ -144,8 +142,8 @@ def test_a_periodic_box_keeps_every_population_total_to_roundoff(
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                f"++case.discretization.spatial.grid=[{n},{n}]",
-                "++case.physics.parameters.cleaning_speed=0.0",
+                f"++discretization.spatial.grid=[{n},{n}]",
+                "++physics.parameters.cleaning_speed=0.0",
                 *read,
             ),
             moving_state(n),
@@ -180,7 +178,7 @@ def test_a_uniform_stream_with_a_field_is_a_fixed_point_of_the_flux_read(
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                f"++case.discretization.spatial.grid=[{n},{n}]",
+                f"++discretization.spatial.grid=[{n},{n}]",
                 *read,
             ),
             state,
@@ -227,8 +225,8 @@ def advance(
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                f"++case.discretization.spatial.grid=[{n},{n}]",
-                "++case.physics.parameters.cleaning_speed=0.0",
+                f"++discretization.spatial.grid=[{n},{n}]",
+                "++physics.parameters.cleaning_speed=0.0",
                 *FLUX,
             ),
             state,
@@ -307,11 +305,11 @@ def refused_at(limited: bool, steps: int) -> int:
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                f"++case.discretization.spatial.grid=[{nx},4]",
-                f"++case.discretization.spatial.length=[1.0,{4 / nx}]",
-                "++case.physics.parameters.relaxation_excess=0.02",
-                "++case.physics.parameters.cleaning_speed=0.0",
-                "++case.solver.cfl=0.5",
+                f"++discretization.spatial.grid=[{nx},4]",
+                f"++discretization.spatial.length=[1.0,{4 / nx}]",
+                "++physics.parameters.relaxation_excess=0.02",
+                "++physics.parameters.cleaning_speed=0.0",
+                "++solver.cfl=0.5",
                 *FLUX,
             ),
             sine_wave(nx, 8.0),
@@ -347,7 +345,7 @@ def test_a_gas_takes_a_step_of_more_than_a_cell_and_its_limiter_knows_the_sweep(
     """The realizability limiter falls back to Rusanov steps that each keep the set, so a
     gas is not refused a step of more than one cell: the limiter holds the cells a node
     sweeps, as the flux read does."""
-    solver = build_solver(compose_case(SL_CASE, ("++case.solver.cfl=1.5",)))[0]
+    solver = build_solver(compose_case(SL_CASE, ("++solver.cfl=1.5",)))[0]
 
     transport = finite_volume_solver(solver).transport
     assert isinstance(transport, SemiLagrangianTransport)
@@ -377,9 +375,9 @@ def test_the_compiled_flux_read_is_the_eager_one_over_a_jump(scheme: str) -> Non
         with torch.no_grad():
             fields, solver = finite_volume_fields(
                 (
-                    "++case.discretization.spatial.grid=[24,24]",
-                    "++case.physics.parameters.cleaning_speed=0.0",
-                    f"++case.solver.transport.reconstruction={scheme}",
+                    "++discretization.spatial.grid=[24,24]",
+                    "++physics.parameters.cleaning_speed=0.0",
+                    f"++solver.transport.reconstruction={scheme}",
                 ),
                 state,
                 SL_CASE,

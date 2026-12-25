@@ -63,9 +63,9 @@ def weakly_compressible(cfl: float, *overrides: str):
     run_cfg = compose_case(
         WEAKLY,
         [
-            "~case.solver.transport",
-            f"case.solver.cfl={cfl}",
-            "++case.solver.transport={type: semi_lagrangian, reconstruction: mp5}",
+            "~solver.transport",
+            f"solver.cfl={cfl}",
+            "++solver.transport={type: semi_lagrangian, reconstruction: mp5}",
             *overrides,
         ],
     )
@@ -235,7 +235,7 @@ def test_a_forced_shear_wave_keeps_the_amplitude_that_the_equilibrium_start_lose
     the consistent start 0.4 %, which is the lattice's own rate error (`IDEAL`). Both are
     against ``exp((rate - 2 nu k^2) t)``.
     """
-    force = "+case.physics.forcing_term={type: linear, rate: 0.01}"
+    force = "+physics.forcing_term={type: linear, rate: 0.01}"
     equilibrium = amplitude_over_exact(
         2.0,
         force,
@@ -261,7 +261,7 @@ def test_a_refinement_stays_on_the_solver_and_the_patch_starts_from_the_level() 
     hierarchy is back on the solver.
     """
     run_cfg = compose_case(
-        WEAKLY, ["++case.refinement={lo: [8, 8], hi: [24, 24], ratio: 2}"]
+        WEAKLY, ["++refinement={lo: [8, 8], hi: [24, 24], ratio: 2}"]
     )
     solver = finite_volume_solver(build_finite_volume(run_cfg))
     hierarchy = solver.refinement
@@ -298,10 +298,10 @@ def test_the_gas_starts_a_viscous_wave_without_the_phase_error_of_the_equilibriu
         run_cfg = compose_case(
             GAS,
             [
-                "case.solver.cfl=0.45",
-                "case.physics.parameters.dynamic_viscosity=1e-2",
-                "~case.solver.transport",
-                f"++case.solver.transport={kind}",
+                "solver.cfl=0.45",
+                "physics.parameters.dynamic_viscosity=1e-2",
+                "~solver.transport",
+                f"++solver.transport={kind}",
                 *overrides,
             ],
         )
@@ -356,7 +356,7 @@ def test_the_lattice_boltzmann_solver_starts_on_the_consistent_populations(
     """
 
     def amplitude(*overrides: str, equilibrium: bool = False) -> float:
-        over = [f"++case.physics.parameters.reynolds={reynolds}", *overrides]
+        over = [f"++physics.parameters.reynolds={reynolds}", *overrides]
         run_cfg = compose_case("testing/minimal_weakly", over)
         solver = kinetic_solver_of(fresh_solver_for("testing/minimal_weakly", *over))
         with torch.no_grad(), solver_default_dtype(solver):
@@ -415,7 +415,7 @@ def test_the_lattice_boltzmann_solver_keeps_its_refinement() -> None:
     case = "testing/minimal_weakly"
     over = [
         *lbm_amr.overrides((lbm_amr.BOX, lbm_amr.BOX), lbm_amr.CELL, lbm_amr.STEP),
-        "++case.refinement={lo: [8, 0], hi: [24, 32], ratio: 2}",
+        "++refinement={lo: [8, 0], hi: [24, 32], ratio: 2}",
     ]
     run_cfg = compose_case(case, over)
     solver = kinetic_solver_of(fresh_solver_for(case, *over))
@@ -527,15 +527,15 @@ def test_a_quiescent_box_under_a_constant_force_gains_it_from_the_consistent_sta
     """
     case = "testing/finite_volume_2d_uniform"
     over = [
-        "case.discretization.spatial.grid=[6,6]",
-        f"case.physics.parameters.dynamic_viscosity={viscosity}",
-        "+case.physics.forcing_term={type: constant, force: [0.15, 0.0]}",
+        "discretization.spatial.grid=[6,6]",
+        f"physics.parameters.dynamic_viscosity={viscosity}",
+        "+physics.forcing_term={type: constant, force: [0.15, 0.0]}",
     ]
     run_cfg = compose_case(case, over)
     solver = fresh_solver_for(case, *over)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            finite_volume_solver(solver), run_cfg, run_cfg.case.discretization
+            finite_volume_solver(solver), run_cfg, run_cfg.simulation.discretization
         )
         out = solver(
             initial.fields,
@@ -562,19 +562,19 @@ def test_each_transfer_of_a_refined_run_moves_the_non_equilibrium_part_to_the_st
     under the patch hold it times ``(1 + dt_c / 2 tau) / (1 + dt_f / 2 tau)`` (1.00 without)."""
     patch = finite_volume_amr.PATCH
     ratio = patch.ratio
-    extra = (*finite_volume_amr.TRANSPORTS[transport], "++case.solver.cfl=0.5")
+    extra = (*finite_volume_amr.TRANSPORTS[transport], "++solver.cfl=0.5")
     cells, cell = finite_volume_amr.BOX * ratio, 1.0 / ratio
     reference_over = (
-        f"case.discretization.spatial.grid=[{cells},{cells}]",
-        f"case.discretization.spatial.length=[{float(finite_volume_amr.BOX)},{float(finite_volume_amr.BOX)}]",
+        f"discretization.spatial.grid=[{cells},{cells}]",
+        f"discretization.spatial.length=[{float(finite_volume_amr.BOX)},{float(finite_volume_amr.BOX)}]",
         finite_volume_amr.REYNOLDS_LENGTH,
         *extra,
     )
     fine_over = (
-        f"case.discretization.spatial.grid={list(patch.shape)}",
-        f"case.discretization.spatial.length={[n * cell for n in patch.shape]}",
+        f"discretization.spatial.grid={list(patch.shape)}",
+        f"discretization.spatial.length={[n * cell for n in patch.shape]}",
         finite_volume_amr.REYNOLDS_LENGTH,
-        "boundary_conditions@case.boundary_conditions=open_2d",
+        "boundary_conditions=open_2d",
         *extra,
     )
     coarse_over = (finite_volume_amr.REYNOLDS_LENGTH, *extra)

@@ -23,11 +23,11 @@ from tests.support.contexts import acoustic_parameters, case_context
 CASE = "acoustic/mvp"
 """Authored in lattice units: ambient ν = 1/3000, a 220 x 180 grid."""
 
-AMBIENT_DENSITY = "++case.physics.parameters.reference.density=2.0"
+AMBIENT_DENSITY = "++physics.parameters.reference.density=2.0"
 """So that a layer that leaves its density unset is told apart from one that sets 1."""
 
 TWO_LAYERS = (
-    "++case.physics.parameters.medium={axis: 1, interfaces: [90], layers: ["
+    "++physics.parameters.medium={axis: 1, interfaces: [90], layers: ["
     "{fluid_sound_speed: 0.5}, "
     "{fluid_sound_speed: 2.0, density: 3.0, kinematic_viscosity: 0.002}]}"
 )

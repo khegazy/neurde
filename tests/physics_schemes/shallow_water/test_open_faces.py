@@ -29,10 +29,10 @@ from tests.support.solvers import (
 )
 
 GRAVITY = 0.2
-"""``case.physics.parameters.gravity`` of `testing/minimal_swe` (lattice units)."""
+"""``physics.parameters.gravity`` of `testing/minimal_swe` (lattice units)."""
 VISCOSITY = (
-    "~case.physics.parameters.reynolds",
-    "+case.physics.parameters.kinematic_viscosity=0.05",
+    "~physics.parameters.reynolds",
+    "+physics.parameters.kinematic_viscosity=0.05",
 )
 """A viscosity stated, not a Reynolds number of the channel's length."""
 
@@ -59,13 +59,13 @@ def _channel(
     config = f"Periodic: {{axes: [y]}}, {faces}" if periodic_y else faces
     return fresh_solver_for(
         "testing/minimal_swe",
-        f"case.discretization.spatial.grid=[{nx},{ny}]",
-        f"case.discretization.temporal.grid={steps}",
-        f"case.physics.parameters.reference.height={height}",
+        f"discretization.spatial.grid=[{nx},{ny}]",
+        f"discretization.temporal.grid={steps}",
+        f"physics.parameters.reference.height={height}",
         *VISCOSITY,
-        "~case.boundary_conditions",
-        f"+case.boundary_conditions={{{config}}}",
-        *(() if obstacles is None else (f"+case.obstacles=[{obstacles}]",)),
+        "~boundary_conditions",
+        f"+boundary_conditions={{{config}}}",
+        *(() if obstacles is None else (f"+obstacles=[{obstacles}]",)),
         "io.save_every_n=1",
     )
 
@@ -265,14 +265,14 @@ def _release(
     )
     solver = fresh_solver_for(
         "testing/minimal_swe",
-        f"case.discretization.spatial.grid=[{length},{ny}]",
-        f"case.discretization.temporal.grid={steps}",
-        "~case.physics.parameters.reynolds",
-        "+case.physics.parameters.kinematic_viscosity=0.01",
-        f"+case.physics.parameters.pressure_split={split}",
-        f"case.physics.parameters.Fr={froude or 0.1}",
-        "~case.boundary_conditions",
-        f"+case.boundary_conditions={{{config}}}",
+        f"discretization.spatial.grid=[{length},{ny}]",
+        f"discretization.temporal.grid={steps}",
+        "~physics.parameters.reynolds",
+        "+physics.parameters.kinematic_viscosity=0.01",
+        f"+physics.parameters.pressure_split={split}",
+        f"physics.parameters.Fr={froude or 0.1}",
+        "~boundary_conditions",
+        f"+boundary_conditions={{{config}}}",
         "io.save_every_n=1",
     )
     cells = torch.arange(length, dtype=torch.float64)

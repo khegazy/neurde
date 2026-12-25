@@ -98,7 +98,7 @@ class Identity:
         from neurde.config.tracks import group_digests
         from neurde.context.dimension import physics_dimension_from_case
 
-        case = run_cfg.case
+        case = run_cfg.simulation
         control = run_cfg.runtime_control
         # The dimension is hashed once, under numerics, whether it was authored or
         # taken from the mesh default, so moving it between the two leaves the key.
@@ -106,7 +106,7 @@ class Identity:
         (physics.get("parameters") or {}).pop("dimension", None)
         # A group's track function is code the config does not contain, so its
         # syntax tree stands in for it. The library's functions are part of the library.
-        track_functions = group_digests(control, run_cfg.case_path)
+        track_functions = group_digests(control, run_cfg.simulation_name)
         return cls(
             physics=content_digest(
                 {

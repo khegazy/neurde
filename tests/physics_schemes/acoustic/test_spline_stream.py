@@ -102,8 +102,8 @@ def test_a_spline_never_reads_across_an_interface() -> None:
     depth = 300
     solver = fresh_solver_for(
         "testing/minimal",
-        "~case.physics.forcing_term",
-        f"case.discretization.spatial.grid=[{depth},6]",
+        "~physics.forcing_term",
+        f"discretization.spatial.grid=[{depth},6]",
         layered(Medium(1.3), Medium(2.7), depth // 2),
         "solver.interpolation={family: bspline, degree: 5}",
     )
@@ -143,10 +143,10 @@ def test_the_room_of_a_link_ends_at_an_open_face() -> None:
     from, and before the one it goes to."""
     solver = fresh_solver_for(
         "testing/minimal",
-        "~case.boundary_conditions",
-        "~case.physics.forcing_term",
-        "case.discretization.spatial.grid=[12,10]",
-        "++case.boundary_conditions={x: {low: {type: neuman}, high: {type: neuman}}}",
+        "~boundary_conditions",
+        "~physics.forcing_term",
+        "discretization.spatial.grid=[12,10]",
+        "++boundary_conditions={x: {low: {type: neuman}, high: {type: neuman}}}",
     )
     stream = lbm_solver(solver).transport
     behind, ahead = present(present(stream).line_room())

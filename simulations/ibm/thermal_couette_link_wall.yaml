@@ -1,3 +1,4 @@
+# @package _global_
 # Matched link-wall twin of ibm/thermal_couette (dual-pop isolation).
 #
 # Same grid, Ma/Re/Pr, plate AABB, and analytic hold seed — only enforcement
@@ -7,13 +8,12 @@
 # Soft L2 gates match Case 2; SPRINT is N/A (always pass).
 #
 # Run:
-#   python -m neurde.apps.verify case=ibm/thermal_couette_link_wall \
+#   python -m neurde.apps.verify sim=ibm/thermal_couette_link_wall \
 #     task.protocol=hold_analytic task.steps=1000 launch.device=cuda
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
   - /conservation_monitor: closed
 
 equilibrium_closure:

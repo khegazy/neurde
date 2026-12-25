@@ -34,11 +34,11 @@ def _mode_after_one_step(*, start: int, phase: float) -> torch.Tensor:
     run_cfg = compose_case(
         FORCED,
         [
-            f"case.discretization.spatial.grid=[{NX},4]",
-            f"case.discretization.spatial.length=[1.0,{4 / NX!r}]",
-            "case.physics.parameters.dynamic_viscosity=1e-6",
-            "+case.physics.forcing_term={type: linear, rate: 5.0}",
-            "+case.runtime_control={tracks: {rate_ramp: {type: sine, time: accepted_step, "
+            f"discretization.spatial.grid=[{NX},4]",
+            f"discretization.spatial.length=[1.0,{4 / NX!r}]",
+            "physics.parameters.dynamic_viscosity=1e-6",
+            "+physics.forcing_term={type: linear, rate: 5.0}",
+            "+runtime_control={tracks: {rate_ramp: {type: sine, time: accepted_step, "
             f"center: 5.0, amp: 4.9, omega: {OMEGA}, phase: {phase}}}}}, "
             "bindings: [{target: forcing.params.rate, track: rate_ramp}]}",
         ],

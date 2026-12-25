@@ -184,7 +184,7 @@ def united_density() -> Iterator[None]:
 def test_a_calculator_that_declares_its_unit_is_recorded_by_a_run() -> None:
     """Without the declaration the run refuses the label when it seals its table."""
     solver = fresh_solver_for(
-        "testing/minimal", f"++case.physics.output_variables=[{UNITED}]"
+        "testing/minimal", f"++physics.output_variables=[{UNITED}]"
     )
     density = torch.full((1, 1, 48, 48), 1.5, dtype=torch.float64)
     velocity = torch.zeros((1, 2, 48, 48), dtype=torch.float64)

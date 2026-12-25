@@ -4,7 +4,7 @@ r"""
 Provide the grid campaign command line: plan, launch and report.
 
   python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml \
-      case=doubly_periodic/shear_layer launch=local
+      sim=doubly_periodic/shear_layer launch=local
 
 The spec is one grid or a pipeline of grids. The command plans the points and composes
 each one, so a bad override fails here. It writes the manifest to
@@ -178,7 +178,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "overrides",
         nargs="*",
-        help="case=<group>/<case>, launch=<preset>, run_root=<dir>; any other override "
+        help="sim=<group>/<case>, launch=<preset>, run_root=<dir>; any other override "
         "is applied to every point",
     )
     parser.add_argument(

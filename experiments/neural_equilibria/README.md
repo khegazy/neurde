@@ -5,8 +5,8 @@ _Neural Equilibria for Long-Term Prediction of Nonlinear Conservation Laws_ [@La
 - `pipeline.yaml`: the shock tubes (subsonic, transonic) and the cylinder at Mach 1.8, LB+learned closure in
   its two training stages, and the baselines: the polynomial g^eq, the Corbetta collision
   (`model=corbetta`) and the FNO (48 runs).
-- `train.yaml`: one of its runs, flat (the closure of G inside the solver on the subsonic shock
-  tube): every value written out, runnable on its own.
+- `simulate.yaml`, `pretrain.yaml`, `train.yaml`, `eval.yaml`: one of its runs step by step (the
+  closure of G on the subsonic shock tube), each with the blocks its step is about.
 
 ```bash
 python -m neurde.campaigns.grid.run experiments/neural_equilibria/pipeline.yaml \

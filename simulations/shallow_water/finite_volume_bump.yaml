@@ -1,16 +1,17 @@
+# @package _global_
 # The lake at rest over a Gaussian bed bump, on the finite-volume DUGKS: the still surface
 # (depth + bed = reference.height) is a steady state of the equations, so any motion is the
 # bed force g h grad(z_b) not balancing the pressure gradient in the discrete step. The bed is
 # the physics' own source (`MomentumSource`); the step differences it with its central gradient.
 #
-# Run: python -m neurde.apps.simulate case=shallow_water/finite_volume_bump
+# Run: python -m neurde.apps.simulate sim=shallow_water/finite_volume_bump
 
 defaults:
   - /solver: finite_volume_dugks
   - /physics: shallow_water
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: periodic_2d
+  - override /io: finite_volume_hdf5
 
 id: finite_volume_bump
 group: shallow_water

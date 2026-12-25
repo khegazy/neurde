@@ -61,8 +61,8 @@ def test_a_rollout_records_the_lattice_its_case_authored(
     """The record comes from the velocity set the run stepped on, and that is the
     authored one: its constructor argument, not what it grew (a compressible physics
     gives it static weights without the case asking)."""
-    grid = "case.discretization.spatial.grid=[4,4]"
-    authored = compose_case(case, [grid]).case.lattice
+    grid = "discretization.spatial.grid=[4,4]"
+    authored = compose_case(case, [grid]).simulation.lattice
 
     path = written_rollout(case, grid, tmp_path=tmp_path, steps=2)
 

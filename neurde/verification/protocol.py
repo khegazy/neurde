@@ -94,7 +94,7 @@ def in_process_rollout(
         seed_analytic = True
 
     log = logger or NeurdeProcessLog("neurde.verify")
-    discretization = resolve_discretization(run_cfg.case.discretization)
+    discretization = resolve_discretization(run_cfg.simulation.discretization)
     solver = build_run_solver(
         run_cfg, process_config, discretization, logger=log, compile=compile
     )

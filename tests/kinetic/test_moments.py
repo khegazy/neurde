@@ -241,7 +241,7 @@ def test_a_zeroth_moment_of_the_recorded_populations_is_the_recorded_observable(
     solver = fresh_solver_for(case)
     run_cfg = compose_case(case)
     dists, observables = rollout_from_case_initialize(
-        solver, run_cfg, run_cfg.case.discretization, steps=2
+        solver, run_cfg, run_cfg.simulation.discretization, steps=2
     )
 
     declared = declared_moment(solver, moment, dists)
@@ -258,7 +258,7 @@ def test_the_magnetic_field_is_the_sum_of_the_vector_population_over_its_nodes()
     solver = fresh_solver_for(case)
     run_cfg = compose_case(case)
     dists, observables = rollout_from_case_initialize(
-        solver, run_cfg, run_cfg.case.discretization, steps=2
+        solver, run_cfg, run_cfg.simulation.discretization, steps=2
     )
 
     field = declared_moment(
@@ -276,7 +276,7 @@ def test_the_lbm_energy_population_carries_twice_the_energy_density() -> None:
     solver = fresh_solver_for(case)
     run_cfg = compose_case(case)
     dists, observables = rollout_from_case_initialize(
-        solver, run_cfg, run_cfg.case.discretization, steps=2
+        solver, run_cfg, run_cfg.simulation.discretization, steps=2
     )
 
     energy = declared_moment(solver, "energy_density", dists)

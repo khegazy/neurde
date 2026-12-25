@@ -28,7 +28,7 @@ from neurde.solver.compile import (
 from tests.support import fresh_solver_for
 from tests.support.finite_volume_solver import finite_volume_solver
 
-SOD_16 = ("sod/default", "case.discretization.spatial.grid=[16]")
+SOD_16 = ("sod/default", "discretization.spatial.grid=[16]")
 
 
 def test_finite_volume_solver_compiles_its_transform_kernels_and_nothing_before_it_is_asked() -> (

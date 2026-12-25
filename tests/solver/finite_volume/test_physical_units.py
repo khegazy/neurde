@@ -45,8 +45,8 @@ GRID = (SOD_GRID,)
 
 
 SEMI_LAGRANGIAN = (
-    "~case.solver.transport",
-    "++case.solver.transport={type: semi_lagrangian}",
+    "~solver.transport",
+    "++solver.transport={type: semi_lagrangian}",
 )
 
 TRANSPORTS = pytest.mark.parametrize(
@@ -119,23 +119,23 @@ def cylinder_rollout(system: str) -> tuple[BaseSolver, Fields]:
     reservoir the case gave a density, in its own units."""
     lengths = (0.5, 0.3)
     center, radius = (0.25, 0.15), 0.05
-    overrides = ["case.discretization.spatial.grid=[100,60]"]
+    overrides = ["discretization.spatial.grid=[100,60]"]
     scale = 1.0
     if system == "SI":
         factors = anchor_factors("SI", 2, temperature_scale=SOD_EOS_TEMPERATURE_SCALE)
         scale = SI_LENGTH
         overrides += [
-            f"case.physics.parameters.reference.density={SI_DENSITY!r}",
-            f"case.physics.parameters.reference.temperature={SOD_EOS_TEMPERATURE_SCALE!r}",
-            f"+case.physics.parameters.R_specific={factors['R_specific']!r}",
-            "case.units={system: SI, characteristic_scales: "
+            f"physics.parameters.reference.density={SI_DENSITY!r}",
+            f"physics.parameters.reference.temperature={SOD_EOS_TEMPERATURE_SCALE!r}",
+            f"+physics.parameters.R_specific={factors['R_specific']!r}",
+            "units={system: SI, characteristic_scales: "
             f"{{density: {SI_DENSITY!r}, temperature: {SOD_EOS_TEMPERATURE_SCALE!r}, "
             f"length: {SI_LENGTH!r}, time: {SI_TIME!r}}}}}",
         ]
     overrides += [
-        f"case.discretization.spatial.length={[x * scale for x in lengths]}",
-        f"case.obstacles.0.center={[x * scale for x in center]}",
-        f"case.obstacles.0.radius={radius * scale!r}",
+        f"discretization.spatial.length={[x * scale for x in lengths]}",
+        f"obstacles.0.center={[x * scale for x in center]}",
+        f"obstacles.0.radius={radius * scale!r}",
     ]
     run_cfg = compose_case("ibm/cylinder_finite_volume", overrides)
     solver = build_finite_volume(run_cfg)
@@ -165,7 +165,7 @@ def test_a_physical_cylinder_is_the_lattice_cylinder_in_other_units() -> None:
 def test_an_adaptive_run_in_a_physical_system_needs_a_time_scale() -> None:
     run_cfg = compose_case(
         "sod/default",
-        [*GRID, "case.units={system: SI, characteristic_scales: {density: 1.0}}"],
+        [*GRID, "units={system: SI, characteristic_scales: {density: 1.0}}"],
     )
     with pytest.raises(ValueError, match="characteristic_scales.time"):
         build_finite_volume(run_cfg)

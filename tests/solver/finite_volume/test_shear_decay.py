@@ -16,13 +16,13 @@ from __future__ import annotations
 import pytest
 from tests.support.finite_volume_shear import shear_decay_ratio
 
-MUSCL = "case.solver.transport.reconstruction.muscl=true"
+MUSCL = "solver.transport.reconstruction.muscl=true"
 """The fixture steps the face pass at first order: the reconstruction is switched on."""
-DUGKS = "++case.solver.transport.reconstruction.scheme="
+DUGKS = "++solver.transport.reconstruction.scheme="
 SEMI_LAGRANGIAN = (
-    "~case.solver.transport",
-    "++case.solver.cfl=0.5",
-    "++case.solver.transport={type: semi_lagrangian, reconstruction: %s}",
+    "~solver.transport",
+    "++solver.cfl=0.5",
+    "++solver.transport={type: semi_lagrangian, reconstruction: %s}",
 )
 
 

@@ -109,7 +109,7 @@ def test_linear_shallow_water_force_uses_depth_as_momentum_carrier() -> None:
     law = narrow(
         solver_for(
             "testing/minimal_swe",
-            "+case.physics.forcing_term={type: linear, rate: 0.3}",
+            "+physics.forcing_term={type: linear, rate: 0.3}",
         ).forcing_term,
         LinearForcingTerm,
     )
@@ -245,7 +245,7 @@ def test_linear_continuum_law_allows_rate_above_lbm_bound() -> None:
     """The continuum (finite-volume solver) solver has no such bound: the same rate builds there."""
     run_cfg = compose_case(
         "testing/finite_volume_raw_sod",
-        ["+case.physics.forcing_term={type: linear, rate: 2.5}"],
+        ["+physics.forcing_term={type: linear, rate: 2.5}"],
     )
     law = kinetic_solver_of(build_finite_volume(run_cfg)).forcing_term
 

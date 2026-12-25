@@ -1,16 +1,17 @@
+# @package _global_
 # The finite-volume solver Sod shock tube along the body diagonal of the box — 3D, D3Q64, gamma=1.4, mu=1e-5.
 #
 # The exact solution is the 1-D one along (1, 1, 1) (simulations/oblique_riemann/verify.py).
 # Zero-gradient faces all round: the waves do not reach a face before t = 0.2, and the
 # corners where the front meets one are left out of the score.
 #
-# Run: python -m neurde.apps.verify case=oblique_riemann/diagonal_3d launch.device=cuda
+# Run: python -m neurde.apps.verify sim=oblique_riemann/diagonal_3d launch.device=cuda
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids
   - /lattice: d3q64
-  - /io: finite_volume_hdf5
   - /boundary_conditions: open_3d
+  - override /io: finite_volume_hdf5
 
 id: diagonal_3d
 group: oblique_riemann

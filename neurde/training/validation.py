@@ -14,6 +14,7 @@ finished model. It owns the loaders, and a run repeats its scoring on the cadenc
 from __future__ import annotations
 
 import time
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -27,6 +28,7 @@ from neurde.evaluation.evaluate import evaluate_groups
 from neurde.logging import NeurdeProcessLog
 from neurde.runtime.distributed.process import ProcessConfig
 from neurde.simulation.access import acts_on_clock
+from neurde.training.case_models import CaseModels
 from neurde.training.per_dataset import append_rows, pooled, short_labels
 
 if TYPE_CHECKING:
@@ -57,6 +59,7 @@ class Validation:
         batch_size: The ``launch.eval_batch_size``, or None.
         loss_fxn: The loss that scores the samples.
         reconstructor: Completes a sample with its equilibrium, or None.
+        case_models: The model that each case of a mixture runs.
         process_config: The process of the run.
         results_dir: The directory of the by-dataset CSV files.
         logger: The logger of the run.
@@ -69,6 +72,7 @@ class Validation:
         batch_size: int | None,
         loss_fxn: Metrics,
         reconstructor: EquilibriumReconstructor | None,
+        case_models: CaseModels,
         process_config: ProcessConfig,
         results_dir: Path,
         logger: NeurdeProcessLog,
@@ -77,6 +81,7 @@ class Validation:
         self.batch_size = batch_size
         self.loss_fxn = loss_fxn
         self.reconstructor = reconstructor
+        self.case_models = case_models
         self.process_config = process_config
         self.results_dir = results_dir
         self.logger = logger
@@ -140,6 +145,7 @@ class Validation:
                 loss_fxn=self.loss_fxn,
                 process_config=self.process_config,
                 equilibrium_reconstructor=self.reconstructor,
+                model_of=partial(self.case_models.of, model),
             )
             sampler = loader.sampler
             if not isinstance(sampler, MixtureEvalSampler):

@@ -22,16 +22,16 @@ The [realizations page](collision.qmd) holds the table of methods and what numer
 The first command trains the learned collision alone, on a recorded rollout.
 
 ```bash
-python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq \
-  "case.discretization.spatial.grid=[256,256]" case.discretization.temporal.grid=10000 \
+python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' model=entropic_deq_fneq \
+  "discretization.spatial.grid=[256,256]" discretization.temporal.grid=10000 \
   task=train_component task.target=collision
 ```
 
 To train the solver with a pretrained collision checkpoint, name the run directory of the first command in `weights.collision`:
 
 ```bash
-python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq \
-  "case.discretization.spatial.grid=[256,256]" case.discretization.temporal.grid=10000 \
+python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' model=entropic_deq_fneq \
+  "discretization.spatial.grid=[256,256]" discretization.temporal.grid=10000 \
   task=train_solver weights.collision=<run directory of the train_component run>
 ```
 
@@ -53,7 +53,7 @@ channel on a fixed-Re case is allowed but unused capacity.
 Example (Hydra override):
 
 ```bash
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq task=train_component task.target=collision \
+python -m neurde.apps.train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=entropic_deq task=train_component task.target=collision \
   '+model.collision.input_observables=[density,velocity,vorticity,reynolds]'
 ```
 
@@ -343,8 +343,8 @@ preset therefore sets `min_time_index: 20` (absolute input-index floor after
 `data_split`). Override per case or on the CLI:
 
 ```bash
-python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq \
-  "case.discretization.spatial.grid=[256,256]" case.discretization.temporal.grid=10000 \
+python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' model=entropic_deq_fneq \
+  "discretization.spatial.grid=[256,256]" discretization.temporal.grid=10000 \
   task=train_component task.target=collision task.train.dataset.min_time_index=50
 ```
 

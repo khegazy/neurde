@@ -40,8 +40,8 @@ def small(case: str, n: int, steps: int, *extra: str):
     run_cfg = compose_case(
         f"{GROUP}/{case}",
         (
-            f"case.discretization.spatial.grid=[{n},{ROWS}]",
-            f"case.discretization.temporal.grid={steps}",
+            f"discretization.spatial.grid=[{n},{ROWS}]",
+            f"discretization.temporal.grid={steps}",
             *extra,
         ),
     )
@@ -78,7 +78,7 @@ def test_a_tube_case_paints_the_reference_at_time_zero(case: str) -> None:
     run_cfg, solver = small(case, n, 4)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            kinetic_solver_of(solver), run_cfg, run_cfg.case.discretization
+            kinetic_solver_of(solver), run_cfg, run_cfg.simulation.discretization
         )
     painted = initial.fields.observables
     exact = reference(case, n, 0.0)
@@ -144,11 +144,11 @@ def test_the_reference_at_a_later_time_is_the_exact_solution_at_each_interface(
 
 
 def test_a_tube_without_the_out_of_plane_components_is_refused() -> None:
-    run_cfg, solver = small("ryu_jones_2a", 16, 2, "~case.physics.parameters.dimension")
+    run_cfg, solver = small("ryu_jones_2a", 16, 2, "~physics.parameters.dimension")
 
     with pytest.raises(ValueError, match="dimension: 3"):
         rollout_from_case_initialize(
-            solver, run_cfg, run_cfg.case.discretization, steps=2
+            solver, run_cfg, run_cfg.simulation.discretization, steps=2
         )
 
 
@@ -157,7 +157,7 @@ def density_error(case: str, n: int, steps: int) -> float:
     density."""
     run_cfg, solver = small(case, n, steps)
     _, recorded = rollout_from_case_initialize(
-        solver, run_cfg, run_cfg.case.discretization, steps=steps
+        solver, run_cfg, run_cfg.simulation.discretization, steps=steps
     )
     want = reference(case, n, float(steps))["density"]
     got = recorded["density"][0, 0, -1].detach().cpu().to(torch.float64)

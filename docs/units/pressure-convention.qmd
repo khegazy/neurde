@@ -130,7 +130,7 @@ Shallow water has a depth.
 The isothermal MHD physics has no pressure.
 Therefore none of the four has an absolute pressure, and the build refuses a model that needs one.
 The two shock-viscosity
-sensors (`case.subgrid.shock`: `pressure_sensor`, `ducros_sensor`) add `μ*/p` with it, so
+sensors (`subgrid.shock`: `pressure_sensor`, `ducros_sensor`) add `μ*/p` with it, so
 they take the gases only.
 One paper [@Lerogeron2025, Eqs. A5-A6] writes the pressure sensor for a gas. Another [@Jain2024] writes the Ducros one.
 

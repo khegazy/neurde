@@ -31,18 +31,18 @@ PHYSICS = {
     "weakly_compressible": (
         "testing/finite_volume_weakly_compressible_2d",
         "density",
-        (f"++case.discretization.spatial.length=[{SIDE}.0,{SIDE}.0]",),
+        (f"++discretization.spatial.length=[{SIDE}.0,{SIDE}.0]",),
     ),
     "shallow_water": (
         "shallow_water/finite_volume_wave",
         "height",
-        (f"++case.discretization.spatial.length=[{SIDE}.0,{SIDE}.0]",),
+        (f"++discretization.spatial.length=[{SIDE}.0,{SIDE}.0]",),
     ),
 }
 
 
 def obstacle(**ibm: object) -> str:
-    return "++case.obstacles=" + flow_literal(
+    return "++obstacles=" + flow_literal(
         [
             {
                 "kind": "Cylinder",
@@ -130,10 +130,10 @@ def test_a_blanked_shallow_water_reservoir_holds_the_reference_depth() -> None:
     solver, observables = run(
         "shallow_water",
         {"interior": "blanked"},
-        f"++case.physics.parameters.reference.height={depth}",
+        f"++physics.parameters.reference.height={depth}",
         steps=10,
     )
-    parameters = compose_case(PHYSICS["shallow_water"][0]).case.physics.parameters
+    parameters = compose_case(PHYSICS["shallow_water"][0]).simulation.physics.parameters
     assert isinstance(parameters, ShallowWaterParameters)
 
     (held,) = ibm_manager(solver).obstacles

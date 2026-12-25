@@ -37,7 +37,7 @@ class SimulationFiles:
         directory: The simulation directory, named by the identity key of the run.
         rollout: The rollout file in the full tier of *directory*.
         identity_key: The identity key of the run, which the manifest records.
-        case_path: The ``<group>/<case>`` path of the case, which the manifest records.
+        simulation_name: The ``<group>/<case>`` path of the case, which the manifest records.
         simulation_subdir: The ``simulation_subdir`` of the case, which the manifest
             records. ``None`` when the case states none.
         checkpoints: The simulation checkpoints of this rank. ``None`` when the run saves
@@ -47,7 +47,7 @@ class SimulationFiles:
     directory: Path
     rollout: Path
     identity_key: str
-    case_path: str
+    simulation_name: str
     simulation_subdir: str | None
     checkpoints: SimulationCheckpoints | None
 
@@ -75,8 +75,8 @@ class SimulationFiles:
             directory=directory,
             rollout=simulation_rollout_path(run_cfg),
             identity_key=Identity.from_run(run_cfg).key,
-            case_path=run_cfg.case_path,
-            simulation_subdir=run_cfg.case.simulation_subdir,
+            simulation_name=run_cfg.simulation_name,
+            simulation_subdir=run_cfg.simulation.simulation_subdir,
             checkpoints=(
                 SimulationCheckpoints.in_simulation(
                     directory,
@@ -113,7 +113,7 @@ class SimulationFiles:
         publish_slot(
             self.directory,
             FULL_TIER,
-            case_path=self.case_path,
+            simulation_name=self.simulation_name,
             simulation_subdir=self.simulation_subdir,
             identity_key=self.identity_key,
         )

@@ -1,8 +1,8 @@
+# @package _global_
 defaults:
   - /physics: shallow_water
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: short
 equilibrium_closure:
   F:
     type: polynomial

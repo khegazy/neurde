@@ -1,16 +1,16 @@
+# @package _global_
 # `minimal_weakly` at Re = 5000: the second member of a pretraining mixture (`data=[a, b]` names
 # cases, so a second Reynolds number is a second case file).
 #
 # Fast, deterministic CPU regression fixture — not a physics demo. A smooth
 # single-mode Taylor-Green-like velocity field; fields must stay finite.
 #
-# Run: python -m neurde.apps.simulate case=testing/minimal_weakly_re5000
+# Run: python -m neurde.apps.simulate sim=testing/minimal_weakly_re5000
 
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: entropic/numeric/newton
   - /lattice: d2q9
-  - /forecast: short
 
 equilibrium_closure:
   F: entropic

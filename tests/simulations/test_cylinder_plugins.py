@@ -15,8 +15,8 @@ def test_initial_conditions_shapes() -> None:
     run_cfg = compose_case(
         "flow_around_objects/cylinder",
         [
-            "case.discretization.spatial.grid=[8,8]",
-            "case.discretization.temporal.grid=10",
+            "discretization.spatial.grid=[8,8]",
+            "discretization.temporal.grid=10",
         ],
     )
     solver, discretization = build_solver(run_cfg)

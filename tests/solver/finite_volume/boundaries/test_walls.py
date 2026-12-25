@@ -33,13 +33,13 @@ from tests.support.cases import compose_case
 from tests.support.finite_volume_solver import finite_volume_solver
 from tests.support.solvers import build_finite_volume, solver_default_dtype
 
-PRODUCTION = ["case.solver.transport.reconstruction.muscl=true"]
+PRODUCTION = ["solver.transport.reconstruction.muscl=true"]
 """The fixture runs with every stabilizer off, first order in the faces: a viscous decay
 there is the numerical viscosity's."""
 
 NOSLIP_ADIABATIC = "{type: solid_wall, reconstruction: grad, thermal: adiabatic}"
 
-PAPER_SLOPE = "++case.solver.transport.reconstruction.scheme=van_leer"
+PAPER_SLOPE = "++solver.transport.reconstruction.scheme=van_leer"
 """The start-up Couette channel runs on the paper's limited slope: its lid is read at
 3.1 % of its speed by a fifth-order stencil against a bound of 3 % (not diagnosed, see
 `docs/notes/plans/high_order_reconstruction.md`, "Moving walls")."""
@@ -65,11 +65,11 @@ def uniform_box_run(
     return compose_case(
         "testing/finite_volume_2d_uniform",
         [
-            f"++case.obstacles=[{', '.join(obstacles)}]",
-            f"case.discretization.spatial.grid={list(grid)}",
-            f"case.discretization.spatial.length={list(length)}",
-            f"++case.discretization.temporal.grid={steps}",
-            f"case.physics.parameters.dynamic_viscosity={mu}",
+            f"++obstacles=[{', '.join(obstacles)}]",
+            f"discretization.spatial.grid={list(grid)}",
+            f"discretization.spatial.length={list(length)}",
+            f"++discretization.temporal.grid={steps}",
+            f"physics.parameters.dynamic_viscosity={mu}",
             *PRODUCTION,
             *extra,
         ],
@@ -114,7 +114,7 @@ def wall_kit(
     """``(walls, solver)`` of a small run, for the ghost state of a wall of this
     kind."""
     run_cfg = compose_case(
-        "testing/finite_volume_2d_uniform", ["case.discretization.spatial.grid=[16,16]"]
+        "testing/finite_volume_2d_uniform", ["discretization.spatial.grid=[16,16]"]
     )
     solver = finite_volume_solver(build_finite_volume(run_cfg))
     mask = torch.zeros(16, 16, dtype=torch.bool)
@@ -696,21 +696,21 @@ def piston_run(start: float, speed: float, steps: int, extra: tuple[str, ...] = 
     run_cfg = compose_case(
         "testing/finite_volume_2d_uniform",
         [
-            "++case.obstacles=[{kind: Box, enforcement: link_wall, control_id: piston, "
+            "++obstacles=[{kind: Box, enforcement: link_wall, control_id: piston, "
             f"low: [0.0, 0.0], high: [{start}, {(PISTON_NY - 1) * dx}], "
             "wall: {type: solid_wall, reconstruction: grad}}]",
-            f"case.discretization.spatial.grid=[{PISTON_N},{PISTON_NY}]",
-            f"case.discretization.spatial.length=[1.0,{PISTON_NY * dx}]",
-            f"++case.discretization.temporal.grid={steps}",
-            "case.physics.parameters.dynamic_viscosity=1e-4",
+            f"discretization.spatial.grid=[{PISTON_N},{PISTON_NY}]",
+            f"discretization.spatial.length=[1.0,{PISTON_NY * dx}]",
+            f"++discretization.temporal.grid={steps}",
+            "physics.parameters.dynamic_viscosity=1e-4",
             *PRODUCTION,
             *extra,
-            "~case.boundary_conditions",
-            "++case.boundary_conditions={x: {low: {type: neuman}, high: "
+            "~boundary_conditions",
+            "++boundary_conditions={x: {low: {type: neuman}, high: "
             "{type: reflective}}, Periodic: {axes: [y]}}",
-            "++case.runtime_control.tracks.face={type: linear, time: physical_time, "
+            "++runtime_control.tracks.face={type: linear, time: physical_time, "
             f"t0: 0, t1: 1.0, y0: {start}, y1: {start + speed}}}",
-            "++case.runtime_control.bindings=[{track: face, "
+            "++runtime_control.bindings=[{track: face, "
             "target: geometry.piston.params.high.x}]",
         ],
     )

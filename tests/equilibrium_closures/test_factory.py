@@ -29,7 +29,7 @@ def test_a_learned_closure_that_takes_all_observables_takes_the_contexts() -> No
     built = get_equilibrium(
         learned,
         "F",
-        run_cfg.case.lattice,
+        run_cfg.simulation.lattice,
         context=context,
         logger=NeurdeProcessLog.null("tests.solver.lbm.equilibriums"),
     )

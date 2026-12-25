@@ -29,7 +29,7 @@ def test_a_synthetic_context_is_periodic_and_resolves_no_faces() -> None:
 def test_an_initializer_is_handed_the_case_physics() -> None:
     run_cfg = compose_case("testing/minimal")
     ctx = initialize_context("testing/minimal")
-    assert ctx.physics == run_cfg.case.physics
+    assert ctx.physics == run_cfg.simulation.physics
 
 
 def test_a_discretization_without_a_grid_is_refused_with_a_value_error() -> None:

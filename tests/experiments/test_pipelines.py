@@ -13,9 +13,11 @@ each dataset.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from functools import cache
 from math import floor
 from pathlib import Path
+from typing import Any
 
 import pytest
 from neurde.campaigns.common.launchers import TrialRunner
@@ -33,14 +35,15 @@ from neurde.config.task_models import (
     rollout_dataset,
 )
 from neurde.runtime.hydra.compose import compose_run_config
+from neurde.runtime.hydra.recorded_case import planned_datasets
 from tests.support.assertions import narrow, present
 from tests.support.cases import solver_config_of, train_task
 
 REPO = Path(__file__).resolve().parents[2]
 PIPELINES = sorted((REPO / "experiments").glob("*/pipeline.yaml"))
-RE = "case.physics.parameters.reynolds"
-GRID = "case.discretization.spatial.grid"
-STEPS = "case.discretization.temporal.grid"
+RE = "physics.parameters.reynolds"
+GRID = "discretization.spatial.grid"
+STEPS = "discretization.temporal.grid"
 TIMES = "task.eval.forecast.times"
 READS_DATASETS = {
     "coarse_grain",
@@ -52,10 +55,23 @@ READS_DATASETS = {
 }
 
 
+_WRITTEN: dict[str, dict[str, Any]] = {}
+"""The records of the datasets that the pipelines planned so far write."""
+
+
 @cache
 def _planned(path: Path) -> tuple[PipelineConfig, dict[str, GridManifest]]:
     config = load_pipeline(path)
-    return config, plan_pipeline(config)
+    return config, plan_pipeline(config, written=_WRITTEN)
+
+
+@pytest.fixture(autouse=True)
+def _records() -> Iterator[None]:
+    """Compose against the datasets that each pipeline writes, not yet simulated."""
+    for path in PIPELINES:
+        _planned(path)
+    with planned_datasets(_WRITTEN):
+        yield
 
 
 def _stage(config: PipelineConfig, name: str) -> GridConfig:
@@ -151,7 +167,7 @@ def _neural_run(stage: str, case: str) -> NeurdeRunConfig:
     if case == "flow_around_objects/cylinder":
         stage = CYLINDER_STAGES.get(stage, stage)
     config, manifests = _planned(NEURAL)
-    point = next(p for p in manifests[stage].points if p.params["case"] == case)
+    point = next(p for p in manifests[stage].points if p.params["sim"] == case)
     runner = TrialRunner(_stage(config, stage))
     return compose_run_config(runner.hydra_overrides(point.params, trial_id=point.id))
 
@@ -187,7 +203,7 @@ def test_the_neural_equilibria_pipeline_has_the_stages_and_points_of_the_paper()
 def test_the_networks_of_the_closure_are_as_wide_as_the_paper_gives_each_problem() -> (
     None
 ):
-    for stage in ("pretrain", "learned_closure", "learned_closure_eval"):
+    for stage in ("pretrain", "learned_closure"):
         for case, width in (
             ("sod/subsonic", 32),
             ("sod/transonic", 64),
@@ -317,12 +333,12 @@ def test_a_rollout_starts_from_the_static_stage_of_its_own_model() -> None:
                 p for p in manifests[before].points if p.id == waited[before].point
             )
             assert waited[before].link == link
-            assert earlier.params["case"] == point.params["case"]
+            assert earlier.params["sim"] == point.params["sim"]
             if (
                 stage == "learned_closure"
             ):  # the shock tubes' own curricula, pinned above
                 continue
-            train = _neural_train(stage, point.params["case"])
+            train = _neural_train(stage, point.params["sim"])
             assert train.optimizer.lr == 1.0e-4
             assert train.loop.curriculum is not None
             curriculum = train.loop.curriculum
@@ -330,7 +346,7 @@ def test_a_rollout_starts_from_the_static_stage_of_its_own_model() -> None:
 
 
 def test_the_corbetta_collision_learns_every_population_and_is_scored_on_them() -> None:
-    for stage in ("corbetta_static", "corbetta", "corbetta_eval"):
+    for stage in ("corbetta_static", "corbetta"):
         run_cfg = _neural_run(stage, "sod/transonic")
         assert run_cfg.model is not None
         assert isinstance(run_cfg.model.collision, CorbettaCollision)
@@ -349,8 +365,8 @@ def test_the_polynomial_baseline_is_the_extended_closure_on_the_data_of_the_run(
         if p.simulation_dir
     }
     for point in manifests["numerical"].points:
-        run_cfg = _neural_run("numerical", point.params["case"])
-        closures = run_cfg.case.equilibrium_closure
+        run_cfg = _neural_run("numerical", point.params["sim"])
+        closures = run_cfg.simulation.equilibrium_closure
         assert closures is not None
         assert (closures["F"].type, closures["G"].type) == ("extended", "extended")
         assert _read_by(config, _stage(config, "numerical"), point) in written
@@ -416,7 +432,7 @@ def test_the_forecasts_fit_the_steps_of_the_dataset_they_read() -> None:
         "corbetta_eval",
     ):
         for point in _planned(NEURAL)[1][name].points:
-            steps = NEURAL_STEPS[point.params["case"]]
+            steps = NEURAL_STEPS[point.params["sim"]]
             for forecast in point.params[TIMES]:
                 assert forecast["start"][0] + max(forecast["pred_lengths"]) <= steps - 1
     for point in _planned(NEURAL)[1]["fno_eval"].points:

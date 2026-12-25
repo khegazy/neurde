@@ -1,15 +1,15 @@
+# @package _global_
 # Sod shock tube — subsonic regime.
 #
 # Compressible_fluids with the entropic collision by the piecewise method, and a learned
 # G-population learned closure. F uses the extended numeric closure.
 #
-# Run: python -m neurde.apps.simulate case=sod/subsonic
+# Run: python -m neurde.apps.simulate sim=sod/subsonic
 
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
   - /boundary_conditions: open_ends
 equilibrium_closure:
   G: levermore

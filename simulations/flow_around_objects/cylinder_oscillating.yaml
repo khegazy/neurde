@@ -1,3 +1,4 @@
+# @package _global_
 # A circular cylinder driven across a stream at the frequency of its own vortex street: the
 # forced vibration of [@Williamson1988], at the lock-in end of the range.
 #
@@ -13,12 +14,11 @@
 # Thirty thousand steps are four crossings of the box and ten periods of the motion.
 #
 # Run:
-#   python -m neurde.apps.simulate case=flow_around_objects/cylinder_oscillating launch.device=cuda
+#   python -m neurde.apps.simulate sim=flow_around_objects/cylinder_oscillating launch.device=cuda
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
 equilibrium_closure:
   F: extended
 id: cylinder_oscillating

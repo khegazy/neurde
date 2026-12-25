@@ -271,7 +271,7 @@ def obstacle_mlp(*, cutoff: float | None = None) -> MLP:
         }
     model = standalone_collision_for(
         "testing/minimal_entropic",
-        "+case.obstacles=[{kind: Box, enforcement: link_wall, low: [1, 1], high: "
+        "+obstacles=[{kind: Box, enforcement: link_wall, low: [1, 1], high: "
         "[2, 2], wall: {type: solid_wall, momentum: stationary_noslip}}]",
         *learned_entropic_overrides("mlp", **params),
     )

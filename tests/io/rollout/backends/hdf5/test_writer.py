@@ -30,7 +30,7 @@ from tests.support.rollout_files import written_rollout
 from tests.support.solvers import fresh_solver_for, solver_for
 
 STEPS = 4
-SMALL = "case.discretization.spatial.grid=[4,4]"
+SMALL = "discretization.spatial.grid=[4,4]"
 ROOT_GROUPS = {
     "observables",
     "mesoscopic",
@@ -233,9 +233,9 @@ def test_the_obstacle_mask_a_run_writes_is_the_one_its_solver_holds(
 ) -> None:
     case = "flow_around_objects/cylinder"
     overrides = (
-        "case.discretization.spatial.grid=[24,16]",
-        "case.obstacles.0.center={cell:[12,8]}",
-        "case.obstacles.0.radius=4",
+        "discretization.spatial.grid=[24,16]",
+        "obstacles.0.center={cell:[12,8]}",
+        "obstacles.0.radius=4",
     )
     path = written_rollout(case, *overrides, tmp_path=tmp_path, steps=2)
     obstacles = kinetic_solver_of(
@@ -307,8 +307,8 @@ def test_a_case_with_a_mesh_obstacle_writes_its_geometry_beside_the_masks(
 ) -> None:
     solver = fresh_solver_for(
         "ibm/cylinder_mesh",
-        "case.discretization.spatial.grid=[80,80]",
-        "case.obstacles.0.translate=[40.0,40.0,0.0]",
+        "discretization.spatial.grid=[80,80]",
+        "obstacles.0.translate=[40.0,40.0,0.0]",
     )
     fields = uniform_lbm_fields(solver, temperature=1.0)
     recorder = recorder_for(solver)

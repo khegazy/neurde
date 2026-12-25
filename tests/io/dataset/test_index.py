@@ -44,7 +44,11 @@ def _dataset(
     directory.mkdir(parents=True)
     (directory / "config.yaml").write_text(
         yaml.safe_dump(
-            {"case_path": "g/c", "case": case, "precision": {"dtype": "float64"}}
+            {
+                "simulation_name": "g/c",
+                "simulation": case,
+                "precision": {"dtype": "float64"},
+            }
         )
     )
     for tier in ("full", *tiers):

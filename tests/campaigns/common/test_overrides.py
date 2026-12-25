@@ -53,7 +53,7 @@ def test_a_run_dir_without_a_stamp_gets_a_fresh_one() -> None:
 
 def test_an_override_value_is_read_by_its_key() -> None:
     overrides = [
-        "case=flow_around_objects/cylinder",
+        "sim=flow_around_objects/cylinder",
         "paths.run_dir=outputs/scaling/cw128/seed",
     ]
 
@@ -73,11 +73,11 @@ def test_a_list_parameter_is_rendered_in_flow_style() -> None:
 def test_sampled_parameters_follow_the_base_overrides() -> None:
     overrides = params_to_overrides(
         {"optimizer.lr": 1.0e-4},
-        base_overrides=["case=testing/minimal", "task=train_solver"],
+        base_overrides=["sim=testing/minimal", "task=train_solver"],
     )
 
     assert overrides == [
-        "case=testing/minimal",
+        "sim=testing/minimal",
         "task=train_solver",
         "optimizer.lr=0.0001",
     ]

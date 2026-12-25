@@ -25,8 +25,8 @@ The first is named stages on the timeline. The second is a workaround that lets 
 ```bash
 export WANDB_MODE=disabled
 scripts/nsys_profile.sh $TMPDIR/sim python -m neurde.apps.simulate \
-    case=testing/finite_volume_2d_uniform launch.device=cuda launch.compile=true \
-    io.save_results=false ++case.discretization.temporal.grid=100
+    sim=testing/finite_volume_2d_uniform launch.device=cuda launch.compile=true \
+    io.save_results=false ++discretization.temporal.grid=100
 nsys stats -r nvtx_gpu_proj_sum $TMPDIR/sim.nsys-rep   # GPU operations per stage
 nsys-ui $TMPDIR/sim.nsys-rep                           # the timeline
 ```
@@ -75,7 +75,7 @@ stand-in `file` first on `PATH` for the profiled command only.
 
 ```bash
 python scripts/perf_survey.py --modes true,false --start 300 --steps 100 --out survey.jsonl \
-    sod/default "sod/default::case.solver.transport.reconstruction.scheme=van_leer" flow_around_objects/cylinder
+    sod/default "sod/default::solver.transport.reconstruction.scheme=van_leer" flow_around_objects/cylinder
 ```
 
 A case is `group/case`, then `::` and its Hydra overrides separated by `|`. The script reports the slope of the

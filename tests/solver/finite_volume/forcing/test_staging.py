@@ -43,7 +43,7 @@ from tests.support.solvers import build_finite_volume, fresh_solver_for
 def _constant(centering: str) -> tuple[str, ...]:
     return (
         GRID_6X6,
-        "+case.physics.forcing_term={type: constant, force: [0.15, 0.0], "
+        "+physics.forcing_term={type: constant, force: [0.15, 0.0], "
         f"force_centering: {centering}}}",
     )
 
@@ -52,7 +52,7 @@ def _velocity_law(centering: str) -> tuple[str, ...]:
     """A momentum force proportional to the velocity fluctuation (a real linear law)."""
     return (
         GRID_6X6,
-        "+case.physics.forcing_term={type: linear, rate: 0.5, solenoidal: false, "
+        "+physics.forcing_term={type: linear, rate: 0.5, solenoidal: false, "
         f"force_centering: {centering}}}",
     )
 
@@ -100,7 +100,7 @@ def test_trapezoid_corrector_constant_force_matches_explicit_step() -> None:
         run_cfg = compose_case(
             "testing/finite_volume_2d_uniform",
             [
-                "case.discretization.spatial.grid=[6,6]",
+                "discretization.spatial.grid=[6,6]",
                 *uniform_energy_forcing_overrides(0.03, centering=centering),
             ],
         )
@@ -193,7 +193,7 @@ def test_trapezoid_corrector_velocity_law_differs_from_predictor() -> None:
 CASE = "testing/finite_volume_2d_uniform"
 
 
-GRID_6X6 = "case.discretization.spatial.grid=[6,6]"
+GRID_6X6 = "discretization.spatial.grid=[6,6]"
 
 
 FORCED_SOD = "sod/default"
@@ -222,7 +222,7 @@ def _forced_box(*, rate: float):
     run_cfg = compose_case(
         "testing/finite_volume_2d_uniform",
         [
-            "case.discretization.spatial.grid=[6,6]",
+            "discretization.spatial.grid=[6,6]",
             *uniform_energy_forcing_overrides(rate),
         ],
     )
@@ -336,7 +336,7 @@ def test_ibm_wq_budget_is_on_the_energy_population_only() -> None:
     Q2+Q3: continuum ``F`` -> ``S^f``, ``W+Q`` -> ``S^g`` only (no work on ``ft``).
 
     Staging-level end-to-end for the IBM contract; the full ``cylinder_finite_volume`` run
-    remains a manual / campaign smoke (``case.discretization.temporal.grid=80``).
+    remains a manual / campaign smoke (``discretization.temporal.grid=80``).
     """
     scratch, energy = _staged(stage_momentum_grid_sources)
 

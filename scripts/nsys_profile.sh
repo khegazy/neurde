@@ -2,7 +2,7 @@
 # Profile a command under Nsight Systems with neurde's named stages, compiled or eager.
 #
 #   scripts/nsys_profile.sh OUT_PREFIX COMMAND [ARGS...]
-#   scripts/nsys_profile.sh $TMPDIR/sim python -m neurde.apps.simulate case=testing/minimal \
+#   scripts/nsys_profile.sh $TMPDIR/sim python -m neurde.apps.simulate sim=testing/minimal \
 #       launch.device=cuda launch.compile=true io.save_results=false
 #
 # Writes OUT_PREFIX.nsys-rep. Two differences from a bare `nsys profile`:

@@ -69,13 +69,13 @@ def identity_record(case: str) -> KeyRecord:
         its message.
     """
     try:
-        run_cfg = compose_run_config([f"case={case}", "task=simulate"])
+        run_cfg = compose_run_config([f"sim={case}", "task=simulate"])
         identity = Identity.from_run(run_cfg)
     except Exception as exc:
         return {"error": f"{type(exc).__name__}: {str(exc).splitlines()[0]}"}
     return {
         "key": identity.key,
-        "subdir": run_cfg.case.simulation_subdir,
+        "subdir": run_cfg.simulation.simulation_subdir,
         **{concern: getattr(identity, concern) for concern in CONCERNS},
     }
 

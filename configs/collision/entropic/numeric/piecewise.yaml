@@ -1,6 +1,6 @@
 # Entropic BGK whose alpha a piecewise rule sets, for compressible flows.
 #
-# Selected via: collision@case.collision=entropic/numeric/piecewise
+# Selected via: collision=entropic/numeric/piecewise
 type: entropic
 method: piecewise
 input_dists:

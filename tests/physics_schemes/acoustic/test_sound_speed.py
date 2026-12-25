@@ -67,7 +67,7 @@ def test_a_layer_at_the_grids_physical_sound_speed_is_the_lattice_speed() -> Non
     1."""
     speed = math.sqrt(THETA_0) * SPEED_RATIO
     medium = (
-        "++case.physics.parameters.medium={axis: 1, interfaces: [], layers: "
+        "++physics.parameters.medium={axis: 1, interfaces: [], layers: "
         f"[{{fluid_sound_speed: {speed!r}}}]}}"
     )
     context = case_context(

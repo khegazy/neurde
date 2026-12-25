@@ -15,7 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel as PydanticBaseModel
 
-from neurde.checkpoints.interface import Interface
+from neurde.checkpoints.interface import OTHER_LATTICES_KEY, Interface
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.checkpoints.store import Checkpoint, CheckpointStore
 from neurde.normalization.normalize import Normalize
@@ -71,6 +71,23 @@ class ComponentCheckpoints[OwnerT: Normalize]:
                 interface=interface,
             )
         )
+
+    def also_trains_on(self, other: ComponentCheckpoints[Any]) -> None:
+        """
+        Record that the weights of this component are also trained on another lattice.
+
+        A checkpoint written after the call loads on the lattice of either component.
+
+        Args:
+            other: The files of the component of the other case, built from the same
+                model config.
+        """
+        if self.interface is None or other.interface is None:
+            return
+        lattices = self.interface.setdefault(OTHER_LATTICES_KEY, [])
+        lattice = other.interface["lattice"]
+        if lattice != self.interface["lattice"] and lattice not in lattices:
+            lattices.append(lattice)
 
     def _load(
         self,

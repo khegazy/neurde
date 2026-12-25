@@ -266,7 +266,7 @@ class KineticRollout:
             raise NotImplementedError(
                 f"discretization.temporal.type='adaptive' is not supported by "
                 f"{type(solver).__name__}. Use a finite-volume case (``python -m "
-                "neurde.apps.simulate case=<group>/default``) or set "
+                "neurde.apps.simulate sim=<group>/default``) or set "
                 "temporal.type to 'provided'."
             )
         control.effective_pred_length()

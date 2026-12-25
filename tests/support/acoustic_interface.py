@@ -95,11 +95,11 @@ def layered(upper: Medium, lower: Medium, x0: int, ramp: int = 0) -> str:
     if ramp:
         first, last = x0 - ramp // 2, x0 + ramp // 2
         return (
-            f"++case.physics.parameters.medium={{axis: 0, interfaces: [{first}, {last}], "
+            f"++physics.parameters.medium={{axis: 0, interfaces: [{first}, {last}], "
             f"layers: [{layer(upper)}, {layer(upper, lower)}, {layer(lower)}]}}"
         )
     return (
-        f"++case.physics.parameters.medium={{axis: 0, interfaces: [{x0}], "
+        f"++physics.parameters.medium={{axis: 0, interfaces: [{x0}], "
         f"layers: [{layer(upper)}, {layer(lower)}]}}"
     )
 
@@ -177,11 +177,11 @@ def packet(
     run_cfg = compose_case(
         "testing/minimal",
         [
-            "~case.physics.forcing_term",
-            f"case.discretization.spatial.grid=[{depth},{lateral}]",
-            f"case.discretization.temporal.grid={steps}",
-            f"++case.physics.parameters.kinematic_viscosity={viscous_time_of(TAU) * THETA_0!r}",
-            f"++case.physics.parameters.reference.density={upper.density!r}",
+            "~physics.forcing_term",
+            f"discretization.spatial.grid=[{depth},{lateral}]",
+            f"discretization.temporal.grid={steps}",
+            f"++physics.parameters.kinematic_viscosity={viscous_time_of(TAU) * THETA_0!r}",
+            f"++physics.parameters.reference.density={upper.density!r}",
             layered(upper, lower, x0, ramp),
             *overrides,
         ],
@@ -304,9 +304,9 @@ def point_source_error(
     run_cfg = compose_case(
         "acoustic/dipole",
         [
-            f"case.discretization.spatial.grid=[{depth},{lateral}]",
-            f"case.discretization.temporal.grid={steps}",
-            f"++case.physics.parameters.kinematic_viscosity={viscous_time_of(upper.tau) * THETA_0!r}",
+            f"discretization.spatial.grid=[{depth},{lateral}]",
+            f"discretization.temporal.grid={steps}",
+            f"++physics.parameters.kinematic_viscosity={viscous_time_of(upper.tau) * THETA_0!r}",
             layered(upper, lower, x0),
         ],
     )
@@ -381,11 +381,11 @@ def packet_extremes(
     run_cfg = compose_case(
         "testing/minimal",
         [
-            "~case.physics.forcing_term",
-            f"case.discretization.spatial.grid=[{depth},4]",
-            f"case.discretization.temporal.grid={steps}",
-            f"++case.physics.parameters.kinematic_viscosity={viscous_time_of(TAU) * THETA_0!r}",
-            f"++case.physics.parameters.reference.density={upper.density!r}",
+            "~physics.forcing_term",
+            f"discretization.spatial.grid=[{depth},4]",
+            f"discretization.temporal.grid={steps}",
+            f"++physics.parameters.kinematic_viscosity={viscous_time_of(TAU) * THETA_0!r}",
+            f"++physics.parameters.reference.density={upper.density!r}",
             layered(upper, lower, depth // 2),
             *overrides,
         ],

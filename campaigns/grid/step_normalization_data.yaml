@@ -38,14 +38,14 @@ fixed_overrides:
   - io.record_populations=false
   - io.record_equilibria=false
   - io.viz.vtkhdf_sidecar=false
-  - case.discretization.spatial.grid=[256,256]
-  - case.discretization.temporal.grid=10000
+  - discretization.spatial.grid=[256,256]
+  - discretization.temporal.grid=10000
 
 definitions:
-  reynolds: &reynolds { case.physics.parameters.reynolds: [5000, 20000, 100000, 500000] }
-  steepness: &steepness { case.initial_conditions.lambda: [20, 40, 80, 160] }
-  peak_wavenumber: &peak_wavenumber { case.initial_conditions.k0: [2, 4, 8, 16] }
-  seeds: &seeds { case.initial_conditions.random_seed: [42, 43, 44] }
+  reynolds: &reynolds { physics.parameters.reynolds: [5000, 20000, 100000, 500000] }
+  steepness: &steepness { initial_conditions.lambda: [20, 40, 80, 160] }
+  peak_wavenumber: &peak_wavenumber { initial_conditions.k0: [2, 4, 8, 16] }
+  seeds: &seeds { initial_conditions.random_seed: [42, 43, 44] }
   coarse: &coarse
     - data_tier=128
     - task.time_method=last
@@ -54,14 +54,14 @@ definitions:
 stages:
   - name: reference_shear
     task: simulate
-    case: doubly_periodic/shear_layer
+    sim: doubly_periodic/shear_layer
     axes:
       - *reynolds
       - *steepness
 
   - name: reference_hit
     task: simulate
-    case: homogeneous_isotropic_turbulence/Re-50k_Ma-1en1
+    sim: homogeneous_isotropic_turbulence/Re-50k_Ma-1en1
     axes:
       - *reynolds
       - *peak_wavenumber
@@ -69,7 +69,7 @@ stages:
 
   - name: coarse_shear
     task: coarse_grain
-    case: doubly_periodic/shear_layer
+    sim: doubly_periodic/shear_layer
     fixed_overrides: *coarse
     axes:
       - *reynolds
@@ -79,7 +79,7 @@ stages:
 
   - name: coarse_hit
     task: coarse_grain
-    case: homogeneous_isotropic_turbulence/Re-50k_Ma-1en1
+    sim: homogeneous_isotropic_turbulence/Re-50k_Ma-1en1
     fixed_overrides: *coarse
     axes:
       - *reynolds

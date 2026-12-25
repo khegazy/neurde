@@ -1,3 +1,4 @@
+# @package _global_
 # A runtime-control track whose function is defined by the group.
 #
 # `type: gaussian_pulse` is `track_gaussian_pulse` in `simulations/testing/initialize.py`:
@@ -5,13 +6,12 @@
 # function is code the config does not contain, so the run's identity carries a
 # fingerprint of its syntax tree as well as its parameters.
 #
-# Run: python -m neurde.apps.simulate case=testing/control_forcing_pulse
+# Run: python -m neurde.apps.simulate sim=testing/control_forcing_pulse
 
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: short
 
 equilibrium_closure:
   F: polynomial

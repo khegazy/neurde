@@ -10,6 +10,7 @@ gives one mean for each rollout.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -93,6 +94,7 @@ def evaluate_groups(
     process_config: ProcessConfig,
     loss_fxn: Metrics | None = None,
     equilibrium_reconstructor: EquilibriumReconstructor | None = None,
+    model_of: Callable[[SupervisedSample], DistributedNeurdeModel] | None = None,
 ) -> dict[int, dict[str, np.ndarray]]:
     """
     Return the mean of each metric over the samples of each rollout of a data loader.
@@ -126,6 +128,8 @@ def evaluate_groups(
             has the key ``loss`` and one key for each term.
         equilibrium_reconstructor: Completes each sample before the forward pass.
             ``None`` skips the completion.
+        model_of: The model that a batch runs, for a mixture with a model for each
+            case. ``None`` runs ``model`` on every batch.
 
     Returns:
         The results by group index. Each result maps a metric name to its mean. A key
@@ -171,10 +175,11 @@ def evaluate_groups(
             assert batch is not None
             last = batch
             sample = batch.to(process_config.device)
+            active = model if model_of is None else model_of(sample)
             if equilibrium_reconstructor is not None:
-                sample = equilibrium_reconstructor.complete(model, sample)
+                sample = equilibrium_reconstructor.complete(active, sample)
             batch_size = len(sample.input.observables["time"])
-            solver = solver_of(model)
+            solver = solver_of(active)
             # Model steps to the targets; one accepted step of a block surrogate
             # advances ``block_size`` solver steps.
             block = solver.block_size if isinstance(solver, BaseSolver) else 1
@@ -188,15 +193,15 @@ def evaluate_groups(
             # grad_mode guard (see ``eager_solver_step``).
             with eager_solver_step(solver):
                 # The sample states its own unit system; `live_input` reads it.
-                fields = sample.live_input(model)
+                fields = sample.live_input(active)
                 if isinstance(solver, BaseSolver):
-                    model(
+                    active(
                         fields,
                         record_forecast=True,
                         record_forecast_steps=forecast_times,
                     )
                 else:
-                    model(fields)
+                    active(fields)
                 supervised = sample.with_predictions(fields)
                 if isinstance(solver, SurrogateSolver):
                     dev = solver.numeric.device
@@ -223,8 +228,8 @@ def evaluate_groups(
             if loss_fxn is not None:
                 loss, loss_batch_results = loss_fxn(
                     supervised,
-                    model=model,
-                    mask=loss_mask_for_step(model, supervised),
+                    model=active,
+                    mask=loss_mask_for_step(active, supervised),
                     for_training=False,
                 )
                 eval_results["loss"] = eval_results["loss"] + loss * batch_size
@@ -235,7 +240,7 @@ def evaluate_groups(
                         eval_results[key] = val * batch_size
             # Calculate evaluation functions and add to results
             if functions is not None:
-                _, eval_batch_results = functions(supervised, model=model)
+                _, eval_batch_results = functions(supervised, model=active)
                 for key, val in eval_batch_results.items():
                     if key not in loss_batch_results:
                         if key in eval_results:

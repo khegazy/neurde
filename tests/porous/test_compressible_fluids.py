@@ -51,14 +51,14 @@ type Family = Literal["finite_volume", "lbm"]
 
 DTYPE = torch.float64
 FAMILIES: tuple[Family, ...] = ("finite_volume", "lbm")
-MUSCL = "++case.solver.transport.reconstruction.muscl=true"
+MUSCL = "++solver.transport.reconstruction.muscl=true"
 """The wave and the nozzle of the finite-volume step need the second-order reconstruction:
 the first-order one dissipates a pulse by a third over the run."""
 WAVE_STEPS: dict[Family, int] = {"finite_volume": 480, "lbm": 100}
 """The steps that a pulse takes to cross the step in the area and move on."""
 WAVE_OVERRIDES: dict[Family, tuple[str, ...]] = {
     "finite_volume": (MUSCL,),
-    "lbm": ("case.physics.parameters.dynamic_viscosity=0.01",),
+    "lbm": ("physics.parameters.dynamic_viscosity=0.01",),
 }
 """The lattice step is stable for a pulse at a dynamic viscosity of 0.01 and above."""
 TRANSMITTED: dict[Family, float] = {"finite_volume": 0.03, "lbm": 0.10}
@@ -83,16 +83,16 @@ def gas_run(
     nx, ny = porosity.shape
     path = porosity_file(tmp_path / "porosity.h5", porosity)
     common = [
-        f"++case.discretization.spatial.grid=[{nx},{ny}]",
-        f"++case.discretization.temporal.grid={steps}",
-        f"++case.porous_medium={{path: {path}}}",
-        "++case.initial_conditions={}",
+        f"++discretization.spatial.grid=[{nx},{ny}]",
+        f"++discretization.temporal.grid={steps}",
+        f"++porous_medium={{path: {path}}}",
+        "++initial_conditions={}",
         *overrides,
     ]
     if family == "finite_volume":
         run_cfg = compose_case(
             "testing/finite_volume_2d_uniform",
-            [*common, f"++case.discretization.spatial.length=[{nx}.0,{ny}.0]"],
+            [*common, f"++discretization.spatial.length=[{nx}.0,{ny}.0]"],
         )
     else:
         run_cfg = compose_case("testing/minimal_compressible", common)
@@ -309,7 +309,7 @@ def test_a_steady_flow_through_a_contraction_is_the_nozzle_of_the_quasi_one_dime
     if family == "finite_volume":
         steps, average = 700, 1
         faces = (
-            "++case.boundary_conditions={x: {low: {type: fixed_state, "
+            "++boundary_conditions={x: {low: {type: fixed_state, "
             f"state: [1.0, {inflow}, 0.0, 1.0]}}, high: {{type: neuman}}}}, "
             "Periodic: {axes: [y]}}",
             MUSCL,
@@ -318,10 +318,10 @@ def test_a_steady_flow_through_a_contraction_is_the_nozzle_of_the_quasi_one_dime
     else:
         steps, average = 1500, 400
         faces = (
-            "++case.boundary_conditions={x: {low: {type: inlet}, "
+            "++boundary_conditions={x: {low: {type: inlet}, "
             "high: {type: pressure_outlet, pressure: 0.2}}, Periodic: {axes: [y]}}",
-            "case.physics.parameters.dynamic_viscosity=0.02",
-            "++case.physics.parameters.mach=0.15",
+            "physics.parameters.dynamic_viscosity=0.02",
+            "++physics.parameters.mach=0.15",
         )
         tolerance = {"mass": 1e-3, "enthalpy": 1e-2, "entropy": 1e-2, "ratio": 0.08}
     solver, run_cfg = gas_run(
@@ -329,7 +329,7 @@ def test_a_steady_flow_through_a_contraction_is_the_nozzle_of_the_quasi_one_dime
         np.tile(profile[:, None], (1, ny)),
         steps,
         family,
-        "~case.boundary_conditions",
+        "~boundary_conditions",
         *faces,
     )
     parameters = narrow(solver.physics, PorousCompressibleFluids).physics_parameters
@@ -373,8 +373,8 @@ def test_the_drag_gives_its_power_to_the_gas_as_heat(tmp_path: Path) -> None:
         np.full((nx, ny), eps),
         steps,
         "finite_volume",
-        "++case.physics.parameters.dynamic_viscosity=1e-3",
-        "++case.physics.forcing_term={type: darcy_forchheimer, grain_diameter: 1.0, "
+        "++physics.parameters.dynamic_viscosity=1e-3",
+        "++physics.forcing_term={type: darcy_forchheimer, grain_diameter: 1.0, "
         "forchheimer: false}",
     )
     law = narrow(solver.forcing_term, DarcyForchheimer)

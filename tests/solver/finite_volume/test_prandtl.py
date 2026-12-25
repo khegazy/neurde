@@ -40,7 +40,7 @@ from tests.support.solvers import build_finite_volume, solver_default_dtype, sol
 
 SMALL_2D = (
     "testing/finite_volume_2d_uniform",
-    "case.discretization.spatial.grid=[6,6]",
+    "discretization.spatial.grid=[6,6]",
 )
 
 
@@ -235,9 +235,9 @@ def uniform_box(
     fields and the nodes of the two populations."""
     overrides = (
         "boundary_conditions=periodic_1d",
-        "case.discretization.spatial.grid=[16]",
-        f"++case.physics.parameters.dynamic_viscosity={viscosity}",
-        f"++case.physics.parameters.prandtl={prandtl}",
+        "discretization.spatial.grid=[16]",
+        f"++physics.parameters.dynamic_viscosity={viscosity}",
+        f"++physics.parameters.prandtl={prandtl}",
     )
     run_cfg = compose_case("testing/finite_volume_raw_sod", overrides)
     solver = build_finite_volume(run_cfg)
@@ -324,8 +324,8 @@ def test_the_solver_without_a_heat_flux_is_the_solver_at_unit_prandtl() -> None:
     """At ``Pr = 1`` the two times are one and there is no heat-flux part to treat."""
     solver = solver_for(
         "testing/finite_volume_raw_sod",
-        "case.discretization.spatial.grid=[8]",
-        "++case.physics.parameters.prandtl=1.0",
+        "discretization.spatial.grid=[8]",
+        "++physics.parameters.prandtl=1.0",
     )
     solver = finite_volume_solver(solver)
     fields = uniform_fields(solver)
@@ -343,8 +343,8 @@ def test_the_unit_prandtl_flag_is_the_parameters_and_both_cases_have_their_heat_
     part."""
     solver = solver_for(
         "testing/finite_volume_raw_sod",
-        "case.discretization.spatial.grid=[8]",
-        f"++case.physics.parameters.prandtl={prandtl}",
+        "discretization.spatial.grid=[8]",
+        f"++physics.parameters.prandtl={prandtl}",
     )
     solver = finite_volume_solver(solver)
     fields = uniform_fields(solver)

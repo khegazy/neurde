@@ -44,8 +44,8 @@ mixing weights would differ from the others.
 BAND = 4
 """The largest wavenumber of the random part, a resolved eighth of the grid."""
 OVERRIDES = (
-    f"case.discretization.spatial.grid={list(GRID)}",
-    "++case.physics.parameters.reynolds=20000",
+    f"discretization.spatial.grid={list(GRID)}",
+    "++physics.parameters.reynolds=20000",
 )
 
 

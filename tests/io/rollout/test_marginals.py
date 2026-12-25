@@ -12,7 +12,7 @@ from neurde.io.rollout import compute_rollout_marginal_stats, load_observable_se
 from neurde.io.rollout.marginals import compute_field_marginals
 from tests.support.rollout_files import written_rollout
 
-GRID = "case.discretization.spatial.grid=[4,4]"
+GRID = "discretization.spatial.grid=[4,4]"
 
 
 def test_an_observable_series_is_the_file_dataset_and_can_be_truncated(

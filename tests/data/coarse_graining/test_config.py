@@ -26,7 +26,7 @@ def input_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A real two-step rollout of a small periodic box, in its simulation directory."""
     return written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[8,8]",
+        "discretization.spatial.grid=[8,8]",
         tmp_path=tmp_path_factory.mktemp("cg_input"),
         steps=2,
     )

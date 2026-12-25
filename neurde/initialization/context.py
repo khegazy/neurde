@@ -124,32 +124,32 @@ class InitializeContext:
         Returns:
             The context of the case.
         """
-        finite_volume = run_cfg.case.solver.type == "finite_volume"
+        finite_volume = run_cfg.simulation.solver.type == "finite_volume"
 
         disc = (
             discretization
             if discretization is not None
-            else run_cfg.case.discretization
+            else run_cfg.simulation.discretization
         )
         # A case whose grid the preprocessing has not derived has no initial state.
         resolve_discretization(disc).spatial.require_grid()
 
         ic = (
-            to_plain_value(run_cfg.case.initial_conditions)
-            if run_cfg.case.initial_conditions is not None
+            to_plain_value(run_cfg.simulation.initial_conditions)
+            if run_cfg.simulation.initial_conditions is not None
             else {}
         )
         if not isinstance(ic, dict):
             ic = {}
 
         return cls(
-            case_id=run_cfg.case.id,
-            group=run_cfg.case.group,
+            case_id=run_cfg.simulation.id,
+            group=run_cfg.simulation.group,
             discretization=disc,
-            physics=run_cfg.case.physics,
-            boundary_conditions=run_cfg.case.boundary_conditions,
+            physics=run_cfg.simulation.physics,
+            boundary_conditions=run_cfg.simulation.boundary_conditions,
             authored_initial_conditions=ic,
-            N_simulations=run_cfg.case.N_simulations,
+            N_simulations=run_cfg.simulation.N_simulations,
             require_faces=finite_volume,
         )
 

@@ -58,14 +58,14 @@ from tests.support.solvers import (
 SHEAR = "doubly_periodic/shear_layer"
 SLAB = "poiseuille/channel"
 PERIODIC = (
-    "~case.boundary_conditions",
-    "++case.boundary_conditions={Periodic: {axes: [x, y]}}",
+    "~boundary_conditions",
+    "++boundary_conditions={Periodic: {axes: [x, y]}}",
 )
 
 
 def drag(grain: float, force: float, *, forchheimer: bool = False) -> str:
     return (
-        f"++case.physics.forcing_term={{type: darcy_forchheimer, grain_diameter: {grain}, "
+        f"++physics.forcing_term={{type: darcy_forchheimer, grain_diameter: {grain}, "
         f"forchheimer: {str(forchheimer).lower()}, force: [{force}, 0.0]}}"
     )
 
@@ -84,12 +84,12 @@ def slab(
     run_cfg = compose_case(
         SLAB,
         [
-            f"case.discretization.temporal.grid={steps}",
-            f"case.discretization.spatial.grid={list(porosity.shape)}".replace(" ", ""),
+            f"discretization.temporal.grid={steps}",
+            f"discretization.spatial.grid={list(porosity.shape)}".replace(" ", ""),
             *PERIODIC,
             drag(grain, force),
-            f"++case.porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity)}}}",
-            "case.physics.parameters.mach=0.02",
+            f"++porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity)}}}",
+            "physics.parameters.mach=0.02",
             *extra,
         ],
     )
@@ -112,8 +112,10 @@ def test_the_wall_force_is_the_pressure_times_the_gradient_of_the_porosity(
     along_x = 0.15 * np.sin(2 * np.pi * x / n)[:, None]
     along_y = 0.1 * np.sin(4 * np.pi * x / n)[None, :]
     porosity = 0.6 + along_x + along_y
-    overrides = [f"case.discretization.spatial.grid=[{n},{n}]"]
-    medium = f"++case.porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity)}}}"
+    overrides = [f"discretization.spatial.grid=[{n},{n}]"]
+    medium = (
+        f"++porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity)}}}"
+    )
     generator = torch.Generator().manual_seed(3)
     shape = (1, 1, n, n)
     fluid = 1 + 0.01 * torch.randn(shape, generator=generator, dtype=torch.float64)
@@ -186,9 +188,9 @@ def test_a_fluid_at_a_uniform_pressure_in_a_heterogeneous_medium_stays_at_rest(
         SHEAR,
         [
             *COLLISIONS[collision],
-            f"case.discretization.spatial.grid=[{n},{n}]",
-            f"case.discretization.temporal.grid={steps}",
-            f"++case.porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity)}}}",
+            f"discretization.spatial.grid=[{n},{n}]",
+            f"discretization.temporal.grid={steps}",
+            f"++porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity)}}}",
         ],
     )
 
@@ -258,9 +260,9 @@ def test_a_medium_at_rest_holds_by_the_offset_of_the_stream(
         SHEAR,
         [
             *COLLISIONS[collision],
-            f"case.discretization.spatial.grid=[{n},{n}]",
-            f"case.discretization.temporal.grid={steps}",
-            f"++case.porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity)}}}",
+            f"discretization.spatial.grid=[{n},{n}]",
+            f"discretization.temporal.grid={steps}",
+            f"++porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity)}}}",
         ],
     )
 
@@ -347,8 +349,8 @@ def test_the_brinkman_stress_of_layers_in_parallel_is_in_the_gradient_of_the_vel
         force=force,
         steps=4000,
         extra=[
-            "case.physics.parameters.reynolds=0.5",
-            f"++case.subgrid.effective={{type: bruggeman, exponent: {exponent}}}",
+            "physics.parameters.reynolds=0.5",
+            f"++subgrid.effective={{type: bruggeman, exponent: {exponent}}}",
         ],
     )
     profile = velocity[-1].mean(axis=0)
@@ -396,12 +398,12 @@ def test_a_pulse_through_a_step_in_porosity_reflects_the_fluids_pressure_at_the_
     run_cfg = compose_case(
         SHEAR,
         [
-            f"case.discretization.spatial.grid=[{nx},{ny}]",
-            f"case.discretization.temporal.grid={steps}",
-            "case.physics.parameters.mach=0.05",
-            "case.physics.parameters.reynolds=2000.0",
-            "++case.initial_conditions.lambda=30",
-            f"++case.porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity[:, None] * np.ones((1, ny)))}}}",
+            f"discretization.spatial.grid=[{nx},{ny}]",
+            f"discretization.temporal.grid={steps}",
+            "physics.parameters.mach=0.05",
+            "physics.parameters.reynolds=2000.0",
+            "++initial_conditions.lambda=30",
+            f"++porous_medium={{path: {porosity_file(tmp_path / 'porosity.h5', porosity[:, None] * np.ones((1, ny)))}}}",
         ],
     )
     solver, discretization = build_solver(run_cfg)

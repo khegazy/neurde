@@ -38,7 +38,7 @@ SAMPLES = 7
 def dataset(tmp_path_factory: pytest.TempPathFactory) -> NeurdeDataset:
     built = tiny_dataset(
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         steps=SAMPLES + 1,
         tmp_path=tmp_path_factory.mktemp("sampler_dataset"),
     )
@@ -222,7 +222,7 @@ def mixture(tmp_path_factory: pytest.TempPathFactory) -> MixtureDataset:
     members = [
         tiny_dataset(
             case,
-            f"case.discretization.spatial.grid=[{n},{n}]",
+            f"discretization.spatial.grid=[{n},{n}]",
             steps=steps,
             tmp_path=path,
         )

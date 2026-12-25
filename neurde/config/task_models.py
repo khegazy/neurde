@@ -393,6 +393,15 @@ TRAIN_TASKS = frozenset(
 EVAL_TASKS = frozenset({EvalTaskConfig.model_fields["name"].default})
 """The names of the tasks that evaluate a rollout."""
 
+DATA_TASKS = (
+    TRAIN_TASKS | EVAL_TASKS | {CoarseGrainTaskConfig.model_fields["name"].default}
+)
+"""
+The tasks that read a rollout that exists.
+
+Each names its datasets with ``data=[...]`` and takes its simulation from their records.
+"""
+
 DEPLOY_TASKS = frozenset({"train_component", "train_solver", "train_surrogate", "eval"})
 """
 The names of the tasks that run the trained closures and collision.

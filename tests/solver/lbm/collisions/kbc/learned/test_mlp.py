@@ -29,8 +29,8 @@ from tests.support.training import backward_gradients
 
 CASE = "testing/minimal_weakly"
 KBC_MLP = (
-    "collision@case.collision=kbc/numeric/closed_form",
-    "case.discretization.spatial.grid=[4,4]",
+    "collision=kbc/numeric/closed_form",
+    "discretization.spatial.grid=[4,4]",
     "model=kbc_mlp",
     "model.collision.layer_widths=[-1,8,1]",
 )
@@ -55,7 +55,7 @@ def carrier() -> Fields:
 
 def test_a_rollout_with_the_kbc_mlp_stays_finite() -> None:
     run_cfg = compose_case(
-        CASE, [*KBC_MLP, "++case.discretization.temporal.grid=10"], task="eval_solver"
+        CASE, [*KBC_MLP, "++discretization.temporal.grid=10"], task="eval_solver"
     )
     solver, discretization = build_solver(run_cfg)
     assert isinstance(lbm_solver(solver).collision, KBCMLP)

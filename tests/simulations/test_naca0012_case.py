@@ -31,9 +31,9 @@ SPEED = MACH * math.sqrt(GAMMA * TEMPERATURE)
 
 def small_case(chord: int, cells: int = 96) -> list[str]:
     return [
-        f"case.discretization.spatial.grid=[{cells},{cells // 2}]",
-        f"++case.obstacles.0.chord={chord}",
-        f"++case.obstacles.0.leading_edge=[{cells // 4 + 0.5},{cells // 4}.0]",
+        f"discretization.spatial.grid=[{cells},{cells // 2}]",
+        f"++obstacles.0.chord={chord}",
+        f"++obstacles.0.leading_edge=[{cells // 4 + 0.5},{cells // 4}.0]",
     ]
 
 
@@ -98,7 +98,7 @@ def test_the_case_steps_with_the_exact_link_fractions_of_the_section() -> None:
     1/2."""
     run_cfg = compose_case(
         "flow_around_objects/naca0012",
-        [*small_case(40, 160), "++case.obstacles.0.wall.geometry=bouzidi"],
+        [*small_case(40, 160), "++obstacles.0.wall.geometry=bouzidi"],
     )
     solver, discretization = build_solver(run_cfg)
     (bound,) = narrow_walls(solver)

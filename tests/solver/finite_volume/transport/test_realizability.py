@@ -70,7 +70,7 @@ def setup(
     holds, by label."""
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{N},{N}]",),
+            (f"++discretization.spatial.grid=[{N},{N}]",),
             cold_stream() if stream is None else stream,
         )
         assert isinstance(solver.transport, DugksTransport)
@@ -287,11 +287,11 @@ def steps_until_refused(
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                f"++case.discretization.spatial.grid=[{nx},4]",
-                f"++case.discretization.spatial.length=[1.0,{4 / nx}]",
-                "++case.physics.parameters.relaxation_excess=0.02",
-                "++case.physics.parameters.cleaning_speed=0.0",
-                "++case.solver.cfl=0.5",
+                f"++discretization.spatial.grid=[{nx},4]",
+                f"++discretization.spatial.length=[1.0,{4 / nx}]",
+                "++physics.parameters.relaxation_excess=0.02",
+                "++physics.parameters.cleaning_speed=0.0",
+                "++solver.cfl=0.5",
             ),
             sine_wave(nx, 8.0),
         )
@@ -483,11 +483,11 @@ def test_a_wave_along_the_second_axis_is_the_wave_along_the_first_on_the_transpo
                 }
             fields, solver = finite_volume_fields(
                 (
-                    f"++case.discretization.spatial.grid=[{shape[0]},{shape[1]}]",
-                    f"++case.discretization.spatial.length=[{shape[0] / 64},{shape[1] / 64}]",
-                    "++case.physics.parameters.relaxation_excess=0.02",
-                    "++case.physics.parameters.cleaning_speed=0.0",
-                    "++case.solver.cfl=0.5",
+                    f"++discretization.spatial.grid=[{shape[0]},{shape[1]}]",
+                    f"++discretization.spatial.length=[{shape[0] / 64},{shape[1] / 64}]",
+                    "++physics.parameters.relaxation_excess=0.02",
+                    "++physics.parameters.cleaning_speed=0.0",
+                    "++solver.cfl=0.5",
                 ),
                 state,
             )

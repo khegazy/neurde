@@ -17,8 +17,8 @@ from neurde.simulation.rollout_observable_snapshot import (
 from tests.support.fields import observable_fields
 from tests.support.solvers import solver_for
 
-LBM = ("testing/minimal", "case.discretization.spatial.grid=[4,4]")
-FINITE_VOLUME = ("sod/default", "case.discretization.spatial.grid=[8]")
+LBM = ("testing/minimal", "discretization.spatial.grid=[4,4]")
+FINITE_VOLUME = ("sod/default", "discretization.spatial.grid=[8]")
 
 
 @pytest.mark.parametrize(

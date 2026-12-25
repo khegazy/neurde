@@ -9,7 +9,7 @@
 name: dp_entropic_deq
 
 family: entropic_deq
-case: doubly_periodic/shear_layer
+sim: doubly_periodic/shear_layer
 model: entropic_deq_mlp
 task: train_component
 population: ""

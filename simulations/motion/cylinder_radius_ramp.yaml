@@ -1,3 +1,4 @@
+# @package _global_
 # Stationary cylinder — parametric radius remask demo (geometry params).
 #
 # Quiescent ambient; Cylinder ``body`` radius is driven by
@@ -10,12 +11,11 @@
 # visible without Grad amplifying the lattice noise.
 #
 # Run:
-#   python -m neurde.apps.simulate case=motion/cylinder_radius_ramp
+#   python -m neurde.apps.simulate sim=motion/cylinder_radius_ramp
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
 
 equilibrium_closure:
   G: levermore

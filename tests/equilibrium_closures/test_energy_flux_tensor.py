@@ -55,10 +55,10 @@ def formal_moments(
 def test_the_product_form_has_the_moments_of_the_energy_operator() -> None:
     solver = fresh_solver_for(
         "testing/minimal_compressible",
-        f"++case.discretization.spatial.grid=[{GRID},{GRID}]",
-        "++case.discretization.temporal.grid=2",
-        f"++case.lattice.shifts={SHIFT}",
-        "++case.equilibrium_closure.G=extended",
+        f"++discretization.spatial.grid=[{GRID},{GRID}]",
+        "++discretization.temporal.grid=2",
+        f"++lattice.shifts={SHIFT}",
+        "++equilibrium_closure.G=extended",
     )
     physics = compressible_physics(solver)
     solver = kinetic_solver_of(solver)

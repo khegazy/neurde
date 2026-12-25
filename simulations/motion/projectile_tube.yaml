@@ -1,3 +1,4 @@
+# @package _global_
 # Translating projectile in open ambient — runtime_control pose (ALD track A).
 #
 # Ambient gas at rest; Cylinder ``bullet`` center is driven by
@@ -8,12 +9,11 @@
 # Pose slope matches Ma·c_s at dt=1: (y1-y0)/(t1-t0) ≈ 1.2·√(1.4·0.2).
 #
 # Run:
-#   python -m neurde.apps.simulate case=motion/projectile_tube
+#   python -m neurde.apps.simulate sim=motion/projectile_tube
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
 
 equilibrium_closure:
   G: levermore

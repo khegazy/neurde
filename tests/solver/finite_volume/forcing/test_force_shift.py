@@ -35,7 +35,7 @@ from tests.support.solvers import (
 )
 
 CASE = "testing/finite_volume_2d_uniform"
-GRID = "case.discretization.spatial.grid=[6,6]"
+GRID = "discretization.spatial.grid=[6,6]"
 CENTERINGS = (
     "explicit",
     "midpoint",
@@ -53,8 +53,8 @@ def _constant_force(
 ) -> tuple[str, ...]:
     return (
         GRID,
-        f"case.physics.parameters.dynamic_viscosity={viscosity}",
-        f"+case.physics.forcing_term={{type: constant, force: [{acceleration}, 0.0], "
+        f"physics.parameters.dynamic_viscosity={viscosity}",
+        f"+physics.forcing_term={{type: constant, force: [{acceleration}, 0.0], "
         f"force_centering: {centering}}}",
     )
 
@@ -67,7 +67,7 @@ def _rollout(overrides: tuple[str, ...], steps: int):
     solver = fresh_solver_for(CASE, *overrides)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            finite_volume_solver(solver), run_cfg, run_cfg.case.discretization
+            finite_volume_solver(solver), run_cfg, run_cfg.simulation.discretization
         )
         return solver, solver(
             initial.fields,
@@ -150,7 +150,7 @@ def test_a_uniform_energy_source_heats_the_box_every_step(viscosity: str) -> Non
     rate = 0.05
     overrides = (
         GRID,
-        f"case.physics.parameters.dynamic_viscosity={viscosity}",
+        f"physics.parameters.dynamic_viscosity={viscosity}",
         *uniform_energy_forcing_overrides(rate, centering="explicit"),
     )
     solver, out = _rollout(overrides, steps=8)
@@ -319,9 +319,9 @@ def test_the_interface_shift_gives_the_first_step_the_acoustic_mass_flux(
     run_cfg = compose_case(
         CASE,
         (
-            f"case.discretization.spatial.grid=[{cells},4]",
-            f"case.discretization.spatial.length=[{cells * 0.0625},0.25]",
-            "case.solver.transport.reconstruction.muscl=true",
+            f"discretization.spatial.grid=[{cells},4]",
+            f"discretization.spatial.length=[{cells * 0.0625},0.25]",
+            "solver.transport.reconstruction.muscl=true",
             *_constant_force(centering, viscosity, 1.0)[1:],
         ),
     )
@@ -374,8 +374,8 @@ def test_a_force_leaves_the_peculiar_heat_flux_of_a_stressed_box_alone() -> None
         CASE,
         (
             GRID,
-            "case.physics.parameters.dynamic_viscosity=10",
-            "+case.physics.forcing_term={type: constant, force: "
+            "physics.parameters.dynamic_viscosity=10",
+            "+physics.forcing_term={type: constant, force: "
             f"[{acceleration}, 0.0], force_centering: explicit}}",
         ),
     )

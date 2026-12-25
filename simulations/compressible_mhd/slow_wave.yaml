@@ -1,15 +1,15 @@
+# @package _global_
 # A slow magnetosonic wave, linear: a plane wave of relative density 1e-3 along x, in a uniform
 # field at 35 degrees to it, plasma beta 1, gamma = 5/3. The state is scaled so that its fastest
 # wave crosses `cfl` cells a step. The reference of the group is the linear eigenmode at the
 # time of the rollout. BGK.
 #
 # Run:
-#   python -m neurde.apps.simulate case=compressible_mhd/slow_wave launch.device=cuda
+#   python -m neurde.apps.simulate sim=compressible_mhd/slow_wave launch.device=cuda
 defaults:
   - /physics: compressible_mhd
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: short
 equilibrium_closure:
   F: flux_mass
   Gmom: flux_momentum

@@ -9,7 +9,7 @@ also checks that :func:`resolve_finite_volume_axis_map` resolves the axis map. I
 map.
 
 This file is separate from ``compose.py``, its only importer. The check needs the root
-config for ``case.solver.type``, so it runs as a compose finalization step and not in
+config for ``solver.type``, so it runs as a compose finalization step and not in
 the case model.
 """
 
@@ -36,9 +36,9 @@ def finalize_case_finite_volume_bc(cfg: DictConfig) -> None:
     """
     Check that the boundary conditions of a finite-volume case resolve to an axis map.
 
-    The function does nothing unless ``case.solver.type`` is ``finite_volume``. The spatial rank
-    comes from ``case.physics.parameters.dimension``, else from the spatial grid of
-    ``case.discretization``. The resolved map is discarded. A resolution error from
+    The function does nothing unless ``solver.type`` is ``finite_volume``. The spatial rank
+    comes from ``physics.parameters.dimension``, else from the spatial grid of
+    ``discretization``. The resolved map is discarded. A resolution error from
     ``resolve_finite_volume_axis_map`` passes through.
 
     Args:
@@ -48,9 +48,9 @@ def finalize_case_finite_volume_bc(cfg: DictConfig) -> None:
         FiniteVolumeBoundaryConditionError: If the case has no ``boundary_conditions``, or no
             spatial rank can be found.
     """
-    if OmegaConf.select(cfg, "case.solver.type") != "finite_volume":
+    if OmegaConf.select(cfg, "solver.type") != "finite_volume":
         return
-    case = cfg.case
+    case = cfg
     bc = OmegaConf.select(case, "boundary_conditions")
     if bc is None:
         raise FiniteVolumeBoundaryConditionError(
@@ -72,8 +72,8 @@ def finalize_case_finite_volume_bc(cfg: DictConfig) -> None:
         dimension = grid_rank
     if dimension is None:
         raise FiniteVolumeBoundaryConditionError(
-            "solver=finite_volume requires case.physics.parameters.dimension or "
-            "case.discretization.spatial.grid for BC validation"
+            "solver=finite_volume requires physics.parameters.dimension or "
+            "discretization.spatial.grid for BC validation"
         )
     dim = int(dimension)
     if grid_rank is not None and dim > grid_rank:
@@ -85,7 +85,7 @@ def finalize_case_finite_volume_bc(cfg: DictConfig) -> None:
         boundary_conditions,
         spatial_dim=dim,
         freestream=freestream_context_from_physics(
-            to_plain_dict(cfg.case.physics), spatial_dim=dim
+            to_plain_dict(cfg.physics), spatial_dim=dim
         ),
     )
 
@@ -111,10 +111,10 @@ def finalize_composed_case_bc(cfg: DictConfig) -> None:
     Run both boundary-condition checks of a composed config.
 
     The function needs the root config because the finite-volume check reads
-    ``case.solver.type``.
+    ``solver.type``.
 
     Args:
         cfg: The composed root config.
     """
-    finalize_case_boundary_conditions(cfg.case)
+    finalize_case_boundary_conditions(cfg)
     finalize_case_finite_volume_bc(cfg)

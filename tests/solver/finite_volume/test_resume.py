@@ -58,7 +58,7 @@ SLOW_RESUMES = frozenset(
 """The ``(stop_at, case)`` resumes that take over 5 s."""
 
 CASES: dict[str, Case] = {
-    "open ends": ("sod/default", ("case.discretization.spatial.grid=[16]",)),
+    "open ends": ("sod/default", ("discretization.spatial.grid=[16]",)),
     "SI units with an inlet face": (
         "sod/default",
         sod_overrides("SI", inlet=True),
@@ -66,34 +66,34 @@ CASES: dict[str, Case] = {
     "a constant force on a periodic box": (
         "testing/finite_volume_2d_uniform",
         (
-            "case.discretization.spatial.grid=[8,8]",
-            "case.discretization.spatial.length=[0.5,0.5]",
-            "+case.physics.forcing_term={type: constant, force: [3.0, 0.0], "
+            "discretization.spatial.grid=[8,8]",
+            "discretization.spatial.length=[0.5,0.5]",
+            "+physics.forcing_term={type: constant, force: [3.0, 0.0], "
             "force_centering: trapezoid_corrector}",
-            "case.discretization.temporal.length=0.02",
+            "discretization.temporal.length=0.02",
         ),
     ),
     "an inlet past a blanked immersed cylinder": (
         "ibm/cylinder_finite_volume",
         (
-            "case.discretization.spatial.grid=[40,24]",
-            "case.discretization.spatial.length=[0.5,0.3]",
-            "~case.obstacles.0.center",
-            "+case.obstacles.0.center=[0.25,0.15]",
-            "case.obstacles.0.radius=0.05",
-            "case.discretization.temporal.length=0.005",
+            "discretization.spatial.grid=[40,24]",
+            "discretization.spatial.length=[0.5,0.3]",
+            "~obstacles.0.center",
+            "+obstacles.0.center=[0.25,0.15]",
+            "obstacles.0.radius=0.05",
+            "discretization.temporal.length=0.005",
         ),
     ),
     **{
         f"a forced periodic box around a {kind} wall cylinder": (
             "testing/finite_volume_2d_uniform",
             (
-                "case.discretization.spatial.grid=[16,16]",
-                "case.discretization.spatial.length=[0.5,0.5]",
-                "+case.physics.forcing_term={type: constant, force: [3.0, 0.0], "
+                "discretization.spatial.grid=[16,16]",
+                "discretization.spatial.length=[0.5,0.5]",
+                "+physics.forcing_term={type: constant, force: [3.0, 0.0], "
                 "force_centering: trapezoid_corrector}",
-                "case.discretization.temporal.length=0.02",
-                "++case.obstacles=[{kind: Cylinder, enforcement: link_wall, "
+                "discretization.temporal.length=0.02",
+                "++obstacles=[{kind: Cylinder, enforcement: link_wall, "
                 "control_id: body, center: [0.25, 0.25], radius: 0.1, "
                 f"wall: {wall}}}]",
             ),
@@ -111,29 +111,29 @@ CASES: dict[str, Case] = {
     "a semi-Lagrangian periodic box": (
         "testing/finite_volume_sl_periodic",
         (
-            "case.discretization.spatial.grid=[32]",
-            "case.discretization.temporal.length=0.05",
+            "discretization.spatial.grid=[32]",
+            "discretization.temporal.length=0.05",
         ),
     ),
     "a semi-Lagrangian box between two walls": (
         "testing/finite_volume_sl_periodic",
         (
             *reflective_walls(32, 0.5),
-            "case.discretization.temporal.length=0.02",
+            "discretization.temporal.length=0.02",
         ),
     ),
     "a cylinder whose radius ramps with the accepted steps": (
         "ibm/cylinder_finite_volume",
         (
-            "case.discretization.spatial.grid=[40,24]",
-            "case.discretization.spatial.length=[0.5,0.3]",
-            "~case.obstacles.0.center",
-            "+case.obstacles.0.center=[0.25,0.15]",
-            "case.obstacles.0.radius=0.05",
-            "case.discretization.temporal.length=0.005",
-            "++case.runtime_control.tracks.obstacle_radius={type: linear, "
+            "discretization.spatial.grid=[40,24]",
+            "discretization.spatial.length=[0.5,0.3]",
+            "~obstacles.0.center",
+            "+obstacles.0.center=[0.25,0.15]",
+            "obstacles.0.radius=0.05",
+            "discretization.temporal.length=0.005",
+            "++runtime_control.tracks.obstacle_radius={type: linear, "
             "time: accepted_step, t0: 0, t1: 30, y0: 0.05, y1: 0.065}",
-            "++case.runtime_control.bindings=[{target: geometry.body.params.radius, "
+            "++runtime_control.bindings=[{target: geometry.body.params.radius, "
             "track: obstacle_radius}]",
         ),
     ),
@@ -289,19 +289,19 @@ def test_the_cap_on_accepted_steps_is_the_runs_and_not_each_jobs(
 MOVING_WALL: Case = (
     "testing/finite_volume_2d_uniform",
     (
-        "case.discretization.spatial.grid=[24,8]",
-        "case.discretization.spatial.length=[0.75,0.25]",
-        "case.discretization.temporal.length=0.12",
-        "case.solver.transport.reconstruction.muscl=true",
-        "++case.obstacles=[{kind: Box, enforcement: link_wall, control_id: piston, "
+        "discretization.spatial.grid=[24,8]",
+        "discretization.spatial.length=[0.75,0.25]",
+        "discretization.temporal.length=0.12",
+        "solver.transport.reconstruction.muscl=true",
+        "++obstacles=[{kind: Box, enforcement: link_wall, control_id: piston, "
         "low: [0, 0], high: [0.09375, 0.21875], "
         "wall: {type: solid_wall, reconstruction: grad}}]",
-        "~case.boundary_conditions",
-        "++case.boundary_conditions={x: {low: {type: neuman}, high: "
+        "~boundary_conditions",
+        "++boundary_conditions={x: {low: {type: neuman}, high: "
         "{type: reflective}}, Periodic: {axes: [y]}}",
-        "++case.runtime_control.tracks.face={type: linear, time: physical_time, "
+        "++runtime_control.tracks.face={type: linear, time: physical_time, "
         "t0: 0, t1: 0.12, y0: 0.09375, y1: 0.19375}",
-        "++case.runtime_control.bindings=[{track: face, "
+        "++runtime_control.bindings=[{track: face, "
         "target: geometry.piston.params.high.x}]",
     ),
 )

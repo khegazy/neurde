@@ -38,7 +38,7 @@ from neurde.training.build import build_trainer
 from neurde.training.context import build_train_context
 from neurde.training.loss_mask import loss_mask_for_step
 from neurde.training.train import TrainerClass
-from tests.support.cases import compose_case
+from tests.support.cases import changes_values, compose_case
 from tests.support.externals import RecordingTracker
 from tests.support.rollout_files import IOOverrides, written_rollout
 
@@ -93,7 +93,7 @@ def trainer_for(
     """
     The trainer and model of *task* on *case*, over a *steps*-step rollout written now.
 
-    ``case.*`` overrides define the data and go to the simulation that writes the
+    Overrides of the simulation define the data and go to the simulation that writes the
     rollout *and* to the training compose, so the simulation directory (keyed by
     the composed case) is the one the trainer reads; every other override (``task.train.*``,
     ``runtime_logging.*``, ``launch.*``) only configures training. *grid* is the
@@ -108,11 +108,11 @@ def trainer_for(
     install the recording backend with `tests.support.externals.recording_tracker`
     first, so the metrics the trainer sends land in *tracker*.
     """
-    grid_override = f"case.discretization.spatial.grid=[{','.join(map(str, grid))}]"
+    grid_override = f"discretization.spatial.grid=[{','.join(map(str, grid))}]"
     case_overrides = [
         grid_override,
-        f"case.discretization.temporal.grid={steps}",
-        *(o for o in overrides if o.startswith(("case.", "collision@case."))),
+        f"discretization.temporal.grid={steps}",
+        *(o for o in overrides if changes_values(o)),
     ]
     for written in (case, *mixed_with):
         rollout = written_rollout(
@@ -137,7 +137,6 @@ def trainer_for(
             "io.save_results=true",
             "launch.num_data_workers=0",
             f"task.train.dataset.batch_size={batch_size}",
-            *([f"data=[{','.join((case, *mixed_with))}]"] if mixed_with else []),
             *case_overrides,
             *_task_overrides(task, pred_length),
             *(
@@ -145,16 +144,17 @@ def trainer_for(
                 if task == "train_solver"
                 else []
             ),
-            *(o for o in overrides if not o.startswith("case.")),
+            *(o for o in overrides if not changes_values(o)),
         ],
         task=task,
+        data=(case, *mixed_with) if mixed_with else (),
     )
     ctx = build_train_context(run_cfg)
     logger: NeurdeProcessLog | LoggerClass | None = None
     if tracker is not None:
         logger = LoggerClass(
-            case_id=run_cfg.case.id,
-            experiment=run_cfg.case.group or run_cfg.case.id,
+            case_id=run_cfg.simulation.id,
+            experiment=run_cfg.simulation.group or run_cfg.simulation.id,
             model_type=ctx.model_type,
             population=ctx.population,
             tracker=run_cfg.launch.tracker.model_copy(
@@ -165,7 +165,7 @@ def trainer_for(
             log_dir=ctx.log_dir,
             chkpt_dir=ctx.chkpt_dir,
             process_config=ctx.process_config,
-            tag=f"{run_cfg.case.id}:{ctx.model_type}",
+            tag=f"{run_cfg.simulation.id}:{ctx.model_type}",
         )
     return build_trainer(ctx, logger=logger)
 

@@ -112,7 +112,7 @@ def test_a_network_that_a_project_registers_is_built_for_the_case() -> None:
         run_cfg,
         process_config=single_process_config(device=CPU),
         logger=NeurdeProcessLog.null("tests.solver.surrogate"),
-        discretization=run_cfg.case.discretization,
+        discretization=run_cfg.simulation.discretization,
     )
 
     assert isinstance(solver, ScaledSurrogate)

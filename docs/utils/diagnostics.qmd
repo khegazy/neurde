@@ -20,7 +20,7 @@ This page covers the **standalone analyze app**. The scalar diagnostics of an ev
 
 ## Quick start
 
-Analyze a grouped simulate rollout (HDF5 or ADIOS2 BP). The app needs no physics `case=`, as with `neurde.apps.visualize`.
+Analyze a grouped simulate rollout (HDF5 or ADIOS2 BP). The app needs no physics `sim=`, as with `neurde.apps.visualize`.
 
 ```bash
 # Hydra app (positional rollout path is rewritten to task.input_file=…)

@@ -82,8 +82,8 @@ def _rollout(case: str, density: torch.Tensor, velocity: torch.Tensor) -> Rollou
     if case == ISOTHERMAL:
         solver = fresh_solver_for(
             case,
-            f"++case.discretization.spatial.grid=[{N},{N}]",
-            f"++case.discretization.temporal.grid={STEPS}",
+            f"++discretization.spatial.grid=[{N},{N}]",
+            f"++discretization.temporal.grid={STEPS}",
         )
     else:
         run_cfg = compose_case(case)
@@ -188,8 +188,8 @@ def _state_3d() -> tuple[torch.Tensor, torch.Tensor]:
 def _rollout_3d(density: torch.Tensor, velocity: torch.Tensor) -> Rollout:
     solver = fresh_solver_for(
         FORCED_3D,
-        f"++case.discretization.spatial.grid=[{N3},{N3},{N3}]",
-        f"++case.discretization.temporal.grid={STEPS3}",
+        f"++discretization.spatial.grid=[{N3},{N3},{N3}]",
+        f"++discretization.temporal.grid={STEPS3}",
     )
     solver = kinetic_solver_of(solver)
     observables = {

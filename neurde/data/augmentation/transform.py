@@ -145,7 +145,7 @@ class GeometricAugmentation:
         from neurde.physics_schemes.registry import get_physics_class
 
         log = logger or NeurdeProcessLog(__name__)
-        case = run_cfg.case
+        case = run_cfg.simulation
         if not get_physics_class(case.physics.type).preserves_geometry:
             raise ValueError(
                 f"geometric augmentation is not available for the {case.physics.type!r} "
@@ -229,6 +229,7 @@ class GeometricAugmentation:
             input=self._moved(sample.input, isometry, D),
             target=self._moved(sample.target, isometry, D),
             units=sample.units,
+            member=sample.member,
         )
 
     @staticmethod

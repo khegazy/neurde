@@ -38,8 +38,8 @@ def compressible_solver(
 ) -> BaseSolver:
     return fresh_solver_for(
         "testing/minimal_compressible",
-        f"++case.discretization.spatial.grid={list(grid)}",
-        "++case.discretization.temporal.grid=2",
+        f"++discretization.spatial.grid={list(grid)}",
+        "++discretization.temporal.grid=2",
         *overrides,
         domain=domain,
     )
@@ -80,7 +80,7 @@ def test_the_maximum_entropy_energy_equilibrium_lacks_two_rho_thermal_squared_at
 ):
     """``R_xx = 2 p C_v T`` where the gas has ``2 p C_p T``: the defect is ``2 rho
     (RT)^2`` on the diagonal and nothing off it."""
-    solver = compressible_solver("++case.lattice.shifts=[0.0,0.0]")
+    solver = compressible_solver("++lattice.shifts=[0.0,0.0]")
     physics = compressible_physics(solver)
     density, temperature = 1.3, 0.25
     with torch.no_grad(), solver_units(solver):
@@ -96,8 +96,8 @@ def test_the_product_form_energy_equilibrium_has_no_defect(shifts: str) -> None:
     """It carries the gas's flux of the energy flux in the lab frame, a shifted lattice
     included, at a random state."""
     solver = compressible_solver(
-        f"++case.lattice.shifts={shifts}",
-        "++case.equilibrium_closure.G=extended",
+        f"++lattice.shifts={shifts}",
+        "++equilibrium_closure.G=extended",
     )
     physics = compressible_physics(solver)
     with torch.no_grad(), solver_units(solver):
@@ -115,7 +115,7 @@ def test_the_compensation_is_a_population_of_flux_and_no_mass() -> None:
     x / T``: no energy, the flux ``-(1 - 1 / (2 thermal_time_scale)) d_a defect_ab`` on
     the unshifted links, and no second moment beyond the one that flux implies.
     """
-    solver = compressible_solver("++case.lattice.shifts=[0.3,0.1]")
+    solver = compressible_solver("++lattice.shifts=[0.3,0.1]")
     physics = compressible_physics(solver)
     with torch.no_grad(), solver_units(solver):
         fields = carrier(solver, random_observables(2))
@@ -143,7 +143,7 @@ def test_the_compensation_is_a_population_of_flux_and_no_mass() -> None:
 
 def test_the_divergence_is_the_central_difference_of_the_defect() -> None:
     """``d_a defect_ab`` summed over ``a``, periodic box, no obstacle."""
-    solver = compressible_solver("++case.lattice.shifts=[0.0,0.0]")
+    solver = compressible_solver("++lattice.shifts=[0.0,0.0]")
     physics = compressible_physics(solver)
     with torch.no_grad(), solver_units(solver):
         fields = carrier(solver, random_observables(3))
@@ -164,7 +164,7 @@ def test_the_divergence_is_the_central_difference_of_the_defect() -> None:
 def test_the_divergence_of_a_checkerboard_is_zero() -> None:
     """The central difference does not see the grid-scale mode, so the compensation
     never drives it (the mode an equilibrium that carries ``R`` can be unstable to)."""
-    solver = compressible_solver("++case.lattice.shifts=[0.0,0.0]")
+    solver = compressible_solver("++lattice.shifts=[0.0,0.0]")
     physics = compressible_physics(solver)
     x = torch.arange(GRID).view(GRID, 1)
     y = torch.arange(GRID).view(1, GRID)

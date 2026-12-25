@@ -28,17 +28,17 @@ CENTER, SWING, OMEGA = 0.05, 0.04, 0.0314159
 def _amplitude_after_steps(swing: float) -> float:
     """The Taylor-Green mode's amplitude over its start, after ``STEPS`` steps."""
     overrides = (
-        "++case.physics.parameters.mach=0.001",
-        "++case.discretization.spatial.grid=[32,32]",
-        f"++case.runtime_control.tracks.rate_ramp.center={CENTER}",
-        f"++case.runtime_control.tracks.rate_ramp.amp={swing}",
-        f"++case.runtime_control.tracks.rate_ramp.omega={OMEGA}",
+        "++physics.parameters.mach=0.001",
+        "++discretization.spatial.grid=[32,32]",
+        f"++runtime_control.tracks.rate_ramp.center={CENTER}",
+        f"++runtime_control.tracks.rate_ramp.amp={swing}",
+        f"++runtime_control.tracks.rate_ramp.omega={OMEGA}",
     )
     run_cfg = compose_case(CASE, overrides)
     solver = fresh_solver_for(CASE, *overrides)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            kinetic_solver_of(solver), run_cfg, run_cfg.case.discretization
+            kinetic_solver_of(solver), run_cfg, run_cfg.simulation.discretization
         )
         start = initial.fields.observables["velocity"].clone()
         _, variables = forecast_on(

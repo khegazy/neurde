@@ -59,13 +59,13 @@ def inflow_channel(mass: str) -> tuple[torch.Tensor, torch.Tensor, float, float]
     run_cfg = compose_case(
         "poiseuille/channel",
         [
-            f"case.discretization.spatial.grid=[{NX},{NY}]",
-            f"case.discretization.temporal.grid={INFLOW_STEPS}",
-            f"case.physics.parameters.mach={MACH}",
-            f"case.physics.parameters.reynolds={REYNOLDS}",
-            "~case.physics.forcing_term",
-            "~case.boundary_conditions",
-            f"++case.boundary_conditions={{x: {{low: {{type: inlet, mass: {mass}}}, "
+            f"discretization.spatial.grid=[{NX},{NY}]",
+            f"discretization.temporal.grid={INFLOW_STEPS}",
+            f"physics.parameters.mach={MACH}",
+            f"physics.parameters.reynolds={REYNOLDS}",
+            "~physics.forcing_term",
+            "~boundary_conditions",
+            f"++boundary_conditions={{x: {{low: {{type: inlet, mass: {mass}}}, "
             "high: {type: pressure_outlet, mass: 1.0}}, "
             "y: {low: {type: wall}, high: {type: wall}}}",
         ],

@@ -1,3 +1,4 @@
+# @package _global_
 # The finite-volume solver Sod shock tube at 30 degrees, carried by a uniform velocity (Mach 1.6 against the
 # left state) that is neither along the front nor across it — 2D, gamma=1.4, mu=1e-5.
 #
@@ -6,13 +7,13 @@
 # the right state, so the far field passes through the zero-gradient faces unchanged. The box
 # is twice the size of default's: the boost carries disturbances from the faces in faster.
 #
-# Run: python -m neurde.apps.verify case=oblique_riemann/boosted
+# Run: python -m neurde.apps.verify sim=oblique_riemann/boosted
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: open_2d
+  - override /io: finite_volume_hdf5
 
 id: boosted
 group: oblique_riemann

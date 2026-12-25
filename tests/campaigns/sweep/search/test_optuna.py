@@ -22,7 +22,7 @@ def _sweep(name: str, tmp_path: Path, **fields: object) -> SweepConfig:
     return SweepConfig.model_validate(
         {
             "name": name,
-            "case": "testing/minimal",
+            "sim": "testing/minimal",
             "task": "train_solver",
             "backend": "optuna",
             "launch": "local",

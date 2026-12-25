@@ -1,3 +1,4 @@
+# @package _global_
 # [@Klass2024, Sec. 4.1] — 1D temperature step (thermal pulse train).
 #
 # WARNING: Dual-pop D2Q9 F+G port of a single-pop multi-speed paper case —
@@ -11,12 +12,11 @@
 # Ref: [@Klass2024]
 #
 # Run:
-#   python -m neurde.apps.simulate case=lodi/thermal_step
+#   python -m neurde.apps.simulate sim=lodi/thermal_step
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
 
 equilibrium_closure:
   G: levermore

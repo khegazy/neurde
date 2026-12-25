@@ -569,7 +569,7 @@ GRID = (6, 5)
 def _recorded_rollout(tmp_path: Path, backend: str, solid: np.ndarray) -> Path:
     """A rollout of either backend whose stored geometry has the *solid* mask."""
     solver = solver_for(
-        "testing/minimal_weakly", f"case.discretization.spatial.grid={list(GRID)}"
+        "testing/minimal_weakly", f"discretization.spatial.grid={list(GRID)}"
     )
     fields = uniform_lbm_fields(solver, temperature=1.0)
     recorder = recorder_for(solver, {"backend": backend})

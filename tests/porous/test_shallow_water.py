@@ -68,24 +68,24 @@ def swe_medium_run(
     nx, ny = porosity.shape
     path = porosity_file(tmp_path / "porosity.h5", porosity)
     common = [
-        f"++case.discretization.spatial.grid=[{nx},{ny}]",
-        f"++case.discretization.temporal.grid={steps}",
-        f"++case.porous_medium={{path: {path}}}",
-        "++case.initial_conditions={}",
+        f"++discretization.spatial.grid=[{nx},{ny}]",
+        f"++discretization.temporal.grid={steps}",
+        f"++porous_medium={{path: {path}}}",
+        "++initial_conditions={}",
     ]
     if family == "finite_volume":
         run_cfg = compose_case(
             "shallow_water/finite_volume_wave",
             [
                 *common,
-                f"++case.discretization.spatial.length=[{nx}.0,{ny}.0]",
-                f"++case.physics.parameters.gravity={GRAVITY[family]}",
-                "++case.physics.parameters.kinematic_viscosity=0.002",
+                f"++discretization.spatial.length=[{nx}.0,{ny}.0]",
+                f"++physics.parameters.gravity={GRAVITY[family]}",
+                "++physics.parameters.kinematic_viscosity=0.002",
             ],
         )
     else:
         run_cfg = compose_case(
-            "testing/minimal_swe", [*common, "case.physics.parameters.reynolds=10000"]
+            "testing/minimal_swe", [*common, "physics.parameters.reynolds=10000"]
         )
     return narrow(kinetic_solver_of(build_solver(run_cfg)[0]), KineticSolver), run_cfg
 
@@ -105,7 +105,7 @@ def rolled_depth(
         "velocity": velocity[None],
         "temperature": 0.5 * GRAVITY[family] * depth[None, None],
     }
-    steps = run_cfg.case.discretization.temporal.grid
+    steps = run_cfg.simulation.discretization.temporal.grid
     with torch.no_grad(), solver_default_dtype(solver):
         fields = solver.make_fields(
             observables=solver.to_solver_units(state), units="lattice"
@@ -234,8 +234,8 @@ def test_the_hydrostatic_split_is_refused_in_a_medium_on_the_lattice_step(
     run_cfg = compose_case(
         "shallow_water/lbm_inertial",
         [
-            "++case.discretization.spatial.grid=[16,4]",
-            f"++case.porous_medium={{path: {path}}}",
+            "++discretization.spatial.grid=[16,4]",
+            f"++porous_medium={{path: {path}}}",
         ],
     )
 

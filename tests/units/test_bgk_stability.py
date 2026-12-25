@@ -16,9 +16,9 @@ from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
 from neurde.api.closures import PolynomialClosure
 from neurde.api.collisions import BGKCollision, MRTCollision
 from neurde.api.config import (
-    CaseConfig,
     DiscretizationConfig,
     LatticeConfig,
+    SimulationConfig,
     SolverRunConfig,
     SpatialDiscretizationConfig,
     TemporalDiscretizationConfig,
@@ -41,7 +41,7 @@ BOUND_CELLS = 118.4
 def _startup_rows(
     cells: int, mach: float = 0.2, collision: BGKCollision | MRTCollision | None = None
 ) -> dict[str, CheckResult]:
-    case = CaseConfig(
+    case = SimulationConfig(
         id="bgk_stability",
         group=None,
         units=UnitsConfig(system="lattice", validation="warn"),
@@ -58,7 +58,7 @@ def _startup_rows(
         equilibrium_closure={"F": PolynomialClosure()},
         boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=("x", "y"))),
     )
-    solver, _ = build_solver(SolverRunConfig(case=case))
+    solver, _ = build_solver(SolverRunConfig(simulation=case))
     report = present(startup_validation_report(solver))
     return {row.name: row for row in report.results}
 

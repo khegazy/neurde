@@ -54,7 +54,7 @@ from neurde.api.boundaries import (
     ReflectiveFace,
 )
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -118,7 +118,7 @@ TRANSPORTS = {
 
 
 def tube(boundary, transport, cells):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="conservation_walkthrough",
         group=None,
         units="lattice",
@@ -133,7 +133,7 @@ def tube(boundary, transport, cells):
         solver=FiniteVolumeSolverConfig(cfl=CFL, transport=transport),
         boundary_conditions=boundary,
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def sod(x):

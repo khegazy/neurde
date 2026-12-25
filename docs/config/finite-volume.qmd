@@ -20,7 +20,7 @@ It is a separate page because only a case on the finite-volume solver needs thes
 ## Finite-volume specifics
 
 Finite-volume solver benchmarks live as
-`simulations/<benchmark>/default.yaml` with `case=<benchmark>/default`. Other finite-volume cases of a benchmark have names of their own, such as `sod/finite_volume_3d`.
+`simulations/<benchmark>/default.yaml` with `sim=<benchmark>/default`. Other finite-volume cases of a benchmark have names of their own, such as `sod/finite_volume_3d`.
 
 ### The finite-volume solver config surfaces (solver vs preset vs transport)
 
@@ -29,14 +29,14 @@ not interchangeable:
 
 | Surface | Example | Location | What it selects |
 | ------- | ------- | -------- | ---------------- |
-| **Solver preset** | `defaults: [/solver: finite_volume_dugks]` or `[/solver: finite_volume_semi_lagrangian]` | `configs/solver/finite_volume_{dugks,semi_lagrangian,semi_lagrangian_tvd}.yaml` | `case.solver.type = "finite_volume"` (see `docs/finite-volume/solver.qmd`), CFL, the `transport` block (its `type` and the knobs of that transport) and diagnostics. A `solver:` block of the case overrides what differs for it |
+| **Solver preset** | `defaults: [/solver: finite_volume_dugks]` or `[/solver: finite_volume_semi_lagrangian]` | `configs/solver/finite_volume_{dugks,semi_lagrangian,semi_lagrangian_tvd}.yaml` | `solver.type = "finite_volume"` (see `docs/finite-volume/solver.qmd`), CFL, the `transport` block (its `type` and the knobs of that transport) and diagnostics. A `solver:` block of the case overrides what differs for it |
 | **Case transport** | inline `physics.parameters` on the case YAML | `simulations/sod/default.yaml` | Per-benchmark fluid: `specific_heat_ratio`, `dynamic_viscosity`, `prandtl`, optional `population_lattices` |
 
-Hydra merges the preset and the inline block onto the composed `case.solver`. Transport scalars
+Hydra merges the preset and the inline block onto the composed `solver`. Transport scalars
 live on `physics.parameters`
 (preset defaults from `configs/physics/compressible_fluids.yaml`). Solver
-policy overrides stay on `case.solver`. Grid and `t_end` stay on
-`case.discretization`. Boundary conditions stay on `case.boundary_conditions` (a `/boundary_conditions:` preset can supply them).
+policy overrides stay on `solver`. Grid and `t_end` stay on
+`discretization`. Boundary conditions stay on `boundary_conditions` (a `/boundary_conditions:` preset can supply them).
 
 A viscosity or diffusivity that a case authors (`reynolds`, `kinematic_viscosity`, `dynamic_viscosity`,
 `magnetic_resistivity`, `prandtl_m`, `magnetic_reynolds`) must be positive. Compose refuses zero and
@@ -46,7 +46,7 @@ startup report or the rollout says so with a `viscous time` row.
 
 ```yaml
 defaults:
-  - /solver: finite_volume_dugks   # → preset merged into case.solver
+  - /solver: finite_volume_dugks   # → preset merged into solver
   - /physics: compressible_fluids
   ...
 physics:
@@ -204,7 +204,7 @@ obstacles:
 
 | Aspect | LBM | finite-volume solver |
 | ------ | --- | ---- |
-| Solver | `case.solver.type = "lbm"` (default) | `case.solver.type = "finite_volume"` via `defaults: [/solver: finite_volume_dugks]` (or another `finite_volume_*` preset) on the case |
+| Solver | `solver.type = "lbm"` (default) | `solver.type = "finite_volume"` via `defaults: [/solver: finite_volume_dugks]` (or another `finite_volume_*` preset) on the case |
 | Discretization | Integer grid counts (`grid: [512, 512]`) | Physical lengths and adaptive dt (`type: provided`, `type: adaptive`) |
 | Boundary conditions | Face-first `type` per `x`/`y`/`z` slot (and nested `absorbing` for LBM) | Same YAML, translated to `{axis: [low, high]}` at compose |
 | IO | `hdf5_async` | `finite_volume_hdf5` (adaptive time slots, expandable axis, zstd compression) |
@@ -223,7 +223,7 @@ The recipe of an initializer, with the `initializer` decorator and a painter tha
 ### Solver construction
 
 `build_solver(cfg)` (`FiniteVolumeSolver.from_run`)
-reads the transport policy from `cfg.case.solver`, the grid from `cfg.case.discretization`, and
+reads the transport policy from `cfg.simulation.solver`, the grid from `cfg.simulation.discretization`, and
 the IO from `cfg.io` (`fold_case_blocks` has already merged the case
 overrides). It constructs the solver
 directly from the composed `NeurdeRunConfig`.

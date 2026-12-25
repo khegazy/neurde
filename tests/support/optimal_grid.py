@@ -79,7 +79,7 @@ def optimal_compose_overrides(
 ) -> list[str]:
     """Hydra overrides shared by derive + simulate on an optimal case."""
     return [
-        f"case={case}",
+        f"sim={case}",
         f"task={task}",
         "launch=local",
         "launch.device=cpu",
@@ -108,7 +108,7 @@ def derive_optimal_grid_file(
     """
     Compose ``optimize_grid``, derive the grid, write ``optimal_grid.yaml``.
 
-    Same steps as ``python -m neurde.apps.optimize_grid case=…`` with
+    Same steps as ``python -m neurde.apps.optimize_grid sim=…`` with
     ``paths.preprocessing_dir`` pointing at *preprocessing_dir*.
     """
     overrides = optimal_compose_overrides(
@@ -128,7 +128,7 @@ def derive_optimal_grid_for(
     run_cfg = compose_run_config(list(overrides))
     plan = optimize_grid_for_run(run_cfg, logger=logger or _DEFAULT_LOG)
     document = optimal_grid_document(
-        plan, case_path=run_cfg.case_path, fingerprint=marker["fingerprint"]
+        plan, simulation_name=run_cfg.simulation_name, fingerprint=marker["fingerprint"]
     )
     return plan, write_optimal_grid(document, Path(marker["file"]))
 

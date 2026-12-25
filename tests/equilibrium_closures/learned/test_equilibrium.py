@@ -160,8 +160,12 @@ def test_the_dimensionless_input_transform_reads_log_density_speed_over_sound_an
 def test_a_learned_equilibrium_of_pointwise_features_is_solved_on_its_cells_alone() -> (
     None
 ):
-    """A fixed region reads the equilibrium of a few solid cells. The network of a cell
-    does not see the others, so the cells give what the grid gives at the same cells."""
+    """
+    A fixed region reads the equilibrium of a few solid cells.
+
+    The network of a cell does not see the others, so the cells give what the grid gives
+    at the same cells.
+    """
     grid = (16, 16)
     model = learned_equilibrium_for(COMPRESSIBLE, *SMALL_MLP, population="G", grid=grid)
     cells = CellSet.from_mask(cylinder([8, 8], 3, grid=grid).mask)

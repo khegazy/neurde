@@ -49,15 +49,18 @@ def check_run_against_registries(run_cfg: SolverRunConfig) -> None:
     Args:
         run_cfg: The validated run config.
     """
-    if run_cfg.case.solver.type == "finite_volume":
+    if run_cfg.simulation.solver.type == "finite_volume":
         validate_finite_volume_run(run_cfg)
     _a_model_learns_only_what_its_physics_advects(run_cfg)
     _a_learned_collision_acts_on_the_populations_its_physics_advects(run_cfg)
     _a_lattice_run_states_a_closure_for_each_population(run_cfg)
     _each_collision_accepts_its_filter(run_cfg)
-    if run_cfg.case.solver.type == "lbm" and run_cfg.case.subgrid.eddy is not None:
+    if (
+        run_cfg.simulation.solver.type == "lbm"
+        and run_cfg.simulation.subgrid.eddy is not None
+    ):
         # the lookup refuses a name that no closure is registered under
-        eddy_closure_class(run_cfg.case.subgrid.eddy.type)
+        eddy_closure_class(run_cfg.simulation.subgrid.eddy.type)
     if isinstance(run_cfg, NeurdeRunConfig):
         _a_collision_dataset_holds_what_the_model_reads(run_cfg)
 
@@ -78,7 +81,7 @@ def check_case_has_an_initializer(run_cfg: NeurdeRunConfig) -> None:
     Args:
         run_cfg: The validated run config.
     """
-    if run_cfg.case.group and isinstance(run_cfg.task, SimulateTaskConfig):
+    if run_cfg.simulation.group and isinstance(run_cfg.task, SimulateTaskConfig):
         case_initial_conditions(run_cfg, None)
 
 
@@ -101,17 +104,17 @@ def _a_lattice_run_states_a_closure_for_each_population(
         ValueError: If the closures of the run miss a population of the physics.
     """
     solo = isinstance(run_cfg, NeurdeRunConfig) and builds_one_component(run_cfg.task)
-    if run_cfg.case.solver.type != "lbm" or solo:
+    if run_cfg.simulation.solver.type != "lbm" or solo:
         return
-    if "lbm" not in physics_solver_families(run_cfg.case.physics.type):
+    if "lbm" not in physics_solver_families(run_cfg.simulation.physics.type):
         return
-    labels = get_populations(run_cfg.case.physics.type, "lbm").labels
+    labels = get_populations(run_cfg.simulation.physics.type, "lbm").labels
     stated = run_cfg.equilibrium_closures or {}
     if missing := [label for label in labels if label not in stated]:
         raise ValueError(
-            f"case {run_cfg.case.id!r} states no equilibrium closure for the populations "
-            f"{missing} of {run_cfg.case.physics.type!r}, and the lattice Boltzmann step "
-            "relaxes each population toward one. Set case.equilibrium_closure "
+            f"case {run_cfg.simulation.id!r} states no equilibrium closure for the populations "
+            f"{missing} of {run_cfg.simulation.physics.type!r}, and the lattice Boltzmann step "
+            "relaxes each population toward one. Set equilibrium_closure "
             "(config key `equilibrium_closure`) with one entry per population "
             f"{labels}, for example `equilibrium_closure: "
             f"{{{missing[0]}: polynomial}}`."
@@ -130,14 +133,14 @@ def _a_model_learns_only_what_its_physics_advects(run_cfg: SolverRunConfig) -> N
             does not advect.
     """
     learned = run_cfg.model.equilibrium_closure if run_cfg.model else None
-    if not learned or run_cfg.case.solver.type == "finite_volume":
+    if not learned or run_cfg.simulation.solver.type == "finite_volume":
         return
-    populations = {*get_populations(run_cfg.case.physics.type, "lbm").labels}
+    populations = {*get_populations(run_cfg.simulation.physics.type, "lbm").labels}
     unknown = sorted(set(learned) - populations)
     if unknown:
         raise ValueError(
             f"the model learns closures for {unknown}, which the "
-            f"{run_cfg.case.physics.type!r} physics does not advect "
+            f"{run_cfg.simulation.physics.type!r} physics does not advect "
             f"(populations {sorted(populations)})"
         )
 
@@ -167,19 +170,19 @@ def _a_learned_collision_acts_on_the_populations_its_physics_advects(
     if (
         not isinstance(learned, FullyLearnedCollision)
         or not run_cfg.deploy
-        or run_cfg.case.solver.type == "finite_volume"
+        or run_cfg.simulation.solver.type == "finite_volume"
     ):
         return
-    populations = get_populations(run_cfg.case.physics.type, "lbm")
+    populations = get_populations(run_cfg.simulation.physics.type, "lbm")
     unsigned = populations.relaxed_by("unsigned")
     if unknown := sorted(set(learned.populations) - set(unsigned)):
         raise ValueError(
             f"the model learns collisions for {unknown}, which the "
-            f"{run_cfg.case.physics.type!r} physics does not advect as an unsigned "
+            f"{run_cfg.simulation.physics.type!r} physics does not advect as an unsigned "
             f"scalar population (those are {list(unsigned)})"
         )
     left_out = sorted(set(populations.labels) - set(learned.populations))
-    case_collision = run_cfg.case.collision
+    case_collision = run_cfg.simulation.collision
     if (
         populations.mass_label in learned.populations
         and left_out
@@ -208,7 +211,7 @@ def _each_collision_accepts_its_filter(run_cfg: SolverRunConfig) -> None:
         run_cfg: The validated run config.
     """
     blocks = (
-        run_cfg.case.collision,
+        run_cfg.simulation.collision,
         run_cfg.model.collision if run_cfg.model else None,
     )
     for block in blocks:
@@ -244,8 +247,8 @@ def _a_collision_dataset_holds_what_the_model_reads(run_cfg: NeurdeRunConfig) ->
         or (not getattr(collision, "input_dists", None) and collision.filter is None)
     ):
         return
-    populations = get_populations(run_cfg.case.physics.type, "lbm")
-    masked = bool(run_cfg.case.obstacles)
+    populations = get_populations(run_cfg.simulation.physics.type, "lbm")
+    masked = bool(run_cfg.simulation.obstacles)
     missing = collision_populations_read(collision, populations, masked=masked) - set(
         dataset.input_dists or ()
     )

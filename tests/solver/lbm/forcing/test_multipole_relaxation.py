@@ -46,8 +46,8 @@ COLLISIONS = [
 def test_the_sources_deliver_q_and_force_in_every_cell(collision: str) -> None:
     solver = fresh_solver_for(
         "testing/minimal_weakly",
-        f"case.discretization.spatial.grid=[{GRID},{GRID}]",
-        f"collision@case.collision={collision}",
+        f"discretization.spatial.grid=[{GRID},{GRID}]",
+        f"collision={collision}",
     )
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)
@@ -114,7 +114,7 @@ def test_the_entropic_scale_does_not_see_the_source() -> None:
     carrier afterwards.
     """
     run_cfg = compose_case(
-        "testing/minimal_weakly", [f"case.discretization.spatial.grid=[{GRID},{GRID}]"]
+        "testing/minimal_weakly", [f"discretization.spatial.grid=[{GRID},{GRID}]"]
     )
     set_multipole_sources(
         run_cfg,

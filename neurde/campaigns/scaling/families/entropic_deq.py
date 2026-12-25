@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from neurde.campaigns.common.overrides import render_override
+from neurde.campaigns.common.overrides import name_datasets, render_override
 from neurde.campaigns.scaling.capacity import DeqCapacity, PointCapacity
 from neurde.campaigns.scaling.families.base import ScalingFamily
 from neurde.campaigns.scaling.learned_closure_capacity import (
@@ -238,7 +238,7 @@ class EntropicDEQFamily(ScalingFamily[DeqScalePoint]):
         self,
         point: DeqScalePoint,
         *,
-        case: str,
+        sim: str,
         model: str,
         task: str,
         population: str,
@@ -250,7 +250,7 @@ class EntropicDEQFamily(ScalingFamily[DeqScalePoint]):
 
         Args:
             point: The point.
-            case: The case, as ``<group>/<case>``.
+            sim: The case, as ``<group>/<case>``.
             model: The model file.
             task: The training task.
             population: Unused. Only the learned closure family reads it.
@@ -263,7 +263,7 @@ class EntropicDEQFamily(ScalingFamily[DeqScalePoint]):
         """
         del population  # learned-closure-only
         overrides = [
-            f"case={case}",
+            f"sim={sim}",
             f"model={model}",
             f"task={task}",
             render_override(LAYERS_PREFIX, list(point.layer_widths)),
@@ -275,7 +275,7 @@ class EntropicDEQFamily(ScalingFamily[DeqScalePoint]):
             overrides.extend(extra)
         overrides.append(render_override("optimizer.lr", point.learning_rate))
         overrides.append(render_override("optimizer.adamw_lr", point.learning_rate))
-        return overrides
+        return name_datasets(overrides)
 
     def estimate_flops(self, point: DeqScalePoint, campaign: CampaignSpec) -> FlopPlan:
         """

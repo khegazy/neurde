@@ -51,7 +51,7 @@ from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
 from neurde.api.closures import PolynomialClosure
 from neurde.api.collisions import BGKCollision
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -99,7 +99,7 @@ WIDTH = 3.0
 
 
 def lbm_run(io):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="record_and_read",
         group=None,
         units="lattice",
@@ -116,7 +116,7 @@ def lbm_run(io):
         equilibrium_closure={"F": PolynomialClosure()},
         boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=["x", "y"])),
     )
-    return SolverRunConfig(case=case, io=io)
+    return SolverRunConfig(simulation=case, io=io)
 
 
 def pulse(physics):
@@ -155,7 +155,7 @@ memory = {
     "pressure": state.observables["pressure"][0, 0].numpy(),
     "velocity": state.observables["velocity"][0].permute(1, 0, 2, 3).numpy(),
 }
-print(type(solver).__name__, run_cfg.case.lattice.type, run_cfg.case.physics.type)
+print(type(solver).__name__, run_cfg.simulation.lattice.type, run_cfg.simulation.physics.type)
 print(f"density on the carrier {tuple(state.observables['density'].shape)}")
 print(f"density {memory['density'].shape}, velocity {memory['velocity'].shape}, {memory['density'].dtype}")
 print(f"painted density: peak {painted.max():.5f}, mass {painted.sum():.4f}")

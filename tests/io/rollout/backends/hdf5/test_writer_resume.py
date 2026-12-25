@@ -32,7 +32,7 @@ from tests.support.rollout_files import (
 from tests.support.solvers import fresh_solver_for
 
 CASE = "testing/minimal_weakly"
-GRID = "case.discretization.spatial.grid=[4,4]"
+GRID = "discretization.spatial.grid=[4,4]"
 STEPS = 8
 SERIES = ("observables/density", "observables/velocity", "mesoscopic/dists/F")
 
@@ -156,7 +156,7 @@ def test_a_random_modes_run_resumes_onto_the_uninterrupted_trajectory(
     """The Ornstein-Uhlenbeck carry is the law's own trajectory, so a resume continues
     it."""
     case = "testing/minimal_random_modes"
-    grid = "case.discretization.spatial.grid=[8,8]"
+    grid = "discretization.spatial.grid=[8,8]"
     straight = _series(
         written_rollout(case, grid, tmp_path=tmp_path / "straight", steps=STEPS)
     )

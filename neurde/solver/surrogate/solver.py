@@ -92,7 +92,7 @@ class SurrogateSolver(LearnedComponent, BaseSolver, SpatialDerivativeHost):
             and not one scalar per variable.
 
     Raises:
-        TypeError: If ``case.solver`` is not a :class:`SurrogateSolverConfig`.
+        TypeError: If ``solver`` is not a :class:`SurrogateSolverConfig`.
         ValueError: If the model reads ``fluid_mask`` and the case has an obstacle that a
             continuum immersed boundary enforces.
 
@@ -209,12 +209,12 @@ class SurrogateSolver(LearnedComponent, BaseSolver, SpatialDerivativeHost):
             run_cfg: The composed run config.
 
         Returns:
-            The model block of ``case.solver``, without the keys it leaves unset.
+            The model block of ``solver``, without the keys it leaves unset.
 
         Raises:
-            TypeError: If ``case.solver`` is not a :class:`SurrogateSolverConfig`.
+            TypeError: If ``solver`` is not a :class:`SurrogateSolverConfig`.
         """
-        case = run_cfg.case
+        case = run_cfg.simulation
         if not isinstance(case.solver, SurrogateSolverConfig):
             raise TypeError(
                 f"case {case.id!r} has solver.type={case.solver.type!r}, "
@@ -278,7 +278,9 @@ class SurrogateSolver(LearnedComponent, BaseSolver, SpatialDerivativeHost):
         self.declare_units()
         if self.obstacles is not None:
             self.obstacles.declare_units()
-        self.bind_observable_physics(run_cfg.case.physics, run_cfg.case.lattice)
+        self.bind_observable_physics(
+            run_cfg.simulation.physics, run_cfg.simulation.lattice
+        )
 
     def predict(self, fields: Fields) -> Fields:
         """

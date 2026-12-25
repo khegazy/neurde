@@ -76,7 +76,7 @@ def test_the_domain_length_is_the_last_resort() -> None:
     )
 
     domain = present(
-        resolve_discretization(run_cfg.case.discretization).spatial.length
+        resolve_discretization(run_cfg.simulation.discretization).spatial.length
     )[0]
     assert present(closed.reference).length == pytest.approx(domain, rel=RTOL)
     assert closed.kinematic_viscosity is not None
@@ -161,7 +161,7 @@ def test_the_freestream_length_policy_chooses_which_obstacle_closes_reynolds() -
     first obstacle's diameter, by `min_transverse` the narrowest extent of any
     obstacle."""
     run_cfg = compose_case("testing/minimal_compressible", UNIT_VARIANTS["lattice"])
-    grid = resolve_discretization(run_cfg.case.discretization).spatial.grid
+    grid = resolve_discretization(run_cfg.simulation.discretization).spatial.grid
     centre = [present(grid)[0] // 3, present(grid)[1] // 2]
     obstacles = [cylinder(centre, radius, grid=present(grid)) for radius in (5.0, 2.0)]
     authored = parameters_of(run_cfg, CompressibleFluidsParameters).model_copy(

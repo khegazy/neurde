@@ -1,6 +1,6 @@
 # Entropic BGK whose alpha a Newton-Raphson solve of the entropy balance sets.
 #
-# Selected via: collision@case.collision=entropic/numeric/newton
+# Selected via: collision=entropic/numeric/newton
 #
 # Flat |H'| (≤ 1e-15) with unfinished entropy residual refuses the Newton
 # update (α unchanged). Convergence is on |G(α)| ≤ tol, not |Δα| or clamp.

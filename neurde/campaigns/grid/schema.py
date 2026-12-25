@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 ZIP_KEY = "zip"
 POINTS_KEY = "points"
-CASE_KEY = "case"
+CASE_KEY = "sim"
 
 
 class AxisFactor(BaseModel):
@@ -205,9 +205,9 @@ class GridConfig(BaseModel):
     One case and task run for each point of a design.
 
     The points are the product of the ``axes`` factors, less the ``exclude`` entries. A
-    key is a Hydra override path, as in a sweep (``collision@case.collision``,
-    ``++case.x.y``). ``case`` can be null in the template and set on the command line.
-    It can also be an axis key of its own (``case: [group/a, group/b]``).
+    key is a Hydra override path, as in a sweep (``collision``,
+    ``++physics.x``). ``case`` can be null in the template and set on the command line.
+    It can also be an axis key of its own (``sim: [group/a, group/b]``).
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -216,7 +216,7 @@ class GridConfig(BaseModel):
     name: str
     # The case, as ``<group>/<case>``. ``None`` until the command line sets it, or when
     # an axis varies it.
-    case: str | None = None
+    sim: str | None = None
     # The task that every point runs. It selects the app.
     task: str
     # The launch preset name. It selects ``configs/launch/<name>.yaml``.
@@ -264,7 +264,7 @@ class GridConfig(BaseModel):
         return [key for factor in self.axes for key in factor.options()[0]]
 
     @property
-    def case_path(self) -> str:
+    def simulation_name(self) -> str:
         """
         The case of every point.
 
@@ -276,11 +276,11 @@ class GridConfig(BaseModel):
         """
         if CASE_KEY in self.parameter_names:
             raise ValueError("the points name their own case: use case_of(params)")
-        if not self.case:
+        if not self.sim:
             raise ValueError(
-                "case must be set — provide it on the CLI: case=<group>/<case>"
+                "case must be set — provide it on the CLI: sim=<group>/<case>"
             )
-        return self.case
+        return self.sim
 
     def case_of(self, params: dict[str, Any]) -> str:
         """
@@ -292,7 +292,7 @@ class GridConfig(BaseModel):
         Returns:
             The case that the point names, or else the case of the grid.
         """
-        return params[CASE_KEY] if CASE_KEY in params else self.case_path
+        return params[CASE_KEY] if CASE_KEY in params else self.simulation_name
 
     @property
     def base_overrides(self) -> list[str]:
@@ -302,9 +302,11 @@ class GridConfig(BaseModel):
         They are the case, unless an axis varies it, then the task, the launch preset
         and the fixed overrides.
         """
-        case = [] if CASE_KEY in self.parameter_names else [f"case={self.case_path}"]
+        sim = (
+            [] if CASE_KEY in self.parameter_names else [f"sim={self.simulation_name}"]
+        )
         return [
-            *case,
+            *sim,
             f"task={self.task}",
             f"launch={self.launch}",
             *self.fixed_overrides,
@@ -397,7 +399,7 @@ class PipelineConfig(BaseModel):
         if "stages" not in data:
             return cls.of_grid(GridConfig.model_validate(data))
         inherited = {
-            key: data[key] for key in ("case", "launch", "run_root") if key in data
+            key: data[key] for key in ("sim", "launch", "run_root") if key in data
         }
         root = f"{data.get('run_root', GridConfig.model_fields['run_root'].default)}"
         stages = [
@@ -444,7 +446,7 @@ def load_pipeline(
     """
     Load a pipeline, or a single grid as a pipeline of one stage.
 
-    The ``case=``, ``launch=`` and ``run_root=`` overrides of the command line replace
+    The ``sim=``, ``launch=`` and ``run_root=`` overrides of the command line replace
     the values in the spec. A stage that states its own ``launch`` keeps it. Every other
     override is a fixed override of every point.
 
@@ -460,7 +462,7 @@ def load_pipeline(
     fixed = list(data.get("fixed_overrides", []))
     for item in cli_overrides:
         key, _, value = item.partition("=")
-        if key in ("case", "launch", "run_root"):
+        if key in ("sim", "launch", "run_root"):
             data[key] = value
         else:
             fixed.append(item)

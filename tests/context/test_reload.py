@@ -159,7 +159,7 @@ def test_a_reload_s_labels_and_scales_win():
     solver = build_solver(
         run_cfg,
         process_config=single_process_config(device="cpu"),
-        discretization=resolve_discretization(run_cfg.case.discretization),
+        discretization=resolve_discretization(run_cfg.simulation.discretization),
         reload=reload,
         logger=NeurdeProcessLog.null("tests.reload"),
     )

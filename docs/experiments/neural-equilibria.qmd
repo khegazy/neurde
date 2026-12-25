@@ -76,16 +76,16 @@ populations of F and G, which are the training target.
 along the tube and 3 across. The layers are 4 or 8. The optimizer is AdamW (weight decay 1e-4) with a one-cycle rate
 that peaks at 1e-3. The gradient clip is 1, the batch is 4, and the run lasts 500 epochs with a patience of 100.
 
-## One run, flat
+## One run, step by step
 
-`experiments/neural_equilibria/train.yaml` is the closure of G inside the solver on the subsonic shock tube (the `learned_closure` stage). It writes out every value, with a note on where each block comes from. It is a Hydra config of its own, so a single run needs no pipeline:
+`experiments/neural_equilibria/` shows the closure of G on the subsonic shock tube in four files: `simulate.yaml` (the `data` stage), `pretrain.yaml` (`pretrain`), `train.yaml` (`learned_closure`) and `eval.yaml` (`learned_closure_eval`). Each writes out the blocks of its step, names its presets and inherits the rest from `configs/base.yaml`. Each is a Hydra config of its own, so a single run needs no pipeline:
 
 ```bash
 python -m neurde.apps.train --config-dir experiments/neural_equilibria --config-name train \
     launch.device=cpu weights.G=<run directory of the pretrain stage>
 ```
 
-The pipeline gives this run the closure of its `pretrain` stage and the dataset of `data`. The file does not carry them, and it names them at the top. `python scripts/flat_run.py` generates the file from the pipeline. A test fails when the file is stale or composes to a run other than the pipeline's.
+The pipeline gives a run the weights of the step before it, and each file names them at the top. `python scripts/experiment_examples.py` generates the files from the pipeline. A test fails when a file is stale or composes to a run other than the pipeline's.
 
 ## What it writes
 

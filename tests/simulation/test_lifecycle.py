@@ -16,7 +16,7 @@ import torch
 from neurde.checkpoints.simulation import load_simulation_checkpoint
 from tests.support.rollout_files import interrupted_rollout, simulation_checkpoint_of
 
-GRID = "case.discretization.spatial.grid=[8,8]"
+GRID = "discretization.spatial.grid=[8,8]"
 
 
 def _states(case: str, tmp_path: Path) -> dict[str, dict[str, object]]:

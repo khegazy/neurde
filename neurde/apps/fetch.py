@@ -6,7 +6,7 @@ Download the external files of a case into the cache ahead of the run.
 Use it on a node that has a network, with a cache that the job shares
 (``NEURDE_CACHE_DIR``), and then submit the job::
 
-    python -m neurde.apps.fetch case=acoustic/xia-marmousi
+    python -m neurde.apps.fetch sim=acoustic/xia-marmousi
 
 The app is separate from the simulate app because a job on a node with no network cannot
 download. The default task is ``simulate``.
@@ -30,9 +30,9 @@ def main(cfg: DictConfig) -> None:
         cfg: The composed Hydra config.
     """
     run_cfg = build_run_config(cfg)
-    if not run_cfg.case.assets:
-        print(f"{run_cfg.case.id} reads no external files.")
-    for name, spec in run_cfg.case.assets.items():
+    if not run_cfg.simulation.assets:
+        print(f"{run_cfg.simulation.id} reads no external files.")
+    for name, spec in run_cfg.simulation.assets.items():
         print(f"{name}: {fetch(spec)}")
 
 

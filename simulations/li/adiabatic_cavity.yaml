@@ -1,3 +1,4 @@
+# @package _global_
 # [@Li2026, Sec. 5.3] — Neumann cavity (adapted, closed box).
 #
 # WARNING: Dual-pop D2Q9 F+G port — not paper scalar CD.
@@ -8,12 +9,11 @@
 # pumping that an open Inlet causes in a closed compressible cavity.
 #
 # Run:
-#   python -m neurde.apps.simulate case=li/adiabatic_cavity
+#   python -m neurde.apps.simulate sim=li/adiabatic_cavity
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
 
 equilibrium_closure:
   G: levermore

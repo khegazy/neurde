@@ -224,7 +224,7 @@ def register_gradient_operator(
     a second registration of the same function with the same *dimensions*. It raises a
     ``ValueError`` when another function or other dimensions are registered under *name*.
     It returns the function unchanged. A case names the closure by *name* as the ``type``
-    of ``case.subgrid.eddy``, for the lattice step and the finite-volume step.
+    of ``subgrid.eddy``, for the lattice step and the finite-volume step.
 
     Args:
         name: The registry key, the ``type`` of the eddy closure.

@@ -74,12 +74,12 @@ def test_the_case_takes_its_geometry_and_first_frame_from_the_trajectory(
     run_cfg = compose_case(
         "porosity/packed_channel",
         [
-            f"case.discretization.spatial.grid=[{NX},{NY}]",
-            "case.discretization.temporal.grid=1",
-            "case.initial_conditions.step=10",
-            "case.physics.parameters.reynolds=2",
-            "case.physics.parameters.mach=0.007",
-            f"case.initial_conditions.path={trajectory}",
+            f"discretization.spatial.grid=[{NX},{NY}]",
+            "discretization.temporal.grid=1",
+            "initial_conditions.step=10",
+            "physics.parameters.reynolds=2",
+            "physics.parameters.mach=0.007",
+            f"initial_conditions.path={trajectory}",
         ],
     )
     solver, discretization = build_solver(run_cfg)
@@ -110,14 +110,14 @@ def flow(trajectory: Path, mach: str, dtype: str, *, shifted: bool) -> torch.Ten
     run_cfg = compose_case(
         "porosity/packed_channel",
         [
-            f"case.discretization.spatial.grid=[{NX},{NY}]",
-            "case.discretization.temporal.grid=1000",
-            "case.initial_conditions.step=10",
-            "case.physics.parameters.reynolds=2",
-            f"case.physics.parameters.mach={mach}",
-            f"case.initial_conditions.path={trajectory}",
+            f"discretization.spatial.grid=[{NX},{NY}]",
+            "discretization.temporal.grid=1000",
+            "initial_conditions.step=10",
+            "physics.parameters.reynolds=2",
+            f"physics.parameters.mach={mach}",
+            f"initial_conditions.path={trajectory}",
             f"precision.dtype={dtype}",
-            *(["+case.solver.shifted_populations=true"] if shifted else []),
+            *(["+solver.shifted_populations=true"] if shifted else []),
         ],
     )
     solver, discretization = build_solver(run_cfg)

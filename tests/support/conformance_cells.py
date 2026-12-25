@@ -22,7 +22,7 @@ ROLLOUT_STEPS = 3
 BOUNDARY_STEPS = 60
 """A pulse 16 cells from a face reaches it in about 30 steps."""
 
-GRID = "++case.discretization.spatial.grid=[40,40]"
+GRID = "++discretization.spatial.grid=[40,40]"
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,7 +92,7 @@ class Cell:
 
 
 def _set(path: str, value: object) -> str:
-    return f"++case.{path}={flow_literal(value)}"
+    return f"++{path}={flow_literal(value)}"
 
 
 def _faces(low: dict[str, object], high: dict[str, object]) -> Overrides:
@@ -162,9 +162,11 @@ def _closure_cells(physics: str) -> Iterator[Cell]:
     shallow = physics == "shallow_water"
     for label in PHYSICS[physics].labels:
         for name in CLOSURES:
-            swap = f"++case.equilibrium_closure.{label}={name}"
+            swap = f"++equilibrium_closure.{label}={name}"
             if shallow and label == "F" and name == "polynomial":
-                swe = f"++case.equilibrium_closure.{label}={{type: {name}, physics_type: swe}}"
+                swe = (
+                    f"++equilibrium_closure.{label}={{type: {name}, physics_type: swe}}"
+                )
                 yield _cell(physics, "equilibrium", f"{label}={name} [swe]", (swe,))
             yield _cell(physics, "equilibrium", f"{label}={name}", (swap,))
 
@@ -336,12 +338,10 @@ def _ibm_cells(physics: str) -> Iterator[Cell]:
 def _forcing_cells(physics: str) -> Iterator[Cell]:
     """Each forcing law against the case unforced (the acoustic case authors a
     source)."""
-    unforced: Overrides = (
-        ("~case.physics.forcing_term",) if physics == "acoustic" else ()
-    )
+    unforced: Overrides = ("~physics.forcing_term",) if physics == "acoustic" else ()
     # The weakly compressible Guo force reads the polynomial equilibrium.
     polynomial: Overrides = (
-        ("++case.equilibrium_closure.F=polynomial",)
+        ("++equilibrium_closure.F=polynomial",)
         if physics == "weakly_compressible"
         else ()
     )
@@ -384,16 +384,16 @@ def cells(physics: str) -> Iterator[Cell]:
     yield from _closure_cells(physics)
     for name in COLLISIONS:
         # The swap replaces the case's whole block, its method included.
-        yield _cell(physics, "collision", name, (f"collision@case.collision={name}",))
+        yield _cell(physics, "collision", name, (f"collision={name}",))
     for name in SHOCK:
         yield _cell(
             physics,
             "shock",
             name,
-            (f"+subgrid/shock@case.subgrid.shock={name}",),
+            (f"+subgrid/shock@subgrid.shock={name}",),
         )
     for name in EDDY:
-        yield _cell(physics, "eddy", name, (f"+subgrid/eddy@case.subgrid.eddy={name}",))
+        yield _cell(physics, "eddy", name, (f"+subgrid/eddy@subgrid.eddy={name}",))
     yield from _boundary_cells(physics)
     yield from _wall_cells(physics)
     yield from _ibm_cells(physics)

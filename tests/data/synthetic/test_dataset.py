@@ -53,18 +53,18 @@ SHALLOW_WATER = compose_synthetic(
 ACOUSTIC_MESO = compose_synthetic(
     "testing/minimal",
     "mhd_meso",
-    "++case.equilibrium_closure.F=polynomial",
+    "++equilibrium_closure.F=polynomial",
 )
 MHD_MESO = compose_synthetic("testing/minimal_mhd", "mhd_meso")
 MHD_WITH_OUTPUTS = compose_synthetic(
-    "testing/minimal_mhd", "mhd_meso", "case.physics.output_variables=[mhd_b_gradients]"
+    "testing/minimal_mhd", "mhd_meso", "physics.output_variables=[mhd_b_gradients]"
 )
 WEAKLY_COMPRESSIBLE = compose_synthetic(
     "testing/minimal_weakly",
     "mhd_meso",
-    "++case.equilibrium_closure.F=polynomial",
+    "++equilibrium_closure.F=polynomial",
     "+equilibrium_closure/learned@model.equilibrium_closure.F=mlp_exponential",
-    "case.physics.output_variables=[vorticity]",
+    "physics.output_variables=[vorticity]",
 )
 RANDOM_GAMMA = compose_synthetic(
     "testing/minimal_compressible",
@@ -78,7 +78,7 @@ def test_get_data_builds_the_train_stream_and_the_valid_panel() -> None:
     """The composed run's own dataset block drives `get_data` to a stream of batches and
     a fixed validation panel."""
     data = get_data(
-        case_id=MHD.case.id,
+        case_id=MHD.simulation.id,
         model_type="learned_closure",
         data_root=str(MHD.paths.data_root),
         is_train=True,
@@ -105,7 +105,7 @@ def test_get_data_builds_the_train_stream_and_the_valid_panel() -> None:
 def _get_data(run_cfg: NeurdeRunConfig, **kwargs: Any) -> TrainingData:
     """`get_data` of a composed synthetic *run_cfg* on one process, with *kwargs* on top."""
     return get_data(
-        case_id=run_cfg.case.id,
+        case_id=run_cfg.simulation.id,
         model_type="learned_closure",
         data_root=str(run_cfg.paths.data_root),
         is_train=True,
@@ -299,7 +299,7 @@ def _energy_targets(
     run_cfg = compose_synthetic(
         "testing/minimal_compressible",
         sampling,
-        f"++case.equilibrium_closure.G={closure}",
+        f"++equilibrium_closure.G={closure}",
         "task.train.dataset.target_dists=[Geq]",
         *overrides,
         population="G",
@@ -330,7 +330,7 @@ def test_a_randomized_ratio_of_specific_heats_sets_the_energy_target(
     physics_low = _energy_targets(
         "compressible_macroscopic",
         closure,
-        "case.physics.parameters.specific_heat_ratio=1.2",
+        "physics.parameters.specific_heat_ratio=1.2",
     )
 
     assert (sampled_low - sampled_high).abs().max() > 1e-3
@@ -389,7 +389,7 @@ def test_a_randomized_ratio_of_specific_heats_sets_the_mhd_energy_target() -> No
     of ``gamma = 1.2``, and it differs from the one of ``gamma = 1.4``."""
     sampled_low = _mhd_energy_targets(*_constant_ratio(1.2))
     sampled_high = _mhd_energy_targets(*_constant_ratio(1.4))
-    physics_low = _mhd_energy_targets("case.physics.parameters.specific_heat_ratio=1.2")
+    physics_low = _mhd_energy_targets("physics.parameters.specific_heat_ratio=1.2")
 
     assert (sampled_low - sampled_high).abs().max() > 1e-3
     torch.testing.assert_close(sampled_low, physics_low)

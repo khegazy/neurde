@@ -26,10 +26,10 @@ The tracked example case `testing/minimal_weakly_optimal` has the setup for this
 
 ```bash
 # 1. Derive the grid (seconds, CPU, no GPU or allocation needed)
-python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal
+python -m neurde.apps.optimize_grid sim=testing/minimal_weakly_optimal
 
 # 2. Run as usual; compose reads the derived grid
-python -m neurde.apps.simulate case=testing/minimal_weakly_optimal
+python -m neurde.apps.simulate sim=testing/minimal_weakly_optimal
 ```
 
 Step 1 writes
@@ -74,7 +74,7 @@ physics:
 Rules the config enforces:
 
 - There is no spatial grid to write. The config refuses a case that states one, and it refuses
-  a `case.discretization.spatial.grid` override. The derived grid would replace it.
+  a `discretization.spatial.grid` override. The derived grid would replace it.
 - The config refuses `temporal.type: adaptive` together with `optimal`. The derivation
   produces a fixed dt, and adaptive stepping chooses a dt for each step.
 - Per-axis `type: optimal` no longer exists. The block is the only spelling.
@@ -184,7 +184,7 @@ because the tracks are in the fingerprint.
 ## 2. Run the optimization
 
 ```bash
-python -m neurde.apps.optimize_grid case=<group>/<case_id>
+python -m neurde.apps.optimize_grid sim=<group>/<case_id>
 ```
 
 It is an ordinary Hydra app. You can override any case value on the
@@ -193,16 +193,16 @@ of what the app derives:
 
 ```bash
 # Try another tau target and Reynolds number
-python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal \
-    ++case.discretization.optimal.tau_target=0.7 \
-    ++case.physics.parameters.reynolds=300
+python -m neurde.apps.optimize_grid sim=testing/minimal_weakly_optimal \
+    ++discretization.optimal.tau_target=0.7 \
+    ++physics.parameters.reynolds=300
 
 # Write somewhere other than simulations/ (scratch, sweeps, tests)
-python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal \
+python -m neurde.apps.optimize_grid sim=testing/minimal_weakly_optimal \
     paths.preprocessing_dir=$SCRATCH/preprocessing
 
 # Only write the copy in the run directory; leave the case's file alone
-python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal \
+python -m neurde.apps.optimize_grid sim=testing/minimal_weakly_optimal \
     task.write_preprocessing=false
 ```
 
@@ -278,7 +278,7 @@ copy as `<run_dir>/optimal_grid.yaml`:
 
 ```yaml
 schema_version: 1
-case_path: testing/minimal_weakly_optimal
+simulation_name: testing/minimal_weakly_optimal
 physics: weakly_compressible_isothermal_fluids
 lattice: D2Q9
 dim: 2
@@ -286,10 +286,10 @@ source:
   fingerprint: 60bbe30d2341b0d2  # hash of the physics below; what compose checks
   generated_at: '2026-09-28T13:54:28+00:00'
   git_sha: a4a9d1d6…
-discretization:               # merged into case.discretization
+discretization:               # merged into discretization
   spatial: {type: provided, grid: [179, 179], resolution: 0.005586…, unit: m}
   temporal: {type: provided, resolution: 0.0003225…, unit: s}
-units:                        # merged into case.units
+units:                        # merged into units
   characteristic_scales: {density: 1.0, temperature: 300.0}
 lattice_block: {u_l: 0.0577…, nu_l: 0.1033…, tau1: 0.8100…, reference_temperature: 0.3333…}
 similarity: {reynolds: 100.0, mach: 0.1, knudsen: 0.001}
@@ -306,8 +306,8 @@ grid. The file is small. Commit it next to the case, so that a run is reproducib
 You need nothing extra. Run any app on the case.
 
 ```bash
-python -m neurde.apps.simulate case=my_group/my_case
-python -m neurde.apps.train    case=my_group/my_case model=<model> task=train_solver
+python -m neurde.apps.simulate sim=my_group/my_case
+python -m neurde.apps.train    'data=[my_group/my_case]' model=<model> task=train_solver
 ```
 
 At compose, the case gets:
@@ -321,8 +321,8 @@ At compose, the case gets:
 You can still override the duration for each run, for example for a short smoke run:
 
 ```bash
-python -m neurde.apps.simulate case=testing/minimal_weakly_optimal \
-    ++case.discretization.temporal.grid=5 launch.device=cpu
+python -m neurde.apps.simulate sim=testing/minimal_weakly_optimal \
+    ++discretization.temporal.grid=5 launch.device=cpu
 ```
 
 **Compose refuses a stale file.** The fingerprint covers
@@ -336,7 +336,7 @@ command line, and compose stops:
 ValueError: .../optimal_grid.yaml was derived for fingerprint 3f0c… but the
 composed physics hash to 91ab… (physics.parameters,
 discretization.optimal, the domain, lattice, units or dimension changed).
-Re-run: python -m neurde.apps.optimize_grid case=my_group/my_case
+Re-run: python -m neurde.apps.optimize_grid sim=my_group/my_case
 ```
 
 Re-run the app with the same overrides. The duration is not part of the

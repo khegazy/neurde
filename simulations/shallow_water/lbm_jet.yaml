@@ -1,13 +1,13 @@
+# @package _global_
 # A geostrophic jet: the exact steady state of a rotating plane, h = 1 + A sin(k y) and u = -(g / f) A k cos(k y), lattice Boltzmann: the same physics as `finite_volume_jet` on the shifted-equilibrium
 # D2Q9 [@Hosseini2025], so that the two solvers are compared on one case.
 #
-# Run: python -m neurde.apps.simulate case=shallow_water/lbm_jet
+# Run: python -m neurde.apps.simulate sim=shallow_water/lbm_jet
 
 defaults:
   - /physics: shallow_water
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: short
 
 equilibrium_closure:
   F:

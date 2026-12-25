@@ -45,9 +45,7 @@ def test_an_inlet_holds_the_pore_variables_of_the_state_it_states(
     cell of the face; a clear fluid's face holds the state itself.
     """
     porosity = ramp(*GRID)
-    medium = (
-        f"++case.porous_medium={{path: {porosity_file(tmp_path / 'p.h5', porosity)}}}"
-    )
+    medium = f"++porous_medium={{path: {porosity_file(tmp_path / 'p.h5', porosity)}}}"
     in_medium = lbm_solver(
         face_boundary_solver(
             "inlet", grid=GRID, side="low", case=CASE, overrides=(medium,)
@@ -102,12 +100,12 @@ def test_a_fluid_at_rest_stays_at_rest_between_any_two_faces_of_a_medium(
     run_cfg = compose_case(
         CASE,
         [
-            "~case.boundary_conditions",
-            f"++case.boundary_conditions={{x: {{low: {low}, high: {high}}}, "
+            "~boundary_conditions",
+            f"++boundary_conditions={{x: {{low: {low}, high: {high}}}, "
             "Periodic: {axes: [y]}}",
-            f"case.discretization.spatial.grid=[{n},{ny}]",
-            f"case.discretization.temporal.grid={steps}",
-            f"++case.porous_medium={{path: {porosity_file(tmp_path / 'p.h5', porosity)}}}",
+            f"discretization.spatial.grid=[{n},{ny}]",
+            f"discretization.temporal.grid={steps}",
+            f"++porous_medium={{path: {porosity_file(tmp_path / 'p.h5', porosity)}}}",
         ],
     )
     solver = lbm_solver(build_solver(run_cfg)[0])
@@ -139,11 +137,11 @@ def test_a_face_that_states_a_far_field_of_a_clear_fluid_is_refused_in_a_medium(
     run_cfg = compose_case(
         CASE,
         [
-            "~case.boundary_conditions",
-            "++case.boundary_conditions={x: {high: {type: characteristic_outflow}}, "
+            "~boundary_conditions",
+            "++boundary_conditions={x: {high: {type: characteristic_outflow}}, "
             "Periodic: {axes: [y]}}",
-            f"++case.porous_medium={{path: {porosity_file(tmp_path / 'p.h5', porosity)}}}",
-            "case.discretization.spatial.grid=[24,8]",
+            f"++porous_medium={{path: {porosity_file(tmp_path / 'p.h5', porosity)}}}",
+            "discretization.spatial.grid=[24,8]",
         ],
     )
 

@@ -72,9 +72,9 @@ Moving or removing a listed name is a breaking change. Bump the minor version.
 
 Guide: [Case and run configuration in Python](config.qmd).
 
-A project reads a case with `CaseConfig` and `NeurdeRunConfig`. The blocks of a case that belong to one concept are in the facade of that concept.
+A project reads a case with `SimulationConfig` and `NeurdeRunConfig`. The blocks of a case that belong to one concept are in the facade of that concept.
 
-`AssetSpec`, `CaseConfig`, `CharacteristicScalesConfig`, `DiscretizationConfig`, `FigureOutputConfig`, `FrontEndConfig`, `FundamentalUnitsConfig`, `GeometricAugmentationConfig`, `NeurdeRunConfig`, `LatticeConfig`, `OptimalDerivationConfig`, `PatchConfig`, `PlotCorrelationMatrixConfig`, `PlotForecastConfig`, `PlotSimulateCellMapsConfig`, `PlotSimulateConfig`, `PlotTrainingConfig`, `PlotVideoConfig`, `PlotsConfig`, `PrecisionConfig`, `Project`, `SolverRunConfig`, `SpatialDiscretizationConfig`, `TemporalDiscretizationConfig`, `TrackKind`, `UnitsConfig`, `register_track`
+`AssetSpec`, `SimulationConfig`, `CharacteristicScalesConfig`, `DiscretizationConfig`, `FigureOutputConfig`, `FrontEndConfig`, `FundamentalUnitsConfig`, `GeometricAugmentationConfig`, `NeurdeRunConfig`, `LatticeConfig`, `OptimalDerivationConfig`, `PatchConfig`, `PlotCorrelationMatrixConfig`, `PlotForecastConfig`, `PlotSimulateCellMapsConfig`, `PlotSimulateConfig`, `PlotTrainingConfig`, `PlotVideoConfig`, `PlotsConfig`, `PrecisionConfig`, `Project`, `SolverRunConfig`, `SpatialDiscretizationConfig`, `TemporalDiscretizationConfig`, `TrackKind`, `UnitsConfig`, `register_track`
 
 ## Physics
 

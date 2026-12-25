@@ -1,16 +1,16 @@
+# @package _global_
 # A tiny stateful-forcing case: a random-modes (Ornstein-Uhlenbeck) acceleration.
 #
 # The forcing law carries a state across steps (its mode coefficients and generator),
 # so a checkpoint has something to save and a resume something to restore. Used by the
 # checkpoint tests; the rollout is 4x4-friendly and deterministic (seed 0).
 #
-# Run: python -m neurde.apps.simulate case=testing/minimal_random_modes
+# Run: python -m neurde.apps.simulate sim=testing/minimal_random_modes
 
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: short
 
 equilibrium_closure:
   F: polynomial

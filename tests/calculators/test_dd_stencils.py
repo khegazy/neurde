@@ -26,7 +26,7 @@ from tests.support.fields import linear_ramp_field
 from tests.support.solvers import fresh_solver_for, solver_for
 
 NX, NY = 8, 6
-GRID = f"case.discretization.spatial.grid=[{NX},{NY}]"
+GRID = f"discretization.spatial.grid=[{NX},{NY}]"
 HALO_ON_X = (1, 0)
 
 

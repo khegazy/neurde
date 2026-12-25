@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-The shock viscosity of the lattice step (``case.subgrid.shock``): the time a
+The shock viscosity of the lattice step (``subgrid.shock``): the time a
 flow sensor adds to the collision's relaxation time, ``tau + mu* / p``.
 
 A sensor is zero where the flow is smooth, fires at the discontinuity or the compression
@@ -150,10 +150,10 @@ def test_the_solver_tells_a_sensor_which_axes_of_the_box_wrap(
 ) -> None:
     solver = fresh_solver_for(
         COMPRESSIBLE,
-        "case.discretization.spatial.grid=[16,16]",
-        "+subgrid/shock@case.subgrid.shock=pressure_sensor",
-        "~case.boundary_conditions",
-        f"+case.boundary_conditions={boundary}",
+        "discretization.spatial.grid=[16,16]",
+        "+subgrid/shock@subgrid.shock=pressure_sensor",
+        "~boundary_conditions",
+        f"+boundary_conditions={boundary}",
     )
 
     shock = lbm_solver(solver).subgrid.shock
@@ -166,17 +166,17 @@ def test_a_sensor_acts_through_the_time_scale_so_bgk_and_a_scale_of_two_relax_al
 ):
     """The entropic collision at ``alpha = 2`` is BGK: a sensor that adds to the time
     scale reaches both, and the collision has nothing to do with it."""
-    sensor_block = "+case.subgrid.shock={type: pressure_sensor, coefficient: 20.0}"
-    grid = "case.discretization.spatial.grid=[16,16]"
-    steps = "++case.discretization.temporal.grid=20"
-    pulse = "++case.initial_conditions.density_pulse.amplitude=0.3"
+    sensor_block = "+subgrid.shock={type: pressure_sensor, coefficient: 20.0}"
+    grid = "discretization.spatial.grid=[16,16]"
+    steps = "++discretization.temporal.grid=20"
+    pulse = "++initial_conditions.density_pulse.amplitude=0.3"
     runs = []
     for overrides in (
-        ("collision@case.collision=bgk/bgk",),
+        ("collision=bgk/bgk",),
         # The case's piecewise entropic collision, held at alpha = 2 in every cell: an
         # entropic block names a method, and one band of scale 2 that every cell is
         # below is the method that leaves alpha at 2.
-        ("++case.collision.tolerances=[1.0e30]", "++case.collision.scales=[2.0]"),
+        ("++collision.tolerances=[1.0e30]", "++collision.scales=[2.0]"),
     ):
         run_cfg = compose_case(
             COMPRESSIBLE, [grid, steps, pulse, sensor_block, *overrides]
@@ -203,16 +203,16 @@ def test_a_gas_relaxes_its_heat_flux_with_the_viscous_time_a_sensor_raised() -> 
     """Both populations of a gas relax at the one viscous time, so both take what the
     sensor adds, and the Prandtl share of the heat flux follows."""
     overrides = [
-        "++case.initial_conditions.density_pulse.amplitude=0.3",
-        "case.discretization.spatial.grid=[16,16]",
-        "++case.discretization.temporal.grid=20",
+        "++initial_conditions.density_pulse.amplitude=0.3",
+        "discretization.spatial.grid=[16,16]",
+        "++discretization.temporal.grid=20",
     ]
     times = {}
     for name, extra in (
         ("plain", ()),
         (
             "sensor",
-            ("+case.subgrid.shock={type: pressure_sensor, coefficient: 5.0}",),
+            ("+subgrid.shock={type: pressure_sensor, coefficient: 5.0}",),
         ),
     ):
         run_cfg = compose_case(COMPRESSIBLE, [*overrides, *extra])
@@ -239,15 +239,15 @@ def test_the_magnetic_field_of_a_gas_keeps_its_resistivity_when_a_sensor_fires()
     """The gas's populations take the added viscous time and the magnetic field, which
     relaxes by its resistivity, does not: a sensor raises a viscosity."""
     overrides = [
-        "case.discretization.spatial.grid=[16,16]",
-        "++case.discretization.temporal.grid=20",
+        "discretization.spatial.grid=[16,16]",
+        "++discretization.temporal.grid=20",
     ]
     observed = {}
     for name, extra in (
         ("plain", ()),
         (
             "sensor",
-            ("+case.subgrid.shock={type: pressure_sensor, coefficient: 2.0}",),
+            ("+subgrid.shock={type: pressure_sensor, coefficient: 2.0}",),
         ),
     ):
         run_cfg = compose_case("testing/minimal_compressible_mhd", [*overrides, *extra])

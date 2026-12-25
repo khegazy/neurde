@@ -19,13 +19,13 @@ CASE = "testing/minimal_compressible"
 GRID = 48
 """The cells along each axis of ``CASE``."""
 CYLINDER = (
-    "++case.obstacles=[{kind: Cylinder, enforcement: link_wall, control_id: body, "
+    "++obstacles=[{kind: Cylinder, enforcement: link_wall, control_id: body, "
     "center: {cell: [8, 8]}, radius: 3, wall: {type: solid_wall}}]"
 )
 SLIDE = (
-    "++case.runtime_control.tracks.x={type: linear, time: accepted_step, t0: 0, "
+    "++runtime_control.tracks.x={type: linear, time: accepted_step, t0: 0, "
     "t1: 4, y0: 8.5, y1: 12.5}",
-    "++case.runtime_control.bindings=[{track: x, target: obstacles.body.pose.center.x},"
+    "++runtime_control.bindings=[{track: x, target: obstacles.body.pose.center.x},"
     " {track: x, target: forcing.params.gain}]",
 )
 OBSERVABLES = ("++surrogate.observables=[density,velocity]", "++surrogate.dists=[]")
@@ -138,7 +138,7 @@ def test_a_transformer_has_no_channel_to_read_a_mask_in() -> None:
 
 def test_a_surrogate_refuses_the_mask_of_a_continuum_immersed_obstacle() -> None:
     ibm = (
-        "++case.obstacles=[{kind: Cylinder, enforcement: continuum_ibm, "
+        "++obstacles=[{kind: Cylinder, enforcement: continuum_ibm, "
         "control_id: body, center: [0.5, 0.5], radius: 0.1, ibm: {delta: peskin_4, "
         "interior: blanked, thermal: none, stiffness: 1.0, marker_spacing: 1.0}}]"
     )

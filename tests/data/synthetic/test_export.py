@@ -17,14 +17,14 @@ from tests.support.datasets import rollout_dataset, synthetic_dataset
 MESO = compose_synthetic(
     "testing/minimal",
     "mhd_meso",
-    "++case.equilibrium_closure.F=polynomial",
+    "++equilibrium_closure.F=polynomial",
 )
 
 
 PANEL_RUN = compose_synthetic(
     "testing/minimal",
     "mhd_meso",
-    "++case.equilibrium_closure.F=polynomial",
+    "++equilibrium_closure.F=polynomial",
     "task.train.dataset.valid_num_samples=7",
     "task.train.dataset.batch_size=3",
 )
@@ -103,7 +103,7 @@ def test_the_panel_follows_the_run_s_rollout_backend(tmp_path: Path) -> None:
     run_cfg = compose_synthetic(
         "testing/minimal",
         "mhd_meso",
-        "++case.equilibrium_closure.F=polynomial",
+        "++equilibrium_closure.F=polynomial",
         "task.train.dataset.valid_num_samples=4",
         "task.train.dataset.batch_size=2",
         "io.backend=adios2",

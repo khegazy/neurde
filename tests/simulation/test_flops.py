@@ -14,7 +14,7 @@ from neurde.simulation.statistics import SimulationStatistics
 from tests.support.solvers import fresh_solver_for
 from tests.support.strategies import flop_amounts, step_counts
 
-CASE = ("testing/minimal", "case.discretization.spatial.grid=[4,4]")
+CASE = ("testing/minimal", "discretization.spatial.grid=[4,4]")
 ENTRIES = flop_amounts()
 
 

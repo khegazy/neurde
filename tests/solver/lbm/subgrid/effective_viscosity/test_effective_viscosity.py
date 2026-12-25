@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The effective-viscosity closures of a homogenized medium
 (neurde/solver/lbm/subgrid/effective_viscosity): the ratio of the medium's viscosity to
-the fluid's, per cell, from the porosity of ``case.porous_medium``, applied to the
+the fluid's, per cell, from the porosity of ``porous_medium``, applied to the
 relaxation time of the population the collision relaxes, before the eddies' closure and
 the boundary floor."""
 
@@ -39,18 +39,18 @@ from tests.support.solvers import (
 CASE = "testing/minimal_weakly"
 TAU_0 = 0.8
 DTYPE = torch.float64
-KBC = ("++case.equilibrium_closure.F=entropic",)
+KBC = ("++equilibrium_closure.F=entropic",)
 
 
 def closure_overrides(**block: object) -> list[str]:
     body = ",".join(f"{key}: {flow_literal(val)}" for key, val in block.items())
-    return [f"+case.subgrid.effective={{{body}}}"]
+    return [f"+subgrid.effective={{{body}}}"]
 
 
 def built(block: dict[str, object]) -> EffectiveViscosity[Any]:
     """The closure *block* states, as a solver on a 4 x 4 grid builds it."""
     run_cfg = compose_case(
-        CASE, ["case.discretization.spatial.grid=[4,4]", *closure_overrides(**block)]
+        CASE, ["discretization.spatial.grid=[4,4]", *closure_overrides(**block)]
     )
     closure = lbm_solver(build_solver(run_cfg)[0]).subgrid.effective
     assert closure is not None
@@ -102,10 +102,10 @@ def overrides(collision: str, *closure: str) -> list[str]:
     reference density 2 so that a closure that reads the density has something to scale
     by."""
     return [
-        "++case.physics.parameters.reference.density=2.0",
-        f"collision@case.collision={collision}",
-        "++case.discretization.spatial.grid=[16,16]",
-        "++case.discretization.temporal.grid=20",
+        "++physics.parameters.reference.density=2.0",
+        f"collision={collision}",
+        "++discretization.spatial.grid=[16,16]",
+        "++discretization.temporal.grid=20",
         *closure,
     ]
 
@@ -183,7 +183,7 @@ def test_the_medium_closes_the_viscosity_before_the_eddies_read_it() -> None:
         CASE,
         [
             *overrides("bgk/bgk", *BRUGGEMAN),
-            "+subgrid/eddy@case.subgrid.eddy=smagorinsky",
+            "+subgrid/eddy@subgrid.eddy=smagorinsky",
         ],
     )
     solver, discretization = build_solver(run_cfg)
@@ -221,13 +221,13 @@ def test_a_collision_that_reads_no_scale_refuses_a_method_that_would_set_one(
     collision: str,
 ) -> None:
     with pytest.raises(ValueError, match="newton"):
-        compose_case(CASE, overrides(collision, "++case.collision.method=newton"))
+        compose_case(CASE, overrides(collision, "++collision.method=newton"))
 
 
 def test_a_physics_with_more_populations_than_one_refuses_a_closure() -> None:
     run_cfg = compose_case(
         CASE_SOD_SUBSONIC,
-        ["collision@case.collision=bgk/bgk", "~case.collision.scales", *BRUGGEMAN],
+        ["collision=bgk/bgk", "~collision.scales", *BRUGGEMAN],
     )
 
     with pytest.raises(ValueError, match="relaxation time of the one population"):

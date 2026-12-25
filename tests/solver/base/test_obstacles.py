@@ -96,8 +96,8 @@ def test_poses_are_the_link_wall_obstacles_where_a_checkpoint_keeps_them() -> No
 
 
 LINK_WALL_CYLINDER = (
-    "case.discretization.spatial.grid=[16,16]",
-    "++case.obstacles=[{kind: Cylinder, enforcement: link_wall, "
+    "discretization.spatial.grid=[16,16]",
+    "++obstacles=[{kind: Cylinder, enforcement: link_wall, "
     "control_id: body, center: [0.5, 0.5], radius: 0.15, "
     "wall: {type: solid_wall, reconstruction: grad}}]",
 )

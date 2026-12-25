@@ -24,9 +24,7 @@ CASE = "testing/minimal_entropic"
 def scaled_si_collision(preset: str) -> BaseCollision[Any]:
     """The collision *preset* of the minimal entropic case in scaled SI units, as its
     solver builds it."""
-    solver = fresh_solver_for(
-        CASE, f"collision@case.collision={preset}", *UNIT_VARIANTS["SI_scaled"]
-    )
+    solver = fresh_solver_for(CASE, f"collision={preset}", *UNIT_VARIANTS["SI_scaled"])
     return narrow(kinetic_solver_of(solver).collision, BaseCollision)
 
 

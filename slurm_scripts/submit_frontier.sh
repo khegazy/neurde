@@ -7,7 +7,7 @@
 #
 # Example:
 #   bash slurm_scripts/submit_frontier.sh train --nodes 1 --time 02:00:00 \
-#       --partition batch --qos debug -- case=testing/minimal model=learned_closure_mlp_f task=train_solver
+#       --partition batch --qos debug -- 'data=[testing/minimal]' model=learned_closure_mlp_f task=train_solver
 #
 # Environment:
 #   SLURM_ACCOUNT      The Slurm account to charge, or pass --account. With neither, Slurm uses

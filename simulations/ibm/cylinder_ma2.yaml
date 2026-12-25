@@ -1,3 +1,4 @@
+# @package _global_
 # Case 3 of [@Lerogeron2025] — supersonic laminar cylinder (Ma∞=2, Re∞=300).
 #
 # [@Lerogeron2025, Sec. 3.3 and Table 3]:
@@ -6,15 +7,15 @@
 #   Wall: no-slip + adiabatic (hybrid_neumann); T-Passive is paper's cheap alt.
 #
 # Default is paper resolution (1600²). Cheap smoke (D/Δx=20):
-#   case.discretization.spatial.grid=[400,400]
-#   case.obstacles.0.center=[50,200] case.obstacles.0.radius=10
+#   discretization.spatial.grid=[400,400]
+#   obstacles.0.center=[50,200] obstacles.0.radius=10
 #
 # Optional FODIBM-R [@Mao2026]:
-#   ++case.obstacles.0.ibm.transfer=onesided_solid
-#   ++case.obstacles.0.ibm.target_reconstruction=true
+#   ++obstacles.0.ibm.transfer=onesided_solid
+#   ++obstacles.0.ibm.target_reconstruction=true
 #
 # Run:
-#   python -m neurde.apps.verify case=ibm/cylinder_ma2 task.protocol=spinup \
+#   python -m neurde.apps.verify sim=ibm/cylinder_ma2 task.protocol=spinup \
 #     launch.device=cuda
 #
 # What runs (Ma 2 / Re 300; Cd from the box momentum balance, Δshock/D from the
@@ -42,7 +43,6 @@ defaults:
   # Positivity clamp on F injects mass under high-Ma IBM (same as Couette).
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
 
 equilibrium_closure:
   G: levermore

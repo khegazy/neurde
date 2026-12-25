@@ -1,3 +1,4 @@
+# @package _global_
 # Three sources at fixed positions, each driven with a different smooth (C-infinity),
 # zero-mean periodic waveform: no jumps or kinks in the source term, so nothing aliases
 # into unresolved frequencies by Gibbs ringing.
@@ -20,7 +21,6 @@ defaults:
   - /physics: acoustic
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: default
 equilibrium_closure:
   F: entropic
 id: random_mix_smooth

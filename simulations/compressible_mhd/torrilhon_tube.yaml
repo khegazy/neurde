@@ -1,3 +1,4 @@
+# @package _global_
 # The example of [@Torrilhon2002], gamma = 5/3: a non-planar shock tube of ideal MHD. The field
 # across the tube is turned by 1.5 radians from the left state to the right state. The
 # solution has a fast fan, an Alfven wave and a slow fan to the left of the contact and a slow
@@ -11,12 +12,11 @@
 # at each interface.
 #
 # Run:
-#   python -m neurde.apps.simulate case=compressible_mhd/torrilhon_tube launch.device=cuda
+#   python -m neurde.apps.simulate sim=compressible_mhd/torrilhon_tube launch.device=cuda
 defaults:
   - /physics: compressible_mhd
   - /collision: mrt/regularized
   - /lattice: d2q9
-  - /forecast: short
 equilibrium_closure:
   F: flux_mass
   Gmom: flux_momentum

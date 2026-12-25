@@ -53,10 +53,10 @@ def plane_pulse_reflection(face: str, *, frequency: float, tmp_path: Path) -> fl
             "io.backend=hdf5",
             "++io.async_writer=false",
             f"paths.data_root={tmp_path}",
-            f"case.discretization.temporal.grid={int(t_reflected + 3 * peak)}",
-            f"case.discretization.spatial.grid=[{NX},{NY}]",
-            "~case.boundary_conditions",
-            f"+case.boundary_conditions={{{faces}}}",
+            f"discretization.temporal.grid={int(t_reflected + 3 * peak)}",
+            f"discretization.spatial.grid=[{NX},{NY}]",
+            "~boundary_conditions",
+            f"+boundary_conditions={{{faces}}}",
         ],
     )
     set_multipole_sources(

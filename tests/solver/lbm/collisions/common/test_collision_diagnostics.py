@@ -57,7 +57,7 @@ def run_and_capture(extra: list[str]) -> RecordingTracker:
         CASE,
         [
             "runtime_logging.every_n=10",
-            "++case.discretization.temporal.grid=30",
+            "++discretization.temporal.grid=30",
             *extra,
         ],
     )
@@ -95,7 +95,7 @@ def test_a_run_reports_how_hard_its_collision_worked() -> None:
 
 def test_a_realization_that_reports_nothing_adds_no_component() -> None:
     """The entropic one reports its Newton solve (``lbm.entropic``), not an ``eps``."""
-    tracker = run_and_capture(["collision@case.collision=entropic/numeric/newton"])
+    tracker = run_and_capture(["collision=entropic/numeric/newton"])
 
     assert not any("lbm.collision" in key for key in tracker.run_scalars)
     assert not any("lbm.collision" in key for m in tracker.metrics for key in m)

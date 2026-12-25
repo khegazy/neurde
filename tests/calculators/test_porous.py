@@ -23,7 +23,7 @@ def carrier(porosity: torch.Tensor) -> Fields:
 
 def test_the_gradient_of_a_ramp_is_its_slope_away_from_the_edge() -> None:
     solver = solver_for(
-        "testing/minimal_weakly", f"case.discretization.spatial.grid=[{NX},{NY}]"
+        "testing/minimal_weakly", f"discretization.spatial.grid=[{NX},{NY}]"
     )
     x = torch.arange(NX, dtype=torch.float64).view(1, 1, NX, 1).expand(1, 1, NX, NY)
     y = torch.arange(NY, dtype=torch.float64).view(1, 1, 1, NY).expand(1, 1, NX, NY)
@@ -49,7 +49,7 @@ def test_the_gradient_of_a_ramp_is_its_slope_away_from_the_edge() -> None:
 
 def test_a_uniform_porosity_has_no_gradient() -> None:
     solver = solver_for(
-        "testing/minimal_weakly", f"case.discretization.spatial.grid=[{NX},{NY}]"
+        "testing/minimal_weakly", f"discretization.spatial.grid=[{NX},{NY}]"
     )
 
     flat = PorosityGradient(PorosityGradientConfig()).evaluate(

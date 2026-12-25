@@ -425,7 +425,7 @@ and it moves at the speed 0.5. The Mach number of a uniform flow is $u / \sqrt{\
 import neurde
 from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -445,7 +445,7 @@ GAMMA = 1.4
 
 
 def calculated_run(variables):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="calculators_guide",
         group=None,
         units="lattice",
@@ -467,7 +467,7 @@ def calculated_run(variables):
             x=AxisFaces(low=NeumanFace(), high=NeumanFace())
         ),
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def moving_gas(x):

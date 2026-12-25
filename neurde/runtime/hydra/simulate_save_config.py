@@ -31,11 +31,11 @@ def simulate_save_config(run_cfg: NeurdeRunConfig) -> dict[str, Any]:
 
     Returns:
         The plain dict that the rollout writer saves as ``config.yaml``. Its keys are
-        ``case_path``, ``case``, ``precision`` and ``normalization``.
+        ``simulation_name``, ``simulation``, ``precision`` and ``normalization``.
     """
     return {
-        "case_path": run_cfg.case_path,
-        "case": to_plain_value(run_cfg.case),
+        "simulation_name": run_cfg.simulation_name,
+        "simulation": to_plain_value(run_cfg.simulation),
         "precision": {"dtype": run_cfg.precision.dtype},
         "normalization": to_plain_value(run_cfg.normalization),
     }

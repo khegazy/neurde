@@ -24,8 +24,8 @@ from tests.support.solvers import fresh_solver_for
 
 CASE = "testing/minimal_weakly"
 RESOLUTION = (
-    "++case.discretization.spatial.resolution=0.01",
-    "++case.discretization.temporal.resolution=0.002",
+    "++discretization.spatial.resolution=0.01",
+    "++discretization.temporal.resolution=0.002",
 )
 
 
@@ -95,10 +95,8 @@ def test_fluid_table_has_reference_conditions() -> None:
 def test_the_mass_scale_of_a_run_follows_the_named_fluid() -> None:
     """The mass scale is the density gauge times a cell's volume, so a water run's is
     997 times a unit-density run's."""
-    base = ("++case.units.system=SI", *RESOLUTION)
-    named = fresh_solver_for(
-        CASE, *base, "++case.units.characteristic_scales.density=water"
-    )
+    base = ("++units.system=SI", *RESOLUTION)
+    named = fresh_solver_for(CASE, *base, "++units.characteristic_scales.density=water")
     unit = fresh_solver_for(CASE, *base)
 
     ratio = (

@@ -30,7 +30,7 @@ class SubgridClosures(nn.Module):
     """
     What a case may add to the relaxation time beyond the physics' own.
 
-    The case states it in ``case.subgrid``. It can add three closures. They are an
+    The case states it in ``subgrid``. It can add three closures. They are an
     effective viscosity for a homogenized medium, an eddy closure for the scales the
     grid does not resolve, and a shock viscosity where a sensor sees a shock. Each is optional. A case with none
     leaves the time as the physics states it. The solver holds them together as

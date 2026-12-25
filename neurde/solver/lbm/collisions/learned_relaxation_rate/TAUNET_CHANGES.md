@@ -1,11 +1,11 @@
 # TauNet: what changed for a user of the `tau_net` effective viscosity
 
-TauNet used to be an effective viscosity, stated as `case.subgrid.effective: {type: tau_net, ...}`.
+TauNet used to be an effective viscosity, stated as `subgrid.effective: {type: tau_net, ...}`.
 It is now a collision. What that changes:
 
 - TauNet is now the method `tau_net` of the collision `learned_relaxation_rate`. It is
   selected in the model file's collision block (`model=tau_net`, which selects the preset
-  `collision/learned_relaxation_rate/tau_net`), and not in `case.subgrid.effective`.
+  `collision/learned_relaxation_rate/tau_net`), and not in `subgrid.effective`.
 - It predicts a rate that replaces BGK's `1/tau`, recorded as `learned_rate`. The
   carrier's `time_scale` is now the physical `tau`, and the effective `tau` is
   `1 / learned_rate`.

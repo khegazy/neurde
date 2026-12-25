@@ -52,12 +52,12 @@ def shock_box(cfl: float, *, limited: bool) -> tuple[int, dict[str, float]]:
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                f"++case.discretization.spatial.grid=[{NX},4]",
-                f"++case.discretization.spatial.length=[1.0,{4 / NX}]",
-                "++case.physics.parameters.relaxation_excess=0.02",
-                "++case.physics.parameters.cleaning_speed=0.0",
-                f"++case.solver.cfl={cfl}",
-                "++case.solver.transport.reconstruction=mp5",
+                f"++discretization.spatial.grid=[{NX},4]",
+                f"++discretization.spatial.length=[1.0,{4 / NX}]",
+                "++physics.parameters.relaxation_excess=0.02",
+                "++physics.parameters.cleaning_speed=0.0",
+                f"++solver.cfl={cfl}",
+                "++solver.transport.reconstruction=mp5",
             ),
             sine_wave(NX, 8.0),
             SL_CASE,
@@ -125,12 +125,12 @@ def sod_error(cfl: float, cells: int = 100, time: float = 0.15) -> float:
     run_cfg = compose_case(
         "sod/default",
         [
-            f"case.discretization.spatial.grid=[{cells}]",
-            "~case.solver.transport",
-            f"case.solver.cfl={cfl}",
-            "++case.solver.transport={type: semi_lagrangian, reconstruction: mp5}",
-            f"case.discretization.temporal.length={time}",
-            "case.discretization.temporal.grid=100000",
+            f"discretization.spatial.grid=[{cells}]",
+            "~solver.transport",
+            f"solver.cfl={cfl}",
+            "++solver.transport={type: semi_lagrangian, reconstruction: mp5}",
+            f"discretization.temporal.length={time}",
+            "discretization.temporal.grid=100000",
         ],
     )
     solver = finite_volume_solver(build_finite_volume(run_cfg))

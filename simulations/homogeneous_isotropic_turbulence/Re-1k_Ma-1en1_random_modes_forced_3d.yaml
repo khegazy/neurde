@@ -1,8 +1,8 @@
+# @package _global_
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: bgk/bgk
   - /lattice: d3q27
-  - /forecast: very_long
 equilibrium_closure:
   F: polynomial
 id: Re-1k_Ma-1en1_random_modes_forced_3d

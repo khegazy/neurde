@@ -140,13 +140,13 @@ def run_initialize(
     Raises:
         ValueError: If the case has no group.
     """
-    if not run_cfg.case.group:
+    if not run_cfg.simulation.group:
         raise ValueError(
-            f"case {run_cfg.case.id!r} has no group, so there is no "
+            f"case {run_cfg.simulation.id!r} has no group, so there is no "
             "simulations/<group>/initialize.py to paint its initial state"
         )
     initialize = load_initialize(
-        load_group_module(case_group(run_cfg.case_path), "initialize")
+        load_group_module(case_group(run_cfg.simulation_name), "initialize")
     )
     return initialize(solver, InitializeContext.from_run(run_cfg, discretization))
 
@@ -167,12 +167,12 @@ def case_initial_conditions(
     Raises:
         ValueError: If the case has no group.
     """
-    if not run_cfg.case.group:
+    if not run_cfg.simulation.group:
         raise ValueError(
-            f"case {run_cfg.case.id!r} has no group, so there is no "
+            f"case {run_cfg.simulation.id!r} has no group, so there is no "
             "simulations/<group>/initialize.py declaring its initial_conditions"
         )
-    module = load_group_module(case_group(run_cfg.case_path), "initialize")
+    module = load_group_module(case_group(run_cfg.simulation_name), "initialize")
     ctx = InitializeContext.from_run(run_cfg, discretization)
     return initializer_for(module, ctx.case_id).validate(
         ctx.authored_initial_conditions, case=ctx.case_id

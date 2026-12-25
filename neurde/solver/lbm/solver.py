@@ -164,7 +164,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         site: Where learned components keep their checkpoints. The default keeps none.
 
     Raises:
-        TypeError: If ``case.solver`` is not a :class:`LBMSolverConfig`.
+        TypeError: If ``solver`` is not a :class:`LBMSolverConfig`.
         ValueError: If the run states no equilibrium closure.
     """
 
@@ -185,7 +185,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
     name every population of the physics.
     """
     subgrid: SubgridClosures
-    """The optional closures of the relaxation time (``case.subgrid``)."""
+    """The optional closures of the relaxation time (``subgrid``)."""
     transport: StandardStream
     stencil: LatticeStencil
     """The lattice stencil of the grid, over the axes that the stream wraps."""
@@ -212,7 +212,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         logger: NeurdeProcessLog,
         site: CheckpointSite = NO_CHECKPOINTS,
     ) -> None:
-        case = run_cfg.case
+        case = run_cfg.simulation
         transport_config = case.solver
         if not isinstance(transport_config, LBMSolverConfig):
             raise TypeError(
@@ -223,7 +223,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         if closure_configs is None:
             raise ValueError(
                 f"case {case.id!r} states no equilibrium closure: LBMSolver needs one "
-                "for each population (case.equilibrium_closure)"
+                "for each population (equilibrium_closure)"
             )
         self.forcing_application = "guo"
         self.forcing_term = None
@@ -256,7 +256,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
             )
             if unformed:
                 raise ValueError(
-                    f"case.porous_medium: {unformed} state a far field in the variables of a "
+                    f"porous_medium: {unformed} state a far field in the variables of a "
                     "clear fluid, and the cells of a medium hold the mass per bulk volume and "
                     "the pore velocity. The conditions that hold in a medium are the wall, "
                     "the Neumann, the convective outflow, the inlet and the pressure outlet."
@@ -899,7 +899,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         """
         if collision_config is None:
             raise ValueError(
-                "LBMSolver requires a collision: set case.collision (config key "
+                "LBMSolver requires a collision: set collision (config key "
                 "`collision`), for example `collision: {type: BGK}`"
             )
         components = self.physics.populations.vector_components(
@@ -1670,7 +1670,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
                 ``discretization.temporal.resolution``.
         """
         fine = refined_run(run_cfg, patch, counted_in_cells=uses_lattice_units(run_cfg))
-        temporal = fine.case.discretization.temporal
+        temporal = fine.simulation.discretization.temporal
         if not isinstance(temporal.resolution, float):
             raise ValueError(
                 "a refined lattice Boltzmann run needs the coarse time step stated: "

@@ -198,7 +198,7 @@ $T_L$. Scale the end time so that the waves are the same.
 
 So a case states its pressure (a layer's gravity) on the scale of $\theta$.
 `sod/default` has $T_L = 0.15$, and the overrides
-`case.initial_conditions.left.pressure=1.0 case.initial_conditions.right.pressure=0.1 case.discretization.temporal.length=0.0775`
+`initial_conditions.left.pressure=1.0 initial_conditions.right.pressure=0.1 discretization.temporal.length=0.0775`
 give the same wave pattern at $T_L = 1$. Shallow water at $g = 2$ for a depth of one has $T = 1$. The dam break of
 `shallow_water/finite_volume_dam` is Stoker's solution, and the surface wave of `finite_volume_wave` has the celerity of the wave.
 Both hold at $g = 2$ and at the times that scale gives them.

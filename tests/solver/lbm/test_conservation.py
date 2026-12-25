@@ -215,7 +215,7 @@ def test_compressible_conserves_total_energy_where_the_temperature_varies() -> N
     n_x, n_y, steps = 24, 16, 40
     solver = fresh_solver_for(
         "testing/minimal_compressible",
-        f"case.discretization.spatial.grid=[{n_x},{n_y}]",
+        f"discretization.spatial.grid=[{n_x},{n_y}]",
     )
     phase = torch.linspace(0.0, 2.0 * math.pi, n_y + 1, dtype=torch.float64)[:-1]
     temperature = (0.2 + 0.02 * torch.sin(phase)).reshape(1, 1, 1, n_y)

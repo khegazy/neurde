@@ -12,9 +12,8 @@ with the rule's message, and compose refuses it end to end.
 from __future__ import annotations
 
 import pytest
-from neurde.config.plain import to_plain_dict
 from neurde.config.run_models import NeurdeRunConfig
-from neurde.runtime.hydra.compose import COMPOSE_ONLY_KEYS
+from neurde.runtime.hydra.compose import run_fields
 from neurde.runtime.run_checks import (
     check_case_has_an_initializer,
     check_run_against_registries,
@@ -22,7 +21,7 @@ from neurde.runtime.run_checks import (
 from tests.support.cases import compose_case, compose_case_cfg
 from tests.support.solvers import learned_entropic_overrides
 
-BGK = "collision@case.collision=bgk/bgk"
+BGK = "collision=bgk/bgk"
 
 UNADVECTED_CLOSURE = pytest.param(
     "testing/minimal",
@@ -34,7 +33,7 @@ UNADVECTED_CLOSURE = pytest.param(
 NO_CLOSURE = pytest.param(
     "testing/minimal",
     "simulate",
-    ["++case.equilibrium_closure=null"],
+    ["++equilibrium_closure=null"],
     r"states no equilibrium closure for the populations \['F'\] of 'acoustic'",
     id="a lattice run with no closure for a population",
 )
@@ -100,10 +99,9 @@ def _validated_without_the_checks(
     case: str, task: str, overrides: list[str]
 ) -> NeurdeRunConfig:
     """The run of a composed case that the model accepts, before the registry checks."""
-    plain = to_plain_dict(compose_case_cfg(case, overrides, task=task))
-    for key in COMPOSE_ONLY_KEYS:
-        plain.pop(key, None)
-    return NeurdeRunConfig.model_validate(plain)
+    return NeurdeRunConfig.model_validate(
+        run_fields(compose_case_cfg(case, overrides, task=task))
+    )
 
 
 @pytest.mark.parametrize(("case", "task", "overrides", "message"), REFUSED)
@@ -153,7 +151,7 @@ def test_a_simulate_case_needs_an_initializer_that_its_group_registers() -> None
     not list fails with the loader's message before the run builds a solver."""
     listed = _validated_without_the_checks("testing/minimal", "simulate", [])
     unlisted = _validated_without_the_checks(
-        "testing/minimal", "simulate", ["++case.id=unlisted"]
+        "testing/minimal", "simulate", ["++id=unlisted"]
     )
 
     assert check_case_has_an_initializer(listed) is None
@@ -165,7 +163,7 @@ def test_a_simulate_case_needs_an_initializer_that_its_group_registers() -> None
 
 def test_a_task_that_paints_no_initial_state_needs_no_initializer() -> None:
     unlisted = _validated_without_the_checks(
-        "testing/minimal", "train_solver", ["++case.id=unlisted"]
+        "testing/minimal", "train_solver", ["++id=unlisted"]
     )
 
     assert check_case_has_an_initializer(unlisted) is None

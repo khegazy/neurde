@@ -1,3 +1,4 @@
+# @package _global_
 # Ryu and Jones' test 2a [@Ryu1995], gamma = 5/3: a shock tube of ideal MHD. Its solution has
 # seven waves: a fast shock, a slow shock and an Alfven wave on each side of the contact. The
 # states are in the units where the field is divided by sqrt(4 pi), so the magnetic pressure is
@@ -12,12 +13,11 @@
 # of [@Torrilhon2002] at each interface.
 #
 # Run:
-#   python -m neurde.apps.simulate case=compressible_mhd/ryu_jones_2a launch.device=cuda
+#   python -m neurde.apps.simulate sim=compressible_mhd/ryu_jones_2a launch.device=cuda
 defaults:
   - /physics: compressible_mhd
   - /collision: mrt/regularized
   - /lattice: d2q9
-  - /forecast: short
 equilibrium_closure:
   F: flux_mass
   Gmom: flux_momentum

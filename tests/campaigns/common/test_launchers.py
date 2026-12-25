@@ -36,7 +36,7 @@ from tests.support.projects import make_project
 def test_a_local_trial_runs_the_train_app_in_this_interpreter() -> None:
     sweep = SweepConfig(
         name="unit_local",
-        case="testing/minimal",
+        sim="testing/minimal",
         task="train_solver",
         parameters={"optimizer.lr": {"values": [1.0e-4]}},
         launch="local",
@@ -47,7 +47,7 @@ def test_a_local_trial_runs_the_train_app_in_this_interpreter() -> None:
     )
 
     assert handle.command[1:3] == ["-m", "neurde.apps.train"]
-    assert "case=testing/minimal" in handle.command
+    assert "data=[testing/minimal]" in handle.command
     assert "task=train_solver" in handle.command
     assert "launch=local" in handle.command
     assert "paths.run_dir=outputs/sweeps/unit_local/trial-0" in handle.command
@@ -56,7 +56,7 @@ def test_a_local_trial_runs_the_train_app_in_this_interpreter() -> None:
 def test_a_frontier_trial_goes_through_the_machine_submit_script() -> None:
     sweep = SweepConfig(
         name="unit_frontier",
-        case="testing/minimal",
+        sim="testing/minimal",
         task="train_solver",
         parameters={"optimizer.lr": {"values": [1.0e-4]}},
         launch="frontier_debug",
@@ -70,7 +70,7 @@ def test_a_frontier_trial_goes_through_the_machine_submit_script() -> None:
     assert "--qos" in handle.command
     assert "debug" in handle.command
     assert "--" in handle.command
-    assert "case=testing/minimal" in handle.command
+    assert "data=[testing/minimal]" in handle.command
     assert "task=train_solver" in handle.command
     assert "launch=frontier_debug" in handle.command
     assert "paths.run_dir=outputs/sweeps/unit_frontier/trial-0" in handle.command
@@ -84,7 +84,7 @@ def test_a_trial_that_leaves_a_result_is_read_back_by_the_runner(
     )
     sweep = SweepConfig(
         name="unit_result",
-        case="testing/minimal",
+        sim="testing/minimal",
         task="train_solver",
         parameters={"optimizer.lr": {"values": [1.0e-4]}},
         launch="local",
@@ -103,7 +103,7 @@ def _sweep(task: str, *, launch: str = "local", **fields: object) -> SweepConfig
     return SweepConfig.model_validate(
         {
             "name": "unit",
-            "case": "testing/minimal",
+            "sim": "testing/minimal",
             "task": task,
             "launch": launch,
             "parameters": {"optimizer.lr": {"values": [1.0e-4]}},

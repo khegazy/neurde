@@ -74,7 +74,7 @@ def test_a_resume_run_of_another_width_is_refused_naming_the_layers(
         tmp_path / "w32",
         family.hydra_overrides_for_point(
             stored,
-            case="taylor_green_vortex/Re-50k_Ma-1en1",
+            sim="taylor_green_vortex/Re-50k_Ma-1en1",
             model="entropic_deq_mlp",
             task="train_collision",
             population="",

@@ -33,14 +33,14 @@ definitions:
   # The problems: the case, and the steps its stages share (a dataset's identity names the case
   # and its numerics, so every stage that finds the data by key states the same).
   sod_subsonic: &sod_subsonic
-    case: sod/subsonic
-    case.discretization.temporal.grid: 5000
+    sim: sod/subsonic
+    discretization.temporal.grid: 5000
   sod_transonic: &sod_transonic
-    case: sod/transonic
-    case.discretization.temporal.grid: 5000
+    sim: sod/transonic
+    discretization.temporal.grid: 5000
   cylinder: &cylinder
-    case: flow_around_objects/cylinder
-    case.discretization.temporal.grid: 1000
+    sim: flow_around_objects/cylinder
+    discretization.temporal.grid: 1000
 
   # What trains on a problem: the train / validation / test split of its steps (500 / 200 / the
   # rest of the shock tube's 5000, 500 / 200 / 300 of the cylinder's 1000), and the widths of
@@ -54,15 +54,9 @@ definitions:
   width_64: &width_64
     model.equilibrium_closure.G.method.coeff_layers: [-1, 64, 64, 64, 64]
     model.equilibrium_closure.G.method.basis_layers: [2, 64, 64, 64, 64]
-  train_sod_subsonic: &train_sod_subsonic { <<: [*sod_subsonic, *split_sod, *width_32] }
-  train_sod_transonic: &train_sod_transonic { <<: [*sod_transonic, *split_sod, *width_64] }
-  train_cylinder: &train_cylinder { <<: [*cylinder, *split_cylinder, *width_32] }
-
-  # What an evaluation states of a problem: its case and, for a model of this closure, the
-  # widths of its networks (an evaluation has no train split).
-  eval_sod_subsonic: &eval_sod_subsonic { <<: [*sod_subsonic, *width_32] }
-  eval_sod_transonic: &eval_sod_transonic { <<: [*sod_transonic, *width_64] }
-  eval_cylinder: &eval_cylinder { <<: [*cylinder, *width_32] }
+  train_sod_subsonic: &train_sod_subsonic { <<: [*split_sod, *width_32], sim: sod/subsonic }
+  train_sod_transonic: &train_sod_transonic { <<: [*split_sod, *width_64], sim: sod/transonic }
+  train_cylinder: &train_cylinder { <<: [*split_cylinder, *width_32], sim: flow_around_objects/cylinder }
 
   # The forecasts: from the end of the training window (step 500) to the paper's last step
   # (t = 999), and, re-initialised from the reference at the later steps of [@LaraBenitez2025, Sec. 2.4.1], 100
@@ -161,7 +155,7 @@ stages:
           - { <<: [*train_cylinder, *static_default] }
     after:
       - stage: data
-        match: [case]
+        match: [sim]
 
   # The second stage: the closure inside the solver, trained through rollouts from the weights of
   # the first. The shock tubes take the authors' curricula (`curriculum_sod_*`: a growing
@@ -182,7 +176,7 @@ stages:
           - { <<: [*train_sod_transonic, *curriculum_sod_transonic, *tvd_on] }
     after:
       - stage: pretrain
-        match: [case]
+        match: [sim]
         link: weights.G
 
   - name: learned_closure_cylinder
@@ -199,31 +193,30 @@ stages:
           - { <<: [*train_cylinder, *rollout_default, *tvd_off] }
     after:
       - stage: pretrain
-        match: [case]
+        match: [sim]
         link: weights.G
 
-  # Forecasts of each trained solver, against the reference of the same steps.
+  # Forecasts of each trained solver, against the reference of the same steps. An eval reads
+  # its model from the run that wrote its weights.
   - name: learned_closure_eval
     task: eval
-    fixed_overrides: [*learned_closure_model, *learned_closure_gelu]
     axes:
       - points:
-          - { <<: *eval_sod_subsonic, task.eval.forecast.times: *times_sod }
-          - { <<: *eval_sod_transonic, task.eval.forecast.times: *times_sod }
+          - { <<: *sod_subsonic, task.eval.forecast.times: *times_sod }
+          - { <<: *sod_transonic, task.eval.forecast.times: *times_sod }
     after:
       - stage: learned_closure
-        match: [case]
+        match: [sim]
         link: weights.solver
 
   - name: learned_closure_cylinder_eval
     task: eval
-    fixed_overrides: [*learned_closure_model, *learned_closure_gelu]
     axes:
       - points:
-          - { <<: *eval_cylinder, task.eval.forecast.times: *times_cylinder }
+          - { <<: *cylinder, task.eval.forecast.times: *times_cylinder }
     after:
       - stage: learned_closure_cylinder
-        match: [case]
+        match: [sim]
         link: weights.solver
 
   # --- The polynomial baseline --------------------------------------------------------------
@@ -235,7 +228,7 @@ stages:
   - name: numerical
     task: eval
     fixed_overrides:
-      - ++case.equilibrium_closure.G=extended
+      - ++equilibrium_closure.G=extended
     axes:
       - points:
           - { <<: *sod_subsonic, task.eval.forecast.times: *times_sod }
@@ -243,7 +236,7 @@ stages:
           - { <<: *cylinder, task.eval.forecast.times: *times_cylinder }
     after:
       - stage: data
-        match: [case]
+        match: [sim]
         link_dataset: paths.dataset_path
 
   # --- The MLPsym+cons collision [@Corbetta2023] -----------------------------------------
@@ -263,12 +256,12 @@ stages:
       - task.train.loop.curriculum.N_epochs=[500]
     axes:
       - points:
-          - { <<: [*sod_subsonic, *split_sod, *static_default] }
-          - { <<: [*sod_transonic, *split_sod, *static_default] }
-          - { <<: [*cylinder, *split_cylinder, *static_default] }
+          - { <<: [*split_sod, *static_default], sim: sod/subsonic }
+          - { <<: [*split_sod, *static_default], sim: sod/transonic }
+          - { <<: [*split_cylinder, *static_default], sim: flow_around_objects/cylinder }
     after:
       - stage: data
-        match: [case]
+        match: [sim]
         link_dataset: paths.dataset_path
 
   - name: corbetta
@@ -281,21 +274,19 @@ stages:
       - task.train.loop.curriculum.N_epochs=[100]
     axes:
       - points:
-          - { <<: [*sod_subsonic, *split_sod, *rollout_default, *tvd_off] }
-          - { <<: [*sod_transonic, *split_sod, *rollout_default, *tvd_on] }
-          - { <<: [*cylinder, *split_cylinder, *rollout_default, *tvd_off] }
+          - { <<: [*split_sod, *rollout_default, *tvd_off], sim: sod/subsonic }
+          - { <<: [*split_sod, *rollout_default, *tvd_on], sim: sod/transonic }
+          - { <<: [*split_cylinder, *rollout_default, *tvd_off], sim: flow_around_objects/cylinder }
     after:
       - stage: corbetta_static
-        match: [case]
+        match: [sim]
         link: weights.solver
       - stage: data
-        match: [case]
+        match: [sim]
         link_dataset: paths.dataset_path
 
   - name: corbetta_eval
     task: eval
-    fixed_overrides:
-      - model=corbetta
     axes:
       - points:
           - { <<: *sod_subsonic, task.eval.forecast.times: *times_sod }
@@ -303,10 +294,10 @@ stages:
           - { <<: *cylinder, task.eval.forecast.times: *times_cylinder }
     after:
       - stage: corbetta
-        match: [case]
+        match: [sim]
         link: weights.solver
       - stage: data
-        match: [case]
+        match: [sim]
         link_dataset: paths.dataset_path
 
   # --- The Fourier neural operator (the subsonic shock tube) ---------------------------------
@@ -339,7 +330,7 @@ stages:
       # A surrogate's identity is not the solver's that wrote the data: it reads the rollout by
       # its file.
       - stage: data
-        match: [case]
+        match: [sim]
         link_dataset: paths.dataset_path
 
   - name: fno_eval
@@ -353,8 +344,8 @@ stages:
       - surrogate.n_layers: [4, 8]
     after:
       - stage: fno
-        match: [case, surrogate.n_modes, surrogate.hidden_channels, surrogate.n_layers]
+        match: [sim, surrogate.n_modes, surrogate.hidden_channels, surrogate.n_layers]
         link: weights.solver
       - stage: data
-        match: [case]
+        match: [sim]
         link_dataset: paths.dataset_path

@@ -33,12 +33,12 @@ def _overrides(
 ) -> tuple[str, ...]:
     """A linear law whose rate a sine track drives, in a box of *nx* by 4 cells."""
     return (
-        f"case.discretization.spatial.grid=[{nx},4]",
-        f"case.discretization.spatial.length=[1.0,{4 / nx!r}]",
-        "case.physics.parameters.dynamic_viscosity=1e-6",
-        f"+case.physics.forcing_term={{type: linear, rate: {rate}, "
+        f"discretization.spatial.grid=[{nx},4]",
+        f"discretization.spatial.length=[1.0,{4 / nx!r}]",
+        "physics.parameters.dynamic_viscosity=1e-6",
+        f"+physics.forcing_term={{type: linear, rate: {rate}, "
         f"force_centering: {centering}}}",
-        f"+case.runtime_control={{tracks: {{rate_ramp: {{type: sine, center: {RATE}, "
+        f"+runtime_control={{tracks: {{rate_ramp: {{type: sine, center: {RATE}, "
         f"amp: {swing}, omega: {OMEGA}}}}}, "
         "bindings: [{target: forcing.params.rate, track: rate_ramp}]}",
     )
@@ -214,7 +214,7 @@ def test_a_law_nothing_drives_is_not_recentered() -> None:
     run_cfg = compose_case(
         CASE,
         _overrides("explicit", nx=8, swing=0.0)[:2]
-        + ("+case.physics.forcing_term={type: constant, force: [0.1, 0.0]}",),
+        + ("+physics.forcing_term={type: constant, force: [0.1, 0.0]}",),
     )
     solver = build_finite_volume(run_cfg)
     solver = finite_volume_solver(solver)
@@ -240,12 +240,12 @@ def test_the_first_step_is_seeded_with_the_tracks_value_at_the_start() -> None:
     runs = []
     for configured in (50.0, 1.0):
         overrides = (
-            f"case.discretization.spatial.grid=[{nx},4]",
-            f"case.discretization.spatial.length=[1.0,{4 / nx!r}]",
-            "case.physics.parameters.dynamic_viscosity=1e-6",
-            f"+case.physics.forcing_term={{type: linear, rate: {configured}, "
+            f"discretization.spatial.grid=[{nx},4]",
+            f"discretization.spatial.length=[1.0,{4 / nx!r}]",
+            "physics.parameters.dynamic_viscosity=1e-6",
+            f"+physics.forcing_term={{type: linear, rate: {configured}, "
             "force_centering: explicit}",
-            "+case.runtime_control={tracks: {rate_ramp: {type: sine, center: 1.0, "
+            "+runtime_control={tracks: {rate_ramp: {type: sine, center: 1.0, "
             "amp: 0.0, omega: 1.0}}, "
             "bindings: [{target: forcing.params.rate, track: rate_ramp}]}",
         )

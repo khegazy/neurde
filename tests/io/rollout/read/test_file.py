@@ -60,7 +60,7 @@ def test_a_backend_refuses_a_file_with_the_other_suffix(
 def test_an_adios2_rollout_is_materialized_into_a_handle(tmp_path: Path) -> None:
     path = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         steps=2,
         backend="adios2",

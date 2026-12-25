@@ -11,7 +11,7 @@ Generic sweep templates live in ``campaigns/sweep/``. The command line gives the
 the launch preset, the backend and the task-specific overrides:
 
   python -m neurde.campaigns.sweep.run campaigns/sweep/train_solver.yaml \
-      case=mhd/orszag_tang_vortex \
+      sim=mhd/orszag_tang_vortex \
       launch=perlmutter_regular \
       +backend=deephyper
 """
@@ -51,7 +51,7 @@ def _apply_cli_overrides(sweep: SweepConfig, cli_overrides: list[str]) -> SweepC
     """
     Apply the command-line overrides to a sweep and return the new sweep.
 
-    ``case=`` and ``launch=`` replace the fields of the template. ``+backend=`` names
+    ``sim=`` and ``launch=`` replace the fields of the template. ``+backend=`` names
     the backend. Every other override, ``task.population=`` included, is appended to
     ``fixed_overrides``. If ``campaigns/sweep/backends/<name>.yaml`` exists for the
     backend name, its ``backend`` and ``optimizer`` entries replace those of the
@@ -70,8 +70,8 @@ def _apply_cli_overrides(sweep: SweepConfig, cli_overrides: list[str]) -> SweepC
     extra_fixed: list[str] = list(data.get("fixed_overrides") or [])
 
     for item in cli_overrides:
-        if item.startswith("case="):
-            data["case"] = item.split("=", 1)[1]
+        if item.startswith("sim="):
+            data["sim"] = item.split("=", 1)[1]
         elif item.startswith("launch="):
             data["launch"] = item.split("=", 1)[1]
         elif item.startswith("+backend="):
@@ -118,12 +118,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "overrides",
         nargs="*",
-        help="CLI overrides: case=<...>, launch=<...>, +backend=<...>, "
+        help="CLI overrides: sim=<...>, launch=<...>, +backend=<...>, "
         "task.population=<...>, etc.",
     )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--repo-root", default=None)
-    # Intermixed: allow ``sweep.yaml --dry-run case=...`` (optional between
+    # Intermixed: allow ``sweep.yaml --dry-run sim=...`` (optional between
     # positionals). Plain parse_args leaves nargs='*' empty and rejects overrides.
     args = parser.parse_intermixed_args(argv)
 

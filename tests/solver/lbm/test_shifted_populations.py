@@ -32,17 +32,17 @@ from tests.support.solvers import (
 
 CASE = "testing/minimal_weakly"
 STEPS = 20
-SHIFT = "++case.solver.shifted_populations=true"
+SHIFT = "++solver.shifted_populations=true"
 
 
 def weakly(collision: str = "bgk/bgk", *extra: str, shifted: bool = False) -> list[str]:
     """The weakly compressible box on a collision that reads no stability scale, in the
     polynomial equilibrium, over a small grid."""
     return [
-        f"collision@case.collision={collision}",
-        "++case.equilibrium_closure.F=polynomial",
-        "++case.discretization.spatial.grid=[16,16]",
-        f"++case.discretization.temporal.grid={STEPS}",
+        f"collision={collision}",
+        "++equilibrium_closure.F=polynomial",
+        "++discretization.spatial.grid=[16,16]",
+        f"++discretization.temporal.grid={STEPS}",
         *extra,
         *([SHIFT] if shifted else []),
     ]
@@ -71,8 +71,8 @@ def test_a_shifted_run_with_a_convective_outflow_is_the_full_run() -> None:
     from the equilibrium, shifted or whole."""
     faces = {"low": {"type": "neuman"}, "high": {"type": "convective_outflow"}}
     open_x = (
-        "++case.boundary_conditions.Periodic.axes=[y]",
-        f"++case.boundary_conditions.x={flow_literal(faces)}",
+        "++boundary_conditions.Periodic.axes=[y]",
+        f"++boundary_conditions.x={flow_literal(faces)}",
     )
     full = observables_after(weakly("bgk/bgk", *open_x))
     shifted = observables_after(weakly("bgk/bgk", *open_x, shifted=True))
@@ -85,7 +85,7 @@ def test_a_shifted_run_with_a_convective_outflow_is_the_full_run() -> None:
 
 def test_a_shifted_run_with_a_body_force_is_the_full_run() -> None:
     """Guo's source is added to the collided populations, whole or shifted."""
-    force = ("+forcing@case.physics.forcing_term=constant",)
+    force = ("+forcing@physics.forcing_term=constant",)
     full = observables_after(weakly("bgk/bgk", *force))
     shifted = observables_after(weakly("bgk/bgk", *force, shifted=True))
 
@@ -181,8 +181,8 @@ def test_an_in_memory_forecast_holds_the_whole_populations() -> None:
     [
         (
             [
-                "collision@case.collision=entropic/numeric/newton",
-                "++case.equilibrium_closure.F=polynomial",
+                "collision=entropic/numeric/newton",
+                "++equilibrium_closure.F=polynomial",
             ],
             "logarithm",
         ),
@@ -191,7 +191,7 @@ def test_an_in_memory_forecast_holds_the_whole_populations() -> None:
             "not the polynomial one",
         ),
         (
-            weakly("bgk/bgk", "+subgrid/eddy@case.subgrid.eddy=smagorinsky"),
+            weakly("bgk/bgk", "+subgrid/eddy@subgrid.eddy=smagorinsky"),
             "eddy closure",
         ),
     ],

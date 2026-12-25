@@ -3,7 +3,7 @@
 # [@Bosch2015]: the shear part includes the third and fourth
 # order departure that follows the stress with the flow. Otherwise as closed_form.
 #
-# Selected via: collision@case.collision=kbc/numeric/closed_form_central
+# Selected via: collision=kbc/numeric/closed_form_central
 type: KBC
 method: closed_form
 basis: central_hermite

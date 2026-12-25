@@ -82,23 +82,38 @@ def _after_overrides(args: list[str]) -> int:
     return last + 1
 
 
+def _app_name(program: str) -> str:
+    """The app of *program*, the first entry of its command line."""
+    return Path(program).name.removesuffix(".py").removeprefix("neurde.apps.")
+
+
+def _problem_key(program: str) -> str:
+    """The override that names the problem: ``data`` to train, ``case`` otherwise."""
+    return "data" if _app_name(program) in ("train", "eval", "coarse_grain") else "sim"
+
+
 def _help_without(program: str, missing: list[str], description: str) -> str:
     """
     Return the help of an app whose command line names no case or no task.
 
     Args:
         program: The first entry of the command line, the module that runs.
-        missing: The required overrides that the command line lacks, ``case`` or
-            ``task`` or both.
+        missing: The required overrides that the command line lacks: the one that
+            names the problem (``case`` or ``data``), ``task`` or both.
         description: The text of the app.
 
     Returns:
         The usage, the text of the app and how to get Hydra's help of the groups.
     """
-    app = Path(program).name.removesuffix(".py").removeprefix("neurde.apps.")
-    needed = {"case", *missing}
-    placeholders = {"case": "case=<group>/<id>", "task": "task=<name>"}
-    given = " ".join(placeholders[name] for name in ("case", "task") if name in needed)
+    app = _app_name(program)
+    problem = _problem_key(program)
+    needed = {problem, *missing}
+    placeholders = {
+        "sim": "sim=<group>/<id>",
+        "data": "'data=[<group>/<id>]'",
+        "task": "task=<name>",
+    }
+    given = " ".join(placeholders[name] for name in (problem, "task") if name in needed)
     groups = textwrap.fill(
         f"Hydra composes the config to print the groups and their presets, so it needs "
         f"{' and '.join(f'`{name}=`' for name in missing)}. A case is a file "
@@ -124,7 +139,7 @@ def normalize_case_cli_overrides(
 
     The spelling is :func:`neurde.runtime.hydra.overrides.rewrite_overrides`. It is the
     same function that ``compose_cfg`` applies, so the app command line and the compose
-    path agree. The default ``task=`` and ``case=`` insertion stays here, because it is
+    path agree. The default ``task=`` and ``sim=`` insertion stays here, because it is
     a command line concern and not a compose concern. So does the place where Hydra
     writes. If the overrides name ``paths.run_dir`` and neither ``hydra.run.dir`` nor
     ``paths.resume_from``, the function adds ``hydra.run.dir`` with the same value. The
@@ -136,28 +151,27 @@ def normalize_case_cli_overrides(
             ``sys.argv``. The function edits the list in place.
         default_task: The task that the function inserts as ``task=<name>`` when no
             override sets ``task``. ``None`` inserts nothing.
-        default_case: The case that the function inserts as ``case=<name>`` when no
+        default_case: The case that the function inserts as ``sim=<name>`` when no
             override sets ``case``. ``None`` inserts nothing.
         description: The text of the app that ``--help`` prints, the docstring of its
             module.
 
     Raises:
         SystemExit: With code 0, after it prints a short help, when ``-h`` or
-            ``--help`` is given and no override names a ``case`` or a ``task`` that the
-            app needs. Hydra composes the config to print its own help, and cannot
+            ``--help`` is given and no override names the problem (``case`` or
+            ``data``) or a ``task`` that the app needs. Hydra composes the config to print its own help, and cannot
             without them.
     """
     args = sys.argv if argv is None else argv
-    for name, default in (("task", default_task), ("case", default_case)):
+    for name, default in (("task", default_task), ("sim", default_case)):
         if default is not None and not any(
             arg.lstrip("+").startswith(f"{name}=") for arg in args[1:]
         ):
             args.insert(_after_overrides(args), f"{name}={default}")
-    missing = [
-        name
-        for name in ("case", "task")
-        if not any(arg.lstrip("+").startswith(f"{name}=") for arg in args[1:])
-    ]
+    named = {arg.lstrip("+").partition("=")[0] for arg in args[1:] if "=" in arg}
+    # Either key names the problem: a synthetic pretraining run names a simulation.
+    missing = [] if named & {"sim", "data"} else [_problem_key(args[0])]
+    missing += [] if "task" in named else ["task"]
     if missing and any(arg in ("-h", "--help") for arg in args[1:]):
         print(_help_without(args[0], missing, description))
         raise SystemExit(0)
@@ -313,7 +327,7 @@ def write_app_result(
         objective_goal: Whether a smaller or a larger objective is better.
         checkpoint_path: The checkpoint of the app. ``None`` if the app has none.
         run_dir: The run directory. Default: ``run_cfg.paths.run_dir``.
-        metadata: Further facts about the app. They come after ``case_path`` and
+        metadata: Further facts about the app. They come after ``simulation_name`` and
             ``task``.
         interrupted: Whether a shutdown request stopped the app with work left, so that
             a later job continues it. An ``error`` takes precedence.
@@ -341,7 +355,7 @@ def write_app_result(
             checkpoint_path=None if checkpoint_path is None else str(checkpoint_path),
             error=error,
             metadata={
-                "case_path": run_cfg.case_path,
+                "simulation_name": run_cfg.simulation_name,
                 "task": run_cfg.task.name,
                 **(metadata or {}),
             },
@@ -386,8 +400,11 @@ def setup_tracker(
 
     tr = run_cfg.launch.tracker
     name = tr.run_name or tracker_run_name(run_cfg)
-    tags = list(tr.tags) or [f"case:{run_cfg.case.id}", f"task:{run_cfg.task.name}"]
-    group = tr.group or run_cfg.case.id
+    tags = list(tr.tags) or [
+        f"case:{run_cfg.simulation.id}",
+        f"task:{run_cfg.task.name}",
+    ]
+    group = tr.group or run_cfg.simulation.id
 
     tracker = tracker_from_config(
         tr,

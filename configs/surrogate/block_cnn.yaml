@@ -1,6 +1,6 @@
 # Periodic CNN block-step surrogate (``F`` in, residual ``\\Delta F`` out).
 #
-# Compose sets ``channels`` and ``lattice_q`` from ``case.lattice`` when ``dists: [F]``.
+# Compose sets ``channels`` and ``lattice_q`` from ``lattice`` when ``dists: [F]``.
 # CLI: surrogate.block_size=4 surrogate.hidden_channels=64 surrogate.output=direct
 type: block_cnn
 block_size: 4

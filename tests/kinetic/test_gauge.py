@@ -107,7 +107,7 @@ def test_a_finite_volume_run_of_the_compressible_physics_is_in_the_fixed_gauge()
     None
 ):
     solver = finite_volume_solver(
-        solver_for("sod/default", "case.discretization.spatial.grid=[16]")
+        solver_for("sod/default", "discretization.spatial.grid=[16]")
     )
 
     velocity, temperature = _observables()

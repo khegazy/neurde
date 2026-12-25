@@ -113,9 +113,9 @@ class FiniteVolumeCompressibleMhd(
         from neurde.context.dimension import physics_dimension_from_case
 
         if (
-            run_cfg.case.boundary_conditions.periodic_axes
-            != tuple(range(physics_dimension_from_case(run_cfg.case)))
-            or run_cfg.case.obstacles
+            run_cfg.simulation.boundary_conditions.periodic_axes
+            != tuple(range(physics_dimension_from_case(run_cfg.simulation)))
+            or run_cfg.simulation.obstacles
         ):
             raise NotImplementedError(
                 "compressible_mhd on solver.type=finite_volume has no wall or domain-face "

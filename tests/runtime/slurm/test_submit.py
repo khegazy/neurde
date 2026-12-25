@@ -58,7 +58,7 @@ def test_a_submit_command_carries_the_dependency_and_the_parsable_flag() -> None
     )
     command = build_submit_command(
         "train",
-        ["case=testing/minimal", "task=train_solver"],
+        ["sim=testing/minimal", "task=train_solver"],
         options=options,
     )
     assert command[0:4] == [
@@ -72,7 +72,7 @@ def test_a_submit_command_carries_the_dependency_and_the_parsable_flag() -> None
     assert command[dep_index + 1] == "999"
     assert command[command.index("--") :] == [
         "--",
-        "case=testing/minimal",
+        "sim=testing/minimal",
         "task=train_solver",
     ]
 
@@ -102,7 +102,7 @@ def test_the_frontier_dry_run_renders_the_sbatch_command(
             "--partition",
             "batch",
             "--",
-            "case=testing/minimal",
+            "sim=testing/minimal",
             "task=train_solver",
         ],
         cwd=REPO,
@@ -115,7 +115,7 @@ def test_the_frontier_dry_run_renders_the_sbatch_command(
     assert "sbatch" in output
     assert rendered in output
     assert "slurm_scripts/submit_frontier.sh --run-job train" in output
-    assert "case=testing/minimal" in output
+    assert "sim=testing/minimal" in output
     assert "task=train_solver" in output
 
 
@@ -145,7 +145,7 @@ def test_a_job_that_waits_on_others_is_cancelled_when_they_do_not_end_well(
             "--qos",
             "debug",
             "--",
-            "case=testing/minimal",
+            "sim=testing/minimal",
             "task=train_solver",
         ],
         cwd=REPO,
@@ -172,7 +172,7 @@ def _fake_sbatch(directory: Path, prints: str) -> dict[str, str]:
 def _frontier(extra_env: dict[str, str], *, dry_run: bool, parsable: bool) -> None:
     submit_job(
         "train",
-        ["case=testing/minimal", "task=train_solver"],
+        ["sim=testing/minimal", "task=train_solver"],
         options=SlurmSubmitOptions(
             machine="frontier",
             time="02:00:00",
@@ -204,7 +204,7 @@ def test_a_real_submission_returns_the_job_id_sbatch_prints(
         "train",
         [
             f"hydra.run.dir={tmp_path / 'run'}",
-            "case=testing/minimal",
+            "sim=testing/minimal",
             "task=train_solver",
         ],
         options=SlurmSubmitOptions(
@@ -232,7 +232,7 @@ def test_a_real_submission_that_prints_no_job_id_is_an_error(
             "train",
             [
                 f"hydra.run.dir={tmp_path / 'run'}",
-                "case=testing/minimal",
+                "sim=testing/minimal",
                 "task=train_solver",
             ],
             options=SlurmSubmitOptions(

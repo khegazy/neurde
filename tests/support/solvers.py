@@ -83,7 +83,7 @@ def build_solver(
     the solver and its learned components keep their checkpoints and how
     (:class:`~neurde.checkpoints.site.CheckpointSite`, default: they keep none).
     """
-    discretization = resolve_discretization(run_cfg.case.discretization)
+    discretization = resolve_discretization(run_cfg.simulation.discretization)
     solver = neurde.build_solver(
         run_cfg,
         discretization=discretization,
@@ -154,7 +154,7 @@ def fresh_solver_for(
     """
     unit_overrides = UNIT_VARIANTS[variant] if variant is not None else ()
     run_cfg = compose_case(case, (*unit_overrides, *overrides))
-    if run_cfg.case.solver.type == "finite_volume":
+    if run_cfg.simulation.solver.type == "finite_volume":
         return build_finite_volume(run_cfg)
     return build_solver(run_cfg, domain=domain, world_size=world_size, logger=logger)[0]
 
@@ -592,5 +592,5 @@ def surrogate_for(case: str, *overrides: str, model: str) -> BaseSolver:
         run_cfg,
         process_config=single_process_config(device="cpu"),
         logger=NeurdeProcessLog.null("tests.support.surrogate"),
-        discretization=run_cfg.case.discretization,
+        discretization=run_cfg.simulation.discretization,
     )

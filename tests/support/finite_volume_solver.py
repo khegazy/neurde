@@ -439,16 +439,16 @@ def uniform_energy_forcing_overrides(
     """
     Overrides that give a case a uniform energy source.
 
-    The forcing term rides on ``case.physics``; ``++`` adds it to a case that authors
+    The forcing term rides on ``physics``; ``++`` adds it to a case that authors
     none. *centering* sets how the force is centered in time over a step (the case's own
     default when ``None``).
     """
     overrides = (
-        "++case.physics.forcing_term.type=uniform_energy",
-        f"++case.physics.forcing_term.rate={rate}",
+        "++physics.forcing_term.type=uniform_energy",
+        f"++physics.forcing_term.rate={rate}",
     )
     if centering is not None:
-        overrides += (f"++case.physics.forcing_term.force_centering={centering}",)
+        overrides += (f"++physics.forcing_term.force_centering={centering}",)
     return overrides
 
 
@@ -506,7 +506,7 @@ def cell_centers_1d(x_min: float, x_max: float, nx: int) -> torch.Tensor:
     )
 
 
-SOD_GRID = "case.discretization.spatial.grid=[32]"
+SOD_GRID = "discretization.spatial.grid=[32]"
 SOD_END_TIME = 0.02
 SOD_INLET_STATE = (2.0, 0.3, 0.4)
 """``(rho, u, p)`` an inlet face holds that is not the tube's left: it drives a flow."""
@@ -521,30 +521,30 @@ def sod_overrides(system: str, *, inlet: bool = False) -> tuple[str, ...]:
     factors and states the scales that give them back, so it is the same problem.
     *inlet* drives the left face with ``SOD_INLET_STATE``.
     """
-    overrides = [SOD_GRID, f"case.discretization.temporal.length={SOD_END_TIME}"]
+    overrides = [SOD_GRID, f"discretization.temporal.length={SOD_END_TIME}"]
     factors = anchor_factors("SI", 1, temperature_scale=SOD_EOS_TEMPERATURE_SCALE)
     if system == "SI":
         base = compose_case("sod/default")
-        initial = base.case.initial_conditions
-        parameters = base.case.physics.parameters
+        initial = base.simulation.initial_conditions
+        parameters = base.simulation.physics.parameters
         assert initial is not None and initial.model_extra is not None
         assert isinstance(parameters, CompressibleFluidsParameters)
         assert parameters.dynamic_viscosity is not None
         left, right = initial.model_extra["left"], initial.model_extra["right"]
         overrides = [
             SOD_GRID,
-            "case.initial_conditions.left="
+            "initial_conditions.left="
             f"{{density: {left['density'] * factors['density']!r}, "
             f"pressure: {left['pressure'] * factors['pressure']!r}}}",
-            "case.initial_conditions.right="
+            "initial_conditions.right="
             f"{{density: {right['density'] * factors['density']!r}, "
             f"pressure: {right['pressure'] * factors['pressure']!r}}}",
-            "case.physics.parameters.dynamic_viscosity="
+            "physics.parameters.dynamic_viscosity="
             f"{parameters.dynamic_viscosity * factors['dynamic_viscosity']!r}",
-            f"+case.physics.parameters.R_specific={factors['R_specific']!r}",
-            f"case.discretization.spatial.length=[{SI_LENGTH!r}]",
-            f"case.discretization.temporal.length={SOD_END_TIME * SI_TIME!r}",
-            "case.units={system: SI, characteristic_scales: "
+            f"+physics.parameters.R_specific={factors['R_specific']!r}",
+            f"discretization.spatial.length=[{SI_LENGTH!r}]",
+            f"discretization.temporal.length={SOD_END_TIME * SI_TIME!r}",
+            "units={system: SI, characteristic_scales: "
             f"{{density: {SI_DENSITY!r}, temperature: {SOD_EOS_TEMPERATURE_SCALE!r}, "
             f"length: {SI_LENGTH!r}, time: {SI_TIME!r}}}}}",
         ]
@@ -554,7 +554,5 @@ def sod_overrides(system: str, *, inlet: bool = False) -> tuple[str, ...]:
             SOD_INLET_STATE[1] * (factors["velocity"] if system == "SI" else 1.0),
             SOD_INLET_STATE[2] * (factors["pressure"] if system == "SI" else 1.0),
         ]
-        overrides.append(
-            f"case.boundary_conditions.x.low={{type: inlet, state: {state}}}"
-        )
+        overrides.append(f"boundary_conditions.x.low={{type: inlet, state: {state}}}")
     return tuple(overrides)

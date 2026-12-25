@@ -42,7 +42,7 @@ from tests.support.rollout_files import (
 from tests.support.solvers import solver_for
 
 CASE = "testing/minimal_weakly"
-GRID = "case.discretization.spatial.grid=[4,4]"
+GRID = "discretization.spatial.grid=[4,4]"
 STEPS = 8
 SERIES = (
     "observables/density",
@@ -111,13 +111,13 @@ def test_a_stream_stores_the_geometry_an_h5_file_does(tmp_path: Path) -> None:
     kwargs: dict[str, Any] = {"steps": 3}
     h5 = written_rollout(
         "sod/default",
-        "case.discretization.spatial.grid=[16]",
+        "discretization.spatial.grid=[16]",
         tmp_path=tmp_path / "h",
         **kwargs,
     )
     bp = written_rollout(
         "sod/default",
-        "case.discretization.spatial.grid=[16]",
+        "discretization.spatial.grid=[16]",
         tmp_path=tmp_path / "b",
         backend="adios2",
         **kwargs,
@@ -137,7 +137,7 @@ def test_a_stream_stores_the_geometry_an_h5_file_does(tmp_path: Path) -> None:
 
 def test_a_remask_adds_a_geometry_step_and_no_frame(tmp_path: Path) -> None:
     solver = solver_for(
-        "testing/minimal_compressible", "case.discretization.spatial.grid=[4,4]"
+        "testing/minimal_compressible", "discretization.spatial.grid=[4,4]"
     )
     fields = uniform_lbm_fields(solver, temperature=1.0)
     recorder = recorder_for(solver, {"backend": "adios2"})

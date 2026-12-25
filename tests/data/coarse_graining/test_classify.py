@@ -17,7 +17,7 @@ def config(tmp_path_factory: pytest.TempPathFactory) -> CoarseGrainConfig:
     """A 2D coarse-graining config over a real two-step rollout."""
     input_file = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[8,8]",
+        "discretization.spatial.grid=[8,8]",
         tmp_path=tmp_path_factory.mktemp("cg_classify"),
         steps=2,
     )

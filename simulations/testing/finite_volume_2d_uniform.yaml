@@ -1,3 +1,4 @@
+# @package _global_
 # 2D finite-volume uniform periodic box with every stabilizer off.
 #
 # The quiet fixture for unit tests of the finite-volume step: no MUSCL, no
@@ -5,14 +6,14 @@
 # sees one mechanism at a time. The 16x16 box is the smallest grid on which a
 # two-axis face pass and a D2Q16 stencil are both exercised.
 #
-# Run: python -m neurde.apps.simulate case=testing/finite_volume_2d_uniform
+# Run: python -m neurde.apps.simulate sim=testing/finite_volume_2d_uniform
 
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_fluids
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: periodic_2d
+  - override /io: finite_volume_hdf5
 
 id: finite_volume_2d_uniform
 group: testing

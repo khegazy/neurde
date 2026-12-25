@@ -64,7 +64,7 @@ def uniform_medium(link_scale: float, viscosity: float | None = None) -> str:
     if viscosity is not None:
         layer += f", kinematic_viscosity: {viscosity!r}"
     return (
-        "++case.physics.parameters.medium={axis: 1, interfaces: [], layers: "
+        "++physics.parameters.medium={axis: 1, interfaces: [], layers: "
         f"[{{{layer}}}]}}"
     )
 
@@ -109,10 +109,10 @@ def standing_wave(
     run_cfg = compose_case(
         "testing/minimal",
         [
-            "~case.physics.forcing_term",
-            f"case.discretization.spatial.grid=[{cells},{rows}]",
-            f"case.discretization.temporal.grid={steps}",
-            f"++case.physics.parameters.kinematic_viscosity={viscous_time_of(tau) * THETA_0!r}",
+            "~physics.forcing_term",
+            f"discretization.spatial.grid=[{cells},{rows}]",
+            f"discretization.temporal.grid={steps}",
+            f"++physics.parameters.kinematic_viscosity={viscous_time_of(tau) * THETA_0!r}",
             *overrides,
         ],
     )

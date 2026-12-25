@@ -242,7 +242,7 @@ def test_a_group_without_a_parameters_hook_has_no_parameters_calculator() -> Non
 def test_a_case_with_no_group_has_no_initializer_to_run() -> None:
     run_cfg = compose_case("sod/default")
     ungrouped = run_cfg.model_copy(
-        update={"case": run_cfg.case.model_copy(update={"group": None})}
+        update={"simulation": run_cfg.simulation.model_copy(update={"group": None})}
     )
 
     with pytest.raises(ValueError, match="has no group"):
@@ -252,7 +252,7 @@ def test_a_case_with_no_group_has_no_initializer_to_run() -> None:
 def test_a_case_with_no_group_declares_no_initial_conditions_model() -> None:
     run_cfg = compose_case("sod/default")
     ungrouped = run_cfg.model_copy(
-        update={"case": run_cfg.case.model_copy(update={"group": None})}
+        update={"simulation": run_cfg.simulation.model_copy(update={"group": None})}
     )
 
     with pytest.raises(ValueError, match="has no group"):

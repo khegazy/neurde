@@ -203,9 +203,7 @@ def test_a_learned_scale_whose_centre_is_off_its_open_interval_is_refused(
 
 def test_a_case_refuses_a_learned_method() -> None:
     with pytest.raises(ValueError, match="numeric collision"):
-        compose_case(
-            "testing/minimal_weakly", ["collision@case.collision=entropic/learned/mlp"]
-        )
+        compose_case("testing/minimal_weakly", ["collision=entropic/learned/mlp"])
 
 
 @pytest.mark.parametrize("kind", UNFILTERED)
@@ -241,9 +239,8 @@ def test_compose_refuses_a_filter_on_a_collision_that_takes_none(preset: str) ->
         compose_case(
             "testing/minimal_weakly",
             [
-                f"collision@case.collision={preset}",
-                "+case.collision.filter={type: threshold, variable: density, "
-                "cutoff: 1.0}",
+                f"collision={preset}",
+                "+collision.filter={type: threshold, variable: density, cutoff: 1.0}",
             ],
         )
 
@@ -251,13 +248,13 @@ def test_compose_refuses_a_filter_on_a_collision_that_takes_none(preset: str) ->
 @pytest.mark.parametrize(
     "overrides",
     [
-        ["collision@case.collision=entropic/numeric/newton"],
+        ["collision=entropic/numeric/newton"],
         [
-            "collision@case.collision=entropic/numeric/entropy_limiter",
-            "case.collision.mode=trim",
+            "collision=entropic/numeric/entropy_limiter",
+            "collision.mode=trim",
         ],
-        ["collision@case.collision=mrt/mrt"],
-        ["collision@case.collision=kbc/numeric/closed_form"],
+        ["collision=mrt/mrt"],
+        ["collision=kbc/numeric/closed_form"],
     ],
     ids=["newton", "entropy_limiter_trim", "mrt", "closed_form"],
 )
@@ -268,20 +265,20 @@ def test_compose_accepts_a_filter_on_a_collision_that_skips_cells(
         "testing/minimal_weakly",
         [
             *overrides,
-            "+case.collision.filter={type: threshold, variable: density, cutoff: 1.0}",
+            "+collision.filter={type: threshold, variable: density, cutoff: 1.0}",
         ],
     )
 
-    assert present(run_cfg.case.collision).filter is not None
+    assert present(run_cfg.simulation.collision).filter is not None
 
 
 def test_a_collision_without_a_filter_keeps_its_dataset_key() -> None:
     """A ``None`` filter is dropped from the plain form that the dataset key hashes."""
     run_cfg = compose_case("testing/minimal_entropic", [])
 
-    assert run_cfg.case.collision is not None
-    assert run_cfg.case.collision.filter is None
-    assert "filter" not in to_plain_value(run_cfg.case.collision)
+    assert run_cfg.simulation.collision is not None
+    assert run_cfg.simulation.collision.filter is None
+    assert "filter" not in to_plain_value(run_cfg.simulation.collision)
 
 
 def test_a_filter_config_is_frozen() -> None:
@@ -432,14 +429,12 @@ def test_a_swap_of_a_case_collision_keeps_the_keys_its_body_sets_and_is_refused(
     None
 ):
     """
-    The body of ``sod/subsonic`` tunes ``case.collision.scales`` over its preset.
+    The body of ``sod/subsonic`` tunes ``collision.scales`` over its preset.
 
     Hydra merges the body onto whichever preset is chosen, so a swap to BGK that does
     not delete ``scales`` is refused, and the message names the key.
     """
     with pytest.raises(ValueError, match="scales"):
-        compose_case("sod/subsonic", ["collision@case.collision=bgk/bgk"])
+        compose_case("sod/subsonic", ["collision=bgk/bgk"])
 
-    compose_case(
-        "sod/subsonic", ["collision@case.collision=bgk/bgk", "~case.collision.scales"]
-    )
+    compose_case("sod/subsonic", ["collision=bgk/bgk", "~collision.scales"])

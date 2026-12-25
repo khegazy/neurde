@@ -392,7 +392,7 @@ def test_a_run_refuses_the_plugin_as_a_recorded_variable_when_it_declares_no_uni
             step_with([TAG])
     finally:
         CALCULATOR_REGISTRY[TAG] = calculator
-    assert "case.output_variables declares no unit for it" in str(caught.value)
+    assert "output_variables declares no unit for it" in str(caught.value)
 
 
 def test_a_calculator_declares_units_only_for_the_labels_it_emits(

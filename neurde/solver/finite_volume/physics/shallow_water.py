@@ -84,7 +84,7 @@ class FiniteVolumeShallowWater(
             ValueError: If a finite-volume run in a physical unit system does not state its temperature scale
                 as ``length^2 / time^2``.
         """
-        parameters = run_cfg.case.physics.parameters
+        parameters = run_cfg.simulation.physics.parameters
         if (
             isinstance(parameters, ShallowWaterParameters)
             and parameters.pressure_split != "hydrostatic"
@@ -94,7 +94,7 @@ class FiniteVolumeShallowWater(
                 "hydrostatic (the whole pressure g h^2 / 2 is the frame's "
                 f"temperature g h / 2); got {parameters.pressure_split!r}"
             )
-        units = run_cfg.case.units
+        units = run_cfg.simulation.units
         system = units if isinstance(units, str) else units.system
         if system in ("lattice", "none"):
             return

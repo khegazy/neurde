@@ -11,10 +11,11 @@ from pathlib import Path
 import pytest
 from neurde.campaigns.sweep.run import main as sweep_main
 from neurde.runtime.hydra.compose import compose_run_config
+from tests.support.cases import training_data
 
 REPO = Path(__file__).resolve().parents[3]
 SOLVER_DRY_RUN = [
-    "case=testing/minimal",
+    "sim=testing/minimal",
     "launch=perlmutter_regular",
 ]
 
@@ -25,7 +26,7 @@ SOLVER_DRY_RUN = [
         (
             "train_surrogate.yaml",
             [
-                "case=doubly_periodic/shear_layer",
+                "sim=doubly_periodic/shear_layer",
                 "launch=perlmutter_regular",
                 "surrogate.observables=[density,velocity]",
                 "surrogate.channels=2",
@@ -81,13 +82,20 @@ def test_a_dry_run_prints_the_representative_trial_through_the_machine_script(
     ],
 )
 def test_a_generic_template_renders_overrides_hydra_composes(
-    capsys: pytest.CaptureFixture[str], template: str, case: str, extra: list[str]
+    capsys: pytest.CaptureFixture[str],
+    template: str,
+    case: str,
+    extra: list[str],
+    tmp_path: Path,
 ) -> None:
+    # The dataset that the trial reads.
+    root = f"paths.data_root={tmp_path}"
+    training_data(case, [root])
     sweep_main(
         [
             str(REPO / "campaigns/sweep" / template),
             "--dry-run",
-            f"case={case}",
+            f"sim={case}",
             "launch=local",
             *extra,
         ]
@@ -95,7 +103,7 @@ def test_a_generic_template_renders_overrides_hydra_composes(
     command = shlex.split(capsys.readouterr().out.strip().splitlines()[-1])
     overrides = command[command.index("neurde.apps.train") + 1 :]
 
-    run_cfg = compose_run_config(overrides)
+    run_cfg = compose_run_config([*overrides, root])
 
-    assert run_cfg.case_path == case
+    assert run_cfg.simulation_name == case
     assert f"task={run_cfg.task.name}" in overrides

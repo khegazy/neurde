@@ -50,7 +50,7 @@ from tests.support.solvers import (
 )
 from tests.support.unit_cases import reference_temperature_of
 
-MAXENT = ("testing/control_steady_stop", "case.discretization.spatial.grid=[8,6]")
+MAXENT = ("testing/control_steady_stop", "discretization.spatial.grid=[8,6]")
 WORK = [
     ("collision", "lbm.entropic", SolverStepStats(iter_mean=2.0, iter_p95=3.0)),
     ("equilibrium/G", "lbm.levermore", SolverStepStats(iter_mean=4.0, iter_p95=5.0)),
@@ -130,7 +130,7 @@ def test_a_solver_with_no_reporting_class_merges_to_nothing() -> None:
 def test_the_loop_counts_accepted_steps_on_the_recorded_clock(tmp_path: Path) -> None:
     path = written_rollout(
         "testing/minimal_weakly",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         steps=5,
     )
@@ -145,7 +145,7 @@ def test_runtime_control_reads_its_track_at_each_accepted_step(tmp_path: Path) -
     at step ``n`` is on disk beside the fields it shaped."""
     path = written_rollout(
         "testing/control_inlet_ramp",
-        "case.discretization.spatial.grid=[12,12]",
+        "discretization.spatial.grid=[12,12]",
         tmp_path=tmp_path,
         steps=6,
     )
@@ -176,7 +176,7 @@ def test_a_driven_face_is_recorded_in_the_units_its_track_was_written_in(
     )
     path = written_rollout(
         "testing/control_inlet_ramp",
-        "case.discretization.spatial.grid=[12,12]",
+        "discretization.spatial.grid=[12,12]",
         *UNIT_VARIANTS[variant],
         *temperature,
         tmp_path=tmp_path,
@@ -266,8 +266,8 @@ def test_a_physical_time_track_and_an_accepted_step_track_drive_the_same_step(
     for clock in ("physical_time", "accepted_step"):
         path = written_rollout(
             "testing/control_forcing_pulse",
-            "case.discretization.spatial.grid=[8,8]",
-            f"++case.runtime_control.tracks.rate_pulse.time={clock}",
+            "discretization.spatial.grid=[8,8]",
+            f"++runtime_control.tracks.rate_pulse.time={clock}",
             tmp_path=tmp_path / clock,
             steps=8,
         )
@@ -289,10 +289,10 @@ def test_a_chained_rollout_normalizes_the_ibm_momentum_source() -> None:
         "ibm/cylinder_stationary",
         [
             "runtime_logging.every_n=0",
-            "case.discretization.spatial.grid=[32,32]",
-            "case.obstacles.0.center={cell:[8,16]}",
-            "case.obstacles.0.radius=4",
-            "case.discretization.temporal.grid=4",
+            "discretization.spatial.grid=[32,32]",
+            "obstacles.0.center={cell:[8,16]}",
+            "obstacles.0.radius=4",
+            "discretization.temporal.grid=4",
         ],
     )
     solver, discretization = build_solver(run_cfg)
@@ -316,7 +316,7 @@ def test_a_chained_rollout_normalizes_the_ibm_momentum_source() -> None:
 # about F / (rho omega), and its amplitude sets the speed the run reaches.
 
 DRIVEN = "testing/control_source_drive"
-DIPOLE_AMPLITUDE = "case.physics.forcing_term.sources.1.amplitude"
+DIPOLE_AMPLITUDE = "physics.forcing_term.sources.1.amplitude"
 
 
 def _state_check_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -331,10 +331,10 @@ def _dipole_run(
         DRIVEN,
         [
             f"{DIPOLE_AMPLITUDE}={amplitude}",
-            f"case.discretization.temporal.grid={steps}",
+            f"discretization.temporal.grid={steps}",
         ],
     )
-    run_cfg.case.units = UnitsConfig(system="lattice", validation=mode)
+    run_cfg.simulation.units = UnitsConfig(system="lattice", validation=mode)
     return run_cfg
 
 
@@ -506,10 +506,10 @@ def test_every_refused_trial_is_counted_in_the_rollout_statistics() -> None:
     run_cfg = compose_case(
         "sod/default",
         [
-            "case.discretization.spatial.grid=[64]",
-            "case.solver.cfl=2.5",
+            "discretization.spatial.grid=[64]",
+            "solver.cfl=2.5",
             # the fifth-order default is not refused here: the paper's slope is
-            "++case.solver.transport.reconstruction.scheme=van_leer",
+            "++solver.transport.reconstruction.scheme=van_leer",
         ],
     )
     solver = build_finite_volume(run_cfg)
@@ -539,8 +539,8 @@ def test_a_tracked_run_reports_the_work_of_every_rank_at_its_heartbeats_and_its_
     reduced numbers: with a second rank that did the same work, the totals double and
     the per-step means do not."""
     overrides = [
-        "case.discretization.spatial.grid=[4,4]",
-        "case.discretization.temporal.grid=4",
+        "discretization.spatial.grid=[4,4]",
+        "discretization.temporal.grid=4",
         "runtime_logging.every_n=2",
     ]
 
@@ -586,8 +586,8 @@ def test_the_cadence_log_reports_the_mean_of_each_window(
 
     def logged_dt(every_n: int) -> list[float]:
         overrides = [
-            "case.discretization.spatial.grid=[32]",
-            "case.discretization.temporal.length=0.0195",
+            "discretization.spatial.grid=[32]",
+            "discretization.temporal.length=0.0195",
             f"runtime_logging.every_n={every_n}",
         ]
         tracker = RecordingTracker()

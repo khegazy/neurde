@@ -182,7 +182,7 @@ def test_a_physics_that_is_not_one_isothermal_population_refuses_the_closure(
     closure.
     """
     with pytest.raises(ValueError, match="single isothermal population"):
-        fresh_solver_for(case, "+subgrid/eddy@case.subgrid.eddy=smagorinsky")
+        fresh_solver_for(case, "+subgrid/eddy@subgrid.eddy=smagorinsky")
 
 
 # ---- identity ------------------------------------------------------------------------
@@ -193,10 +193,10 @@ def test_a_closure_and_its_constant_move_the_identity_key() -> None:
         return Identity.from_run(compose_case("testing/minimal_weakly", overrides)).key
 
     plain = key()
-    closed = key("+subgrid/eddy@case.subgrid.eddy=smagorinsky")
+    closed = key("+subgrid/eddy@subgrid.eddy=smagorinsky")
     stronger = key(
-        "+subgrid/eddy@case.subgrid.eddy=smagorinsky",
-        "++case.subgrid.eddy.constant=0.2",
+        "+subgrid/eddy@subgrid.eddy=smagorinsky",
+        "++subgrid.eddy.constant=0.2",
     )
 
     assert len({plain, closed, stronger}) == 3
@@ -215,10 +215,10 @@ def shear_wave_amplitudes(*overrides: str) -> tuple[float, float, float]:
     a decaying shear wave through the solver, and the lattice viscosity."""
     solver = fresh_solver_for(
         "testing/minimal_weakly",
-        f"case.discretization.spatial.grid=[{N},{N}]",
-        f"case.discretization.temporal.grid={STEPS}",
-        f"++case.physics.parameters.reynolds={REYNOLDS}",
-        "collision@case.collision=bgk/bgk",
+        f"discretization.spatial.grid=[{N},{N}]",
+        f"discretization.temporal.grid={STEPS}",
+        f"++physics.parameters.reynolds={REYNOLDS}",
+        "collision=bgk/bgk",
         *overrides,
     )
     solver = kinetic_solver_of(solver)
@@ -288,8 +288,8 @@ def test_a_shear_wave_decays_as_the_filtered_equation_says() -> None:
     alone, which is a different decay.
     """
     start, closed_end, nu = shear_wave_amplitudes(
-        "+subgrid/eddy@case.subgrid.eddy=smagorinsky",
-        f"++case.subgrid.eddy.constant={CONSTANT}",
+        "+subgrid/eddy@subgrid.eddy=smagorinsky",
+        f"++subgrid.eddy.constant={CONSTANT}",
     )
     _, open_end, _ = shear_wave_amplitudes()
 
@@ -312,10 +312,10 @@ def test_a_shear_wave_decays_as_the_filtered_equation_says() -> None:
 def test_every_collision_carries_the_closure(collision: str) -> None:
     solver = fresh_solver_for(
         "testing/minimal_weakly",
-        f"case.discretization.spatial.grid=[{N},{N}]",
-        "case.discretization.temporal.grid=60",
-        f"collision@case.collision={collision}",
-        "+subgrid/eddy@case.subgrid.eddy=smagorinsky",
+        f"discretization.spatial.grid=[{N},{N}]",
+        "discretization.temporal.grid=60",
+        f"collision={collision}",
+        "+subgrid/eddy@subgrid.eddy=smagorinsky",
     )
     solver = kinetic_solver_of(solver)
     y = torch.arange(N, dtype=torch.float64) / N
@@ -350,10 +350,10 @@ def test_the_closure_keeps_the_delivery_of_a_population_source() -> None:
     grid = 8
     solver = fresh_solver_for(
         "testing/minimal_weakly",
-        f"case.discretization.spatial.grid=[{grid},{grid}]",
-        "collision@case.collision=bgk/bgk",
-        "+subgrid/eddy@case.subgrid.eddy=smagorinsky",
-        "++case.subgrid.eddy.constant=0.5",
+        f"discretization.spatial.grid=[{grid},{grid}]",
+        "collision=bgk/bgk",
+        "+subgrid/eddy@subgrid.eddy=smagorinsky",
+        "++subgrid.eddy.constant=0.5",
     )
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)

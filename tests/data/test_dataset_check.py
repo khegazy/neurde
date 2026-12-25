@@ -90,14 +90,11 @@ def test_verify_skips_rollout_for_a_synthetic_eval_dataset() -> None:
 
 def test_verify_locates_the_dataset_in_the_simulation_directory_of_the_run() -> None:
     """The check and the run name one directory, also for a config that carries no
-    ``case.simulation_subdir`` of its own."""
-    run_cfg = compose_case(
-        "testing/minimal",
-        ["paths.data_root=/nonexistent/neurde_data_root"],
-        task="train_solver",
-    )
+    ``simulation_subdir`` of its own."""
+    run_cfg = compose_case("testing/minimal", task="train_solver")
+    run_cfg.paths.data_root = Path("/nonexistent/neurde_data_root")
     unfiled = run_cfg.model_copy(deep=True)
-    unfiled.case.simulation_subdir = None
+    unfiled.simulation.simulation_subdir = None
 
     result = verify_run_config(unfiled)
 

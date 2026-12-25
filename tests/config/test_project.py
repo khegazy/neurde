@@ -123,7 +123,7 @@ def run_check(
             sys.executable,
             "-m",
             "neurde.apps.check",
-            f"case={case}",
+            f"sim={case}",
             "task=simulate",
             "launch.device=cpu",
             "launch.tracker.enabled=false",

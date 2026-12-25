@@ -52,8 +52,8 @@ SOD = "sod/default"
 N = 16
 DTYPE = torch.float64
 SEMI_LAGRANGIAN = (
-    "~case.solver.transport",
-    "++case.solver.transport={type: semi_lagrangian}",
+    "~solver.transport",
+    "++solver.transport={type: semi_lagrangian}",
 )
 TRANSPORTS = pytest.mark.parametrize(
     "transport", [(), SEMI_LAGRANGIAN], ids=("face flux", "semi-Lagrangian")
@@ -110,10 +110,10 @@ def test_vremans_added_time_in_a_solid_rotation_is_its_closed_form(
     spacing = width
     collision, solver = collision_of_run(
         WEAKLY,
-        f"case.discretization.spatial.grid=[{N},{N}]",
-        f"case.discretization.spatial.length=[{N * width},{N * width}]",
-        "+subgrid/eddy@case.subgrid.eddy=vreman",
-        f"++case.subgrid.eddy.constant={constant}",
+        f"discretization.spatial.grid=[{N},{N}]",
+        f"discretization.spatial.length=[{N * width},{N * width}]",
+        "+subgrid/eddy@subgrid.eddy=vreman",
+        f"++subgrid.eddy.constant={constant}",
     )
     with torch.no_grad(), solver_default_dtype(solver):
         fields = uniform_fields(solver)
@@ -136,13 +136,13 @@ def test_vremans_added_time_in_a_solid_rotation_is_its_closed_form(
 
 def test_sigma_is_refused_on_a_plane_where_it_is_zero_for_any_flow() -> None:
     with pytest.raises(ValueError, match="sigma is zero for any flow in 2 dimensions"):
-        collision_of_run(WEAKLY, "+subgrid/eddy@case.subgrid.eddy=sigma")
+        collision_of_run(WEAKLY, "+subgrid/eddy@subgrid.eddy=sigma")
 
 
 def test_a_uniform_flow_gets_no_added_time_from_any_closure() -> None:
     for closure in ("wale", "vreman", "dynamic_gradient_smagorinsky"):
         collision, solver = collision_of_run(
-            WEAKLY, f"+subgrid/eddy@case.subgrid.eddy={closure}"
+            WEAKLY, f"+subgrid/eddy@subgrid.eddy={closure}"
         )
         with torch.no_grad(), solver_default_dtype(solver):
             added = collision.added_time(uniform_fields(solver), 0.1)
@@ -173,9 +173,9 @@ def test_an_operator_of_a_project_adds_time_in_the_finite_volume_step() -> None:
     constant = 0.3
     collision, solver = collision_of_run(
         WEAKLY,
-        f"case.discretization.spatial.grid=[{N},{N}]",
-        f"case.discretization.spatial.length=[{N},{N}]",
-        f"+case.subgrid.eddy={{type: {UNIT_OPERATOR}, constant: {constant}}}",
+        f"discretization.spatial.grid=[{N},{N}]",
+        f"discretization.spatial.length=[{N},{N}]",
+        f"+subgrid.eddy={{type: {UNIT_OPERATOR}, constant: {constant}}}",
     )
     with torch.no_grad(), solver_default_dtype(solver):
         added = collision.added_time(uniform_fields(solver), 0.1)
@@ -198,10 +198,10 @@ def test_the_pressure_sensor_adds_its_coefficient_a_cell_squared_a_step_over_the
     coefficient, cells = 0.4, 16
     collision, solver = collision_of_run(
         SOD,
-        f"case.discretization.spatial.grid=[{cells}]",
-        "case.discretization.spatial.length=[1.6]",
-        "+subgrid/shock@case.subgrid.shock=pressure_sensor",
-        f"++case.subgrid.shock.coefficient={coefficient}",
+        f"discretization.spatial.grid=[{cells}]",
+        "discretization.spatial.length=[1.6]",
+        "+subgrid/shock@subgrid.shock=pressure_sensor",
+        f"++subgrid.shock.coefficient={coefficient}",
     )
     with torch.no_grad(), solver_default_dtype(solver):
         fields = uniform_fields(solver)
@@ -222,7 +222,7 @@ def test_the_pressure_sensor_adds_its_coefficient_a_cell_squared_a_step_over_the
 
 def test_the_ducros_sensor_adds_time_in_a_compression_and_not_in_an_expansion() -> None:
     collision, solver = collision_of_run(
-        SOD, "+subgrid/shock@case.subgrid.shock=ducros_sensor"
+        SOD, "+subgrid/shock@subgrid.shock=ducros_sensor"
     )
     with torch.no_grad(), solver_default_dtype(solver):
         fields = uniform_fields(solver)
@@ -276,10 +276,10 @@ def weakly_vortex_after(
     at the case's Reynolds number, which is measured on the domain (``nu`` goes with the
     cell)."""
     overrides = [
-        f"case.discretization.spatial.grid=[{N},{N}]",
-        f"case.discretization.spatial.length=[{N * width},{N * width}]",
+        f"discretization.spatial.grid=[{N},{N}]",
+        f"discretization.spatial.length=[{N * width},{N * width}]",
         *transport,
-        *(() if closure is None else (f"+subgrid/eddy@case.subgrid.eddy={closure}",)),
+        *(() if closure is None else (f"+subgrid/eddy@subgrid.eddy={closure}",)),
     ]
     run_cfg = compose_case(WEAKLY, overrides)
     solver = build_finite_volume(run_cfg)
@@ -331,10 +331,10 @@ def test_the_same_tube_on_cells_a_tenth_the_size_takes_the_same_steps_with_a_sho
         run_cfg = compose_case(
             SOD,
             [
-                "case.discretization.spatial.grid=[64]",
-                f"case.discretization.spatial.length=[{width}]",
-                f"case.physics.parameters.dynamic_viscosity={1e-3 * width}",
-                f"+subgrid/shock@case.subgrid.shock={sensor}",
+                "discretization.spatial.grid=[64]",
+                f"discretization.spatial.length=[{width}]",
+                f"physics.parameters.dynamic_viscosity={1e-3 * width}",
+                f"+subgrid/shock@subgrid.shock={sensor}",
                 *transport,
             ],
         )
@@ -355,8 +355,8 @@ def test_a_sensor_makes_the_tube_relax_slower_where_it_fires() -> None:
     """The recorded viscous time of the mass population is the physics' plus the
     sensor's, and the sensor is zero where the pressure is flat."""
     times = []
-    for extra in ((), ("+subgrid/shock@case.subgrid.shock=pressure_sensor",)):
-        run_cfg = compose_case(SOD, ["case.discretization.spatial.grid=[64]", *extra])
+    for extra in ((), ("+subgrid/shock@subgrid.shock=pressure_sensor",)):
+        run_cfg = compose_case(SOD, ["discretization.spatial.grid=[64]", *extra])
         solver = build_finite_volume(run_cfg)
         with torch.no_grad(), solver_default_dtype(solver):
             out = solver(
@@ -372,11 +372,11 @@ def test_a_sensor_makes_the_tube_relax_slower_where_it_fires() -> None:
 def pulse_in_a_periodic_box(sensor: str | None, shift: int) -> torch.Tensor:
     """The density after 12 steps of a compression pulse at rest on ``N x N`` cells of a
     periodic box, the pulse *shift* cells along both axes from the middle."""
-    overrides = [f"case.discretization.spatial.grid=[{N},{N}]"]
+    overrides = [f"discretization.spatial.grid=[{N},{N}]"]
     if sensor is not None:
         overrides += [
-            f"+subgrid/shock@case.subgrid.shock={sensor}",
-            "++case.subgrid.shock.coefficient=20.0",
+            f"+subgrid/shock@subgrid.shock={sensor}",
+            "++subgrid.shock.coefficient=20.0",
         ]
     run_cfg = compose_case(GAS_BOX, overrides)
     solver = build_finite_volume(run_cfg)
@@ -422,8 +422,8 @@ def test_a_closure_leaves_the_mass_of_a_periodic_box_to_roundoff() -> None:
     run_cfg = compose_case(
         WEAKLY,
         [
-            f"case.discretization.spatial.grid=[{N},{N}]",
-            "+subgrid/eddy@case.subgrid.eddy=wale",
+            f"discretization.spatial.grid=[{N},{N}]",
+            "+subgrid/eddy@subgrid.eddy=wale",
         ],
     )
     solver = build_finite_volume(run_cfg)
@@ -464,8 +464,8 @@ def test_a_face_relaxes_at_the_mean_of_its_two_cells_added_time() -> None:
     run_cfg = compose_case(
         WEAKLY,
         [
-            f"case.discretization.spatial.grid=[{N},{N}]",
-            "+subgrid/eddy@case.subgrid.eddy=wale",
+            f"discretization.spatial.grid=[{N},{N}]",
+            "+subgrid/eddy@subgrid.eddy=wale",
         ],
     )
     solver = build_finite_volume(run_cfg)
@@ -490,7 +490,7 @@ def test_a_face_relaxes_at_the_mean_of_its_two_cells_added_time() -> None:
 
 
 def test_a_run_without_a_closure_has_no_added_time_to_average() -> None:
-    run_cfg = compose_case(WEAKLY, [f"case.discretization.spatial.grid=[{N},{N}]"])
+    run_cfg = compose_case(WEAKLY, [f"discretization.spatial.grid=[{N},{N}]"])
     solver = build_finite_volume(run_cfg)
     solver = finite_volume_solver(solver)
     with torch.no_grad(), solver_default_dtype(solver):
@@ -556,7 +556,7 @@ def test_the_face_recovery_takes_the_time_the_closures_added(added: float) -> No
 def test_a_sensor_adds_its_viscosity_over_the_pressure_of_the_gas() -> None:
     """The time a sensor adds is ``mu* / p``, with ``p`` the pressure of the gas."""
     collision, solver = collision_of_run(
-        SOD, "+subgrid/shock@case.subgrid.shock=pressure_sensor"
+        SOD, "+subgrid/shock@subgrid.shock=pressure_sensor"
     )
     viscosity = collision.viscosity
     assert viscosity is not None
@@ -592,7 +592,7 @@ def test_a_time_added_to_every_cell_is_the_viscosity_that_gives_that_time(
     added = 0.02
     reynolds = 10.0
     forcing = (
-        "+case.physics.forcing_term={type: linear, rate: 0.01, "
+        "+physics.forcing_term={type: linear, rate: 0.01, "
         f"force_centering: {centering}}}",
     )
 
@@ -600,11 +600,11 @@ def test_a_time_added_to_every_cell_is_the_viscosity_that_gives_that_time(
         run_cfg = compose_case(
             WEAKLY,
             [
-                f"case.discretization.spatial.grid=[{N},{N}]",
-                f"case.physics.parameters.reynolds={re}",
+                f"discretization.spatial.grid=[{N},{N}]",
+                f"physics.parameters.reynolds={re}",
                 *transport,
                 *forcing,
-                *(("+subgrid/eddy@case.subgrid.eddy=wale",) if closure else ()),
+                *(("+subgrid/eddy@subgrid.eddy=wale",) if closure else ()),
             ],
         )
         solver = build_finite_volume(run_cfg)
@@ -670,14 +670,14 @@ def test_a_step_reads_the_closures_of_its_start_once(forcing: str) -> None:
     run_cfg = compose_case(
         WEAKLY,
         [
-            f"case.discretization.spatial.grid=[{N},{N}]",
-            "case.physics.parameters.reynolds=10.0",
+            f"discretization.spatial.grid=[{N},{N}]",
+            "physics.parameters.reynolds=10.0",
             *(
-                (f"+case.physics.forcing_term={{type: linear, rate: 0.01, {forcing}}}",)
+                (f"+physics.forcing_term={{type: linear, rate: 0.01, {forcing}}}",)
                 if forcing
                 else ()
             ),
-            "+subgrid/eddy@case.subgrid.eddy=wale",
+            "+subgrid/eddy@subgrid.eddy=wale",
         ],
     )
     solver = build_finite_volume(run_cfg)

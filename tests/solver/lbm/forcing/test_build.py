@@ -54,7 +54,7 @@ def test_the_lbm_refuses_an_energy_source_when_it_builds(case: str) -> None:
     """
     with pytest.raises(NotImplementedError, match="uniform_energy.*no LBM application"):
         fresh_solver_for(
-            case, "++case.physics.forcing_term={type: uniform_energy, rate: 0.01}"
+            case, "++physics.forcing_term={type: uniform_energy, rate: 0.01}"
         )
 
 
@@ -76,12 +76,12 @@ def test_a_periodic_box_at_rest_gains_the_force_every_step_on_a_shifted_lattice(
     solver = fresh_solver_for(
         "testing/minimal_random_modes",
         f"lattice={lattice_name}",
-        f"case.lattice.shifts={shifts}",
-        f"case.discretization.spatial.grid={grid}".replace(" ", ""),
-        "~case.boundary_conditions",
-        f"++case.boundary_conditions={{Periodic: {{axes: [{axes}]}}}}",
-        "~case.physics.forcing_term",
-        "++case.physics.forcing_term="
+        f"lattice.shifts={shifts}",
+        f"discretization.spatial.grid={grid}".replace(" ", ""),
+        "~boundary_conditions",
+        f"++boundary_conditions={{Periodic: {{axes: [{axes}]}}}}",
+        "~physics.forcing_term",
+        "++physics.forcing_term="
         f"{{type: constant, force: [{', '.join([str(force)] + ['0.0'] * (dim - 1))}]}}",
     )
     at_rest = {
@@ -113,9 +113,9 @@ def test_a_forced_mhd_run_refuses_a_wall_face() -> None:
     with pytest.raises(NotImplementedError, match="single-population"):
         fresh_solver_for(
             "testing/minimal_mhd",
-            "++case.physics.forcing_term={type: constant, force: [1.0e-5, 0.0]}",
-            "~case.boundary_conditions",
-            "++case.boundary_conditions={Periodic: {axes: [x]}, "
+            "++physics.forcing_term={type: constant, force: [1.0e-5, 0.0]}",
+            "~boundary_conditions",
+            "++boundary_conditions={Periodic: {axes: [x]}, "
             "y: {low: {type: wall}, high: {type: wall}}}",
         )
 
@@ -130,6 +130,6 @@ def test_the_lbm_refuses_a_force_centering_when_it_builds(case: str) -> None:
     with pytest.raises(NotImplementedError, match="force_centering"):
         fresh_solver_for(
             case,
-            "++case.physics.forcing_term={type: constant, force: [1.0e-5, 0.0], "
+            "++physics.forcing_term={type: constant, force: [1.0e-5, 0.0], "
             "force_centering: explicit}",
         )

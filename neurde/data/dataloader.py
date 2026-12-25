@@ -24,6 +24,7 @@ from neurde.data.protocols import (
     SupervisedTrainingDataset,
 )
 from neurde.data.rollout.dataset import NeurdeDataset
+from neurde.data.rollout.mixture import MixtureDataset
 from neurde.data.sample import (
     ResidentSplit,
     SupervisedDataLoader,
@@ -72,7 +73,7 @@ def resident_split(
     Hold a split whole on a device when it fits a byte budget.
 
     The function holds a split when three conditions hold. The dataset is a
-    ``NeurdeDataset``. Its samples are the same on every read, which a train split with
+    ``NeurdeDataset``, or a mixture of them, which it holds case by case. Its samples are the same on every read, which a train split with
     an augmentation fails. The samples take no more than ``budget_bytes``, where their
     size is the first sample's ``nbytes`` times the dataset length. The function logs
     why it does not hold a split that is too large.
@@ -88,15 +89,15 @@ def resident_split(
     Returns:
         The resident split, or ``None`` when the split is not held.
     """
-    if (
-        budget_bytes <= 0
-        or not isinstance(dataset, NeurdeDataset)
-        or dataset.transform is not None
-    ):
+    if budget_bytes <= 0 or not isinstance(dataset, NeurdeDataset | MixtureDataset):
+        return None
+    held = dataset.members if isinstance(dataset, MixtureDataset) else (dataset,)
+    parts = [part for part in held if isinstance(part, NeurdeDataset)]
+    if len(parts) != len(held) or any(part.transform is not None for part in parts):
         return None
     if reuse is not None and reuse.holds(dataset):
         return reuse
-    size = dataset[0].nbytes * len(dataset)
+    size = sum(part[0].nbytes * len(part) for part in parts)
     if size > budget_bytes:
         logger.info(
             "Split of %d samples (pred_length %d) is read from its file each step: "
@@ -108,7 +109,7 @@ def resident_split(
             budget_bytes / _GIB,
         )
         return None
-    split = ResidentSplit(dataset, device)
+    split = ResidentSplit(dataset, device, parts)
     logger.info(
         "Split of %d samples (pred_length %d) held on %s: %.2f GiB",
         len(dataset),
@@ -251,7 +252,7 @@ def _dataset_context(
     path = dataset.file_path if isinstance(dataset, RolloutFileDataset) else None
     return (
         f"split={name} range={_format_split_range(data_range)} "
-        f"case={case_id} "
+        f"sim={case_id} "
         f"pred_length={dataset.pred_length} "
         f"temporal={dataset.is_temporal} "
         f"path={path}"

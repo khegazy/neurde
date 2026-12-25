@@ -1,7 +1,7 @@
 # Entropic BGK with the nonequilibrium-entropy limiter, which scales a cell's departure
 # from equilibrium by a function of its entropy before the collision [@Brownlee2008].
 #
-# Selected via: collision@case.collision=entropic/numeric/entropy_limiter
+# Selected via: collision=entropic/numeric/entropy_limiter
 #
 # mode: trim | homothety | median | smooth. threshold (delta): the entropy above which a
 # cell is limited. steepness / exponent: smooth mode's 1 / (1 + steepness dS ** exponent).

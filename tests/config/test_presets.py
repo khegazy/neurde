@@ -34,7 +34,7 @@ from neurde.config.project import Project
 from tests.support.cases import MINIMAL_LBM_CASES, compose_case
 from tests.support.solvers import build_solver
 
-SMALL_GRID = "case.discretization.spatial.grid=[8,8]"
+SMALL_GRID = "discretization.spatial.grid=[8,8]"
 
 Attachment = tuple[str, tuple[str, ...]]
 """A case, and the overrides that select the preset on it."""
@@ -74,27 +74,27 @@ def _forcing(preset: str) -> Iterator[Attachment]:
     yield (
         "testing/minimal_weakly",
         (
-            "collision@case.collision=bgk/bgk",
-            "++case.equilibrium_closure.F=polynomial",
-            f"+forcing@case.physics.forcing_term={preset}",
+            "collision=bgk/bgk",
+            "++equilibrium_closure.F=polynomial",
+            f"+forcing@physics.forcing_term={preset}",
         ),
     )
 
 
 def _eddy(preset: str) -> Iterator[Attachment]:
-    selected = f"+subgrid/eddy@case.subgrid.eddy={preset}"
+    selected = f"+subgrid/eddy@subgrid.eddy={preset}"
     yield from _on_every_physics(selected)(preset)
     # A closure of a three-dimensional flow (sigma) is refused on every minimal case.
     yield (
         "taylor_green_vortex/Re-1600_Ma-1en1_3d",
-        (selected, "case.discretization.spatial.grid=[8,8,8]"),
+        (selected, "discretization.spatial.grid=[8,8,8]"),
     )
 
 
 def _shock(preset: str) -> Iterator[Attachment]:
     # A sensor takes ratios of the pressure of a gas: a physics with an absolute
     # pressure takes it, and one with a fluctuation or none refuses it.
-    selected = f"+subgrid/shock@case.subgrid.shock={preset}"
+    selected = f"+subgrid/shock@subgrid.shock={preset}"
     yield from _on_every_physics(selected)(preset)
 
 
@@ -104,7 +104,7 @@ def _collision(preset: str) -> Iterator[Attachment]:
     path = Path(Project.current().configs) / "collision" / f"{preset}.yaml"
     (key,) = COLLISION_CONFIGS.keys(yaml.safe_load(path.read_text()))
     if issubclass(COLLISION_CONFIGS.models[key], NumericCollision):
-        yield from _on_every_physics(f"collision@case.collision={preset}")(preset)
+        yield from _on_every_physics(f"collision={preset}")(preset)
         return
     selected = f"+collision@model.collision={preset}"
     yield from _on_every_physics(selected)(preset)
@@ -112,17 +112,17 @@ def _collision(preset: str) -> Iterator[Attachment]:
 
 
 def _closure(preset: str) -> Iterator[Attachment]:
-    yield from _on_every_physics("++case.equilibrium_closure.F={preset}")(preset)
+    yield from _on_every_physics("++equilibrium_closure.F={preset}")(preset)
     # MHD's magnetic population is the one a closure of its own is for.
     yield (
         "testing/minimal_mhd",
-        (f"++case.equilibrium_closure.Gmag={preset}",),
+        (f"++equilibrium_closure.Gmag={preset}",),
     )
     # The vectorial compressible MHD has a population of its own for each variable.
     for label in ("Gmom", "G", "Gmag"):
         yield (
             "testing/minimal_compressible_mhd",
-            (f"++case.equilibrium_closure.{label}={preset}",),
+            (f"++equilibrium_closure.{label}={preset}",),
         )
 
 
@@ -132,7 +132,7 @@ GROUPS = {
     "subgrid/shock": PresetGroup("subgrid/shock", _shock),
     "conservation_monitor": PresetGroup(
         "conservation_monitor",
-        _on_every_physics("+conservation_monitor@case.conservation_monitor={preset}"),
+        _on_every_physics("+conservation_monitor={preset}"),
     ),
     "forcing": PresetGroup("forcing", _forcing),
     "equilibrium_closure/learned": PresetGroup(
@@ -176,9 +176,7 @@ def _refusals(group: PresetGroup, preset: str) -> list[str] | None:
     refusals = []
     for case, overrides in group.attachments(preset):
         try:
-            sized = any(
-                o.startswith("case.discretization.spatial.grid") for o in overrides
-            )
+            sized = any(o.startswith("discretization.spatial.grid") for o in overrides)
             run_cfg = compose_case(
                 case, overrides if sized else (*overrides, SMALL_GRID)
             )

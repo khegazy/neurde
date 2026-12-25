@@ -70,7 +70,7 @@ def solver_on_brick(rank: int, mesh: Sequence[int], variant: str | None) -> Base
     )
     return fresh_solver_for(
         CASE,
-        f"case.discretization.spatial.grid={list(GRID)}",
+        f"discretization.spatial.grid={list(GRID)}",
         domain=domain,
         world_size=math.prod(mesh),
         variant=variant,
@@ -80,9 +80,7 @@ def solver_on_brick(rank: int, mesh: Sequence[int], variant: str | None) -> Base
 def composed_run(variant: str | None) -> NeurdeRunConfig:
     """The case in the unit system *variant*."""
     units = UNIT_VARIANTS[variant] if variant is not None else ()
-    return compose_case(
-        CASE, (*units, f"case.discretization.spatial.grid={list(GRID)}")
-    )
+    return compose_case(CASE, (*units, f"discretization.spatial.grid={list(GRID)}"))
 
 
 def seeded(solver: KineticSolver, variant: str | None) -> tuple[np.ndarray, ...]:
@@ -170,7 +168,7 @@ def main(mesh: Sequence[int], variant: str | None) -> None:
     whole = kinetic_solver_of(
         fresh_solver_for(
             CASE,
-            f"case.discretization.spatial.grid={list(GRID)}",
+            f"discretization.spatial.grid={list(GRID)}",
             variant=variant,
         )
     )

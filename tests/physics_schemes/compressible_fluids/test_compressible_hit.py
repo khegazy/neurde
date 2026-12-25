@@ -37,9 +37,9 @@ def small(case: str, steps: int):
     run_cfg = compose_case(
         f"{GROUP}/compressible_decay_{case}",
         (
-            f"case.discretization.spatial.grid={GRIDS[case]}",
-            f"case.discretization.temporal.grid={steps}",
-            f"case.physics.parameters.mach={MACH}",
+            f"discretization.spatial.grid={GRIDS[case]}",
+            f"discretization.temporal.grid={steps}",
+            f"physics.parameters.mach={MACH}",
         ),
     )
     return run_cfg, build_solver(run_cfg)[0]
@@ -49,7 +49,7 @@ def painted(case: str):
     run_cfg, solver = small(case, 2)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            kinetic_solver_of(solver), run_cfg, run_cfg.case.discretization
+            kinetic_solver_of(solver), run_cfg, run_cfg.simulation.discretization
         )
     return initial.fields.observables
 
@@ -103,7 +103,7 @@ def test_the_lattice_steps_the_start_and_keeps_the_gas_physical(case: str) -> No
     steps = 6
     run_cfg, solver = small(case, steps)
     _, recorded = rollout_from_case_initialize(
-        solver, run_cfg, run_cfg.case.discretization, steps=steps
+        solver, run_cfg, run_cfg.simulation.discretization, steps=steps
     )
     for name in ("density", "temperature", "velocity"):
         assert torch.isfinite(recorded[name]).all(), name

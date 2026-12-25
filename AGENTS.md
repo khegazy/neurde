@@ -37,7 +37,10 @@ pre-commit install          # optional
 ## Common Commands
 
 All primary entry points are Hydra apps under `neurde.apps.*`. Compose with
-**`case=<group>/<case_id>`** plus a **task** (and optional presets). Physics
+**`sim=<group>/<case_id>`** plus a **task** (and optional presets). A training task
+takes **`data=[<group>/<case_id>, …]`** instead of `sim=`: the run reads the case each
+dataset recorded (`neurde/runtime/hydra/recorded_case.py`), and `case.*` overrides go on
+top. Synthetic pretraining has no dataset and keeps `sim=`. Physics
 YAMLs live under [`simulations/`](simulations/); composable presets under
 [`configs/`](configs/); learned parts under [`models/`](models/). Datasets under
 **`paths.data_root`** (default `./datasets`). See
@@ -66,11 +69,11 @@ path relative to a neurde module. `tests/conftest.py` points `NEURDE_PROJECT` at
 ### Simulate (data generation)
 
 ```bash
-python -m neurde.apps.simulate case=flow_around_objects/cylinder launch.device=cuda
-python -m neurde.apps.simulate case=sod/default launch.device=cuda
+python -m neurde.apps.simulate sim=flow_around_objects/cylinder launch.device=cuda
+python -m neurde.apps.simulate sim=sod/default launch.device=cuda
 # Short smoke: cap accepted steps
-python -m neurde.apps.simulate case=sod/default launch.device=cuda \
-  case.discretization.temporal.grid=1000
+python -m neurde.apps.simulate sim=sod/default launch.device=cuda \
+  discretization.temporal.grid=1000
 ```
 
 IO backend, async writer, compression, save cadence, and runtime logging are in
@@ -80,9 +83,9 @@ defaults — not legacy per-system `data.yaml` trees.
 A finite-volume solver group uses **`simulations/<group>/default.yaml`** with a solver
 preset (`/solver: finite_volume_dugks`), physics, lattice and IO presets in the case
 `defaults:` list. IC code stays in `simulations/<group>/initialize.py`. Compose with
-`case=<group>/default` (app CLI or `compose_run_config`).
+`sim=<group>/default` (app CLI or `compose_run_config`).
 
-`case.solver` is a union on `type` (`neurde/config/components/solver.py`):
+`solver` is a union on `type` (`neurde/config/components/solver.py`):
 `LBMSolverConfig`, `FiniteVolumeSolverConfig` and `SurrogateSolverConfig`, each of which refuses the
 keys of the others. A finite-volume case states `solver.cfl`, which has no default, and the command
 line spells it `solver.cfl=0.5` (`solver=finite_volume_semi_lagrangian` swaps the transport preset).
@@ -114,9 +117,9 @@ axis) gets its whole grid (N, dx, dt) derived from its physics by a
 preprocessing app, never inside a run:
 
 ```bash
-python -m neurde.apps.optimize_grid case=testing/minimal_weakly_optimal
-python -m neurde.apps.optimize_grid case=<group>/<case> ++case.discretization.optimal.tau_target=0.7
-python -m neurde.apps.optimize_grid case=<group>/<case> paths.preprocessing_dir=$SCRATCH/pre
+python -m neurde.apps.optimize_grid sim=testing/minimal_weakly_optimal
+python -m neurde.apps.optimize_grid sim=<group>/<case> ++discretization.optimal.tau_target=0.7
+python -m neurde.apps.optimize_grid sim=<group>/<case> paths.preprocessing_dir=$SCRATCH/pre
 ```
 
 It writes `simulations/<group>/preprocessing/<case_id>/optimal_grid.yaml`;
@@ -130,10 +133,10 @@ Guide: [`docs/campaigns/optimize-grid.qmd`](docs/campaigns/optimize-grid.qmd).
 ### Train
 
 ```bash
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component \
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_component \
   task.population=G
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
-python -m neurde.apps.check case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.check 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
 ```
 
 The learned part of a run is a **model** (`models/<name>.yaml`: closures keyed by
@@ -155,14 +158,14 @@ Hydra train loop knobs are step-based:
 ### Eval
 
 ```bash
-python -m neurde.apps.eval case=<group>/<case> [eval_profile=tier_64_eval]
-python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval
+python -m neurde.apps.eval 'data=[<group>/<case>]' [eval_profile=tier_64_eval]
+python -m neurde.apps.eval 'data=[flow_around_objects/cylinder]' task=eval
 ```
 
 ### Coarse graining
 
 ```bash
-python -m neurde.apps.coarse_grain case=<group>/<case> ...
+python -m neurde.apps.coarse_grain 'data=[<group>/<case>]' ...
 ```
 
 See [`docs/utils/coarse-graining.qmd`](docs/utils/coarse-graining.qmd). On Frontier,
@@ -197,7 +200,7 @@ parameter (`ForcingLaw[ItsConfig]`), not a re-declared mutable attribute.
 Smoke / compose check:
 
 ```bash
-python -m neurde.apps.check case=testing/minimal task=simulate check_yes=true
+python -m neurde.apps.check sim=testing/minimal task=simulate check_yes=true
 ```
 
 ### Sweep (hyperparameter tuning)
@@ -215,7 +218,7 @@ See [`docs/campaigns/sweeps.qmd`](docs/campaigns/sweeps.qmd).
 ```bash
 # One run per point of the spec's axes (product, zipped keys, explicit points);
 # a local launch runs them one after another, a Slurm launch submits one job each.
-python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml case=<group>/<case> \
+python -m neurde.campaigns.grid.run campaigns/grid/simulate.yaml sim=<group>/<case> \
   [launch=<preset>] [--dry-run | --status | --retry-failed]
 ```
 
@@ -228,13 +231,13 @@ See [`docs/campaigns/grids.qmd`](docs/campaigns/grids.qmd).
 
 ```bash
 bash slurm_scripts/submit_perlmutter.sh train --nodes 1 --time 12:00:00 --qos regular -- \
-  case=<group>/<case> model=<model> task=train_solver
+  'data=[<group>/<case>]' model=<model> task=train_solver
 bash slurm_scripts/submit_frontier.sh train --nodes 1 --time 02:00:00 --qos debug -- \
-  case=<group>/<case> model=<model> task=train_solver
+  'data=[<group>/<case>]' model=<model> task=train_solver
 bash slurm_scripts/submit_perlmutter.sh simulate --nodes 1 --time 06:00:00 --qos regular -- \
-  case=<group>/<case>
+  sim=<group>/<case>
 bash slurm_scripts/submit_perlmutter.sh eval --nodes 1 --time 04:00:00 --qos regular -- \
-  case=<group>/<case> eval_profile=tier_64_eval
+  'data=[<group>/<case>]' eval_profile=tier_64_eval
 ```
 
 ### Distributed training (multi-GPU)
@@ -243,7 +246,7 @@ Prefer the Slurm submitters above (they set up `torchrun` / environment). Locall
 
 ```bash
 torchrun --nnodes=1 --nproc_per_node=4 -m neurde.apps.train \
-  case=<group>/<case> model=<model> task=train_solver
+  'data=[<group>/<case>]' model=<model> task=train_solver
 ```
 
 ## Validation suites
@@ -255,7 +258,7 @@ torchrun --nnodes=1 --nproc_per_node=4 -m neurde.apps.train \
 **Finite volume:** primary local/CI gate when touching `neurde/solver/finite_volume/` or `neurde/kinetic/polynomials/hermite/`. Method and
 step: [docs/finite-volume/solver.qmd](docs/finite-volume/solver.qmd) and the
 `FiniteVolumeSolver` class docstring. Optional
-GPU smoke: `python -m neurde.apps.simulate case=sod/default launch.device=cuda`.
+GPU smoke: `python -m neurde.apps.simulate sim=sod/default launch.device=cuda`.
 Cases live under `simulations/<group>/default.yaml`.
 
 ## Architecture Overview
@@ -309,7 +312,7 @@ benchmarks. Learned LBM components are typically trained in sequence
 | Collisions           | `neurde/solver/lbm/collisions/`          | One folder per collision `type` (`bgk/`, `mrt/`, `entropic/`, `kbc/`, `learned/` for Corbetta, `learned_relaxation_rate/` for TauNet), `common/` for what they share and the registry `common/collision_registry.py` (keyed by `(type, method)`) |
 | Equilibrium closures | `neurde/equilibrium_closures/`           | `numeric/` (closed-form, solved) or `learned/` (learned closure)                                                                                                                                                                                 |
 | Nonlinear solves     | `neurde/utils/newton/`                   | The chunked per-cell Newton loop (sets finished cells aside), the Newton direction, warm starts; the solves are with what they solve: `equilibrium_closures/numeric/maxent_solve.py`, `solver/lbm/collisions/entropic/numeric/entropy_root.py`   |
-| Realizations         | `neurde/solver/lbm/collisions/`          | The class of a `(type, method)` pair, which sets the scale a collision relaxes with (numeric or learned), in its family's folder (`entropic/{numeric,learned}/`, `kbc/{numeric,learned}/`): `case.collision` / `model.collision`                 |
+| Realizations         | `neurde/solver/lbm/collisions/`          | The class of a `(type, method)` pair, which sets the scale a collision relaxes with (numeric or learned), in its family's folder (`entropic/{numeric,learned}/`, `kbc/{numeric,learned}/`): `collision` / `model.collision`                      |
 | Stream / BCs         | `neurde/solver/lbm/{stream,boundaries}/` | Streaming, domain BCs, obstacle wall conditions                                                                                                                                                                                                  |
 | Obstacles            | `neurde/obstacles/`                      | The case's obstacles: geometry, pose and motion, mesh assets, `CaseObstacles` (the solver's `Obstacles` handle is `solver/base/obstacles.py`)                                                                                                    |
 | Immersed boundary    | `neurde/ibm/`                            | Continuum IBM operators shared by LBM and the finite-volume solver: markers, delta kernels, the manager, fixed regions                                                                                                                           |
@@ -401,7 +404,7 @@ directories from `cfg.paths.run_dir` (default under `outputs/`). Process init:
 [neurde/io/dataset/paths.py](neurde/io/dataset/paths.py),
 [neurde/io/dataset/layout.py](neurde/io/dataset/layout.py).
 
-Eval outputs land under `<run_dir>/results/{training,evaluate,forecast}/` (see `_run_dirs` in [neurde/evaluation/eval_context.py](neurde/evaluation/eval_context.py)), with eval-type-specific filenames (`forecast_t0-*.{h5,bp}` from `cfg.io.backend`, `metric_evals_*.h5`, `evaluations.h5`). Each mode writes `hydra_eval.yaml` beside its results. Entry point: `python -m neurde.apps.eval case=<group>/<case>`.
+Eval outputs land under `<run_dir>/results/{training,evaluate,forecast}/` (see `_run_dirs` in [neurde/evaluation/eval_context.py](neurde/evaluation/eval_context.py)), with eval-type-specific filenames (`forecast_t0-*.{h5,bp}` from `cfg.io.backend`, `metric_evals_*.h5`, `evaluations.h5`). Each mode writes `hydra_eval.yaml` beside its results. Entry point: `python -m neurde.apps.eval 'data=[<group>/<case>]'`.
 
 ### Simulation layout (Hydra)
 

@@ -29,7 +29,7 @@ from tests.support.solvers import build_finite_volume, fresh_solver_for, solver_
 
 RAW_SOD = "testing/finite_volume_raw_sod"
 FINITE_VOLUME_2D = "testing/finite_volume_2d_uniform"
-SMALL_SOD = "case.discretization.spatial.grid=[32]"
+SMALL_SOD = "discretization.spatial.grid=[32]"
 
 # --------------------------------------------------------------------------- #
 # The conservative update
@@ -228,7 +228,7 @@ def test_a_step_that_cannot_be_taken_stops_on_the_policy_reason() -> None:
     "case",
     [
         (RAW_SOD, SMALL_SOD),
-        (FINITE_VOLUME_2D, "case.discretization.spatial.grid=[10,10]"),
+        (FINITE_VOLUME_2D, "discretization.spatial.grid=[10,10]"),
     ],
 )
 def test_a_trial_stages_the_populations_and_equilibria(case: tuple[str, str]) -> None:
@@ -278,7 +278,7 @@ def test_characteristic_centering_accepts_one_finite_volume_step() -> None:
     """End-to-end: characteristic mode stages force and completes one trial."""
     solver = fresh_solver_for(
         "testing/finite_volume_2d_uniform",
-        "case.discretization.spatial.grid=[6,6]",
+        "discretization.spatial.grid=[6,6]",
         *uniform_energy_forcing_overrides(centering="characteristic"),
     )
     solver = finite_volume_solver(solver)
@@ -305,7 +305,7 @@ def test_the_finite_volume_solver_needs_no_initial_observables_from_the_rollout(
 ):
     """Finite-volume solver finalizes its own observables after the advect, so the rollout seeds none."""
     solver = finite_volume_solver(
-        solver_for("sod/default", "case.discretization.spatial.grid=[4]")
+        solver_for("sod/default", "discretization.spatial.grid=[4]")
     )
 
     assert solver.needs_rollout_initial_observables() is False

@@ -34,9 +34,11 @@ Break = Callable[[NeurdeRunConfig], dict[str, object]]
 
 def _parameters(**changes: object) -> Break:
     def replace_parameters(run_cfg: NeurdeRunConfig) -> dict[str, object]:
-        parameters = present(run_cfg.case.physics.parameters).model_copy(update=changes)
+        parameters = present(run_cfg.simulation.physics.parameters).model_copy(
+            update=changes
+        )
         return {
-            "physics": run_cfg.case.physics.model_copy(
+            "physics": run_cfg.simulation.physics.model_copy(
                 update={"parameters": parameters}
             )
         }
@@ -49,9 +51,9 @@ def _parameters(**changes: object) -> Break:
     [
         pytest.param(
             lambda run_cfg: {
-                "discretization": run_cfg.case.discretization.model_copy(
+                "discretization": run_cfg.simulation.discretization.model_copy(
                     update={
-                        "spatial": run_cfg.case.discretization.spatial.model_copy(
+                        "spatial": run_cfg.simulation.discretization.spatial.model_copy(
                             update={"grid": None}
                         )
                     }
@@ -62,7 +64,9 @@ def _parameters(**changes: object) -> Break:
         ),
         pytest.param(
             lambda run_cfg: {
-                "physics": run_cfg.case.physics.model_copy(update={"type": "acoustic"})
+                "physics": run_cfg.simulation.physics.model_copy(
+                    update={"type": "acoustic"}
+                )
             },
             "compressible_fluids",
             id="physics_other_than_compressible_fluids",
@@ -78,7 +82,7 @@ def _parameters(**changes: object) -> Break:
         ),
         pytest.param(
             lambda run_cfg: {
-                "lattice": run_cfg.case.lattice.model_copy(
+                "lattice": run_cfg.simulation.lattice.model_copy(
                     update={"shifts": [0.5, 0.0]}
                 )
             },
@@ -97,7 +101,7 @@ def test_a_finite_volume_run_that_breaks_a_requirement_is_refused(
 
 def test_a_freestream_reynolds_hold_supplies_the_viscosity() -> None:
     run_cfg = compose_case("ibm/cylinder_finite_volume")
-    parameters = run_cfg.case.physics.parameters
+    parameters = run_cfg.simulation.physics.parameters
     assert isinstance(parameters, CompressibleFluidsParameters)
     assert parameters.dynamic_viscosity is None
     assert parameters.mach is not None
@@ -123,7 +127,8 @@ def test_the_physics_a_finite_volume_run_may_name_are_the_ones_that_declare_its_
     one."""
     run_cfg = compose_case("sod/default")
     acoustic = with_case_update(
-        run_cfg, physics=run_cfg.case.physics.model_copy(update={"type": "acoustic"})
+        run_cfg,
+        physics=run_cfg.simulation.physics.model_copy(update={"type": "acoustic"}),
     )
 
     with pytest.raises(
@@ -178,13 +183,13 @@ def test_a_finite_volume_solver_refuses_an_initial_population_corrector() -> Non
 def test_a_finite_volume_run_is_refused_a_collision_other_than_bgk(
     collision: str,
 ) -> None:
-    """The lattice step reads ``case.collision``; the finite-volume step relaxes by BGK
+    """The lattice step reads ``collision``; the finite-volume step relaxes by BGK
     and used to run a case that stated another as if it had not."""
     with pytest.raises(ValueError, match="relaxes by BGK only"):
-        compose_case("sod/default", [f"+collision@case.collision={collision}"])
+        compose_case("sod/default", [f"+collision={collision}"])
 
 
-POROUS = "++case.porous_medium={value: 0.5}"
+POROUS = "++porous_medium={value: 0.5}"
 
 
 def test_a_finite_volume_run_may_state_a_porous_medium() -> None:
@@ -198,8 +203,8 @@ def test_a_finite_volume_run_may_state_a_porous_medium_between_open_faces() -> N
         "testing/finite_volume_weakly_compressible_2d",
         [
             POROUS,
-            "~case.boundary_conditions",
-            "++case.boundary_conditions={x: {low: {type: fixed_state, "
+            "~boundary_conditions",
+            "++boundary_conditions={x: {low: {type: fixed_state, "
             "state: [1.0, 0.0, 0.0, 0.0]}, high: {type: neuman}}, "
             "Periodic: {axes: [y]}}",
         ],
@@ -227,7 +232,7 @@ def test_a_finite_volume_run_is_refused_a_medium_its_physics_has_no_porous_varia
 
 
 def test_a_finite_volume_run_may_state_bgk() -> None:
-    run_cfg = compose_case("sod/default", ["+collision@case.collision=bgk/bgk"])
+    run_cfg = compose_case("sod/default", ["+collision=bgk/bgk"])
 
     assert validate_finite_volume_run(run_cfg) is None
 
@@ -236,7 +241,7 @@ def test_a_finite_volume_run_is_refused_a_closure_that_needs_the_lattice_populat
     None
 ):
     with pytest.raises(ValueError, match="not a closure of the velocity gradient"):
-        compose_case("sod/default", ["+subgrid/eddy@case.subgrid.eddy=smagorinsky"])
+        compose_case("sod/default", ["+subgrid/eddy@subgrid.eddy=smagorinsky"])
 
 
 def test_a_finite_volume_run_is_refused_an_eddy_closure_that_is_not_registered() -> (
@@ -245,7 +250,7 @@ def test_a_finite_volume_run_is_refused_an_eddy_closure_that_is_not_registered()
     with pytest.raises(ValueError, match="no_such_closure.*'wale'"):
         compose_case(
             "sod/default",
-            ["+case.subgrid.eddy={type: no_such_closure, constant: 0.1}"],
+            ["+subgrid.eddy={type: no_such_closure, constant: 0.1}"],
         )
 
 
@@ -262,7 +267,7 @@ def test_a_finite_volume_run_may_state_a_gradient_closure_on_a_periodic_isotherm
 ) -> None:
     run_cfg = compose_case(
         "testing/finite_volume_weakly_compressible_2d",
-        [f"+subgrid/eddy@case.subgrid.eddy={closure}"],
+        [f"+subgrid/eddy@subgrid.eddy={closure}"],
     )
 
     assert validate_finite_volume_run(run_cfg) is None
@@ -275,7 +280,7 @@ def test_a_finite_volume_run_is_refused_a_gradient_closure_on_a_gas() -> None:
     The time is that of [@Malaspinas2012, Sec. 5.2]. A gas has two, with a heat flux.
     """
     with pytest.raises(ValueError, match="single isothermal population"):
-        compose_case("sod/default", ["+subgrid/eddy@case.subgrid.eddy=wale"])
+        compose_case("sod/default", ["+subgrid/eddy@subgrid.eddy=wale"])
 
 
 def test_a_finite_volume_run_is_refused_a_gradient_closure_between_open_faces() -> None:
@@ -283,9 +288,9 @@ def test_a_finite_volume_run_is_refused_a_gradient_closure_between_open_faces() 
         compose_case(
             "testing/finite_volume_weakly_compressible_2d",
             [
-                "+subgrid/eddy@case.subgrid.eddy=wale",
-                "~case.boundary_conditions",
-                "++case.boundary_conditions={x: {low: {type: fixed_state, "
+                "+subgrid/eddy@subgrid.eddy=wale",
+                "~boundary_conditions",
+                "++boundary_conditions={x: {low: {type: fixed_state, "
                 "state: [1.0, 0.0, 0.0, 0.0]}, high: {type: neuman}}, "
                 "Periodic: {axes: [y]}}",
             ],
@@ -294,9 +299,7 @@ def test_a_finite_volume_run_is_refused_a_gradient_closure_between_open_faces() 
 
 @pytest.mark.parametrize("sensor", ("pressure_sensor", "ducros_sensor"))
 def test_a_finite_volume_run_may_state_a_shock_viscosity_on_a_gas(sensor: str) -> None:
-    run_cfg = compose_case(
-        "sod/default", [f"+subgrid/shock@case.subgrid.shock={sensor}"]
-    )
+    run_cfg = compose_case("sod/default", [f"+subgrid/shock@subgrid.shock={sensor}"])
 
     assert validate_finite_volume_run(run_cfg) is None
 
@@ -311,7 +314,7 @@ def test_a_finite_volume_run_may_not_state_a_shock_viscosity_on_an_isothermal_fl
         validate_finite_volume_run(
             compose_case(
                 "testing/finite_volume_weakly_compressible_2d",
-                [f"+subgrid/shock@case.subgrid.shock={sensor}"],
+                [f"+subgrid/shock@subgrid.shock={sensor}"],
             )
         )
 
@@ -320,13 +323,13 @@ def test_a_finite_volume_case_that_replaces_a_populations_closure_is_refused_at_
     None
 ):
     with pytest.raises(ValueError, match="relaxes toward.*'grad'"):
-        compose_case("sod/default", ["++case.equilibrium_closure.ft.type=polynomial"])
+        compose_case("sod/default", ["++equilibrium_closure.ft.type=polynomial"])
 
 
 def test_the_roe_seed_is_refused_for_a_model_with_no_gas_energy() -> None:
     """The Roe average is of an ideal gas's enthalpy: the gas takes it, and the
     isothermal fluid is told so at validation rather than at its first face."""
-    overrides = ["++case.solver.transport.face_pc.seed=roe"]
+    overrides = ["++solver.transport.face_pc.seed=roe"]
 
     validate_finite_volume_run(compose_case("sod/default", overrides))
     with pytest.raises(ValueError, match="'roe' face predictor seed"):

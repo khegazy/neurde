@@ -50,8 +50,8 @@ def test_the_pipeline_model_reads_the_inputs_of_algorithm_1(tmp_path: Path) -> N
     _, model = trainer_for(
         "doubly_periodic/shear_layer",
         "model=entropic_paper_entropy_root_deq",
-        "case.discretization.spatial.grid=[16,16]",
-        "case.discretization.temporal.grid=60",
+        "discretization.spatial.grid=[16,16]",
+        "discretization.temporal.grid=60",
         task="train_collision",
         tmp_path=tmp_path,
     )

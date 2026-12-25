@@ -74,18 +74,18 @@ def periodic_solver(
     run_cfg = compose_case(
         CASE_SOD_SUBSONIC,
         [
-            f"collision@case.collision={collision}",
+            f"collision={collision}",
             # The case's body sets the bands of the piecewise method.
             *(
                 ()
                 if collision == "entropic/numeric/piecewise"
-                else ("~case.collision.scales",)
+                else ("~collision.scales",)
             ),
-            f"++case.equilibrium_closure.G={energy_closure}",
+            f"++equilibrium_closure.G={energy_closure}",
         ],
     )
     apply_periodic_box(run_cfg, (N_X, N_Y), steps=steps)
-    parameters = run_cfg.case.physics.parameters
+    parameters = run_cfg.simulation.physics.parameters
     assert isinstance(parameters, CompressibleFluidsParameters)
     parameters.dynamic_viscosity = (TAU - 0.5) * temperature
     if prandtl is not None:
@@ -459,12 +459,12 @@ def test_the_heat_flux_correction_adds_no_energy_on_a_shifted_lattice() -> None:
     run_cfg = compose_case(
         CASE_SOD_SUBSONIC,
         [
-            "collision@case.collision=bgk/bgk",
-            "~case.collision.scales",
+            "collision=bgk/bgk",
+            "~collision.scales",
         ],
     )
     apply_periodic_box(run_cfg, (N_X, N_Y), steps=2)
-    run_cfg.case.lattice.shifts = [0.3, 0.1]
+    run_cfg.simulation.lattice.shifts = [0.3, 0.1]
     solver, _ = build_solver(run_cfg)
     solver = kinetic_solver_of(solver)
     generator = torch.Generator().manual_seed(3)

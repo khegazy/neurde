@@ -61,7 +61,7 @@ from neurde.utils.tensor import default_dtype
 type ObserverFactory = Callable[[FiniteVolumeSolver, NeurdeProcessLog], StepObserver]
 """An observer to install, built from the solver it will read and the run's logger."""
 
-TELEMETRY = "++case.solver.stabilizer_telemetry=true"
+TELEMETRY = "++solver.stabilizer_telemetry=true"
 """Needed for a refused trial to carry the cell it failed in."""
 
 
@@ -255,7 +255,7 @@ def run(
     Run a case for a number of accepted steps and return the report.
 
     The function composes the case with the test compose and installs ``observer`` on
-    the solver. It adds ``++case.solver.stabilizer_telemetry=true`` so that a
+    the solver. It adds ``++solver.stabilizer_telemetry=true`` so that a
     refused trial carries the cell it failed in. The report holds the counters of the
     rollout, the extrema of the final state and the refused trials. With ``compare`` it
     also holds the error against the exact reference.
@@ -288,7 +288,7 @@ def run(
     """
     run_config = compose_run_config(
         [
-            f"case={case}",
+            f"sim={case}",
             "task=simulate",
             "launch=local",
             f"launch.device={device}",
@@ -300,7 +300,7 @@ def run(
             f"runtime_logging.every_n={every_n}",
         ]
     )
-    discretization = resolve_discretization(run_config.case.discretization)
+    discretization = resolve_discretization(run_config.simulation.discretization)
     process_config = make_process_config(
         device=torch.device(device), rank=0, world_size=1, is_distributed=False
     )
@@ -401,7 +401,7 @@ def _against_exact(
         The L1 error over the mean (``l1_over_mean``) and the max error (``max``) of
         each field. The map is empty when the group has no reference.
     """
-    gamma = float(run_config.case.physics.parameters.specific_heat_ratio)
+    gamma = float(run_config.simulation.physics.parameters.specific_heat_ratio)
     grid = solver.context.grid
     physics = solver.context.physics_parameters_as(
         CompressibleFluidsPhysicsParameters, reader="a probe"
@@ -420,7 +420,7 @@ def _against_exact(
     )
     if reference is not None:
         return _mesh_errors(final, reference, grid.D, float(physics.R_specific))
-    length = float(run_config.case.discretization.spatial.length[0])
+    length = float(run_config.simulation.discretization.spatial.length[0])
     group, case_id = case.split("/")
     density = final.observables["density"]
     n = int(density.shape[-1])

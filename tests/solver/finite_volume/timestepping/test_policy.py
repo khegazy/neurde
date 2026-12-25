@@ -69,7 +69,7 @@ GAS = {
 }
 LABELS = ("ft", "gt")
 RAW_SOD = "testing/finite_volume_raw_sod"
-SMALL_SOD = "case.discretization.spatial.grid=[32]"
+SMALL_SOD = "discretization.spatial.grid=[32]"
 
 
 class _Logger:

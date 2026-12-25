@@ -97,4 +97,4 @@ def test_a_physics_with_no_specific_heat_ratio_is_refused_when_built(
     case: str, output: str
 ) -> None:
     with pytest.raises(ValueError, match=rf"the '{output}' output needs a gas"):
-        fresh_solver_for(case, f"++case.physics.output_variables=[{output}]")
+        fresh_solver_for(case, f"++physics.output_variables=[{output}]")

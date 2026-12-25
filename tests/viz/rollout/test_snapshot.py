@@ -657,7 +657,7 @@ def test_a_snapshot_of_an_mhd_wave_compares_each_vector_with_its_reference(
     the first one beside the first component that the rollout recorded."""
     path = written_rollout(
         "compressible_mhd/alfven_wave",
-        "case.discretization.spatial.grid=[16,16]",
+        "discretization.spatial.grid=[16,16]",
         tmp_path=tmp_path,
         steps=40,
     )

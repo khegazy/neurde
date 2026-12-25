@@ -1,3 +1,4 @@
+# @package _global_
 # The compressible Orszag-Tang vortex of orszag_tang_vortex on the finite-volume solver: the
 # face-flux transport on D2Q16, fixed gauge, periodic. The fastest wave of the initial state
 # is 0.9 lattice speeds (the node set reaches 2.33), the least dissipative range measured, so
@@ -12,13 +13,13 @@
 # 512^2 (0.0065, against 0.0143 at 0.05 and 0.0085 at 0.2), so 0.05 is this grid's; at
 # 256^2 and Mach 3 the face-flux step stops at 0.01 and below, with or without the cleaning.
 #
-# Run: python -m neurde.apps.simulate case=compressible_mhd/orszag_tang_dugks launch.device=cuda
+# Run: python -m neurde.apps.simulate sim=compressible_mhd/orszag_tang_dugks launch.device=cuda
 defaults:
   - /solver: finite_volume_dugks
   - /physics: compressible_mhd
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: periodic_2d
+  - override /io: finite_volume_hdf5
 
 id: orszag_tang_dugks
 group: compressible_mhd

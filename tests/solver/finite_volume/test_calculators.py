@@ -40,7 +40,7 @@ F64 = torch.float64
 
 def solver_of(case: str, n: int) -> FiniteVolumeSolver:
     return finite_volume_solver(
-        solver_for(case, f"case.discretization.spatial.grid=[{n},{n}]")
+        solver_for(case, f"discretization.spatial.grid=[{n},{n}]")
     )
 
 
@@ -142,8 +142,8 @@ def test_a_rollout_records_the_vorticity_and_the_divergence_of_the_state_it_hold
     n = 16
     solver = fresh_solver_for(
         MHD,
-        f"++case.discretization.spatial.grid=[{n},{n}]",
-        "++case.physics.output_variables=[vorticity, mhd_b_gradients]",
+        f"++discretization.spatial.grid=[{n},{n}]",
+        "++physics.output_variables=[vorticity, mhd_b_gradients]",
     )
     dx, dy = finite_volume_solver(solver).context.grid.spacings
     generator = torch.Generator().manual_seed(0)

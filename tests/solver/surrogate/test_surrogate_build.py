@@ -29,7 +29,7 @@ def test_surrogate_compose_builds_hosted_solver() -> None:
         run_cfg,
         process_config=single_process_config(device=CPU),
         logger=NeurdeProcessLog.null("tests.solver.surrogate"),
-        discretization=run_cfg.case.discretization,
+        discretization=run_cfg.simulation.discretization,
     )
     assert isinstance(solver, BaseSolver)
     assert isinstance(solver, SurrogateSolver)
@@ -48,7 +48,7 @@ def test_a_surrogate_builds_on_a_case_with_obstacles() -> None:
         run_cfg,
         process_config=single_process_config(device=CPU),
         logger=NeurdeProcessLog.null("tests.solver.surrogate"),
-        discretization=run_cfg.case.discretization,
+        discretization=run_cfg.simulation.discretization,
     )
     assert isinstance(solver, SurrogateSolver)
 
@@ -68,7 +68,7 @@ def test_a_built_surrogate_says_how_big_its_network_is(
         run_cfg,
         process_config=single_process_config(device=CPU),
         logger=NeurdeProcessLog("tests.solver.surrogate"),
-        discretization=run_cfg.case.discretization,
+        discretization=run_cfg.simulation.discretization,
     )
 
     assert any(
@@ -88,17 +88,17 @@ def test_a_calculator_that_reads_the_velocity_set_refuses_a_surrogate_without_on
             "task=train_surrogate",
             "solver=surrogate",
             "surrogate=fno",
-            "case.physics.output_variables=[vorticity]",
+            "physics.output_variables=[vorticity]",
         ],
     )
     solver = build_solver(
         run_cfg,
         process_config=single_process_config(device=CPU),
         logger=NeurdeProcessLog.null("tests.solver.surrogate"),
-        discretization=run_cfg.case.discretization,
+        discretization=run_cfg.simulation.discretization,
     )
     assert isinstance(solver, SurrogateSolver)
-    grid = tuple(run_cfg.case.discretization.spatial.grid or ())
+    grid = tuple(run_cfg.simulation.discretization.spatial.grid or ())
     velocity = solver.numeric.zeros((1, len(grid), *grid))
     fields = solver.make_fields(observables={"velocity": velocity})
     calculator = Calculator(["vorticity"])
@@ -121,14 +121,14 @@ def test_a_surrogate_reads_the_cells_around_a_cell_where_an_lbm_would() -> None:
             "task=train_surrogate",
             "solver=surrogate",
             "surrogate=fno",
-            "case.physics.output_variables=[vorticity]",
+            "physics.output_variables=[vorticity]",
         ],
     )
     solver = build_solver(
         run_cfg,
         process_config=single_process_config(device=CPU),
         logger=NeurdeProcessLog.null("tests.solver.surrogate"),
-        discretization=run_cfg.case.discretization,
+        discretization=run_cfg.simulation.discretization,
     )
     assert isinstance(solver, SurrogateSolver)
     reference = lbm_solver(solver_for(CASE))

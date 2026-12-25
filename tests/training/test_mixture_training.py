@@ -164,7 +164,7 @@ def test_a_model_built_on_one_grid_validates_rollouts_on_two(tmp_path: Path) -> 
         rollout_dataset(
             written_rollout(
                 case,
-                f"case.discretization.spatial.grid=[{n},{n}]",
+                f"discretization.spatial.grid=[{n},{n}]",
                 tmp_path=tmp_path,
                 steps=40,
             ),

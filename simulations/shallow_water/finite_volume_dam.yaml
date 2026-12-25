@@ -1,3 +1,4 @@
+# @package _global_
 # Two dam breaks on a periodic strip (a band of depth 1.5 over the middle half of a box of
 # depth 1): the left one is Stoker's solution until the waves of the two meet.
 #
@@ -5,14 +6,14 @@
 # D2Q16 (the whole hydrostatic pressure g h^2 / 2 is the pressure of the gas;
 # [@Kallikounis2022] with R T = g h / 2), stepped with every stabilizer off.
 #
-# Run: python -m neurde.apps.simulate case=shallow_water/finite_volume_dam
+# Run: python -m neurde.apps.simulate sim=shallow_water/finite_volume_dam
 
 defaults:
   - /solver: finite_volume_dugks
   - /physics: shallow_water
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: periodic_2d
+  - override /io: finite_volume_hdf5
 
 id: finite_volume_dam
 group: shallow_water

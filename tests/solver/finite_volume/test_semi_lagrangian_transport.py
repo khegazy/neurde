@@ -97,7 +97,7 @@ def test_a_constant_force_gives_the_flux_read_a_gain_of_a_t_in_momentum_and_no_m
     acceleration = 0.15
     run_cfg = compose_case(
         CASE,
-        [f"+case.physics.forcing_term={{type: constant, force: [{acceleration}]}}"],
+        [f"+physics.forcing_term={{type: constant, force: [{acceleration}]}}"],
     )
     solver = build_finite_volume(run_cfg)
     fields = initial_fields(run_cfg, solver)
@@ -148,7 +148,7 @@ def test_a_time_centred_source_is_the_face_flux_transports_and_is_refused_here(
     run_cfg = compose_case(
         CASE,
         [
-            "+case.physics.forcing_term={type: constant, force: [0.1], "
+            "+physics.forcing_term={type: constant, force: [0.1], "
             f"force_centering: {centering}}}"
         ],
     )
@@ -178,9 +178,9 @@ def ringing(limiter: str) -> tuple[float, float]:
     """The undershoot and the overshoot of the density of the Sod tube, which lies between
     0.125 and 1, after 40 steps of the flux read with the *limiter*."""
     overrides = [
-        "~case.solver.transport",
-        f"++case.solver.transport={{type: semi_lagrangian, reconstruction: parabolic3, limiter: {limiter}}}",
-        "++case.solver.cfl=0.5",
+        "~solver.transport",
+        f"++solver.transport={{type: semi_lagrangian, reconstruction: parabolic3, limiter: {limiter}}}",
+        "++solver.cfl=0.5",
     ]
     run_cfg = compose_case("testing/finite_volume_raw_sod", overrides)
     solver = build_finite_volume(run_cfg)

@@ -5,7 +5,7 @@
 #   --campaign campaigns/scaling/cylinder_learned_closure_g_coeff_only.yaml
 name: cylinder_learned_closure_G_coeff_only
 
-case: flow_around_objects/cylinder
+sim: flow_around_objects/cylinder
 task: train_component
 population: G
 

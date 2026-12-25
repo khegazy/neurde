@@ -49,10 +49,10 @@ def medium_run(
     run_cfg = compose_case(
         CASE,
         [
-            f"++case.discretization.spatial.grid=[{nx},{ny}]",
-            f"++case.discretization.spatial.length=[{nx}.0,{ny}.0]",
-            f"++case.discretization.temporal.grid={steps_for(horizon)}",
-            f"++case.porous_medium={{path: {path}}}",
+            f"++discretization.spatial.grid=[{nx},{ny}]",
+            f"++discretization.spatial.length=[{nx}.0,{ny}.0]",
+            f"++discretization.temporal.grid={steps_for(horizon)}",
+            f"++porous_medium={{path: {path}}}",
             *overrides,
         ],
     )

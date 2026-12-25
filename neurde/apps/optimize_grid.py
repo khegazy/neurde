@@ -6,7 +6,7 @@ Derive a case's grid from its physics into ``optimal_grid.yaml``, as a Hydra app
 Run it once for each case that authors a ``discretization.optimal`` block, before
 simulate, train or eval::
 
-    python -m neurde.apps.optimize_grid case=<group>/<case_id>
+    python -m neurde.apps.optimize_grid sim=<group>/<case_id>
 
 The app writes ``<run_dir>/optimal_grid.yaml``. It also writes the preprocessing file
 ``simulations/<group>/preprocessing/<case_id>/optimal_grid.yaml``, which every other app
@@ -61,7 +61,7 @@ def main(cfg: DictConfig) -> None:
     # and the fingerprint they will check.
     marker = cfg[MARKER_KEY]
     document = optimal_grid_document(
-        plan, case_path=run_cfg.case_path, fingerprint=marker["fingerprint"]
+        plan, simulation_name=run_cfg.simulation_name, fingerprint=marker["fingerprint"]
     )
     assert run_cfg.paths.run_dir is not None
     written = [
@@ -75,7 +75,7 @@ def main(cfg: DictConfig) -> None:
     spatial = document["discretization"]["spatial"]
     temporal = document["discretization"]["temporal"]
     logger.info_dict(
-        f"optimize_grid: derived grid for {run_cfg.case_path}",
+        f"optimize_grid: derived grid for {run_cfg.simulation_name}",
         {
             "spatial": spatial,
             "temporal": temporal,

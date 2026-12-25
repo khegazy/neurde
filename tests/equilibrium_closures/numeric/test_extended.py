@@ -29,10 +29,10 @@ def test_the_mass_product_form_has_the_maxwellian_moments_up_to_the_second(
 ) -> None:
     solver = fresh_solver_for(
         "testing/minimal_weakly",
-        f"lattice@case.lattice={lattice}",
-        f"++case.discretization.spatial.grid={grid}",
-        "++case.discretization.temporal.grid=2",
-        "++case.equilibrium_closure.F=extended",
+        f"lattice={lattice}",
+        f"++discretization.spatial.grid={grid}",
+        "++discretization.temporal.grid=2",
+        "++equilibrium_closure.F=extended",
     )
     solver = kinetic_solver_of(solver)
     dim = len(grid)

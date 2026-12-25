@@ -159,8 +159,8 @@ def test_a_solver_run_scores_the_populations_whose_collision_the_model_learns(
         "sod/subsonic",
         [
             "model=corbetta",
-            "collision@case.collision=bgk/bgk",
-            "~case.collision.scales",
+            "collision=bgk/bgk",
+            "~collision.scales",
             *overrides,
         ],
         task=task,
@@ -299,7 +299,7 @@ def test_a_collision_task_loads_the_populations_its_filter_reads(
 def test_a_kbc_collision_task_loads_what_its_cells_outside_the_filter_read() -> None:
     """With a filter the cells outside take the closed-form ``gamma``, which reads the
     split of the departure and the time scale: ``Feq`` and the viscous time load."""
-    kbc = ("collision@case.collision=kbc/numeric/closed_form", "model=kbc_mlp")
+    kbc = ("collision=kbc/numeric/closed_form", "model=kbc_mlp")
     plain = train_task(
         compose_case("testing/minimal_weakly", list(kbc), task="train_collision")
     ).train.dataset
@@ -617,10 +617,8 @@ def test_a_shock_case_is_scored_on_the_populations_its_dataset_targets() -> None
     "overrides",
     [
         pytest.param([], id="entropic"),
-        pytest.param(["collision@case.collision=kbc/numeric/closed_form"], id="kbc"),
-        pytest.param(
-            ["collision@case.collision=entropic/numeric/piecewise"], id="piecewise"
-        ),
+        pytest.param(["collision=kbc/numeric/closed_form"], id="kbc"),
+        pytest.param(["collision=entropic/numeric/piecewise"], id="piecewise"),
         pytest.param(["model=entropic_deq"], id="learned"),
     ],
 )
@@ -655,7 +653,7 @@ def test_the_variables_a_collision_eval_compares_on_the_command_line_win() -> No
     run_cfg = compose_case(
         DOUBLY_PERIODIC,
         [
-            "collision@case.collision=entropic/numeric/piecewise",
+            "collision=entropic/numeric/piecewise",
             "task.eval.dataset.target_mesoscopic=[stability_eps]",
         ],
         task="eval_collision",
@@ -718,7 +716,7 @@ def test_a_forecast_or_sampling_group_choice_is_the_cases(task: str) -> None:
             != present(eval_task(default).eval.forecast).times
         )
     assert (
-        compose_case_cfg(CYLINDER, ["forecast=short"], task=task).case.get("forecast")
+        compose_case_cfg(CYLINDER, ["forecast=short"], task=task).get("forecast")
         is None
     )
     del run_cfg
@@ -796,8 +794,10 @@ def test_a_diagnostics_list_on_the_command_line_beats_the_recipe() -> None:
     assert present(eval_task(run_cfg).eval.forecast).diagnostics == ["speed_max"]
 
 
-def test_a_case_with_no_forecast_gets_no_diagnostics() -> None:
-    run_cfg = compose_case("testing/finite_volume_raw_sod", task="eval_solver")
+def test_an_eval_with_no_forecast_gets_no_diagnostics() -> None:
+    run_cfg = compose_case(
+        "testing/finite_volume_raw_sod", ["~forecast"], task="eval_solver"
+    )
     assert eval_task(run_cfg).eval.forecast is None
 
 

@@ -19,7 +19,7 @@ It is a separate page because a reader who tunes a training run needs these bloc
 
 ## Optimizer, scheduler, gradient clipping
 
-`configs/config.yaml` loads these three groups at the root, so you can dot-override them directly. At finalize, `promote_training_sections` **moves** them into `task.train.*`. It lays what the command line already set on `task.train` over the root block, then replaces the target:
+`configs/base.yaml` loads these three groups at the root, so you can dot-override them directly. At finalize, `promote_training_sections` **moves** them into `task.train.*`. It lays what the command line already set on `task.train` over the root block, then replaces the target:
 
 ```python
 OmegaConf.update(cfg, target, OmegaConf.merge(block, chosen), merge=False)
@@ -182,11 +182,11 @@ For temporal solver training, the dataset can supervise **every** step along the
 
 ```bash
 # Dense BPTT (default): every step in the horizon is a supervised target
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
 
 # Sparse: 5 supervised times along the horizon (gaps use the trainer's
 # non-consecutive / no-grad branch)
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver \
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver \
     task.train.dataset.n_targets=5 \
     task.train.dataset.temporal_sampling=logarithmic
 ```
@@ -203,7 +203,7 @@ A block surrogate (`block_size > 1`) maps a state `block_size` solver steps ahea
 
 ```bash
 # A horizon of 4 calls of a 16-step block: every call is scored
-python -m neurde.apps.train case=<group>/<case> task=train_surrogate solver=surrogate surrogate=block_cnn \
+python -m neurde.apps.train 'data=[<group>/<case>]' task=train_surrogate solver=surrogate surrogate=block_cnn \
     ++surrogate.block_size=16 \
     ++task.train.dataset.pred_length=64 ++task.train.dataset.n_targets=4 \
     ++task.train.dataset.temporal_sampling=linear
@@ -263,23 +263,25 @@ Examples:
 
 ```bash
 # Default recipe: 6 stages, early advance after 10 validation checks without improvement.
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
 
 # TGV-style per-stage early advance (`recipe=long` sets it).
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq task=train_solver \
+python -m neurde.apps.train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=entropic_deq task=train_solver \
   task.train.loop.curriculum.patience=3
 
 # Global early stop after 20 validation checks without improvement (20 × every_n steps).
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver \
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver \
   task.train.loop.patience=20 runtime_logging.every_n=100
 ```
 
 ## Pretraining on several cases {#mixed-pretraining}
 
 `data=[caseA, caseB, …]` trains a closure or a collision (`train_component`) on the rollouts of
-several cases at once. The first case is the `case` of the run (you can leave it off: `data=[a,b]` alone means `case=a`), and the
+several cases at once. A run with `data=` takes no `sim=`: each entry names a dataset, and the run reads the case that the dataset
+recorded when it was simulated (`config.yaml`). An entry is `<group>/<case>` when that case holds one complete
+dataset, else `<group>/<case>/<identity key>`. What you type under `case.` goes on top of every record. The
 model is built for it. Compose builds each of the others from the same overrides with only its case swapped, so
-`case.discretization.spatial.grid=[128,128]` reaches every one. Neurde files each under its own identity. Compose
+`discretization.spatial.grid=[128,128]` reaches every one. Neurde files each under its own identity. Compose
 puts their dataset directories in `task.train.dataset.mixture`. Every split (train, valid, test) is the concatenation
 of the own splits of the cases by time, shuffled together. A batch therefore draws from each case in proportion to its length
 (`MixtureDataset`, `neurde/data/rollout/mixture.py`).
@@ -289,14 +291,18 @@ python -m neurde.apps.train \
     'data=[<group>/<case_a>,<group>/<case_b>]' \
     model=entropic_mlp task=train_component task.target=collision
 # one model, two Reynolds numbers (a case file each); evaluate it on each separately
-python -m neurde.apps.eval case=<group>/<case_b> model=entropic_mlp \
+python -m neurde.apps.eval 'data=[<group>/<case_b>]' model=entropic_mlp \
     task=eval task.target=collision weights.collision=outputs/<group>/<case_a>/train_component/<job>
 ```
 
 The cases can differ in their physics (a Reynolds number, an initial condition) and in **how many cells they are
 on**. One case can be on 256² and another on 512², and each batch is cut from one case (below). The cases must not differ in what the model
-is built for and in what produced the data. These are the lattice, collision, units, the cell size and the time step
-(`discretization.*.resolution`), solver, the closures that made the data, physics type and dtype. Compose refuses a case that
+is built for and in what produced the data. These are the velocity set, units, the cell size and the time step
+(`discretization.*.resolution`), solver, the closures that made the data, physics type and dtype. A collision that trains on its own is
+built once, for the first case, so its cases must also share the lattice shifts and the collision block. A closure is
+built once for each case, with one set of weights (`CaseModels`, `neurde/training/case_models.py`), so those two can
+differ there, as they do between `sod/subsonic` and `sod/transonic`. `train_solver` does the same with one solver for
+each case. It shares learned closures only, so it refuses a model with a learned collision. A run that augments its samples needs one lattice. Compose refuses a case that
 differs, and it lists each leaf (`physics.type: … 'weakly_compressible_isothermal_fluids', … 'compressible_fluids'`). How many
 cells a grid has, how many steps a rollout ran and what a run recorded (`output_dists`) are not differences. Neurde checks the datasets
 again when it opens them (units, characteristic scales, cell size, step).
@@ -367,15 +373,17 @@ of the model. Any other task accepts none. Compose refuses another name and list
 
 ```bash
 # finetune a closure from a synthetic pretrain
-python -m neurde.apps.train case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component \
+python -m neurde.apps.train 'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_component \
     task.population=G weights.G=outputs/flow_around_objects/cylinder/train_component/seed-683
 # a solver from a trained closure and collision (two runs)
-python -m neurde.apps.train case=... model=<model> task=train_solver \
+python -m neurde.apps.train 'data=[...]' model=<model> task=train_solver \
     weights.G=outputs/.../train_component/seed-683 weights.collision=outputs/.../train_component/seed-683
 # evaluate a trained solver
-python -m neurde.apps.eval case=... model=<model> task=eval \
+python -m neurde.apps.eval 'data=[...]' task=eval \
     weights.solver=outputs/.../train_solver/seed-683
 ```
+
+An eval takes `model` from the run that wrote its weights (`resolved_config.yaml` in its run directory), so it does not state one. A value you type, such as `model.equilibrium_closure.G.method.activation=gelu`, goes on top, and `model=<name>` replaces each component it states. Weights that no run directory records need `model=<name>`.
 
 A run that starts fresh (no resume bundle in `checkpoints/train/`) loads the weights before its
 first step. A resume continues from its own checkpoints and ignores `weights`. A learned component
@@ -405,7 +413,7 @@ interface and loads with a warning.
 `task=eval` with no `model` and no `weights` builds the **numeric** solver stack (`equilibrium_closure` / `collision`) and runs the same forecast and metrics path as a trained solver, **without** loading a `.pt` checkpoint.
 
 ```bash
-python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval
+python -m neurde.apps.eval 'data=[flow_around_objects/cylinder]' task=eval
 ```
 
 |                                             | `eval` with a `model`                | `eval` with no `model` and no `weights`                            |
@@ -413,6 +421,6 @@ python -m neurde.apps.eval case=flow_around_objects/cylinder task=eval
 | Physics stack                               | deploy (`model` over the case)       | simulate (`equilibrium_closure` / `collision`)            |
 | Checkpoint discovery / load                 | yes                                  | skipped                                                            |
 | `checkpoints/` under run dir                | created                              | not created (no `site` files)                                     |
-| Eval recipe (forecast, metrics, dataloader) | same case `eval` / `forecast` groups | same                                                               |
+| Eval recipe (forecast, metrics, dataloader) | same `eval` recipe and `forecast` group | same                                                               |
 
 Use this for BGK or numeric-equilibrium baselines against the same held-out rollouts as the learned solvers. The task loads no weights and refuses `weights.*`.

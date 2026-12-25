@@ -36,7 +36,7 @@ ATOL = 1e-12
 )
 def solver(request: pytest.FixtureRequest) -> LBMSolver:
     """The lab-frame moments are the same on a shifted lattice, so one set of tests."""
-    shifts = [] if request.param is None else [f"case.lattice.shifts={request.param}"]
+    shifts = [] if request.param is None else [f"lattice.shifts={request.param}"]
     solver = kinetic_solver_of(solver_for("testing/minimal", *shifts))
     assert isinstance(solver, LBMSolver)
     return solver

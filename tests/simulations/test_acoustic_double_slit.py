@@ -15,7 +15,7 @@ from tests.support.cases import compose_case_cfg
 
 
 def test_the_slits_mirror_each_other_about_the_source() -> None:
-    case = compose_case_cfg("acoustic/double_slit").case
+    case = compose_case_cfg("acoustic/double_slit")
     nx = case.discretization.spatial.grid[0]
     source_x = case.physics.forcing_term.sources[0].position[0]
     walled = np.zeros(nx, dtype=bool)

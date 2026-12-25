@@ -25,7 +25,7 @@ link-walls and domain faces.
 Primary reference: [@Lerogeron2025].
 
 The acceptance and verify app is [Case verification](../utils/verification.qmd)
-(`case=ibm/thermal_couette`). [continuum_ibm.md](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/continuum_ibm.md) lists
+(`sim=ibm/thermal_couette`). [continuum_ibm.md](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/continuum_ibm.md) lists
 the leftovers.
 
 ## Physics coverage
@@ -173,7 +173,7 @@ Multi-rank assemble is still deferred
 ([continuum IBM leftovers](https://github.com/khegazy/neurde/blob/main/docs/notes/plans/continuum_ibm.md)).
 
 Smoke / acceptance: `simulations/ibm/thermal_couette.yaml` via
-`python -m neurde.apps.verify case=ibm/thermal_couette …`
+`python -m neurde.apps.verify sim=ibm/thermal_couette …`
 ([Case verification](../utils/verification.qmd), bottom
 `hybrid_neumann`, top isothermal, equal double channel \(H=100\),
 `delta: cosine_1_5`, `weight_calibration: reciprocal`). Matched link-wall
@@ -415,18 +415,18 @@ knob chase. For paper-like soft \(T\), use link-wall or accept a looser
 continuum gate.
 
 ```bash
-python -m neurde.apps.verify case=ibm/thermal_couette \
+python -m neurde.apps.verify sim=ibm/thermal_couette \
   task.protocol=hold_analytic task.steps=1000 launch.device=cuda
-python -m neurde.apps.verify case=ibm/thermal_conduction \
+python -m neurde.apps.verify sim=ibm/thermal_conduction \
   task.protocol=hold_analytic task.steps=1000 launch.device=cuda
-python -m neurde.apps.verify case=ibm/thermal_couette_link_wall \
+python -m neurde.apps.verify sim=ibm/thermal_couette_link_wall \
   task.protocol=hold_analytic task.steps=1000 launch.device=cuda
 ```
 
 ## Case 3 — supersonic cylinder (Ma 2, Re 300)
 
 Reference: [@Lerogeron2025, Table 3], \(C_d=1.60\), \(\Delta_\mathrm{shock}/D=0.72\)
-(`ibm/cylinder_ma2`, `python -m neurde.apps.verify case=ibm/cylinder_ma2
+(`ibm/cylinder_ma2`, `python -m neurde.apps.verify sim=ibm/cylinder_ma2
 task.protocol=spinup`).
 
 **Metrics.** \(C_d\) is the momentum balance of a box around the obstacle (1 \(D\)

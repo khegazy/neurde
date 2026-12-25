@@ -1,3 +1,4 @@
+# @package _global_
 # The 2D horizontally layered model of [@Xia2022, Figs. 7-9], in the paper's own SI units
 # ([@Xia2022, Table 1]): cells of 1 m, a step of 0.5 ms, 1000 kg/m^3, a 25 Hz Ricker wavelet (peak at
 # 1.5 / f_m = 60 ms, which is what the track does by default), 801 x 801 cells. The first axis
@@ -23,7 +24,6 @@ defaults:
   - /physics: acoustic
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: default
 equilibrium_closure:
   F: polynomial
 id: xia-layered

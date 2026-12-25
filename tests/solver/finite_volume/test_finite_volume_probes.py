@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from scripts.finite_volume_probes.run_case import run
 
-SMALL_SOD = "case.discretization.spatial.grid=[32]"
+SMALL_SOD = "discretization.spatial.grid=[32]"
 
 
 def test_the_run_case_probe_takes_the_accepted_steps_it_was_asked_for() -> None:

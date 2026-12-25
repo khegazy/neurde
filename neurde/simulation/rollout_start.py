@@ -65,7 +65,7 @@ def _log_ic_initialization(
     )
     parts = [
         f"[data-gen] IC initialization {format_wall_duration(wall_s)}",
-        f"case={run_cfg.case.id}",
+        f"sim={run_cfg.simulation.id}",
         f"grid={list(to_plain_value(spatial_grid))}",
     ]
     world_size = process_config.world_size

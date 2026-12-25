@@ -18,7 +18,7 @@ from neurde.campaigns.common.results import read_run_result
 from tests.support.apps import launch_app, run_app
 
 CASE = "testing/minimal"
-STEPS = "++case.discretization.temporal.grid=40"
+STEPS = "++discretization.temporal.grid=40"
 TRAIN = [
     STEPS,
     "task=train_closure",

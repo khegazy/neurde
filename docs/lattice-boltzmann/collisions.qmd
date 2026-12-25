@@ -79,7 +79,7 @@ ghost rates:
 
 ## Regularized
 
-`collision@case.collision=mrt/regularized` is the Hermite basis with the ghost rate at its
+`collision=mrt/regularized` is the Hermite basis with the ghost rate at its
 default, 1. The collision then keeps only the hydrodynamic part of the departure,
 
 $$
@@ -127,7 +127,7 @@ step of adaptive stencils, and Neurde does not implement it.
 
 ## Hybrid recursive regularized (HRR)
 
-`collision@case.collision=mrt/hrr` is `recursive_regularized` with one change. Before the recursion,
+`collision=mrt/hrr` is `recursive_regularized` with one change. Before the recursion,
 it replaces the second-order coefficient of the departure, the stress, by a mix. The mix
 takes the populations' own stress and the stress of the strain rate $S$. The collision computes the second by a central
 difference of the velocity [@Jacob2018, Eqs. 31 and 36]:
@@ -228,7 +228,7 @@ test checks the formula above, not this reading.
 
 ## MRT
 
-`collision@case.collision=mrt/mrt` is the orthogonal basis with the rates Lallemand and Luo
+`collision=mrt/mrt` is the orthogonal basis with the rates Lallemand and Luo
 use (Sec. V). Those rates are 1.64 for the energy mode, 1.54 for the energy-square mode
 and 1.9 for the heat-flux modes.
 
@@ -261,7 +261,7 @@ viscosity. So it relaxes at $1/\tau$ (BGK's bulk viscosity) until the case state
 
 ## KBC: the entropic multi-relaxation collision
 
-`collision@case.collision=kbc/numeric/closed_form` splits the populations of a cell into a conserved part
+`collision=kbc/numeric/closed_form` splits the populations of a cell into a conserved part
 $k$, a shear part $s$ (the deviatoric stress) and a part $h$, so that
 $f = k + s + h$. That part carries every other moment, the trace of the stress included.
 The shear part over-relaxes at the rate the physics asks for, $\beta = 1/(2\tau)$. The
@@ -291,7 +291,7 @@ $\gamma$, written as the `entropic_scale` (2 is BGK, as it is for the entropic
 collision's $\alpha$). The collision splits the departure and hands the realization the
 two entropic scalar products that the realization depends on,
 $\langle \Delta s|\Delta h\rangle$ and $\langle \Delta h|\Delta h\rangle$. The method
-`closed_form` computes $\gamma$ by the formula above: `collision@case.collision=kbc/numeric/closed_form`
+`closed_form` computes $\gamma$ by the formula above: `collision=kbc/numeric/closed_form`
 (or `kbc/numeric/closed_form_central` on the central Hermite basis). A KBC block must name its method.
 The config refuses the method of another collision (`newton`, `piecewise`) where the run is
 composed, because the pair `(KBC, newton)` is not registered. The collision would read that scale as $\gamma$, run and
@@ -361,7 +361,7 @@ the regularized collision keep far less energy at the cut-off than the filtered 
 a box filter, so 1 is not necessarily the right value at $k > N/4$.
 
 **Limits.** The entropic scalar product divides by $f^{eq}$, so the equilibrium must be
-positive. Use the entropic closure (`++case.equilibrium_closure.F=entropic`).
+positive. Use the entropic closure (`++equilibrium_closure.F=entropic`).
 KBC applies to the single isothermal population only. The collision refuses the compressible,
 MHD and shallow-water physics, which have a second population, when it runs. A Guo force
 enters as it does for every collision ([the collision's part](forcing.qmd#what-the-collision-does-with-it)).
@@ -396,7 +396,7 @@ regularized collisions, and refuses KBC.
 
 ## Which realization a collision takes
 
-The `method` of the collision block (`case.collision.method`, presets under
+The `method` of the collision block (`collision.method`, presets under
 `configs/collision/<type>/`) names the realization, which sets the scale that the relaxation of the collision
 reads. A collision reads only one of two quantities:
 
@@ -412,9 +412,9 @@ The other populations reuse the scale that it set, `step.relax("G", times["G"])`
 relaxes the mass population first.
 
 The run's config refuses a method that is not in the row of the collision, where the run
-is composed. A swap of the preset, such as `collision@case.collision=mrt/regularized`, replaces the whole block,
+is composed. A swap of the preset, such as `collision=mrt/regularized`, replaces the whole block,
 so the method of the case goes with it. A case body that sets keys of its collision, such as the `scales` of a
-piecewise method, needs them deleted as well (`~case.collision.scales`).
+piecewise method, needs them deleted as well (`~collision.scales`).
 
 Each collision has its own config model, and it holds only the keys its collision reads. The
 config refuses any other key. `sigma` on `KBC` and `basis` on `BGK` are errors. A plugin
@@ -556,7 +556,7 @@ At rest the central and the frame-of-the-lattice regularized collisions are the 
 With a velocity the second drops the third-order content that follows the stress and
 grows noise within a few hundred steps. The first holds to Mach 0.7.
 
-**A shifted lattice** (`++case.lattice.shifts=[1.0,0.0]`, a flow of one cell per step,
+**A shifted lattice** (`++lattice.shifts=[1.0,0.0]`, a flow of one cell per step,
 Mach 1.7, 400 steps). On the unshifted lattice, BGK stops at step 184, `regularized` at
 step 26 and `recursive_regularized` at step 10. On the shifted lattice, all three run, with
 rms growth 1.31, 0.92 and 0.92. With the velocity at the shift, the two regularized

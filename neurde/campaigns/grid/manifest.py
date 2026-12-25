@@ -123,6 +123,9 @@ class PlannedPoint(BaseModel):
             case authors ``discretization.optimal``. The grid depends on the physics of
             the point, so each point has its own. ``None`` for a case that derives no
             grid.
+        data: The datasets that a training point reads, each with its identity key,
+            when runs of the pipeline write them. ``None`` leaves the case of the point
+            to name them.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -135,6 +138,7 @@ class PlannedPoint(BaseModel):
     job_ids: list[str] = []
     after: list[Predecessor] = []
     preprocessing_dir: str | None = None
+    data: list[str] | None = None
 
     def launch_params(self) -> dict[str, Any]:
         """
@@ -151,6 +155,8 @@ class PlannedPoint(BaseModel):
         params = dict(self.params)
         if self.preprocessing_dir is not None:
             params[PREPROCESSING_DIR_KEY] = self.preprocessing_dir
+        if self.data:
+            params["data"] = self.data
         params.update({p.link: p.run_dir for p in self.after if p.link})
         params.update(
             {
@@ -218,7 +224,7 @@ class GridManifest(BaseModel):
 
     Args:
         name: The name of the grid.
-        case: The case of every point. ``None`` when the points name their own case.
+        sim: The case of every point. ``None`` when the points name their own case.
         task: The task of every point.
         launch: The name of the launch preset.
         points: The points of the grid, in the order of its design.
@@ -227,7 +233,7 @@ class GridManifest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str
-    case: str | None
+    sim: str | None
     task: str
     launch: str
     points: list[PlannedPoint]

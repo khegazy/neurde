@@ -45,9 +45,9 @@ subgrid:
 The closure is a preset that you add to a case (`subgrid/eddy` is in no case's defaults):
 
 ```bash
-python -m neurde.apps.simulate case=<group>/<case> \
-  collision@case.collision=mrt/regularized +subgrid/eddy@case.subgrid.eddy=smagorinsky \
-  ++case.subgrid.eddy.constant=0.15
+python -m neurde.apps.simulate sim=<group>/<case> \
+  collision=mrt/regularized +subgrid/eddy@subgrid.eddy=smagorinsky \
+  ++subgrid.eddy.constant=0.15
 ```
 
 The swap replaces the case's whole collision block, an entropic method included.
@@ -154,8 +154,8 @@ the missing diagonal entries of $S^d$ count (for a rotation $\omega$ in a plane
 $D = \omega\,(2/3)^{1/4}$). In two dimensions Vreman's $B$ is $(\det g)^2$.
 
 ```bash
-python -m neurde.apps.simulate case=<group>/<case> \
-  +subgrid/eddy@case.subgrid.eddy=wale ++case.subgrid.eddy.constant=0.5
+python -m neurde.apps.simulate sim=<group>/<case> \
+  +subgrid/eddy@subgrid.eddy=wale ++subgrid.eddy.constant=0.5
 ```
 
 The gradient is the periodic central difference of the velocity of the populations. So these
@@ -208,8 +208,8 @@ It goes as $y^3$ at a wall. On a lattice of two dimensions, it would be zero in 
 (`require_dimension`). The doubly periodic cases need Smagorinsky, WALE or Vreman.
 
 ```bash
-python -m neurde.apps.simulate case=taylor_green_vortex/Re-1600_Ma-1en1_3d \
-  +subgrid/eddy@case.subgrid.eddy=sigma ++case.subgrid.eddy.constant=1.5
+python -m neurde.apps.simulate sim=taylor_green_vortex/Re-1600_Ma-1en1_3d \
+  +subgrid/eddy@subgrid.eddy=sigma ++subgrid.eddy.constant=1.5
 ```
 
 The preset sets the constant $C_\sigma = 1.5$, the value [@BayaToda2010]. That work
@@ -235,7 +235,7 @@ obstacles) and records `subgrid_time_scale`. `tests/solver/lbm/subgrid/eddy/test
 ### On the Taylor–Green vortex
 
 Measured on 2026-10-15 by a probe that is not part of the repository, as $\nu_t/\nu$ and the kinetic energy. The case is `taylor_green_vortex/Re-1600_Ma-1en1_3d` at $32^3$, with `regularized`, 7000 steps and the closures at the constants above. The runs set
-`++case.physics.parameters.reynolds=1600`, which is $U_0 N/\nu$ on the box. This is 255 in the benchmark's definition
+`++physics.parameters.reynolds=1600`, which is $U_0 N/\nu$ on the box. This is 255 in the benchmark's definition
 $U_0 (N/2\pi)/\nu$ (see [the sweep below](#the-taylorgreen-sweep)), so this table and the DGSM table are a Reynolds-255
 flow. This is stability only. All four runs complete, and this page does not judge the energy and the spectra. The table gives the mean over cells of $\nu_t/\nu$
 (maximum in brackets):
@@ -278,8 +278,8 @@ uses 2 for an incompressible, staggered, second-order finite-volume code. So on 
 value.
 
 ```bash
-python -m neurde.apps.simulate case=taylor_green_vortex/Re-1600_Ma-1en1_3d \
-  +subgrid/eddy@case.subgrid.eddy=dynamic_gradient_smagorinsky
+python -m neurde.apps.simulate sim=taylor_green_vortex/Re-1600_Ma-1en1_3d \
+  +subgrid/eddy@subgrid.eddy=dynamic_gradient_smagorinsky
 ```
 
 Three choices are Neurde's and not the paper's. The tests pin each of them:
@@ -369,10 +369,10 @@ dissipation are in units of $U_0^2$ and $U_0^3 k_0$.
 
 **Runs.** The runs use $N = 32, 64, 128$ to $t^* = 20$ (1764, 3529 and 7057 steps), $\mathrm{Ma} = 0.1$, float64, and a frame every
 $0.25\,t^*$. The collisions without a closure are BGK, regularized, recursive regularized, entropic, KBC and KBC central
-(`collision@case.collision=kbc/numeric/closed_form` and `kbc/numeric/closed_form_central`). The closures on `regularized` are Smagorinsky ($0.02$–$0.17$), WALE
+(`collision=kbc/numeric/closed_form` and `kbc/numeric/closed_form_central`). The closures on `regularized` are Smagorinsky ($0.02$–$0.17$), WALE
 ($0.1$–$0.7$), Vreman ($0.05$–$0.39$), $\sigma$ ($0.5$–$1.7$) and DGSM ($\alpha^2 = 4$–$20$). The closures on BGK have one or two
 constants each: Smagorinsky $0.1$ and $0.17$, WALE $0.5$, Vreman $0.26$, $\sigma$ $1.5$, DGSM $\alpha^2 = 4$ and $7$.
-The other collisions use `++case.equilibrium_closure.F=polynomial` and a collision with no method (`collision@case.collision=bgk/bgk` and the other swaps).
+The other collisions use `++equilibrium_closure.F=polynomial` and a collision with no method (`collision=bgk/bgk` and the other swaps).
 The entropic and KBC runs keep the case's entropic closure. The sweep set the DGSM's $\alpha$ through a scratch hook, not a config field.
 
 **Measures**, all against the DNS in the same units:

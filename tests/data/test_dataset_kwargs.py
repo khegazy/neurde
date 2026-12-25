@@ -114,7 +114,7 @@ def test_a_learned_simulation_closure_is_not_rebuilt() -> None:
     is left to the file (and refused there if it was not recorded)."""
     run_cfg = compose_case(
         "testing/minimal",
-        ["case.equilibrium_closure.F=${model.equilibrium_closure.F}"],
+        ["equilibrium_closure.F=${model.equilibrium_closure.F}"],
         task="train_solver",
     )
 

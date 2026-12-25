@@ -1,9 +1,6 @@
 # Default forecast — multiple horizons from t=0.
 #
-# Cases override `times` with their own start points and pred_lengths.
-# HDF5 field keys for eval live on the case ``forecast`` block.
-#
-# Selected via: defaults: [/forecast: default]
+# Selected via: forecast=default
 times:
   - start:
       - 0

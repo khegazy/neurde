@@ -86,7 +86,7 @@ LBM). So `ft` relaxes toward `feq`, not toward a `fteq` that the half-step-shift
 does not have.
 
 A case can lay its `equilibrium_closure` over the model's, by population label
-(`case.equilibrium_closure.ft`). It sets the options of the population's own closure, such as the inputs
+(`equilibrium_closure.ft`). It sets the options of the population's own closure, such as the inputs
 that it reads and `physics_type`. It cannot replace that closure. The iterative families (`entropic`, `levermore`) keep
 warm-start regions that the face pass has no notion of. `validate_finite_volume_run` refuses a replacement,
 the energy closure on the mass population and a label with no population. An energy

@@ -29,10 +29,10 @@ from tests.support.training import trainer_for
 
 CASE = "testing/minimal_weakly"
 GRID = (
-    "case.discretization.spatial.grid=[8,8]",
-    "case.discretization.temporal.grid=24",
+    "discretization.spatial.grid=[8,8]",
+    "discretization.temporal.grid=24",
 )
-VORTICITY = "case.physics.output_variables=[vorticity]"
+VORTICITY = "physics.output_variables=[vorticity]"
 NEWTON = (
     "+model.collision.type=entropic",
     "+model.collision.method=newton",
@@ -56,7 +56,9 @@ def _weights(tmp_path: Path) -> Path:
     return path
 
 
-def _eval(tmp_path: Path, weights: Path | None, *overrides: str) -> None:
+def _eval(
+    tmp_path: Path, weights: Path | None, *overrides: str, data: tuple[str, ...] = ()
+) -> None:
     """Evaluate a collision on the rollout under ``tmp_path``: the learned
     ``entropic_deq`` with *weights*, or what *overrides* name with ``None``."""
     learned = ["model=entropic_deq", f"weights.collision={weights}"] if weights else []
@@ -72,6 +74,7 @@ def _eval(tmp_path: Path, weights: Path | None, *overrides: str) -> None:
             *overrides,
         ],
         task="eval_collision",
+        data=data,
     )
     run_eval(build_eval_context(run_cfg), tracker=RecordingTracker())
 
@@ -80,13 +83,15 @@ def test_a_collision_that_reads_vorticity_is_refused_on_a_rollout_without_it(
     tmp_path: Path,
 ) -> None:
     weights = _weights(tmp_path)
-    written_rollout(CASE, *GRID, tmp_path=tmp_path, steps=24)
+    rollout = written_rollout(CASE, *GRID, tmp_path=tmp_path, steps=24)
+    # Two datasets of the case lie under the root: the entry names one by its key.
+    written = rollout.parents[2].relative_to(tmp_path).as_posix()
 
     with pytest.raises(
         ValueError,
         match=r"collision model \(entropic, entropy_root_deq\).*reads \['vorticity'\]",
     ):
-        _eval(tmp_path, weights)
+        _eval(tmp_path, weights, data=(written,))
 
 
 def test_a_collision_that_reads_vorticity_is_scored_on_a_rollout_that_recorded_it(

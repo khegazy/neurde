@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from neurde.fields import Fields
     from neurde.solver.finite_volume.solver import FiniteVolumeSolver
 
-SMALL_SOD = "case.discretization.spatial.grid=[16]"
+SMALL_SOD = "discretization.spatial.grid=[16]"
 TRANSPORTS = {
     "dugks": [],
     "semi_lagrangian": ["solver=finite_volume_semi_lagrangian"],
@@ -90,11 +90,11 @@ def density_after_a_varied_step(steps: int, variation: float) -> torch.Tensor:
     run_cfg = compose_case(
         "testing/finite_volume_sl_periodic",
         [
-            f"case.discretization.spatial.grid=[{cells}]",
-            "~case.solver.transport",
-            "++case.solver.transport={type: semi_lagrangian, reconstruction: parabolic3}",
-            "case.solver.cfl=3.0",
-            "case.physics.parameters.dynamic_viscosity=0.1",
+            f"discretization.spatial.grid=[{cells}]",
+            "~solver.transport",
+            "++solver.transport={type: semi_lagrangian, reconstruction: parabolic3}",
+            "solver.cfl=3.0",
+            "physics.parameters.dynamic_viscosity=0.1",
         ],
     )
     solver = finite_volume_solver(build_finite_volume(run_cfg))

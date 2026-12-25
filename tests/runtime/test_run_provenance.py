@@ -20,7 +20,7 @@ from tests.support.externals import slurm_job_id
 def test_append_run_provenance_creates_launches(tmp_path: Path) -> None:
     record = build_launch_record(
         run_dir=str(tmp_path),
-        case_path="acoustic/mvp",
+        simulation_name="acoustic/mvp",
         case_id="mvp",
         task="train_solver",
         stamp="250628_120000_1",
@@ -39,14 +39,14 @@ def test_record_run_launch_appends_on_resume(
     monkeypatch.setenv("STAMP", "250628_120000_1")
     record_run_launch(
         run_dir=str(tmp_path),
-        case_path="acoustic/mvp",
+        simulation_name="acoustic/mvp",
         case_id="mvp",
         task="train_solver",
         resume_from=None,
     )
     record_run_launch(
         run_dir=str(tmp_path),
-        case_path="acoustic/mvp",
+        simulation_name="acoustic/mvp",
         case_id="mvp",
         task="train_solver",
         resume_from=str(tmp_path),
@@ -64,7 +64,7 @@ def test_build_launch_record_slurm_log_paths(
     slurm_job_id(monkeypatch, "2847193")
     record = build_launch_record(
         run_dir=str(tmp_path),
-        case_path="acoustic/mvp",
+        simulation_name="acoustic/mvp",
         case_id="mvp",
         task="train_solver",
         stamp="250628_120000_1",

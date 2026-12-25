@@ -131,7 +131,7 @@ def test_a_lattice_state_steps() -> None:
     case = "testing/minimal"
     run_cfg = compose_case(case)
     solver = fresh_solver_for(case)
-    cells = run_cfg.case.discretization.spatial.require_grid()
+    cells = run_cfg.simulation.discretization.spatial.require_grid()
 
     with torch.no_grad():
         stepped = solver(

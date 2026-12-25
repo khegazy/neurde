@@ -30,11 +30,15 @@ from neurde.context.reload import Reload
 from neurde.data.dataset_kwargs import enrich_dataset_kwargs
 from neurde.data.loading import get_data
 from neurde.data.rollout.equilibrium_reconstruction import EquilibriumReconstructor
+from neurde.data.rollout.mixture import MixtureDataset
+from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
 from neurde.logging import NeurdeProcessLog
 from neurde.logging.experiment import LoggerClass, resolve_process_log
 from neurde.runtime.distributed.ddp import wrap_ddp
+from neurde.solver.base import BaseSolver
 from neurde.solver.base.input_spec import require_recorded_derivatives
 from neurde.solver.compile import apply_model_compile
+from neurde.training.case_models import CaseModels
 from neurde.training.context import TrainRunContext
 from neurde.training.deps import TrainerDeps
 from neurde.training.model_summary import run_model_summary, torchinfo_probe
@@ -43,6 +47,7 @@ from neurde.utils.fs import as_path
 
 if TYPE_CHECKING:
     from neurde import DistributedNeurdeModel
+    from neurde.config.common.discretization import DiscretizationConfig
 
 
 def _require_recorded_derivatives(
@@ -71,8 +76,75 @@ def _require_recorded_derivatives(
         component,
         recorded,
         weights_name=ctx.weights_name,
-        case_id=ctx.run_cfg.case.id,
+        case_id=ctx.run_cfg.simulation.id,
     )
+
+
+def _case_models(
+    ctx: TrainRunContext,
+    model: object,
+    *,
+    train_dataset: object,
+    discretization: DiscretizationConfig | None,
+    reload: Reload,
+    logger: NeurdeProcessLog,
+    site: CheckpointSite,
+) -> CaseModels:
+    """
+    Build the model of each other case of a mixture, with the run's weights.
+
+    Args:
+        ctx: The facts of the run.
+        model: The model of the run, unwrapped.
+        train_dataset: The train dataset. A solver takes the grid of its case from it.
+        discretization: The grid that the closure of a pretraining run is built for.
+        reload: What the datasets recorded, the same for every case.
+        logger: The process log.
+        site: The checkpoint site of the run.
+
+    Returns:
+        The models, or none for a run that trains on one case or trains another part.
+
+    Raises:
+        ValueError: If the dataset block lists a mixture that ``data`` did not fill.
+    """
+    mixture = ctx.train_config.dataset.mixture
+    if not mixture or ctx.model_type not in ("learned_closure", "solver"):
+        return CaseModels()
+    simulations = ctx.run_cfg.other_simulations
+    if len(simulations) != len(mixture):
+        raise ValueError(
+            "a model is built for each simulation of a mixture: name the datasets "
+            "with data=[...], not in task.train.dataset.mixture"
+        )
+    assert isinstance(model, LearnedEquilibrium | BaseSolver)
+    assert isinstance(train_dataset, MixtureDataset)
+    others = []
+    for simulation, data in zip(simulations, train_dataset.members[1:], strict=True):
+        run_cfg = ctx.run_cfg.model_copy(update={"simulation": simulation})
+        if ctx.model_type == "solver":
+            built = build_solver(
+                run_cfg,
+                discretization=data.discretization,
+                reload=reload,
+                process_config=ctx.process_config,
+                logger=logger,
+                site=site,
+            )
+        else:
+            built = get_model(
+                "learned_closure",
+                run_cfg,
+                population=ctx.population,
+                discretization=discretization,
+                reload=reload,
+                process_config=ctx.process_config,
+                logger=logger,
+            )
+        assert isinstance(built, LearnedEquilibrium | BaseSolver)
+        CaseModels.share_weights(model, built)
+        others.append(built)
+    return CaseModels(others)
 
 
 def build_trainer(
@@ -110,7 +182,7 @@ def build_trainer(
     train_logger = logger if logger is not None else process_log
 
     all_data = get_data(
-        case_id=ctx.run_cfg.case.id,
+        case_id=ctx.run_cfg.simulation.id,
         model_type=ctx.model_type,
         data_root=ctx.run_cfg.paths.data_root,
         num_workers=ctx.run_cfg.launch.num_data_workers,
@@ -135,10 +207,10 @@ def build_trainer(
     discretization = all_data.metadata.model_discretization
     # What the dataset was written in, which the model's units convert from.
     reload = Reload.from_dataset(
-        case_units=ctx.run_cfg.case.units,
+        case_units=ctx.run_cfg.simulation.units,
         stored_units=all_data.metadata.units,
         characteristic_scales=all_data.metadata.characteristic_scales,
-        dataset_label=ctx.run_cfg.case.id,
+        dataset_label=ctx.run_cfg.simulation.id,
     )
     site = CheckpointSite(ctx.chkpt_dir, train_config=ctx.train_config)
     # Spatial decomposition is never built for train/eval: see
@@ -146,11 +218,11 @@ def build_trainer(
     if ctx.model_type in ("solver", "surrogate"):
         if (
             ctx.model_type == "surrogate"
-            and ctx.run_cfg.case.solver.type != "surrogate"
+            and ctx.run_cfg.simulation.solver.type != "surrogate"
         ):
             raise ValueError(
                 f"{ctx.run_cfg.task.name} trains a surrogate: set solver=surrogate "
-                f"(the case has solver.type={ctx.run_cfg.case.solver.type!r})"
+                f"(the case has solver.type={ctx.run_cfg.simulation.solver.type!r})"
             )
         built = build_solver(
             ctx.run_cfg,
@@ -172,18 +244,28 @@ def build_trainer(
             site=site,
         )
     model = wrap_ddp(built, ctx.process_config)
+    case_models = _case_models(
+        ctx,
+        built,
+        train_dataset=train_loader.dataset,
+        discretization=discretization,
+        reload=reload,
+        logger=process_log,
+        site=site,
+    )
     if compile_requested and not defer_compile:
-        apply_model_compile(model)
+        for each in (model, *case_models.others):
+            apply_model_compile(each)
 
     if ctx.process_config.is_master:
         device = ctx.process_config.device
-        core = model.module if isinstance(model, DistributedDataParallel) else model
         batch0 = next(iter(train_loader))
+        model0 = case_models.of(model, batch0)
         reconstructor = EquilibriumReconstructor.for_dataset(
             train_loader.dataset, process_log
         )
         if reconstructor is not None:
-            batch0 = reconstructor.complete(core, batch0.to(device))
+            batch0 = reconstructor.complete(model0, batch0.to(device))
         input_dists = {k: v[:1].to(device) for k, v in batch0.input.dists.items()}
         input_mesoscopic = {
             k: v[:1].to(device) for k, v in batch0.input.mesoscopic.items()
@@ -192,11 +274,12 @@ def build_trainer(
             k: v[:1].to(device) for k, v in batch0.input.observables.items()
         }
         fields = batch0.live_input(
-            model,
+            model0,
             dists=input_dists,
             mesoscopic=input_mesoscopic,
             observables=input_observables,
         )
+        core = model0.module if isinstance(model0, DistributedDataParallel) else model0
         probe = torchinfo_probe(
             core,
             model_type=ctx.model_type,
@@ -232,19 +315,22 @@ def build_trainer(
             checkpoint_store=train_checkpoint_store,
             logger=train_logger,
             compile=compile_requested,
+            case_models=case_models,
         )
     )
     # Cast AMP targets before compile so the first capture sees float32 NNs.
-    trainer.amp.apply_to_model(model)
+    for each in (model, *case_models.others):
+        trainer.amp.apply_to_model(each)
     if defer_compile:
-        apply_model_compile(
-            model,
-            logger=(
-                resolve_process_log(logger)
-                if logger is not None
-                else NeurdeProcessLog("neurde.train")
-            ),
-        )
+        for each in (model, *case_models.others):
+            apply_model_compile(
+                each,
+                logger=(
+                    resolve_process_log(logger)
+                    if logger is not None
+                    else NeurdeProcessLog("neurde.train")
+                ),
+            )
     return trainer, model
 
 

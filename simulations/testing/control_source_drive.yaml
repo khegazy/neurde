@@ -1,16 +1,16 @@
+# @package _global_
 # Multipole sources whose time dependence runtime control drives.
 #
 # Each source's time dependence is a `drive:` block: its waveform (`gain`), its direction
 # as a turning angle, its position as straight-line motion. The three sources exercise
 # each of them: a pulsed monopole, a spinning dipole, a chirping quadrupole that glides.
 #
-# Run: python -m neurde.apps.simulate case=testing/control_source_drive
+# Run: python -m neurde.apps.simulate sim=testing/control_source_drive
 
 defaults:
   - /physics: acoustic
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: default
 equilibrium_closure:
   F: entropic
 id: control_source_drive

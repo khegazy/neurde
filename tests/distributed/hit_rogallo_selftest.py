@@ -46,7 +46,7 @@ from tests.support.solvers import fresh_solver_for  # noqa: E402
 
 CASE = "homogeneous_isotropic_turbulence/Re-50k_Ma-1en1_3d"
 GRID = (32, 32, 32)
-OVERRIDES = (f"case.discretization.spatial.grid={list(GRID)}",)
+OVERRIDES = (f"discretization.spatial.grid={list(GRID)}",)
 MESH = (2, 1, 1)
 WORLD_SIZE = 2
 DIMENSIONS = 3

@@ -29,7 +29,7 @@ from tests.support.finite_volume_solver import (
 from tests.support.solvers import fresh_solver_for
 
 SOD = "sod/default"
-GRID = "case.discretization.spatial.grid=[32]"
+GRID = "discretization.spatial.grid=[32]"
 
 
 def collided_sod(*overrides: str) -> tuple[FiniteVolumeSolver, Fields]:

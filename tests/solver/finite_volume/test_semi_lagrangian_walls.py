@@ -37,9 +37,9 @@ from tests.support.finite_volume_solver import (
 from tests.support.solvers import build_finite_volume, solver_default_dtype, solver_for
 
 READ = [
-    "~case.solver.transport",
-    "++case.solver.transport={type: semi_lagrangian}",
-    "++case.solver.cfl=0.5",
+    "~solver.transport",
+    "++solver.transport={type: semi_lagrangian}",
+    "++solver.cfl=0.5",
 ]
 """The case's face-flux transport replaced by the semi-Lagrangian one."""
 
@@ -67,11 +67,11 @@ def walled_run(
     return compose_case(
         "testing/finite_volume_2d_uniform",
         [
-            f"++case.obstacles=[{', '.join(obstacles)}]",
-            f"case.discretization.spatial.grid={list(grid)}",
-            f"case.discretization.spatial.length={list(length)}",
-            f"++case.discretization.temporal.grid={steps}",
-            f"case.physics.parameters.dynamic_viscosity={mu}",
+            f"++obstacles=[{', '.join(obstacles)}]",
+            f"discretization.spatial.grid={list(grid)}",
+            f"discretization.spatial.length={list(length)}",
+            f"++discretization.temporal.grid={steps}",
+            f"physics.parameters.dynamic_viscosity={mu}",
             *transport,
         ],
     )

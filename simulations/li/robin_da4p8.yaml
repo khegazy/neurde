@@ -1,3 +1,4 @@
+# @package _global_
 # [@Li2026, Sec. 5.3] — Robin top wall, Da ≈ 4.8 (adapted).
 #
 # WARNING: Dual-pop D2Q9 F+G port — not paper D2Q5 tables.
@@ -7,12 +8,11 @@
 # k_r = Da·α/W = 4.8·0.08/72 ≈ 0.005333. Cold IC so T evolves visibly.
 #
 # Run:
-#   python -m neurde.apps.simulate case=li/robin_da4p8
+#   python -m neurde.apps.simulate sim=li/robin_da4p8
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
 
 equilibrium_closure:
   G: levermore

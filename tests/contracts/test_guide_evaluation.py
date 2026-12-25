@@ -102,7 +102,7 @@ def periodic_rollout(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A 16 x 16 Taylor-Green vortex rollout of three frames, as a simulation writes."""
     return written_rollout(
         "taylor_green_vortex/Re-50k_Ma-1en1",
-        "case.discretization.spatial.grid=[16,16]",
+        "discretization.spatial.grid=[16,16]",
         tmp_path=tmp_path_factory.mktemp("evaluation_guide"),
         steps=3,
     )

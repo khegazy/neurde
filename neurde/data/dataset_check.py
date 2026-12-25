@@ -177,11 +177,11 @@ def verify_run_config(run_cfg: NeurdeRunConfig) -> DatasetCheckResult:
             result.ok = False
             result.errors.append(
                 f"Simulation directory not found: {directory}. "
-                f"Run simulate for case={run_cfg.case_path} or set paths.dataset_path."
+                f"Run simulate for sim={run_cfg.simulation_name} or set paths.dataset_path."
             )
             return result
         try:
-            tier = run_cfg.case.data_tier or dataset.data_tier
+            tier = run_cfg.simulation.data_tier or dataset.data_tier
             spatial = dataset.spatial_resolution
             relative = resolve_dataset_file(
                 directory,
@@ -200,15 +200,18 @@ def verify_run_config(run_cfg: NeurdeRunConfig) -> DatasetCheckResult:
             result.warnings.append(
                 f"No {manifest_file.name} under {directory}; using tier slots / filename discovery."
             )
-        elif run_cfg.case_path and manifest.case_path not in (None, run_cfg.case_path):
+        elif run_cfg.simulation_name and manifest.simulation_name not in (
+            None,
+            run_cfg.simulation_name,
+        ):
             result.warnings.append(
-                f"Manifest case_path={manifest.case_path!r} "
-                f"differs from composed {run_cfg.case_path!r}"
+                f"Manifest simulation_name={manifest.simulation_name!r} "
+                f"differs from composed {run_cfg.simulation_name!r}"
             )
 
-    tier = run_cfg.case.data_tier
+    tier = run_cfg.simulation.data_tier
     expected = dataset.spatial_resolution or (
-        list(run_cfg.case.discretization.spatial.require_grid())
+        list(run_cfg.simulation.discretization.spatial.require_grid())
         if is_full_tier(tier)
         else None
     )

@@ -33,9 +33,9 @@ def test_each_population_records_mu_over_p_and_the_heat_flux_that_over_pr(
     run_cfg = compose_case(
         CASE,
         [
-            "case.discretization.spatial.grid=[8,8]",
-            f"case.physics.parameters.dynamic_viscosity={MU}",
-            f"case.physics.parameters.prandtl={prandtl}",
+            "discretization.spatial.grid=[8,8]",
+            f"physics.parameters.dynamic_viscosity={MU}",
+            f"physics.parameters.prandtl={prandtl}",
         ],
     )
     solver = build_finite_volume(run_cfg)

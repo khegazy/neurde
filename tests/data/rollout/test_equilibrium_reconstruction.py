@@ -46,10 +46,8 @@ from tests.support.unit_cases import reference_temperature_of
 
 LOGGER = NeurdeProcessLog.null("tests.equilibrium_reconstruction")
 GRID = (8, 8)
-GRID_OVERRIDE = "case.discretization.spatial.grid=[8,8]"
-SI = (
-    "case.units={system: SI, characteristic_scales: {density: 1.2, temperature: 300.0}}"
-)
+GRID_OVERRIDE = "discretization.spatial.grid=[8,8]"
+SI = "units={system: SI, characteristic_scales: {density: 1.2, temperature: 300.0}}"
 SI_TEMPERATURE = reference_temperature_of(0.2, length=1.0, time=1.0)
 """The compressible cases' lattice temperature of 0.2, stated in kelvin for the SI
 case."""

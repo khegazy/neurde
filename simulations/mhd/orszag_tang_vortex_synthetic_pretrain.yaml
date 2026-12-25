@@ -1,9 +1,9 @@
+# @package _global_
 defaults:
   - /physics: mhd
   - /collision: bgk/bgk
   - /lattice: d2q9
   - /sampling: mhd_macroscopic
-  - /forecast: short
 equilibrium_closure:
   F: mhd_f
   Gmag: mhd_g

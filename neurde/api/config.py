@@ -3,7 +3,7 @@
 """
 The configuration of a case and a run, as the models that a composed config becomes.
 
-A project reads a case with ``CaseConfig`` and ``NeurdeRunConfig``. The blocks of a case
+A project reads a case with ``SimulationConfig`` and ``NeurdeRunConfig``. The blocks of a case
 that belong to one concept are in the facade of that concept.
 
 ``neurde.public`` lists the names. Each one imports from this module, and the module that
@@ -12,7 +12,6 @@ defines it is free to move.
 
 from __future__ import annotations
 
-from neurde.config.case_models import CaseConfig
 from neurde.config.common.discretization import (
     DiscretizationConfig,
     OptimalDerivationConfig,
@@ -45,6 +44,7 @@ from neurde.config.components.precision import PrecisionConfig
 from neurde.config.components.refinement import PatchConfig
 from neurde.config.project import Project
 from neurde.config.run_models import NeurdeRunConfig, SolverRunConfig
+from neurde.config.simulation_models import SimulationConfig
 from neurde.config.tracks import (
     Track,
     TrackKind,
@@ -57,7 +57,7 @@ from neurde.config.variants import Subset, Variants
 
 __all__ = [
     "AssetSpec",
-    "CaseConfig",
+    "SimulationConfig",
     "CharacteristicScalesConfig",
     "DiscretizationConfig",
     "FigureOutputConfig",

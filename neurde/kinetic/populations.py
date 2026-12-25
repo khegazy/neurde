@@ -480,7 +480,7 @@ class FiniteVolumePopulationModel(PopulationModel[FiniteVolumePopulation]):
         for label, closure in (authored or {}).items():
             if label not in equilibrium_closures:
                 raise ValueError(
-                    f"case.equilibrium_closure names {label!r}, which is not one of this "
+                    f"equilibrium_closure names {label!r}, which is not one of this "
                     f"model's populations {list(equilibrium_closures)}"
                 )
             own = equilibrium_closures[label]
@@ -490,7 +490,7 @@ class FiniteVolumePopulationModel(PopulationModel[FiniteVolumePopulation]):
                 and closure.role != own.role
             ):
                 raise ValueError(
-                    f"case.equilibrium_closure.{label} is a {closure.type!r} closure; the "
+                    f"equilibrium_closure.{label} is a {closure.type!r} closure; the "
                     f"equilibrium population {label!r} relaxes toward in this model is "
                     f"{own.type!r}, which a case may set the options of but not replace"
                 )

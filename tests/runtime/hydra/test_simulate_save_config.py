@@ -14,5 +14,5 @@ def test_a_saved_simulate_config_records_the_case_not_a_copy() -> None:
     saved = simulate_save_config(run_cfg)
     assert "physics" not in saved
     assert "physics" not in saved
-    assert saved["case"]["lattice"]["type"] == run_cfg.case.lattice.type
+    assert saved["simulation"]["lattice"]["type"] == run_cfg.simulation.lattice.type
     assert saved["precision"]["dtype"] == run_cfg.precision.dtype

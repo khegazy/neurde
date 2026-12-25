@@ -31,6 +31,7 @@ from neurde.data.protocols import SupervisedTrainingDataset
 from neurde.data.rollout.equilibrium_reconstruction import (
     EquilibriumReconstructor,
 )
+from neurde.data.rollout.mixture import first_case
 from neurde.data.sampling import (
     EpochSampler,
     PaddedSampler,
@@ -283,6 +284,7 @@ class TrainerClass:
             batch_size=launch.eval_batch_size,
             loss_fxn=self.loss_fxn,
             reconstructor=self.equilibrium_reconstructor,
+            case_models=deps.case_models,
             process_config=deps.process_config,
             results_dir=deps.results_dir,
             logger=self.process_log,
@@ -300,12 +302,13 @@ class TrainerClass:
         """Rebuild compiled step kernel after curriculum shape changes."""
         if not self.compile:
             return
-        target = solver_of(model)
-        if not isinstance(target, BaseSolver):
+        targets = [solver_of(m) for m in (model, *self.deps.case_models.others)]
+        if not all(isinstance(target, BaseSolver) for target in targets):
             return
         if hasattr(torch, "_dynamo"):
             torch._dynamo.reset()
-        compile_solver_step_kernel(target)
+        for target in targets:
+            compile_solver_step_kernel(target)
 
     def _synthetic_stream_sample_offset(self) -> int:
         return self.deps.synthetic_stream.sample_offset(
@@ -361,8 +364,9 @@ class TrainerClass:
         # actual training metrics. Component models (learned closure / collision) have
         # no solver runtime; only full solvers expose ``runtime``.
         core = model.module if isinstance(model, DistributedDataParallel) else model
-        if isinstance(core, BaseSolver):
-            core.runtime.suppress_rollout_logs = True
+        for each in (core, *self.deps.case_models.others):
+            if isinstance(each, BaseSolver):
+                each.runtime.suppress_rollout_logs = True
 
         # Get optimizer
         self.optimizer = build_optimizer(model, self.deps.train_config.optimizer)
@@ -539,21 +543,25 @@ class TrainerClass:
                 dist.barrier()
 
             sample = batch.to(self.device)
+            # The case of the batch: its own lattice and physics, the shared weights.
+            case_model = self.deps.case_models.of(model, sample)
             if self.equilibrium_reconstructor is not None:
-                sample = self.equilibrium_reconstructor.complete(model, sample)
+                sample = self.equilibrium_reconstructor.complete(case_model, sample)
             self.optimizer.zero_grad()
 
             input_observables = sample.input.observables
             target_observables = sample.target.observables
             if batch_step == resume_batch_base:
                 self.accumulation.plan(
-                    model,
+                    case_model,
                     input_observables,
                     target_observables,
                     pred_length=self.train_state.pred_length,
                 )
             elif self.flops.estimator is not None:
-                self.accumulation.split(model, input_observables, target_observables)
+                self.accumulation.split(
+                    case_model, input_observables, target_observables
+                )
             self.flops.sync_for_optimizer_step(
                 len(input_observables["time"]), self.accumulation.consecutive_map
             )
@@ -564,7 +572,7 @@ class TrainerClass:
                 if isinstance(padded, PaddedSampler)
                 else None
             )
-            loss = self.grad_engine.accumulate(model, sample, real=real)
+            loss = self.grad_engine.accumulate(case_model, sample, real=real)
 
             model_eval_time += time.time() - t0
             t0 = time.time()
@@ -600,7 +608,7 @@ class TrainerClass:
                 self.snapshots.log(
                     self.checkpoints.core(model),
                     train_dataset=self.train_loader.dataset,
-                    valid_dataset=self.eval_dataset("valid"),
+                    valid_dataset=first_case(self.eval_dataset("valid")),
                     global_step=self.train_state.global_step,
                     reconstructor=self.equilibrium_reconstructor,
                 )

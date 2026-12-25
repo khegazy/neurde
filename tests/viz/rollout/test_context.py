@@ -112,7 +112,7 @@ def test_two_dimensional_slabs_are_read_in_display_order(lbm_2d: Path) -> None:
 def test_a_compressed_rollout_is_drawn_like_any_other(tmp_path: Path) -> None:
     path = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[6,4]",
+        "discretization.spatial.grid=[6,4]",
         tmp_path=tmp_path,
         steps=2,
         io={"compression": "blosc2"},

@@ -47,15 +47,15 @@ def derive_xia(tmp_path: Path, *overrides: str, optimal: str = "") -> OptimalGri
         "acoustic/xia-homogeneous",
         tmp_path,
         extra_overrides=[
-            "~case.discretization.spatial",
-            "~case.discretization.temporal.resolution",
-            "+case.discretization.optimal={"
+            "~discretization.spatial",
+            "~discretization.temporal.resolution",
+            "+discretization.optimal={"
             f"feature_length: {XIA_WAVELENGTH!r}, sound_speed: {XIA_SOUND_SPEED!r}, "
             f"points_per_feature: 46{optimal}}}",
             # The derived grid has no cell to place the source by yet: where it stands is a
             # length (the middle of the case's 801 cells of 1 m, 400.5 m from the corner).
-            "~case.physics.forcing_term.sources.0.position",
-            "+case.physics.forcing_term.sources.0.position=[400.5,400.5]",
+            "~physics.forcing_term.sources.0.position",
+            "+physics.forcing_term.sources.0.position=[400.5,400.5]",
             *overrides,
         ],
     )
@@ -75,7 +75,7 @@ def test_a_derived_grid_spans_the_domain_its_discretization_states(
     ``tau = 1/2 + (nu dt / dx^2) / theta_0``. Before, the domain was ``reference.length``,
     one case unit unless stated: a single cell of 1 m.
     """
-    plan = derive_xia(tmp_path, "+case.discretization.spatial={length: [320.0, 150.0]}")
+    plan = derive_xia(tmp_path, "+discretization.spatial={length: [320.0, 150.0]}")
     cells = math.ceil(320.0 / (XIA_WAVELENGTH / 46))
     dx = 320.0 / cells
     dt = dx * math.sqrt(THETA_0) / XIA_SOUND_SPEED
@@ -101,8 +101,8 @@ def test_a_reference_length_finer_than_the_wavelength_sets_the_cell(
     for scattering: 10 m at 20 points across asks for 0.5 m cells, finer than the
     wavelength's 1.004 m, and binds; at 5 points across (2 m) the wavelength binds.
     """
-    domain = "+case.discretization.spatial={length: [320.0, 150.0]}"
-    obstacle = "++case.physics.parameters.reference.length=10.0"
+    domain = "+discretization.spatial={length: [320.0, 150.0]}"
+    obstacle = "++physics.parameters.reference.length=10.0"
 
     fine = resolved_grid(
         derive_xia(
@@ -157,11 +157,11 @@ def test_points_across_a_reference_length_ask_for_the_length() -> None:
 def test_a_new_domain_makes_the_derived_grid_stale(tmp_path: Path) -> None:
     """The domain is an input of the derivation: the case that states the domain the grid
     was derived for runs on it, and one that now states 400 m is refused."""
-    derive_xia(tmp_path, "+case.discretization.spatial={length: [320.0, 150.0]}")
+    derive_xia(tmp_path, "+discretization.spatial={length: [320.0, 150.0]}")
     optimal = (
-        "~case.discretization.spatial",
-        "~case.discretization.temporal.resolution",
-        "+case.discretization.optimal={"
+        "~discretization.spatial",
+        "~discretization.temporal.resolution",
+        "+discretization.optimal={"
         f"feature_length: {XIA_WAVELENGTH!r}, sound_speed: {XIA_SOUND_SPEED!r}, "
         "points_per_feature: 46}",
     )
@@ -171,15 +171,15 @@ def test_a_new_domain_makes_the_derived_grid_stale(tmp_path: Path) -> None:
         "simulate",
         tmp_path,
         *optimal,
-        "+case.discretization.spatial={length: [320.0, 150.0]}",
+        "+discretization.spatial={length: [320.0, 150.0]}",
     )
 
-    assert same.case.discretization.spatial.grid == [319, 150]
+    assert same.simulation.discretization.spatial.grid == [319, 150]
     with pytest.raises(ValueError, match="fingerprint"):
         compose_after_optimal_derived(
             "acoustic/xia-homogeneous",
             "simulate",
             tmp_path,
             *optimal,
-            "+case.discretization.spatial={length: [400.0, 150.0]}",
+            "+discretization.spatial={length: [400.0, 150.0]}",
         )

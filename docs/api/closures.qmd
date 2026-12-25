@@ -103,7 +103,7 @@ type validates a mapping through the registry of its union and keeps the model t
 
 | Name            | What it is for                                                                                                                                      |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ClosureConfig` | The type of a `closure:` block: the model that its `type` selects among `CLOSURE_CONFIGS`. `case.equilibrium_closure` uses it by label.    |
+| `ClosureConfig` | The type of a `closure:` block: the model that its `type` selects among `CLOSURE_CONFIGS`. `equilibrium_closure` uses it by label.    |
 | `MethodConfig`  | The type of the `method:` block of a learned closure: the model that its `type` selects among `METHOD_CONFIGS`. `LearnedClosure` uses it. |
 
 ### Registries and decorators
@@ -243,7 +243,7 @@ from neurde.api.boundaries import BoundaryConditions
 from neurde.api.closures import BaseEquilibrium, LambdaWarmStart
 from neurde.api.collisions import BGKCollision
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -263,7 +263,7 @@ CELLS = 16
 
 
 def lbm_run(closure):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="closures_guide",
         group=None,
         units="lattice",
@@ -280,7 +280,7 @@ def lbm_run(closure):
         equilibrium_closure={"F": closure},
         boundary_conditions=BoundaryConditions(Periodic={"axes": ["x", "y"]}),
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def standalone(closure):

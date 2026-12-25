@@ -194,7 +194,7 @@ class SweepConfig(BaseModel):
     name: str
     # The case ``<group>/<case>`` of every trial. None in a template that gets it from
     # the command line.
-    case: str | None = None
+    sim: str | None = None
     # The task of every trial. It selects the app that a trial starts.
     task: str
     # What the sweep optimizes.
@@ -227,13 +227,13 @@ class SweepConfig(BaseModel):
     @property
     def base_overrides(self) -> list[str]:
         """The Hydra overrides that every trial of the sweep shares."""
-        case = self.case if self.case not in (None, "", "__template__") else None
-        if case is None:
+        sim = self.sim if self.sim not in (None, "", "__template__") else None
+        if sim is None:
             raise ValueError(
-                "case must be set — provide it on the CLI: case=<group>/<case>"
+                "case must be set — provide it on the CLI: sim=<group>/<case>"
             )
         return [
-            f"case={case}",
+            f"sim={sim}",
             f"task={self.task}",
             f"launch={self.launch}",
             *self.fixed_overrides,
@@ -259,8 +259,8 @@ def load_sweep_template(path: str | Path) -> SweepConfig:
         data = yaml.safe_load(handle)
     # No validator requires a case here. ``base_overrides`` and ``load_sweep_spec`` refuse
     # the placeholder.
-    if data.get("case") is None:
-        data["case"] = "__template__"  # placeholder
+    if data.get("sim") is None:
+        data["sim"] = "__template__"  # placeholder
     config = SweepConfig.model_validate(data)
     return config
 
@@ -279,8 +279,6 @@ def load_sweep_spec(path: str | Path) -> SweepConfig:
         ValueError: If ``case`` is not set.
     """
     config = load_sweep_template(path)
-    if config.case in (None, "", "__template__"):
-        raise ValueError(
-            "case must be set — provide it on the CLI: case=<group>/<case>"
-        )
+    if config.sim in (None, "", "__template__"):
+        raise ValueError("case must be set — provide it on the CLI: sim=<group>/<case>")
     return config

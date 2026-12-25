@@ -88,7 +88,7 @@ number refers to.
 | `AcousticMedium`                  | Parallel layers along an `axis`, with the `interfaces` between them and an optional tilt `dip` in degrees.                                       |
 | `AcousticLayer`                   | One layer. It states a `fluid_sound_speed`, takes the ambient density and viscosity where it states none, and can ramp to an end value.          |
 | `AcousticFieldMedium`             | A medium read from files, cell by cell. It states the `source_spacing` of the data and the BGK `time_scale`.                                     |
-| `AcousticFieldSource`             | One array of a field medium: the name of an entry of `case.assets` and the `scale` from the file's numbers to the case's units.                  |
+| `AcousticFieldSource`             | One array of a field medium: the name of an entry of `assets` and the `scale` from the file's numbers to the case's units.                  |
 | `ShallowWaterPhysicsConfig`       | The block of `shallow_water`.                                                                                                                    |
 | `ShallowWaterParameters`          | The `gravity`, the `reference` depth, a viscosity or a `reynolds`, an optional `coriolis` frequency and the `pressure_split` of the equilibrium. |
 | `ShallowWaterReferenceSpec`       | The reference fluid depth `height` and the `length` that the Reynolds number is measured on.                                                     |
@@ -426,7 +426,7 @@ one-dimensional gas on 16 cells. The second is a weakly compressible fluid on a 
 import neurde
 from neurde.api.boundaries import AxisFaces, BoundaryConditions, NeumanFace
 from neurde.api.config import (
-    CaseConfig,
+    SimulationConfig,
     DiscretizationConfig,
     LatticeConfig,
     SolverRunConfig,
@@ -450,7 +450,7 @@ from neurde.api.solvers import FiniteVolumeSolverConfig
 
 
 def build(physics, lattice, grid, length, boundary_conditions):
-    case = CaseConfig(
+    case = SimulationConfig(
         id="physics_guide",
         group=None,
         units="lattice",
@@ -465,7 +465,7 @@ def build(physics, lattice, grid, length, boundary_conditions):
         solver=FiniteVolumeSolverConfig(cfl=0.15),
         boundary_conditions=boundary_conditions,
     )
-    run_cfg = SolverRunConfig(case=case)
+    run_cfg = SolverRunConfig(simulation=case)
     solver = neurde.build_solver(
         run_cfg,
         logger=NeurdeProcessLog.null("example"),

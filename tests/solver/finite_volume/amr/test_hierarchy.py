@@ -386,9 +386,9 @@ def test_a_patch_of_another_fluid_is_refused() -> None:
     built = levels()
     other_host = fresh_solver_for(
         CASE,
-        f"case.discretization.spatial.grid={list(PATCH.shape)}",
-        f"case.discretization.spatial.length={[n * 0.5 for n in PATCH.shape]}",
-        "boundary_conditions@case.boundary_conditions=open_2d",
+        f"discretization.spatial.grid={list(PATCH.shape)}",
+        f"discretization.spatial.length={[n * 0.5 for n in PATCH.shape]}",
+        "boundary_conditions=open_2d",
     )
 
     with pytest.raises(ValueError, match="different fluids"):

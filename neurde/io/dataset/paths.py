@@ -28,7 +28,7 @@ def simulation_subdir_from_run(run_cfg: NeurdeRunConfig) -> str:
     """
     Return the ``<group>/<case>/<identity key>`` subdirectory of a run.
 
-    The path is ``case.simulation_subdir``, the part of the simulation directory below
+    The path is ``simulation_subdir``, the part of the simulation directory below
     ``paths.data_root``.
 
     The key comes from :class:`~neurde.context.identity.Identity`, which hashes the run
@@ -43,14 +43,14 @@ def simulation_subdir_from_run(run_cfg: NeurdeRunConfig) -> str:
         The path, as a string.
 
     Raises:
-        ValueError: If ``case.group`` or ``case.id`` is empty.
+        ValueError: If ``group`` or ``id`` is empty.
     """
-    group = run_cfg.case.group or ""
+    group = run_cfg.simulation.group or ""
     if not group:
-        raise ValueError("case.group is required for simulation_subdir")
-    if not run_cfg.case.id:
-        raise ValueError("case.id is required for simulation_subdir")
-    return str(Path(group) / run_cfg.case.id / Identity.from_run(run_cfg).key)
+        raise ValueError("group is required for simulation_subdir")
+    if not run_cfg.simulation.id:
+        raise ValueError("id is required for simulation_subdir")
+    return str(Path(group) / run_cfg.simulation.id / Identity.from_run(run_cfg).key)
 
 
 def require_simulation_dir_of_run(run_cfg: NeurdeRunConfig) -> None:
@@ -81,7 +81,7 @@ def simulation_dir(run_cfg: NeurdeRunConfig) -> Path:
     """
     Return the absolute simulation directory of a run.
 
-    The directory is ``paths.data_root`` joined with ``case.simulation_subdir``. When
+    The directory is ``paths.data_root`` joined with ``simulation_subdir``. When
     that is unset, the function computes the subdirectory from the run.
 
     Args:
@@ -90,7 +90,7 @@ def simulation_dir(run_cfg: NeurdeRunConfig) -> Path:
     Returns:
         The resolved simulation directory, which holds the rollouts of the run.
     """
-    subdir = run_cfg.case.simulation_subdir or simulation_subdir_from_run(run_cfg)
+    subdir = run_cfg.simulation.simulation_subdir or simulation_subdir_from_run(run_cfg)
     return (as_path(run_cfg.paths.data_root) / subdir).resolve()
 
 
@@ -113,7 +113,7 @@ def apply_simulation_paths(run_cfg: NeurdeRunConfig) -> NeurdeRunConfig:
     """
     Return a copy of a run config, filed under its identity.
 
-    The copy sets ``case.simulation_subdir``. For a train or eval task it also sets the
+    The copy sets ``simulation_subdir``. For a train or eval task it also sets the
     dataset that the task reads its rollouts from. A synthetic dataset reads none.
 
     Args:
@@ -122,9 +122,11 @@ def apply_simulation_paths(run_cfg: NeurdeRunConfig) -> NeurdeRunConfig:
     Returns:
         The filed copy.
     """
-    subdir = simulation_subdir_from_run(run_cfg)
+    # A run that names its datasets was given the directory it reads.
+    given = run_cfg.simulation.simulation_subdir if run_cfg.data else None
+    subdir = given or simulation_subdir_from_run(run_cfg)
     run_cfg = run_cfg.model_copy(deep=True)
-    run_cfg.case.simulation_subdir = subdir
+    run_cfg.simulation.simulation_subdir = subdir
     dataset = rollout_dataset(run_cfg.task)
     if dataset is not None and dataset.data_type != SYNTHETIC_DATA_TYPE:
         dataset.simulation = subdir

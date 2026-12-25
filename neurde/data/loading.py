@@ -342,9 +342,20 @@ def get_training_data(
     weights = kwargs.pop("mixture_weights", None)
     valid_samples = kwargs.pop("valid_samples_per_dataset", None)
     rollouts = [
-        (kwargs.pop("simulation", None), kwargs.get("physics_config"), None),
+        (kwargs.pop("simulation", None), {}, None),
         *(
-            (m.simulation, m.physics_config, m.pred_length)
+            (
+                m.simulation,
+                {
+                    name: block
+                    for name, block in (
+                        ("physics_config", m.physics_config),
+                        ("lattice_config", m.lattice_config),
+                    )
+                    if block is not None
+                },
+                m.pred_length,
+            )
             for m in kwargs.pop("mixture", ())
         ),
     ]
@@ -362,9 +373,9 @@ def get_training_data(
                 or (pred_length if "train" in name else eval_pred_length),
                 dtype=dtype,
                 **({} if simulation is None else {"simulation": simulation}),
-                **(kwargs | ({} if physics is None else {"physics_config": physics})),
+                **(kwargs | case_blocks),
             )
-            for simulation, physics, horizon in rollouts
+            for simulation, case_blocks, horizon in rollouts
         ]
         # A simulation is filed as ``<group>/<case id>/<identity>``.
         dataset = (

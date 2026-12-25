@@ -45,15 +45,15 @@ def overrides(
     on every one, a Reynolds number measured on the coarse box's length, under
     *collision* (the hybrid recursive regularized one takes a weight *sigma*)."""
     return (
-        "++case.units.system=SI",
-        "++case.units.characteristic_scales.density=1.2",
-        "++case.units.characteristic_scales.temperature=300.0",
-        f"collision@case.collision={collision}",
-        *(() if sigma is None else (f"++case.collision.sigma={sigma}",)),
-        f"++case.physics.parameters.reynolds={reynolds}",
-        f"++case.physics.parameters.reference.length={LENGTH}",
-        f"++case.discretization.spatial={{grid: {list(cells)}, resolution: {cell}}}",
-        f"++case.discretization.temporal={{grid: {STEPS}, resolution: {step}}}",
+        "++units.system=SI",
+        "++units.characteristic_scales.density=1.2",
+        "++units.characteristic_scales.temperature=300.0",
+        f"collision={collision}",
+        *(() if sigma is None else (f"++collision.sigma={sigma}",)),
+        f"++physics.parameters.reynolds={reynolds}",
+        f"++physics.parameters.reference.length={LENGTH}",
+        f"++discretization.spatial={{grid: {list(cells)}, resolution: {cell}}}",
+        f"++discretization.temporal={{grid: {STEPS}, resolution: {step}}}",
     )
 
 

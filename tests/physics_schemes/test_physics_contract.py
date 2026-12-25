@@ -176,7 +176,7 @@ def test_the_convection_selector_is_authored_the_same_way_on_every_physics(
     physics_type: str,
 ) -> None:
     physics = solver_for(
-        CASE_OF[physics_type], "++case.physics.parameters.convection_velocity=0.25"
+        CASE_OF[physics_type], "++physics.parameters.convection_velocity=0.25"
     ).physics
     assert physics is not None
 
@@ -350,7 +350,7 @@ def authored_viscosity(
 ) -> list[str]:
     """The overrides that author *value* as the viscosity of a case of
     *physics_type*."""
-    prefix = "case.physics.parameters"
+    prefix = "physics.parameters"
     if len(field) == 1:
         return [f"{prefix}.{field[0]}={value!r}"]
     removed, name = field
@@ -388,7 +388,7 @@ def test_a_tiny_positive_authored_viscosity_is_legal(
         CASE_OF[physics_type], authored_viscosity(physics_type, field, 1e-30)
     )
 
-    assert run_cfg.case.physics.type == physics_type
+    assert run_cfg.simulation.physics.type == physics_type
 
 
 VISCOUS_LEAVES = {

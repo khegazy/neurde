@@ -26,7 +26,7 @@ class ShockViscositySensor[ConfigT: ShockViscosityConfigBase](ABC):
     A flow sensor and the viscosity it asks for.
 
     Args:
-        config: The settings of the sensor, the block that ``case.subgrid.shock``
+        config: The settings of the sensor, the block that ``subgrid.shock``
             states.
 
     Attributes:

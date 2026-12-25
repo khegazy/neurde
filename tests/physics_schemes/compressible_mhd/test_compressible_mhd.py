@@ -117,8 +117,8 @@ def test_each_population_carries_its_variable_and_its_flux(shift: str) -> None:
     n = 5
     solver = fresh_solver_for(
         CASE,
-        f"++case.discretization.spatial.grid=[{n},{n}]",
-        f"++case.lattice.shifts={shift}",
+        f"++discretization.spatial.grid=[{n},{n}]",
+        f"++lattice.shifts={shift}",
     )
     solver = kinetic_solver_of(solver)
     state = smooth_state(n)
@@ -168,11 +168,9 @@ def test_a_step_is_the_vectorial_lbm_of_the_paper(magnetic: float | None) -> Non
     Powell source of the divergence the lattice keeps, a roll as the stream) to
     roundoff."""
     n, steps = 24, 12
-    overrides = (f"++case.discretization.spatial.grid=[{n},{n}]",)
+    overrides = (f"++discretization.spatial.grid=[{n},{n}]",)
     if magnetic is not None:
-        overrides += (
-            f"++case.physics.parameters.magnetic_relaxation_excess={magnetic}",
-        )
+        overrides += (f"++physics.parameters.magnetic_relaxation_excess={magnetic}",)
     solver = fresh_solver_for(CASE, *overrides)
     state = smooth_state(n)
     recorded = rollout_from_observables(
@@ -211,7 +209,7 @@ def test_a_step_is_the_vectorial_lbm_of_the_paper(magnetic: float | None) -> Non
 
 def test_a_uniform_state_with_a_field_does_not_move() -> None:
     n = 8
-    solver = fresh_solver_for(CASE, f"++case.discretization.spatial.grid=[{n},{n}]")
+    solver = fresh_solver_for(CASE, f"++discretization.spatial.grid=[{n},{n}]")
     ones = torch.ones(1, 1, n, n, dtype=torch.float64)
     state = {
         "density": 1.3 * ones,
@@ -314,13 +312,13 @@ def test_the_populations_have_one_component_per_axis_in_three_dimensions() -> No
     n, n_z, steps = 10, 4, 15
     state = smooth_state(n)
     record = ["density", "velocity", "magnetic_field", "pressure"]
-    plane = fresh_solver_for(CASE, f"case.discretization.spatial.grid=[{n},{n}]")
+    plane = fresh_solver_for(CASE, f"discretization.spatial.grid=[{n},{n}]")
     box = fresh_solver_for(
         CASE,
-        f"case.discretization.spatial.grid=[{n},{n},{n_z}]",
-        "case.lattice.type=D3Q27",
-        "case.lattice.shifts=[0.0,0.0,0.0]",
-        "++case.boundary_conditions.Periodic.axes=[x,y,z]",
+        f"discretization.spatial.grid=[{n},{n},{n_z}]",
+        "lattice.type=D3Q27",
+        "lattice.shifts=[0.0,0.0,0.0]",
+        "++boundary_conditions.Periodic.axes=[x,y,z]",
     )
 
     def along_z(field: torch.Tensor) -> torch.Tensor:
@@ -392,15 +390,15 @@ def test_out_of_plane_components_on_a_plane_are_those_of_a_slab_one_cell_thick()
     record = ["density", "velocity", "magnetic_field", "pressure"]
     plane = fresh_solver_for(
         CASE,
-        f"case.discretization.spatial.grid=[{n},{n}]",
-        "++case.physics.parameters.dimension=3",
+        f"discretization.spatial.grid=[{n},{n}]",
+        "++physics.parameters.dimension=3",
     )
     slab = fresh_solver_for(
         CASE,
-        f"case.discretization.spatial.grid=[{n},{n},1]",
-        "case.lattice.type=D3Q27",
-        "case.lattice.shifts=[0.0,0.0,0.0]",
-        "++case.boundary_conditions.Periodic.axes=[x,y,z]",
+        f"discretization.spatial.grid=[{n},{n},1]",
+        "lattice.type=D3Q27",
+        "lattice.shifts=[0.0,0.0,0.0]",
+        "++boundary_conditions.Periodic.axes=[x,y,z]",
     )
     on_plane = rollout_from_observables(
         plane,
@@ -445,7 +443,7 @@ def test_a_circularly_polarised_alfven_wave_keeps_the_magnitude_of_the_field() -
     n_x, n_y, steps = 32, 4, 100
     k = 2.0 * math.pi / n_x
     rho, b0, b, pressure = 1.0, 0.04, 0.02, 0.003
-    run_cfg = compose_case(CASE, ("++case.physics.parameters.dimension=3",))
+    run_cfg = compose_case(CASE, ("++physics.parameters.dimension=3",))
     apply_periodic_box(run_cfg, (n_x, n_y), steps=steps)
     solver, _ = build_solver(run_cfg)
     phase = (k * torch.arange(n_x, dtype=torch.float64)).view(n_x, 1).expand(n_x, n_y)
@@ -479,12 +477,12 @@ def test_a_circularly_polarised_alfven_wave_keeps_the_magnitude_of_the_field() -
 
 def test_a_finite_volume_step_has_no_out_of_plane_components() -> None:
     with pytest.raises(ValueError, match="out-of-plane"):
-        fresh_solver_for(FINITE_VOLUME_CASE, "++case.physics.parameters.dimension=3")
+        fresh_solver_for(FINITE_VOLUME_CASE, "++physics.parameters.dimension=3")
 
 
 def test_a_surrogate_has_no_out_of_plane_components() -> None:
     with pytest.raises(NotImplementedError, match="out-of-plane"):
-        surrogate_for(CASE, "++case.physics.parameters.dimension=3", model="block_cnn")
+        surrogate_for(CASE, "++physics.parameters.dimension=3", model="block_cnn")
 
 
 def test_a_periodic_box_is_accepted() -> None:
@@ -716,7 +714,7 @@ def test_each_finite_volume_population_carries_its_variable_and_its_flux() -> No
     state = smooth_state(n)
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",),
+            (f"++discretization.spatial.grid=[{n},{n}]",),
             state,
         )
         kinetics = solver.kinetics
@@ -754,7 +752,7 @@ def test_the_finite_volume_observables_are_the_state_its_populations_sum_to() ->
     state = smooth_state(n)
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",), state
+            (f"++discretization.spatial.grid=[{n},{n}]",), state
         )
         for name in (
             "density",
@@ -799,8 +797,8 @@ def test_the_magnetic_populations_relax_by_their_own_excess_of_the_step() -> Non
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                f"++case.discretization.spatial.grid=[{n},{n}]",
-                f"++case.physics.parameters.magnetic_relaxation_excess={MAGNETIC_EXCESS}",
+                f"++discretization.spatial.grid=[{n},{n}]",
+                f"++physics.parameters.magnetic_relaxation_excess={MAGNETIC_EXCESS}",
             ),
             psi_state(n),
         )
@@ -860,7 +858,7 @@ def test_the_magnetic_populations_relax_by_the_one_excess_unless_the_case_says_o
         kinetic_solver_of(
             solver_for(
                 FINITE_VOLUME_CASE,
-                f"++case.physics.parameters.magnetic_relaxation_excess={MAGNETIC_EXCESS}",
+                f"++physics.parameters.magnetic_relaxation_excess={MAGNETIC_EXCESS}",
             )
         ).physics,
         reader="a test",
@@ -912,7 +910,7 @@ def test_the_split_flux_of_a_face_is_one_set_of_numbers_for_both_cells_for_every
     state["pressure"] = state["pressure"] * (1.0 + 30.0 * (state["density"] - 0.9))
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",),
+            (f"++discretization.spatial.grid=[{n},{n}]",),
             state,
         )
         kinetics = solver.kinetics
@@ -968,8 +966,8 @@ def test_the_viscous_time_of_a_population_of_its_own_is_floored_like_the_shared_
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                f"++case.discretization.spatial.grid=[{n},{n}]",
-                "++case.physics.parameters.magnetic_relaxation_excess=1e-30",
+                f"++discretization.spatial.grid=[{n},{n}]",
+                "++physics.parameters.magnetic_relaxation_excess=1e-30",
             ),
             smooth_state(n),
         )
@@ -1010,14 +1008,14 @@ def test_a_wave_of_the_field_decays_by_the_excess_of_the_magnetic_populations(
         "magnetic_field": torch.stack([0.1 * ones + a * sine, 0.0 * ones]),
         "pressure": 0.2 * ones,
     }
-    parameters = "++case.physics.parameters."
+    parameters = "++physics.parameters."
 
     def amplitude(*overrides: str) -> float:
         with torch.no_grad():
             fields, solver = finite_volume_fields(
                 (
-                    f"++case.discretization.spatial.grid=[{n_x},{n_y}]",
-                    f"++case.discretization.spatial.length=[1.0,{n_y / n_x}]",
+                    f"++discretization.spatial.grid=[{n_x},{n_y}]",
+                    f"++discretization.spatial.length=[1.0,{n_y / n_x}]",
                     f"{parameters}cleaning_damping=1000.0",
                     *overrides,
                 ),
@@ -1060,8 +1058,8 @@ def test_the_gas_does_not_feel_the_excess_of_the_magnetic_populations() -> None:
         with torch.no_grad():
             fields, solver = finite_volume_fields(
                 (
-                    f"++case.discretization.spatial.grid=[{n_x},{n_y}]",
-                    f"++case.discretization.spatial.length=[1.0,{n_y / n_x}]",
+                    f"++discretization.spatial.grid=[{n_x},{n_y}]",
+                    f"++discretization.spatial.length=[1.0,{n_y / n_x}]",
                     *overrides,
                 ),
                 state,
@@ -1073,7 +1071,7 @@ def test_the_gas_does_not_feel_the_excess_of_the_magnetic_populations() -> None:
 
     plain = density()
     other = density(
-        f"++case.physics.parameters.magnetic_relaxation_excess={MAGNETIC_EXCESS}"
+        f"++physics.parameters.magnetic_relaxation_excess={MAGNETIC_EXCESS}"
     )
 
     assert float((plain - 1.0).abs().max()) > 1e-4
@@ -1088,7 +1086,7 @@ def test_the_cleaning_populations_carry_psi_its_flux_and_the_energy_of_psi() -> 
     state = psi_state(n)
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",), state
+            (f"++discretization.spatial.grid=[{n},{n}]",), state
         )
         nodes = solver.kinetics.population_velocities(
             fields.observables["velocity"], fields.observables["temperature"]
@@ -1141,7 +1139,7 @@ def test_the_finite_volume_observables_take_the_energy_of_psi_out_of_the_gas() -
     state = psi_state(n, amplitude=0.05)
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",), state
+            (f"++discretization.spatial.grid=[{n},{n}]",), state
         )
         for name in ("pressure", "temperature", "psi"):
             fields.observables[name] = torch.full_like(fields.observables[name], 7.0)
@@ -1178,9 +1176,9 @@ def test_a_divergence_of_the_field_travels_at_the_cleaning_speed(case: str) -> N
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                f"++case.discretization.spatial.grid=[{n_x},{n_y}]",
-                f"++case.discretization.spatial.length=[1.0,{n_y / n_x}]",
-                "++case.physics.parameters.cleaning_damping=1000.0",
+                f"++discretization.spatial.grid=[{n_x},{n_y}]",
+                f"++discretization.spatial.length=[1.0,{n_y / n_x}]",
+                "++physics.parameters.cleaning_damping=1000.0",
             ),
             state,
             case,
@@ -1251,7 +1249,7 @@ def test_a_finite_volume_step_conserves_every_variable_of_a_box_whose_field_has_
     state = smooth_state(n)
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",), state
+            (f"++discretization.spatial.grid=[{n},{n}]",), state
         )
         parts = (*FINITE_VOLUME_LAYOUT, ("pt", None))
         before = [float(variable(fields.dists, *part).sum()) for part in parts]
@@ -1302,7 +1300,7 @@ def test_the_finite_volume_step_adds_the_decay_of_psi_and_the_work_of_the_pressu
     )
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",), state
+            (f"++discretization.spatial.grid=[{n},{n}]",), state
         )
         assert solver.physics is not None
         physical = solver.physics.physical_source(fields.observables, solver.gradient)
@@ -1334,9 +1332,9 @@ def test_the_finite_volume_step_adds_the_decay_of_psi_and_the_work_of_the_pressu
     ("override", "speed", "damping"),
     [
         ((), CLEANING_SPEED, 1.0),
-        (("++case.physics.parameters.cleaning_speed=0.5",), 0.5, 1.0),
+        (("++physics.parameters.cleaning_speed=0.5",), 0.5, 1.0),
     ]
-    + [(("++case.physics.parameters.cleaning_damping=0.25",), CLEANING_SPEED, 0.25)],
+    + [(("++physics.parameters.cleaning_damping=0.25",), CLEANING_SPEED, 0.25)],
     ids=["preset", "slower_waves", "faster_decay"],
 )
 @pytest.mark.parametrize(
@@ -1364,8 +1362,8 @@ def test_psi_decays_at_its_rate_and_takes_its_energy_with_it(
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                f"++case.discretization.spatial.grid=[{n_x},{n_y}]",
-                "++case.discretization.spatial.length=[1.0,0.5]",
+                f"++discretization.spatial.grid=[{n_x},{n_y}]",
+                "++discretization.spatial.length=[1.0,0.5]",
                 *override,
             ),
             state,
@@ -1408,7 +1406,7 @@ def test_the_cleaning_source_enters_a_finite_volume_step_by_its_rate(case: str) 
     state = psi_state(n)
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",), state, case
+            (f"++discretization.spatial.grid=[{n},{n}]",), state, case
         )
         assert solver.physics is not None
         fields, accepted = invoke_step(solver, fields)
@@ -1443,7 +1441,7 @@ def test_a_source_of_a_zeroth_moment_is_the_population_of_the_nodes_weights() ->
     state = smooth_state(n)
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",), state
+            (f"++discretization.spatial.grid=[{n},{n}]",), state
         )
         kinetics = solver.kinetics
         populations = {label: fields.dists[label] for label in ("ft", "mt", "gt", "ht")}
@@ -1555,8 +1553,8 @@ def finite_volume_wave_phase(
     with torch.no_grad():
         fields, solver = finite_volume_fields(
             (
-                f"++case.discretization.spatial.grid=[{n_x},{n_y}]",
-                f"++case.discretization.spatial.length=[1.0,{n_y / n_x}]",
+                f"++discretization.spatial.grid=[{n_x},{n_y}]",
+                f"++discretization.spatial.length=[1.0,{n_y / n_x}]",
             ),
             state,
             case,
@@ -1666,10 +1664,10 @@ def test_a_sound_wave_travels_at_the_sound_speed_on_the_semi_lagrangian_transpor
 @pytest.mark.parametrize(
     "read",
     [
-        ("++case.solver.transport.reconstruction=parabolic3",),
+        ("++solver.transport.reconstruction=parabolic3",),
         (
-            "++case.solver.transport.reconstruction=parabolic3",
-            "++case.solver.transport.limiter=k3_tvd",
+            "++solver.transport.reconstruction=parabolic3",
+            "++solver.transport.limiter=k3_tvd",
         ),
         (),
     ],
@@ -1691,7 +1689,7 @@ def test_a_uniform_state_with_a_field_does_not_move_on_the_semi_lagrangian_trans
     }
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]", *read), state, SL_CASE
+            (f"++discretization.spatial.grid=[{n},{n}]", *read), state, SL_CASE
         )
         for _ in range(5):
             fields, accepted = invoke_step(solver, fields)
@@ -1714,7 +1712,7 @@ def test_a_nonfinite_vector_population_marks_its_cell_and_the_failure_report_fin
     n = 8
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",), smooth_state(n)
+            (f"++discretization.spatial.grid=[{n},{n}]",), smooth_state(n)
         )
         fields.dists["mt"][0, 1, 3, 2, 4] = float(
             "nan"
@@ -1747,8 +1745,8 @@ def test_a_finite_volume_run_with_a_domain_face_is_refused() -> None:
     """A domain face's ghost cells are built from the density, velocity and temperature
     of a gas: not this physics' state."""
     faces = (
-        "~case.boundary_conditions",
-        "++case.boundary_conditions={x:{low:{type: neuman},high:{type: neuman}},"
+        "~boundary_conditions",
+        "++boundary_conditions={x:{low:{type: neuman},high:{type: neuman}},"
         "y:{low:{type: neuman},high:{type: neuman}}}",
     )
     with pytest.raises(NotImplementedError, match="wall or domain-face"):
@@ -1777,15 +1775,15 @@ def test_a_flow_uniform_in_z_on_the_finite_volume_solver_is_the_two_dimensional_
     }
     with torch.no_grad():
         plane, plane_solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",), state
+            (f"++discretization.spatial.grid=[{n},{n}]",), state
         )
         cube, cube_solver = finite_volume_fields(
             (
-                f"case.discretization.spatial.grid=[{n},{n},{n_z}]",
-                f"case.discretization.spatial.length=[1.0,1.0,{n_z / n}]",
-                "case.lattice.type=D3Q64",
-                "case.lattice.shifts=[0.0,0.0,0.0]",
-                "++case.boundary_conditions.Periodic.axes=[x,y,z]",
+                f"discretization.spatial.grid=[{n},{n},{n_z}]",
+                f"discretization.spatial.length=[1.0,1.0,{n_z / n}]",
+                "lattice.type=D3Q64",
+                "lattice.shifts=[0.0,0.0,0.0]",
+                "++boundary_conditions.Periodic.axes=[x,y,z]",
             ),
             box,
         )
@@ -1822,7 +1820,7 @@ def test_the_physics_advances_the_cleaning_scalar_by_the_trapezoid_rule_of_its_d
     n = 6
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",), psi_state(n)
+            (f"++discretization.spatial.grid=[{n},{n}]",), psi_state(n)
         )
     physics = solver.physics
     assert isinstance(physics, CompressibleMhd)
@@ -1859,7 +1857,7 @@ def test_the_cleaning_decay_is_staged_at_the_start_of_the_step_alone(
     n = 6
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",), psi_state(n)
+            (f"++discretization.spatial.grid=[{n},{n}]",), psi_state(n)
         )
         context = ForceBuildContext(
             dt=0.01,
@@ -1878,7 +1876,7 @@ def test_the_cleaning_decay_is_staged_at_the_cells_and_averaged_to_the_faces() -
     n = 8
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",), psi_state(n)
+            (f"++discretization.spatial.grid=[{n},{n}]",), psi_state(n)
         )
         prepare_trial_dt(solver, fields)
         assert solver.force_applicator.stage(fields)
@@ -1914,7 +1912,7 @@ def test_the_face_recovery_takes_the_quarter_step_of_the_cleaning_decay() -> Non
     dt = 0.05
     with torch.no_grad():
         fields, solver = finite_volume_fields(
-            (f"++case.discretization.spatial.grid=[{n},{n}]",), psi_state(n)
+            (f"++discretization.spatial.grid=[{n},{n}]",), psi_state(n)
         )
         for label, equilibrium in solver.kinetics.equilibrium_populations(
             fields.observables

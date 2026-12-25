@@ -1,3 +1,4 @@
+# @package _global_
 # A sound wave of 1% of the depth on the still surface of a periodic strip: its frequency is
 # the celerity sqrt(g h) times the wavenumber, and it decays at the viscous rate.
 #
@@ -5,14 +6,14 @@
 # D2Q16 (the whole hydrostatic pressure g h^2 / 2 is the pressure of the gas;
 # [@Kallikounis2022] with R T = g h / 2), stepped with every stabilizer off.
 #
-# Run: python -m neurde.apps.simulate case=shallow_water/finite_volume_wave
+# Run: python -m neurde.apps.simulate sim=shallow_water/finite_volume_wave
 
 defaults:
   - /solver: finite_volume_dugks
   - /physics: shallow_water
   - /lattice: d2q16
-  - /io: finite_volume_hdf5
   - /boundary_conditions: periodic_2d
+  - override /io: finite_volume_hdf5
 
 id: finite_volume_wave
 group: shallow_water

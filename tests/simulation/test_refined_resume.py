@@ -65,8 +65,8 @@ def test_the_checkpoint_of_a_refined_run_carries_the_patch(tmp_path: Path) -> No
 
 
 FINITE_VOLUME_RUN = (
-    "++case.refinement={lo: [8, 8], hi: [24, 24], ratio: 2}",
-    "++case.discretization.temporal.length=1.0",
+    "++refinement={lo: [8, 8], hi: [24, 24], ratio: 2}",
+    "++discretization.temporal.length=1.0",
 )
 """The finite-volume box with its middle half refined, run to a time (the steps are the
 cap)."""

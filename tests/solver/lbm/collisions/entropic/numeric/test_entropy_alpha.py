@@ -265,8 +265,8 @@ def test_a_nearly_quiet_fluid_has_no_cell_off_bgk_by_more_than_the_physics() -> 
     n = 48
     solver = fresh_solver_for(
         "testing/minimal_weakly",
-        f"case.discretization.spatial.grid=[{n},{n}]",
-        "case.discretization.temporal.grid=30",
+        f"discretization.spatial.grid=[{n},{n}]",
+        "discretization.temporal.grid=30",
     )
     x = torch.arange(n, dtype=torch.float64)
     xx, yy = torch.meshgrid(x, x, indexing="ij")

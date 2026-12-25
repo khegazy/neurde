@@ -45,12 +45,12 @@ def test_a_law_states_no_population_rule() -> None:
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         compose_case(
             "testing/minimal_weakly",
-            ["+case.physics.forcing_term={type: linear, rate: 0.01, application: guo}"],
+            ["+physics.forcing_term={type: linear, rate: 0.01, application: guo}"],
         )
 
 
 def test_a_force_builds_in_single_precision() -> None:
-    law = "+case.physics.forcing_term={type: linear, rate: 0.01}"
+    law = "+physics.forcing_term={type: linear, rate: 0.01}"
 
     built = kinetic_solver_of(
         fresh_solver_for("testing/minimal_weakly", law, "precision.dtype=float32")

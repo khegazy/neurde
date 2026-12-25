@@ -20,9 +20,9 @@ symmetries (the target moved with it) gives more data of the same dynamics. It a
 equivariance that the architecture does not have.
 
 ```bash
-python -m neurde.apps.train case=doubly_periodic/shear_layer model=entropic_deq_fneq \
+python -m neurde.apps.train 'data=[doubly_periodic/shear_layer]' model=entropic_deq_fneq \
   task=train_component task.target=collision augmentation=geometric
-python -m neurde.apps.train case=... model=<model> task=train_solver augmentation=geometric augmentation.permute=false
+python -m neurde.apps.train 'data=[...]' model=<model> task=train_solver augmentation=geometric augmentation.permute=false
 ```
 
 Compose promotes `augmentation=geometric` (`configs/augmentation/geometric.yaml`) into
@@ -58,7 +58,7 @@ case breaks. A case with nothing left, or one that cannot be augmented at all, g
 | a non-periodic axis                                  | that axis is not moved                                                                    |
 | a physics without `preserves_geometry`               | refused (only `compressible_fluids` and `weakly_compressible_isothermal_fluids` claim it) |
 | a finite-volume solver                                        | refused (its populations are cell averages on the lattice nodes)                            |
-| an obstacle (`case.obstacles`)                       | refused: an obstacle is a place and a direction                                           |
+| an obstacle (`obstacles`)                       | refused: an obstacle is a place and a direction                                           |
 | a `constant` forcing                                 | translations only (`ForcingLaw.preserves_isotropy = False`)                               |
 | a `multipole_sources` forcing                        | none (`ForcingLaw.preserves_translation = False`)                                         |
 | a `linear`, `uniform_energy`, `random_modes` forcing | all operations (the random-mode force is isotropic in distribution)                       |

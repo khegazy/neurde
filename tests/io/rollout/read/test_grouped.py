@@ -32,7 +32,7 @@ NX, STEPS = 8, 4
 def sod_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return written_rollout(
         "sod/default",
-        f"case.discretization.spatial.grid=[{NX}]",
+        f"discretization.spatial.grid=[{NX}]",
         tmp_path=tmp_path_factory.mktemp("sod"),
         steps=STEPS,
     )
@@ -42,7 +42,7 @@ def sod_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def lbm_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return written_rollout(
         "testing/minimal_compressible",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path_factory.mktemp("lbm"),
         steps=STEPS,
     )

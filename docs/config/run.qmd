@@ -120,7 +120,7 @@ When `enabled: true`, `build_domain_decomposition()` constructs rank-local metad
 ```bash
 # Multi-GPU simulation
 torchrun --nnodes=1 --nproc_per_node=4 -m neurde.apps.simulate \
-    case=taylor_green_vortex/Re-50k_Ma-1en1 \
+    sim=taylor_green_vortex/Re-50k_Ma-1en1 \
     distributed=torchrun domain_decomposition.enabled=true \
     domain_decomposition.mesh_shape=[2,2]
 ```
@@ -138,7 +138,7 @@ torchrun --nnodes=1 --nproc_per_node=4 -m neurde.apps.simulate \
 
 `async_drain.yaml` in the same directory is a fragment that the presets above compose as `io.async_drain`. It is not a preset to select.
 
-Finite-volume cases select `io: finite_volume_hdf5` in their `defaults:` list. Cases can also override IO through `case.io` (`fold_case_blocks` merges it) and `case.runtime_logging` (compose merges it into the root `runtime_logging` block).
+Finite-volume cases select `io: finite_volume_hdf5` in their `defaults:` list. Cases can also override IO through `io` (`fold_case_blocks` merges it) and `runtime_logging` (compose merges it into the root `runtime_logging` block).
 
 Key IO knobs:
 
@@ -173,7 +173,7 @@ runtime_logging:
 Hydra's `hydra.run.dir` sets the output directory:
 
 ```
-outputs/<case.group>/<case.id>/<task.name>/job_<STAMP>/
+outputs/<group>/<id>/<task.name>/job_<STAMP>/
 ```
 
 Inside the run dir:
@@ -191,7 +191,7 @@ Inside the run dir:
 
 - **`paths.data_root`** (default `./datasets`): root for all simulation HDF5.
 - **`paths.dataset_path`**: explicit override to a single HDF5 file (useful for eval).
-- **`data_tier`**: `null` means full resolution, and an int (for example `64`) selects a coarse-grained tier under `tiers/<N>/rollout.h5`. Use the root override `data_tier=64` (`case.data_tier` and `task.train.dataset.data_tier` also work).
+- **`data_tier`**: `null` means full resolution, and an int (for example `64`) selects a coarse-grained tier under `tiers/<N>/rollout.h5`. Use the root override `data_tier=64` (`data_tier` and `task.train.dataset.data_tier` also work).
 - **`simulation_subdir`**: `Identity.key`, a digest of the physics, numerics, generator and runtime control of the run, and not the case folder name. Compose never sets `file_name`. Training and eval resolve paths from `data_tier`, `manifest.yaml`, then tier slots.
 
 #### What names a dataset directory {#identity-key}
@@ -222,7 +222,7 @@ Re-record datasets written under an older schema.
 
 Compose turns root `data_tier=N` into:
 
-1. `case.data_tier=N`
+1. `data_tier=N`
 2. `task.train.dataset.spatial_resolution=[N, N]` (and matching `model_discretization` grid)
 3. `task.train.dataset.data_tier=N` (kept for the file resolver, while compose strips the root `data_tier` before `NeurdeRunConfig`)
 
@@ -237,7 +237,7 @@ A request for a specific shape **does not** silently fall back to full resolutio
 Always confirm that the first data log line ends in `tiers/<N>/rollout.h5` (not `tiers/full/…`) before you trust a coarse-tier training job. The Hydra run-dir label (for example `…/tier-256`) is independent of which file the run loaded.
 
 ```bash
-python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entropic_deq \
+python -m neurde.apps.train 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' model=entropic_deq \
     task=train_solver data_tier=64
 # Expect: path=…/tiers/64/rollout.h5
 ```
@@ -247,7 +247,7 @@ python -m neurde.apps.train case=taylor_green_vortex/Re-50k_Ma-1en1 model=entrop
 `paths.resume_from=<run_dir>` resumes a training or simulate run from the last checkpoint. The launch compares the config it composed with `<run_dir>/resolved_config.yaml` (what the run launched with) under the resume policy. The policy (`neurde/runtime/resume.py`) says what can change, what warns and what it refuses. The launch also repoints `paths.run_dir` to the resume dir for checkpoints. The launch recomposes nothing from the stored overrides. A change to the shipped configs since the first launch therefore cannot change what a resume compares against. You cannot resume a run launched before runs stored this file. On SLURM, the submitter nests the Hydra output of this launch under `<run_dir>/hydra/job_<STAMP>`. Do not co-locate `hydra.run.dir` with `paths.resume_from`.
 
 ```bash
-python -m neurde.apps.train case=... model=<model> task=train_solver \
+python -m neurde.apps.train 'data=[...]' model=<model> task=train_solver \
     paths.resume_from=outputs/acoustic/mvp/train_solver/job_250628_143052_992351
 ```
 
@@ -256,7 +256,7 @@ python -m neurde.apps.train case=... model=<model> task=train_solver \
 Build a lower-resolution tier under `paths.data_root/…/tiers/<N>/` from the full rollout:
 
 ```bash
-python -m neurde.apps.coarse_grain case=taylor_green_vortex/Re-50k_Ma-1en1 \
+python -m neurde.apps.coarse_grain 'data=[taylor_green_vortex/Re-50k_Ma-1en1]' \
     task=coarse_grain task.targets_spatial=[64,64]
 ```
 
@@ -276,14 +276,14 @@ The engine is CPU Dask (box mean or spectral cutoff). The task recomputes the vo
 # Local / single-rank
 bash slurm_scripts/submit_frontier.sh coarse_grain \
     --single-rank 1 --nodes 1 --time 02:00:00 --partition batch -- \
-    case=doubly_periodic/shear_layer \
+    'data=[doubly_periodic/shear_layer]' \
     task=coarse_grain task.targets_spatial=[128,128] \
     task.scheduler=threads
 
 # Multi-rank spatial sharding (HDF5)
 bash slurm_scripts/submit_frontier.sh coarse_grain \
     --nodes 1 --gpus-per-node 4 --time 02:00:00 --partition batch -- \
-    case=doubly_periodic/shear_layer \
+    'data=[doubly_periodic/shear_layer]' \
     task=coarse_grain task.targets_spatial=[128,128] \
     task.scheduler=mpi
 ```

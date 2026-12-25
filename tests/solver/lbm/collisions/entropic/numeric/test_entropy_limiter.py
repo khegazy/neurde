@@ -19,8 +19,8 @@ def limiter_collision(block: str):
     """The model *block* configures on a box with open faces."""
     model = standalone_collision_for(
         "testing/minimal_compressible",
-        "++case.collision=null",
-        f"++case.collision={block}",
+        "++collision=null",
+        f"++collision={block}",
         task="simulate",
         grid=(N, N),
     )
@@ -112,8 +112,8 @@ def test_smooth_damps_more_the_further_a_cell_is_from_equilibrium() -> None:
         ((), (True, True)),
         (
             (
-                "++case.boundary_conditions.Periodic.axes=[y]",
-                "++case.boundary_conditions.x={low: {type: neuman}, high: {type: neuman}}",
+                "++boundary_conditions.Periodic.axes=[y]",
+                "++boundary_conditions.x={low: {type: neuman}, high: {type: neuman}}",
             ),
             (False, True),
         ),
@@ -132,8 +132,8 @@ def test_the_limiter_is_told_which_axes_of_the_domain_wrap(
     solver = lbm_solver(
         fresh_solver_for(
             "testing/minimal_compressible",
-            "++case.collision=null",
-            f"++case.collision={block}",
+            "++collision=null",
+            f"++collision={block}",
             *overrides,
         )
     )

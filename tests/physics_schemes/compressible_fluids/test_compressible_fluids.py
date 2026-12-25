@@ -219,8 +219,8 @@ def test_a_physical_case_holds_its_lattice_kinematic_viscosity_from_the_build() 
     held = {}
     for system, viscosity in (("lattice", nu_lattice), ("SI", nu_lattice * factor)):
         run_cfg = unit_case_run(spec, system)
-        parameters = run_cfg.case.physics.parameters
-        run_cfg.case.physics = run_cfg.case.physics.model_copy(
+        parameters = run_cfg.simulation.physics.parameters
+        run_cfg.simulation.physics = run_cfg.simulation.physics.model_copy(
             update={
                 "parameters": present(parameters).model_copy(
                     update={"dynamic_viscosity": None, "kinematic_viscosity": viscosity}
@@ -246,8 +246,8 @@ def test_collide_energy_relaxation_uses_stabilized_tau() -> None:
     """
     solver = fresh_solver_for(
         "testing/minimal_compressible",
-        "++case.discretization.spatial.grid=[8,8]",
-        "++case.discretization.temporal.grid=2",
+        "++discretization.spatial.grid=[8,8]",
+        "++discretization.temporal.grid=2",
     )
     solver = kinetic_solver_of(solver)
     generator = torch.Generator().manual_seed(11)
@@ -302,8 +302,8 @@ def _collided_stressed_state(
     *scale_calls*."""
     solver = fresh_solver_for(
         "testing/minimal_compressible",
-        "++case.discretization.spatial.grid=[8,8]",
-        "++case.discretization.temporal.grid=2",
+        "++discretization.spatial.grid=[8,8]",
+        "++discretization.temporal.grid=2",
     )
     solver = kinetic_solver_of(solver)
     assert isinstance(solver, LBMSolver)

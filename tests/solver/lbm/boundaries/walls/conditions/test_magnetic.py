@@ -46,7 +46,7 @@ def _wall(kind: str | None, **extra: object) -> str:
         **extra,
     }
     return (
-        f"++case.obstacles=[{{kind: Box, enforcement: link_wall, low: [0, 0], "
+        f"++obstacles=[{{kind: Box, enforcement: link_wall, low: [0, 0], "
         f"high: [{NX - 1}, {SOLID - 1}], wall: {str(wall).replace(chr(39), '')}}}]"
     )
 
@@ -56,8 +56,8 @@ def _slab(kind: str | None, *overrides: str, **extra: object) -> BaseSolver:
     across the box."""
     return fresh_solver_for(
         "mhd/orszag_tang_vortex",
-        f"case.discretization.spatial.grid=[{NX},{NY}]",
-        "case.physics.parameters.reynolds=1.2",
+        f"discretization.spatial.grid=[{NX},{NY}]",
+        "physics.parameters.reynolds=1.2",
         _wall(kind, **extra),
         *overrides,
     )
@@ -208,7 +208,7 @@ def test_a_magnetic_wall_is_refused_where_there_is_no_magnetic_population() -> N
     with pytest.raises(ValueError, match="magnetic population"):
         fresh_solver_for(
             "flow_around_objects/cylinder",
-            "++case.obstacles.0.wall.magnetic=conducting",
+            "++obstacles.0.wall.magnetic=conducting",
         )
 
 
@@ -229,8 +229,8 @@ def test_a_continuum_ibm_obstacle_is_refused_in_a_run_with_a_magnetic_population
     with pytest.raises(NotImplementedError, match="momentum source"):
         fresh_solver_for(
             "mhd/orszag_tang_vortex",
-            "case.discretization.spatial.grid=[16,16]",
-            "++case.obstacles=[{kind: Cylinder, enforcement: continuum_ibm, "
+            "discretization.spatial.grid=[16,16]",
+            "++obstacles=[{kind: Cylinder, enforcement: continuum_ibm, "
             "control_id: body, center: [8.0, 8.0], radius: 3.0, "
             "ibm: {thermal: none, marker_spacing: 1.0}}]",
         )
@@ -242,8 +242,8 @@ def test_a_magnetic_obstacle_held_at_equilibrium_keeps_its_interior_at_the_equil
     """A solid with ``interior: fixed_equilibrium`` is reset each step, ``Gmag`` too."""
     solver = fresh_solver_for(
         "mhd/orszag_tang_vortex",
-        "case.discretization.spatial.grid=[24,24]",
-        "++case.obstacles=[{kind: Cylinder, enforcement: link_wall, center: [12, 12], "
+        "discretization.spatial.grid=[24,24]",
+        "++obstacles=[{kind: Cylinder, enforcement: link_wall, center: [12, 12], "
         "radius: 4, wall: {type: solid_wall, momentum: stationary_noslip, "
         "thermal: none, magnetic: conducting, interior: fixed_equilibrium}}]",
     )

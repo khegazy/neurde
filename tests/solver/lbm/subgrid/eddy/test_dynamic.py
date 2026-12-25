@@ -350,9 +350,9 @@ def solver_with_closure(
 ) -> tuple[LBMSolver, DynamicGradientSmagorinsky]:
     solver = fresh_solver_for(
         WEAKLY,
-        f"case.discretization.spatial.grid=[{GRID[0]},{GRID[1]}]",
-        "collision@case.collision=bgk/bgk",
-        f"+subgrid/eddy@case.subgrid.eddy={NAME}",
+        f"discretization.spatial.grid=[{GRID[0]},{GRID[1]}]",
+        "collision=bgk/bgk",
+        f"+subgrid/eddy@subgrid.eddy={NAME}",
         *overrides,
     )
     solver = kinetic_solver_of(solver)
@@ -478,19 +478,19 @@ def test_a_physics_that_is_not_one_isothermal_population_refuses_the_closure(
     case: str,
 ) -> None:
     with pytest.raises(ValueError, match="single isothermal population"):
-        fresh_solver_for(case, f"+subgrid/eddy@case.subgrid.eddy={NAME}")
+        fresh_solver_for(case, f"+subgrid/eddy@subgrid.eddy={NAME}")
 
 
 def test_the_preset_states_no_constant_and_moves_the_identity_key() -> None:
     def key(*overrides: str) -> str:
         return Identity.from_run(compose_case(WEAKLY, overrides)).key
 
-    run_cfg = compose_case(WEAKLY, [f"+subgrid/eddy@case.subgrid.eddy={NAME}"])
+    run_cfg = compose_case(WEAKLY, [f"+subgrid/eddy@subgrid.eddy={NAME}"])
 
-    assert run_cfg.case.subgrid.eddy is not None
-    assert run_cfg.case.subgrid.eddy.type == NAME
-    assert run_cfg.case.subgrid.eddy.constant is None
-    assert len({key(), key(f"+subgrid/eddy@case.subgrid.eddy={NAME}")}) == 2
+    assert run_cfg.simulation.subgrid.eddy is not None
+    assert run_cfg.simulation.subgrid.eddy.type == NAME
+    assert run_cfg.simulation.subgrid.eddy.constant is None
+    assert len({key(), key(f"+subgrid/eddy@subgrid.eddy={NAME}")}) == 2
 
 
 @pytest.mark.parametrize(
@@ -501,10 +501,10 @@ def test_every_collision_carries_the_closure(collision: str) -> None:
     nx, ny = 24, 20
     solver = fresh_solver_for(
         WEAKLY,
-        f"case.discretization.spatial.grid=[{nx},{ny}]",
-        f"case.discretization.temporal.grid={steps}",
-        f"collision@case.collision={collision}",
-        f"+subgrid/eddy@case.subgrid.eddy={NAME}",
+        f"discretization.spatial.grid=[{nx},{ny}]",
+        f"discretization.temporal.grid={steps}",
+        f"collision={collision}",
+        f"+subgrid/eddy@subgrid.eddy={NAME}",
     )
     solver = kinetic_solver_of(solver)
     velocity = np.stack(random_flow((nx, ny), seed=9, amplitude=0.02))

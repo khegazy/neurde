@@ -38,6 +38,9 @@ from neurde.io.dataset.layout import tier_key
 from neurde.io.dataset.paths import simulation_dir
 from neurde.runtime.hydra.compose import compose_cfg, compose_run_config
 from neurde.runtime.hydra.optimal_grid import MARKER_KEY, optimal_grid_is_current
+from neurde.runtime.hydra.overrides import sets_simulation
+from neurde.runtime.hydra.recorded_case import planned_datasets
+from neurde.runtime.hydra.simulate_save_config import simulate_save_config
 
 PREPROCESSING_DIRNAME = "preprocessing"
 _STDERR_TAIL = 2000
@@ -65,9 +68,9 @@ def derive_grid(runner: TrialRunner, params: dict[str, Any], pid: str) -> Path |
     derives its own grid, and the app is cheap: seconds on a CPU. A grid already derived
     from the same physics is kept.
 
-    The app receives only the overrides whose keys start with ``case``, ``launch``,
-    ``paths.`` or ``precision``, and the ``@case.`` package overrides. The grid has
-    nothing to do with the task, the model or the io of the run it is for.
+    The app receives only the overrides of the simulation, and ``sim=``, ``launch``,
+    ``paths.`` and ``precision``. The grid has nothing to do with the task, the model
+    or the io of the run it is for.
 
     Args:
         runner: The launcher of the stage. It gives the run directory and the overrides.
@@ -87,10 +90,8 @@ def derive_grid(runner: TrialRunner, params: dict[str, Any], pid: str) -> Path |
         for item in runner.hydra_overrides(
             {**params, PREPROCESSING_DIR_KEY: preprocessing.as_posix()}, trial_id=pid
         )
-        if (key := item.partition("=")[0].lstrip("+")).startswith(
-            ("case", "launch", "paths.", "precision")
-        )
-        or "@case." in key
+        if sets_simulation(item)
+        or item.lstrip("+").startswith(("sim=", "launch", "paths.", "precision"))
     ]
     overrides.append("task=optimize_grid")
     marker = OmegaConf.select(compose_cfg(overrides), MARKER_KEY)
@@ -118,10 +119,43 @@ def derive_grid(runner: TrialRunner, params: dict[str, Any], pid: str) -> Path |
     return preprocessing
 
 
+def _planned_reads(
+    overrides: list[str], written: Mapping[str, Mapping[str, Any]]
+) -> list[str] | None:
+    """
+    Name the datasets of a training point exactly, when the pipeline writes them.
+
+    Args:
+        overrides: The overrides of the point.
+        written: The records of the datasets that earlier stages write.
+
+    Returns:
+        The ``<group>/<case>/<identity key>`` of each dataset, or ``None`` when no
+        earlier stage writes one of them.
+
+    Raises:
+        ValueError: If the earlier stages write several datasets of one case.
+    """
+    listed = [o for o in overrides if o.lstrip("+").startswith("data=[")]
+    if not listed:
+        return None
+    entries = listed[-1].partition("[")[2].rstrip("]").split(",")
+    exact = []
+    for entry in map(str.strip, entries):
+        found = [subdir for subdir in written if subdir.startswith(f"{entry}/")]
+        if len(found) > 1:
+            raise ValueError(
+                f"the pipeline writes several datasets of {entry}: {', '.join(found)}"
+            )
+        exact.append(found[0] if found else entry)
+    return exact if any(entry in written for entry in exact) else None
+
+
 def plan_grid(
     grid: GridConfig,
     runner: TrialRunner,
     stages: Mapping[str, GridManifest] | None = None,
+    written: dict[str, dict[str, Any]] | None = None,
 ) -> GridManifest:
     """
     Plan the points of a grid and what each of them waits on.
@@ -137,6 +171,8 @@ def plan_grid(
             overrides.
         stages: The manifests of the stages planned before *grid*, by stage name.
             ``None`` for a grid with no earlier stage.
+        written: The records of the datasets that earlier stages write. The function
+            adds those of *grid*. ``None`` for a grid with no earlier stage.
 
     Returns:
         The manifest of the grid.
@@ -148,9 +184,15 @@ def plan_grid(
         else {}
     )
     points: list[PlannedPoint] = []
+    written = {} if written is None else written
     for params in grid.points():
         pid = point_id(params)
-        preprocessing = derive_grid(runner, params, pid)
+        # A run that reads datasets takes their grid from their records.
+        named = any(
+            o.lstrip("+").startswith("data=")
+            for o in runner.hydra_overrides(params, trial_id=pid)
+        )
+        preprocessing = None if named else derive_grid(runner, params, pid)
         point = PlannedPoint(
             id=pid,
             params=params,
@@ -161,14 +203,20 @@ def plan_grid(
         # Composed before what the point waits on is known: a run directory that has
         # not trained yet holds no weights for compose to resolve.
         try:
-            run_cfg = compose_run_config(
-                runner.hydra_overrides(point.launch_params(), trial_id=pid)
-            )
+            overrides = runner.hydra_overrides(point.launch_params(), trial_id=pid)
+            if grid.task.startswith("train"):
+                point.data = _planned_reads(overrides, written)
+                overrides = runner.hydra_overrides(point.launch_params(), trial_id=pid)
+            with planned_datasets(written):
+                run_cfg = compose_run_config(overrides)
         except Exception as exc:
             exc.add_note(f"while composing the grid point {params}")
             raise
         if grid.task == SIMULATE_TASK and run_cfg.io.save_results:
             point.simulation_dir = simulation_dir(run_cfg).as_posix()
+            subdir = run_cfg.simulation.simulation_subdir
+            assert subdir is not None
+            written[subdir] = simulate_save_config(run_cfg)
         elif isinstance(run_cfg.task, CoarseGrainTaskConfig) and not (
             run_cfg.task.output_dir or run_cfg.task.simulation_dir
         ):
@@ -183,7 +231,7 @@ def plan_grid(
         point.after = waited
     return GridManifest(
         name=grid.name,
-        case=None if CASE_KEY in grid.parameter_names else grid.case_path,
+        sim=None if CASE_KEY in grid.parameter_names else grid.simulation_name,
         task=grid.task,
         launch=grid.launch,
         points=points,
@@ -191,7 +239,10 @@ def plan_grid(
 
 
 def plan_pipeline(
-    pipeline: PipelineConfig, *, repo_root: Path | str | None = None
+    pipeline: PipelineConfig,
+    *,
+    repo_root: Path | str | None = None,
+    written: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, GridManifest]:
     """
     Plan every stage of a pipeline.
@@ -202,13 +253,16 @@ def plan_pipeline(
         pipeline: The pipeline spec.
         repo_root: The repository that the runners launch from. ``None`` is the current
             working directory.
+        written: The function adds to it the records of the datasets that the
+            pipeline writes. ``None`` keeps none.
 
     Returns:
         The manifest of each stage, by stage name, in the order of the stages.
     """
     manifests: dict[str, GridManifest] = {}
+    written = {} if written is None else written
     for stage in pipeline.stages:
         manifests[stage.name] = plan_grid(
-            stage, TrialRunner(stage, repo_root=repo_root), manifests
+            stage, TrialRunner(stage, repo_root=repo_root), manifests, written
         )
     return manifests

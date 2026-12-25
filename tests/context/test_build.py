@@ -88,7 +88,7 @@ def test_the_context_holds_no_velocity_set() -> None:
     run_cfg = compose_case("testing/minimal", UNIT_VARIANTS["lattice"])
     ctx = case_context(run_cfg)
     assert not hasattr(ctx, "lattice")
-    assert get_velocity_set(run_cfg.case.lattice).D == ctx.grid.D == 2
+    assert get_velocity_set(run_cfg.simulation.lattice).D == ctx.grid.D == 2
 
 
 def test_an_unprocessed_optimal_case_is_refused() -> None:
@@ -107,8 +107,8 @@ def test_an_impossible_dimension_is_refused_before_any_obstacle_is_built() -> No
         "flow_around_objects/cylinder",
         (
             *UNIT_VARIANTS["lattice"],
-            "++case.physics.parameters.dimension=3",
-            "++case.obstacles=[]",
+            "++physics.parameters.dimension=3",
+            "++obstacles=[]",
         ),
     )
     with pytest.raises(ValueError, match="physics dimension 3"):
@@ -236,7 +236,7 @@ def test_a_compressible_context_builds_from_every_units_producer(
     voids it) or its gas constant would resolve under no system and raise.
     """
     run_cfg = compose_case(CASE_SOD_SUBSONIC)
-    run_cfg.case.units = units
+    run_cfg.simulation.units = units
 
     ctx = case_context(run_cfg)
 
@@ -249,8 +249,8 @@ def test_a_compressible_context_builds_from_every_units_producer(
 @pytest.mark.parametrize(
     "authored",
     [
-        "case.physics.parameters.R_specific=2.0",
-        "++case.physics.parameters.molar_mass=0.5",
+        "physics.parameters.R_specific=2.0",
+        "++physics.parameters.molar_mass=0.5",
     ],
 )
 def test_a_gas_constant_other_than_one_is_refused_under_the_lattice_system(
@@ -286,7 +286,7 @@ def test_a_stated_scale_is_refused_under_lattice_and_none(
     used to be dropped without a word, the finite-volume run's too.
     """
     run_cfg = compose_case(CASE_SOD_SUBSONIC)
-    run_cfg.case.units = UnitsConfig(system=system, characteristic_scales=scales)
+    run_cfg.simulation.units = UnitsConfig(system=system, characteristic_scales=scales)
 
     with pytest.raises(
         ValueError, match=rf"units: {system} converts by no scale"
@@ -302,7 +302,7 @@ def test_a_scale_of_one_is_the_identity_and_stands_under_the_lattice_systems(
     system: str,
 ) -> None:
     run_cfg = compose_case(CASE_SOD_SUBSONIC)
-    run_cfg.case.units = UnitsConfig(
+    run_cfg.simulation.units = UnitsConfig(
         system=system,
         characteristic_scales={
             "length": 1.0,

@@ -1,7 +1,7 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-A homogenized porous medium on the finite-volume step (``case.porous_medium``).
+A homogenized porous medium on the finite-volume step (``porous_medium``).
 
 The step carries the pore variables of [@Gusev2026]: the mass per bulk volume
 ``eps rho`` and the pore velocity ``u / eps`` of the superficial velocity ``u`` are an
@@ -203,7 +203,7 @@ def test_the_double_shear_layer_in_a_varying_medium_follows_whitakers_model(
     solver, run_cfg = medium_run(
         tmp_path,
         field,
-        f"++case.physics.parameters.reynolds={reynolds}",
+        f"++physics.parameters.reynolds={reynolds}",
         horizon=horizon,
     )
     solver = finite_volume_solver(solver)
@@ -235,7 +235,7 @@ def test_a_cell_relaxes_by_the_viscous_time_the_bruggeman_ratio_scales(
     solver, _ = medium_run(
         tmp_path,
         field,
-        "++case.subgrid.effective={type: bruggeman, exponent: 0.5}",
+        "++subgrid.effective={type: bruggeman, exponent: 0.5}",
     )
     solver = finite_volume_solver(solver)
     eps = torch.tensor(field, dtype=DTYPE)[None, None]
@@ -267,12 +267,12 @@ def test_a_subgrid_closure_adds_to_the_effective_viscosity_of_the_medium(
     times = []
     for extra in (
         (),
-        ("+subgrid/eddy@case.subgrid.eddy=vreman", "++case.subgrid.eddy.constant=0.1"),
+        ("+subgrid/eddy@subgrid.eddy=vreman", "++subgrid.eddy.constant=0.1"),
     ):
         solver, _ = medium_run(
             tmp_path,
             field,
-            "++case.subgrid.effective={type: bruggeman, exponent: 0.5}",
+            "++subgrid.effective={type: bruggeman, exponent: 0.5}",
             *extra,
         )
         solver = finite_volume_solver(solver)

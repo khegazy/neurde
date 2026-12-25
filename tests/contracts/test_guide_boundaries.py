@@ -41,9 +41,9 @@ from neurde.api.boundaries import (
     register_lbm_boundary,
 )
 from neurde.api.config import (
-    CaseConfig,
     DiscretizationConfig,
     LatticeConfig,
+    SimulationConfig,
     SolverRunConfig,
     SpatialDiscretizationConfig,
     TemporalDiscretizationConfig,
@@ -249,8 +249,8 @@ def test_the_cells_say_what_the_page_says() -> None:
 def lbm_overrides(source_layer: int) -> tuple[str, ...]:
     """The overrides of the minimal compressible case with the plugin face on x high."""
     return (
-        "case.discretization.spatial.grid=[24,24]",
-        "++case.discretization.temporal.grid=5",
+        "discretization.spatial.grid=[24,24]",
+        "++discretization.temporal.grid=5",
         "launch.compile=false",
         *with_face_boundary(
             OPEN_X_CASE, "x", "high", "copy_face", source_layer=source_layer
@@ -302,7 +302,7 @@ def test_the_lattice_face_copies_its_layer_after_each_step(
     taken = steps_from_case_initialize(
         solver,
         run_cfg,
-        resolve_discretization(run_cfg.case.discretization),
+        resolve_discretization(run_cfg.simulation.discretization),
         steps=5,
         equilibrium_start=True,
     )
@@ -378,7 +378,7 @@ def finite_volume_run(
         if transport == "semi_lagrangian"
         else FiniteVolumeSolverConfig(cfl=0.2)
     )
-    case = CaseConfig(
+    case = SimulationConfig(
         id="guide_boundaries",
         group=None,
         units="lattice",
@@ -399,7 +399,7 @@ def finite_volume_run(
         solver=solver,
         boundary_conditions=boundary_conditions,
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def gas_toward_the_face(x: Tensor, y: Tensor) -> dict[str, Tensor]:

@@ -1,15 +1,15 @@
+# @package _global_
 # Continuum-IBM Cylinder with expanding radius (u_d = R_dot * n_hat).
 #
 # Twin of motion/cylinder_radius_ramp, but enforcement is continuum_ibm so the
 # surface carries the physical radial wall velocity from ΔR/Δt. Prefer this
 # over link-wall radius remask (which cannot represent a normal field).
 #
-# Run: python -m neurde.apps.simulate case=ibm/cylinder_expand
+# Run: python -m neurde.apps.simulate sim=ibm/cylinder_expand
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
 
 equilibrium_closure:
   G: levermore

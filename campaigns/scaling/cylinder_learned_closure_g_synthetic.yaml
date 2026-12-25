@@ -6,7 +6,7 @@
 #     --campaign campaigns/scaling/cylinder_learned_closure_g_synthetic.yaml
 name: cylinder_learned_closure_G_synthetic
 
-case: flow_around_objects/cylinder_synthetic_pretrain
+sim: flow_around_objects/cylinder_synthetic_pretrain
 task: train_component
 population: G
 

@@ -2,9 +2,8 @@
 #
 # Used by cases with long simulation runs (taylor_green, doubly_periodic)
 # where multi-period dynamics need large prediction windows.
-# HDF5 field keys live on the case ``forecast`` block.
 #
-# Selected via: defaults: [/forecast: long]
+# Selected via: forecast=long
 times:
   - start:
       - 0

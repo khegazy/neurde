@@ -19,7 +19,7 @@ from tests.support.rollout_files import written_rollout
 
 RE_1K = "testing/minimal_weakly"
 RE_5K = "testing/minimal_weakly_re5000"
-GRID = "case.discretization.spatial.grid=[8,8]"
+GRID = "discretization.spatial.grid=[8,8]"
 
 
 def _pair(
@@ -85,7 +85,7 @@ def test_members_on_different_grids_are_mixed(tmp_path: Path) -> None:
     """How many cells a rollout has is not what a model is built for."""
     first = tiny_dataset(RE_1K, GRID, steps=12, tmp_path=tmp_path)
     other = tiny_dataset(
-        RE_5K, "case.discretization.spatial.grid=[16,16]", steps=12, tmp_path=tmp_path
+        RE_5K, "discretization.spatial.grid=[16,16]", steps=12, tmp_path=tmp_path
     )
 
     mixture = MixtureDataset([first, other], ["a", "b"])

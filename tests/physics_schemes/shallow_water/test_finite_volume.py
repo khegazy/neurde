@@ -32,7 +32,7 @@ from tests.support.stoker import stoker_depth
 CASE = "shallow_water/finite_volume_wave"
 GRAVITY = 2.0
 DEPTH = 1.0
-STATED_GRAVITY = f"case.physics.parameters.gravity={GRAVITY}"
+STATED_GRAVITY = f"physics.parameters.gravity={GRAVITY}"
 SLOW_FACE_FLUX = pytest.param("face_flux", marks=pytest.mark.slow)
 
 
@@ -44,7 +44,7 @@ def rollout(
     solver = build_finite_volume(run_cfg)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            finite_volume_solver(solver), run_cfg, run_cfg.case.discretization
+            finite_volume_solver(solver), run_cfg, run_cfg.simulation.discretization
         )
         fields = solver(
             initial.fields,
@@ -58,9 +58,9 @@ def rollout(
 def strip(cells: int, end: float) -> tuple[str, ...]:
     """A periodic strip of *cells* by four, one unit a cell, run to time *end*."""
     return (
-        f"case.discretization.spatial.grid=[{cells},4]",
-        f"case.discretization.spatial.length=[{float(cells)},4.0]",
-        f"case.discretization.temporal.length={end!r}",
+        f"discretization.spatial.grid=[{cells},4]",
+        f"discretization.spatial.length=[{float(cells)},4.0]",
+        f"discretization.temporal.length={end!r}",
     )
 
 
@@ -105,7 +105,7 @@ def test_the_split_that_leaves_the_pressure_to_a_force_is_refused() -> None:
     """The LBM's Case A (a lattice reference pressure and a force for the rest) has no
     place in a finite-volume step, which carries the whole pressure in the populations."""
     with pytest.raises(ValueError, match="pressure_split: hydrostatic"):
-        compose_case(CASE, ["case.physics.parameters.pressure_split=lattice"])
+        compose_case(CASE, ["physics.parameters.pressure_split=lattice"])
 
 
 def test_a_physical_system_that_leaves_the_temperature_scale_to_chance_is_refused() -> (
@@ -120,7 +120,7 @@ def test_a_physical_system_that_leaves_the_temperature_scale_to_chance_is_refuse
     ):
         with pytest.raises(ValueError, match="length\\^2 / time\\^2"):
             compose_case(
-                CASE, [f"case.units={{system: SI, characteristic_scales: {scales}}}"]
+                CASE, [f"units={{system: SI, characteristic_scales: {scales}}}"]
             )
 
 
@@ -128,9 +128,7 @@ def test_an_energy_source_is_refused_for_water_that_has_no_gas_energy() -> None:
     """Its energy is not independent of ``h`` and ``u``: the build says so and names the
     physics to use."""
     with pytest.raises(ValueError, match="carry no gas energy") as refusal:
-        compose_case(
-            CASE, ["+case.physics.forcing_term={type: uniform_energy, rate: 0.01}"]
-        )
+        compose_case(CASE, ["+physics.forcing_term={type: uniform_energy, rate: 0.01}"])
 
     assert "ShallowWater" in str(refusal.value)
     assert "compressible_fluids" in str(refusal.value)
@@ -202,7 +200,7 @@ def test_a_surface_wave_in_a_current_is_carried_by_it(
     length, end, current = 64, 9.5, 0.1
     _, fields = rollout(
         CASE,
-        (*strip(length, end), f"case.initial_conditions.u_bg={current}", *transport),
+        (*strip(length, end), f"initial_conditions.u_bg={current}", *transport),
     )
     sine, cosine = fundamental(profile(fields))
 
@@ -218,13 +216,13 @@ def test_the_run_in_physical_units_is_the_run_in_lattice_units(
     m^2/s, a temperature scale ``L^2 / t^2`` that makes ``R = 1``) takes the same steps
     on the same numbers, and reads back in the case's units."""
     length_scale, time_scale = 0.5, 2.0
-    grid = "case.discretization.spatial.grid=[32,4]"
+    grid = "discretization.spatial.grid=[32,4]"
     _, lattice = rollout(
         CASE,
         (
             grid,
-            "case.discretization.spatial.length=[32.0,4.0]",
-            "case.discretization.temporal.length=10.0",
+            "discretization.spatial.length=[32.0,4.0]",
+            "discretization.temporal.length=10.0",
             *transport,
         ),
     )
@@ -232,13 +230,13 @@ def test_the_run_in_physical_units_is_the_run_in_lattice_units(
         CASE,
         (
             grid,
-            f"case.discretization.spatial.length={[32.0 * length_scale, 4.0 * length_scale]}",
-            f"case.discretization.temporal.length={10.0 * time_scale!r}",
-            f"case.physics.parameters.gravity={GRAVITY * length_scale / time_scale**2!r}",
-            f"case.physics.parameters.kinematic_viscosity={0.02 * length_scale**2 / time_scale!r}",
-            f"case.physics.parameters.reference.height={DEPTH * length_scale!r}",
-            f"case.initial_conditions.amplitude={0.01 * length_scale!r}",
-            "case.units={system: SI, characteristic_scales: "
+            f"discretization.spatial.length={[32.0 * length_scale, 4.0 * length_scale]}",
+            f"discretization.temporal.length={10.0 * time_scale!r}",
+            f"physics.parameters.gravity={GRAVITY * length_scale / time_scale**2!r}",
+            f"physics.parameters.kinematic_viscosity={0.02 * length_scale**2 / time_scale!r}",
+            f"physics.parameters.reference.height={DEPTH * length_scale!r}",
+            f"initial_conditions.amplitude={0.01 * length_scale!r}",
+            "units={system: SI, characteristic_scales: "
             f"{{density: 1.0, temperature: {length_scale**2 / time_scale**2!r}, "
             f"length: {length_scale!r}, time: {time_scale!r}}}}}",
             *transport,
@@ -266,17 +264,17 @@ def bump_rollout(
     """The Gaussian bed bump over a ``cells`` square box 64 long, run to *end*, and the
     bed under it."""
     run_overrides = (
-        f"case.discretization.spatial.grid=[{cells},{cells}]",
-        "case.discretization.spatial.length=[64.0,64.0]",
-        f"case.initial_conditions.bed_sigma={6.0 * cells / 64}",
-        f"case.discretization.temporal.length={end!r}",
+        f"discretization.spatial.grid=[{cells},{cells}]",
+        "discretization.spatial.length=[64.0,64.0]",
+        f"initial_conditions.bed_sigma={6.0 * cells / 64}",
+        f"discretization.temporal.length={end!r}",
         *overrides,
     )
     run_cfg = compose_case(BUMP, (STATED_GRAVITY, *run_overrides))
     solver = build_finite_volume(run_cfg)
     with torch.no_grad(), solver_default_dtype(solver):
         initial = run_initialize(
-            finite_volume_solver(solver), run_cfg, run_cfg.case.discretization
+            finite_volume_solver(solver), run_cfg, run_cfg.simulation.discretization
         )
         bed = initial.fields.observables["bed_height"].clone()
         fields = solver(
@@ -303,7 +301,7 @@ def test_the_bed_is_a_force_of_the_physics_that_holds_a_still_lake_still(
     the force must set moving, is 30 times faster after only 10."""
     still, bed = bump_rollout(64, 40.0, *transport)
     flat_depth, _ = bump_rollout(
-        64, 10.0, "case.initial_conditions.surface_amplitude=0.2", *transport
+        64, 10.0, "initial_conditions.surface_amplitude=0.2", *transport
     )
 
     surface = still.observables["height"] + bed - DEPTH

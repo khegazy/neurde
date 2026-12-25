@@ -21,9 +21,9 @@ from neurde.api.boundaries import BoundaryConditions, PeriodicAxes
 from neurde.api.closures import PolynomialClosure
 from neurde.api.collisions import BGKCollision
 from neurde.api.config import (
-    CaseConfig,
     DiscretizationConfig,
     LatticeConfig,
+    SimulationConfig,
     SolverRunConfig,
     SpatialDiscretizationConfig,
     TemporalDiscretizationConfig,
@@ -45,7 +45,7 @@ def omitting(**without: Any) -> SolverRunConfig:
         "equilibrium_closure": {"F": PolynomialClosure()},
     }
     blocks.update(without)
-    case = CaseConfig(
+    case = SimulationConfig(
         id="required_blocks",
         group=None,
         units="lattice",
@@ -61,7 +61,7 @@ def omitting(**without: Any) -> SolverRunConfig:
         boundary_conditions=BoundaryConditions(Periodic=PeriodicAxes(axes=("x", "y"))),
         **{name: value for name, value in blocks.items() if value is not ...},
     )
-    return SolverRunConfig(case=case)
+    return SolverRunConfig(simulation=case)
 
 
 def _build(**without: Any) -> object:
@@ -79,7 +79,7 @@ def test_a_case_with_every_block_builds() -> None:
 
 @pytest.mark.parametrize("value", [..., None])
 def test_a_case_without_a_collision_names_the_field_and_the_key(value: Any) -> None:
-    with pytest.raises(ValueError, match=r"case\.collision.*`collision`.*type: BGK"):
+    with pytest.raises(ValueError, match=r"collision.*`collision`.*type: BGK"):
         _build(collision=value)
 
 
@@ -91,7 +91,7 @@ def test_a_case_without_closures_names_the_field_the_key_and_the_populations(
         check_run_against_registries(omitting(equilibrium_closure=value))
 
     message = str(refused.value)
-    assert "case.equilibrium_closure" in message
+    assert "equilibrium_closure" in message
     assert "`equilibrium_closure`" in message
     assert "weakly_compressible_isothermal_fluids" in message
     assert "['F']" in message

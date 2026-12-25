@@ -64,7 +64,7 @@ def make_porous(source: Path, path: Path) -> Path:
 def porous_rollout(tmp_path_factory: pytest.TempPathFactory) -> Path:
     source = written_rollout(
         "testing/minimal",
-        f"case.discretization.spatial.grid=[{GRID},{GRID}]",
+        f"discretization.spatial.grid=[{GRID},{GRID}]",
         tmp_path=tmp_path_factory.mktemp("source"),
         steps=FRAMES,
     )
@@ -76,7 +76,7 @@ def thinned_porous_rollout(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Every third step recorded."""
     source = written_rollout(
         "testing/minimal",
-        f"case.discretization.spatial.grid=[{GRID},{GRID}]",
+        f"discretization.spatial.grid=[{GRID},{GRID}]",
         tmp_path=tmp_path_factory.mktemp("thin_source"),
         steps=FRAMES,
         io={"save_every_n": 3},

@@ -21,7 +21,7 @@ from tests.support.finite_volume_solver import finite_volume_solver
 from tests.support.solvers import build_finite_volume
 
 RAW_SOD = "testing/finite_volume_raw_sod"
-SMALL_SOD = "case.discretization.spatial.grid=[32]"
+SMALL_SOD = "discretization.spatial.grid=[32]"
 
 
 class Recorder:
@@ -90,7 +90,7 @@ def test_the_face_pass_hook_is_called_once_per_spatial_axis_in_axis_order() -> N
     recorder = Recorder()
     solver, _ = step(
         "sod/finite_volume_3d",
-        ["case.discretization.spatial.grid=[16,4,4]"],
+        ["discretization.spatial.grid=[16,4,4]"],
         1,
         recorder,
     )
@@ -139,8 +139,8 @@ def test_a_refused_trial_reaches_the_trial_hook_with_the_cell_it_failed_in() -> 
         RAW_SOD,
         [
             SMALL_SOD,
-            "case.solver.cfl=8.0",
-            "++case.solver.stabilizer_telemetry=true",
+            "solver.cfl=8.0",
+            "++solver.stabilizer_telemetry=true",
         ],
         3,
         recorder,

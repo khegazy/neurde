@@ -32,11 +32,11 @@ from neurde.runtime.hydra.compose import compose_run_config
 from neurde.runtime.launch import announce_run_config
 from neurde.runtime.resume import ResumeConfigMismatchError
 from tests.support.campaigns import production_like_argv, write_resume_run_dir
-from tests.support.cases import build_run_config_from_argv
+from tests.support.cases import build_run_config_from_argv, training_data
 from tests.support.externals import fake_wandb
 
 APP = "neurde.apps.simulate"
-CASE = "case=testing/minimal"
+CASE = "sim=testing/minimal"
 
 
 def test_hydra_apps_default_to_expandable_cuda_segments() -> None:
@@ -50,7 +50,7 @@ def test_hydra_apps_default_to_expandable_cuda_segments() -> None:
             [
                 "neurde.apps.check",
                 CASE,
-                "case.discretization.temporal.grid=100",
+                "discretization.temporal.grid=100",
                 "+case.problem.foo=bar",
                 "optimizer=muon",
                 "optimizer.type=Lion",
@@ -61,7 +61,7 @@ def test_hydra_apps_default_to_expandable_cuda_segments() -> None:
             [
                 "neurde.apps.check",
                 CASE,
-                "++case.discretization.temporal.grid=100",
+                "++discretization.temporal.grid=100",
                 "++case.problem.foo=bar",
                 "optimizer=muon",
                 "++optimizer.type=Lion",
@@ -181,13 +181,13 @@ def test_case_cli_overrides_are_normalized_in_place(
     ("argv", "default_task", "needs"),
     [
         pytest.param(
-            ["neurde.apps.train", "--help"], None, "`case=` and `task=`", id="train"
+            ["neurde.apps.train", "--help"], None, "`data=` and `task=`", id="train"
         ),
         pytest.param(
             ["neurde.apps.train", CASE, "-h"], None, "`task=`", id="train, case"
         ),
         pytest.param(
-            ["neurde.apps.simulate", "--help"], "simulate", "`case=`", id="simulate"
+            ["neurde.apps.simulate", "--help"], "simulate", "`sim=`", id="simulate"
         ),
     ],
 )
@@ -252,7 +252,7 @@ def test_the_resolved_run_config_is_stored_and_its_place_is_logged(
 ) -> None:
     run_cfg = compose_run_config(
         [
-            "case=flow_around_objects/cylinder",
+            *training_data("flow_around_objects/cylinder"),
             "task=train_closure",
             "model=learned_closure_mlp_g",
             f"paths.run_dir={tmp_path / 'run'}",
@@ -264,27 +264,29 @@ def test_the_resolved_run_config_is_stored_and_its_place_is_logged(
 
     stored = tmp_path / "run" / "resolved_config.yaml"
     assert caplog.messages == [f"Resolved run config: {stored}"]
-    assert yaml.safe_load(stored.read_text())["case"]["id"] == run_cfg.case.id
+    assert (
+        yaml.safe_load(stored.read_text())["simulation"]["id"] == run_cfg.simulation.id
+    )
     assert (tmp_path / "run" / "run_provenance.yaml").is_file()
 
 
 def test_the_whole_resolved_run_config_is_logged_when_debugging(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    run_cfg = compose_run_config(["case=testing/minimal", "task=simulate"])
+    run_cfg = compose_run_config(["sim=testing/minimal", "task=simulate"])
     caplog.set_level(logging.DEBUG, logger="neurde.config")
 
     announce_run_config(run_cfg)
 
     assert caplog.messages[0] == "Resolved run config: not stored (no paths.run_dir)"
-    assert f"id: {run_cfg.case.id}" in caplog.messages[1]
+    assert f"id: {run_cfg.simulation.id}" in caplog.messages[1]
 
 
 def test_a_run_without_a_run_dir_leaves_no_provenance_sidecar(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    run_cfg = compose_run_config(["case=testing/minimal", "task=simulate"])
+    run_cfg = compose_run_config(["sim=testing/minimal", "task=simulate"])
 
     announce_run_config(run_cfg)
 
@@ -298,7 +300,7 @@ def test_a_run_without_a_run_dir_leaves_no_provenance_sidecar(
 def test_only_the_master_announces_the_run_config(
     caplog: pytest.LogCaptureFixture, is_master: bool, logged: bool
 ) -> None:
-    run_cfg = compose_run_config(["case=testing/minimal", "task=simulate"])
+    run_cfg = compose_run_config(["sim=testing/minimal", "task=simulate"])
     caplog.set_level(logging.INFO, logger="neurde.config")
 
     announce_run_config(
@@ -314,7 +316,7 @@ def test_a_tracker_is_started_with_the_configured_tags_once(
     spy = fake_wandb(monkeypatch)
     run_cfg = compose_run_config(
         [
-            "case=flow_around_objects/cylinder",
+            *training_data("flow_around_objects/cylinder"),
             "task=train_closure",
             "model=learned_closure_mlp_g",
             "task.population=G",
@@ -336,7 +338,7 @@ def test_a_worker_rank_starts_no_tracker(monkeypatch: pytest.MonkeyPatch) -> Non
     spy = fake_wandb(monkeypatch)
     run_cfg = compose_run_config(
         [
-            "case=flow_around_objects/cylinder",
+            *training_data("flow_around_objects/cylinder"),
             "task=train_closure",
             "model=learned_closure_mlp_g",
             "launch.tracker.enabled=true",
@@ -363,7 +365,7 @@ def test_the_tracker_run_file_is_written_for_a_run_and_not_for_an_eval(
     fake_wandb(monkeypatch)
     run_cfg = compose_run_config(
         [
-            "case=flow_around_objects/cylinder",
+            *training_data("flow_around_objects/cylinder"),
             "task=train_closure",
             "model=learned_closure_mlp_g",
             "launch.tracker.enabled=true",
@@ -437,14 +439,21 @@ def test_an_app_without_a_result_of_its_own_reports_completed_or_failed(
     tmp_path: Path,
 ) -> None:
     run_cfg = compose_run_config(
-        [CASE, "task=coarse_grain", f"paths.run_dir={tmp_path}"]
+        [
+            *training_data("testing/minimal"),
+            "task=coarse_grain",
+            f"paths.run_dir={tmp_path}",
+        ]
     )
 
     write_app_result(run_cfg, started=time.perf_counter() - 2.0)
     done = read_run_result(tmp_path)
     assert (done.status, done.error) == ("completed", None)
     assert done.metrics["wall_time_s"] == pytest.approx(2.0, abs=1.0)
-    assert done.metadata == {"case_path": "testing/minimal", "task": "coarse_grain"}
+    assert done.metadata == {
+        "simulation_name": "testing/minimal",
+        "task": "coarse_grain",
+    }
 
     write_app_result(run_cfg, started=time.perf_counter(), error="no rollout")
     failed = read_run_result(tmp_path)
@@ -455,7 +464,11 @@ def test_an_app_that_a_shutdown_stopped_reports_interrupted_and_a_failure_wins(
     tmp_path: Path,
 ) -> None:
     run_cfg = compose_run_config(
-        [CASE, "task=coarse_grain", f"paths.run_dir={tmp_path}"]
+        [
+            *training_data("testing/minimal"),
+            "task=coarse_grain",
+            f"paths.run_dir={tmp_path}",
+        ]
     )
 
     write_app_result(run_cfg, started=time.perf_counter(), interrupted=True)
@@ -506,12 +519,21 @@ def test_only_the_master_rank_reports_and_a_run_with_no_directory_reports_nothin
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     placed = tmp_path / "placed"
-    run_cfg = compose_run_config([CASE, "task=coarse_grain", f"paths.run_dir={placed}"])
+    run_cfg = compose_run_config(
+        [
+            *training_data("testing/minimal"),
+            "task=coarse_grain",
+            f"paths.run_dir={placed}",
+        ]
+    )
     worker = make_process_config(is_master=False, is_distributed=True)
 
     write_app_result(run_cfg, started=0.0, process_config=worker)
     assert not placed.exists()
 
     monkeypatch.chdir(tmp_path)
-    write_app_result(compose_run_config([CASE, "task=coarse_grain"]), started=0.0)
+    write_app_result(
+        compose_run_config([*training_data("testing/minimal"), "task=coarse_grain"]),
+        started=0.0,
+    )
     assert not list(tmp_path.rglob("run_result.json"))

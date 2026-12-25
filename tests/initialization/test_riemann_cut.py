@@ -18,7 +18,7 @@ from tests.support.fields import initial_fields
 from tests.support.solvers import fresh_solver_for
 
 TAU = torch.float64
-GRID = "case.discretization.spatial.grid=[24,24]"
+GRID = "discretization.spatial.grid=[24,24]"
 
 
 def fraction(
@@ -114,7 +114,7 @@ def test_a_plane_through_the_centre_of_the_box_leaves_half_of_it_to_each_state()
 
 def test_a_boosted_problem_holds_the_momentum_of_its_boost() -> None:
     run_cfg, solver, fields = painted(
-        "oblique_riemann/boosted", "case.discretization.spatial.grid=[24,24]"
+        "oblique_riemann/boosted", "discretization.spatial.grid=[24,24]"
     )
     cell = (2.0 / 24) ** 2
 
@@ -127,7 +127,7 @@ def test_a_boosted_problem_holds_the_momentum_of_its_boost() -> None:
 
 def test_a_three_dimensional_plane_is_painted_the_same_way() -> None:
     run_cfg, solver, fields = painted(
-        "oblique_riemann/diagonal_3d", "case.discretization.spatial.grid=[12,12,12]"
+        "oblique_riemann/diagonal_3d", "discretization.spatial.grid=[12,12,12]"
     )
 
     density = fields.observables["density"]

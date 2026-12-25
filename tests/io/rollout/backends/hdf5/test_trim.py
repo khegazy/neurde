@@ -28,7 +28,7 @@ def sod_rollout(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A 1-D adaptive rollout of ``STEPS`` steps: expandable time-series datasets."""
     return written_rollout(
         "sod/default",
-        "case.discretization.spatial.grid=[16]",
+        "discretization.spatial.grid=[16]",
         tmp_path=tmp_path_factory.mktemp("sod"),
         steps=STEPS,
     )
@@ -74,7 +74,7 @@ def test_trim_leaves_a_fixed_size_rollout_untouched(tmp_path: Path) -> None:
     """Only expandable axes are trimmed; a fixed-size file keeps every slot."""
     path = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         steps=5,
     )

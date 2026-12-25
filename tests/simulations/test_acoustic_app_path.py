@@ -54,7 +54,7 @@ SPONGE_ALLOWANCE = 0.002
 4-cell-thick shell of the box past them returns, over 300 steps: the free-space field is
 0.045 % off before the pulse reaches a sponge (150 steps) and 0.13 % after."""
 
-REDUCED = (f"case.discretization.spatial.grid=[{GRID},{GRID}]",)
+REDUCED = (f"discretization.spatial.grid=[{GRID},{GRID}]",)
 
 
 def homogeneous() -> AcousticProblem:
@@ -121,7 +121,7 @@ def test_the_homogeneous_case_writes_the_field_its_units_say(tmp_path: Path) -> 
     rollout = written_rollout(
         "acoustic/xia-homogeneous",
         *REDUCED,
-        "case.physics.forcing_term.sources.0.position={cell:[160,160]}",
+        "physics.forcing_term.sources.0.position={cell:[160,160]}",
         tmp_path=tmp_path,
         steps=STEPS,
     )
@@ -156,8 +156,8 @@ def test_the_layered_case_writes_the_field_of_its_layers(tmp_path: Path) -> None
     rollout = written_rollout(
         "acoustic/xia-layered",
         *REDUCED,
-        "case.physics.forcing_term.sources.0.position={cell:[130,160]}",
-        "case.physics.parameters.medium.interfaces=[170.0]",
+        "physics.forcing_term.sources.0.position={cell:[130,160]}",
+        "physics.parameters.medium.interfaces=[170.0]",
         tmp_path=tmp_path,
         steps=STEPS,
     )
@@ -183,12 +183,12 @@ def test_a_grid_derived_for_the_homogeneous_case_carries_its_field(
     nearest the centre, follows the exact field at that resolution."""
     sound_speed = 2000.0 / math.sqrt(3.0)
     extra = [
-        "~case.discretization.spatial",
-        "~case.discretization.temporal.resolution",
-        "+case.discretization.optimal={"
+        "~discretization.spatial",
+        "~discretization.temporal.resolution",
+        "+discretization.optimal={"
         f"feature_length: {sound_speed / 25.0!r}, sound_speed: {sound_speed!r}, "
         "points_per_feature: 32}",
-        "+case.discretization.spatial={length: [320.0, 320.0]}",
+        "+discretization.spatial={length: [320.0, 320.0]}",
     ]
     plan, _ = derive_optimal_grid_file(
         "acoustic/xia-homogeneous", tmp_path, extra_overrides=extra
@@ -207,8 +207,8 @@ def test_a_grid_derived_for_the_homogeneous_case_carries_its_field(
         "io.save_results=true",
         "++io.async_writer=false",
         f"paths.data_root={tmp_path}",
-        f"case.discretization.temporal.grid={STEPS}",
-        f"case.physics.forcing_term.sources.0.position={{cell:[{centre},{centre}]}}",
+        f"discretization.temporal.grid={STEPS}",
+        f"physics.forcing_term.sources.0.position={{cell:[{centre},{centre}]}}",
     )
     problem = AcousticProblem(
         grid=(cells, cells),

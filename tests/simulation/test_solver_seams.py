@@ -28,9 +28,9 @@ from tests.support.lbm import boundary_of, lbm_solver, sponge_solver
 from tests.support.rollout_files import written_rollout
 from tests.support.solvers import fresh_solver_for
 
-LBM = ("testing/control_steady_stop", "case.discretization.spatial.grid=[8,6]")
+LBM = ("testing/control_steady_stop", "discretization.spatial.grid=[8,6]")
 CASE = "ibm/cylinder_expand"
-FINITE_VOLUME = ("sod/default", "case.discretization.spatial.grid=[8]")
+FINITE_VOLUME = ("sod/default", "discretization.spatial.grid=[8]")
 
 
 def test_an_lbm_solver_reports_its_closure_modules() -> None:
@@ -64,7 +64,7 @@ def test_a_surrogates_file_describes_no_lattice_physics_or_obstacles_though_it_b
         run_cfg,
         process_config=single_process_config(device=torch.device("cpu")),
         logger=NeurdeProcessLog.null("tests.solver.host"),
-        discretization=run_cfg.case.discretization,
+        discretization=run_cfg.simulation.discretization,
     )
 
     geometry = solver.recording_geometry()
@@ -127,8 +127,8 @@ def test_the_geometry_on_disk_follows_a_growing_obstacle(tmp_path) -> None:
     """A continuum-IBM cylinder whose radius is driven records the geometry it started
     with and, for each frame, the one that frame was computed with."""
     overrides = (
-        "case.runtime_control.tracks.obstacle_radius.t1=8",
-        "case.runtime_control.tracks.obstacle_radius.y1=14.0",
+        "runtime_control.tracks.obstacle_radius.t1=8",
+        "runtime_control.tracks.obstacle_radius.y1=14.0",
     )
     initial = fresh_solver_for(CASE, *overrides).recording_geometry()
 

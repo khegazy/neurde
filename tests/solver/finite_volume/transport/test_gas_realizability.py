@@ -39,7 +39,7 @@ from tests.support.finite_volume_solver import (
 from tests.support.solvers import build_finite_volume, solver_default_dtype
 
 N = 128
-PERIODIC = "boundary_conditions@case.boundary_conditions=periodic_1d"
+PERIODIC = "boundary_conditions=periodic_1d"
 
 
 def limiter_of(solver: FiniteVolumeSolver) -> RealizabilityLimiter:
@@ -76,14 +76,14 @@ def tube(
     run_cfg = compose_case(
         "sod/default",
         [
-            f"case.discretization.spatial.grid=[{N}]",
-            "case.discretization.spatial.length=[1.0]",
-            "++case.physics.parameters.dynamic_viscosity=1e-3",
-            f"case.initial_conditions.interface={1.0 - interface if mirrored else interface}",
-            f"case.initial_conditions.left={left}",
-            f"case.initial_conditions.right={right}",
+            f"discretization.spatial.grid=[{N}]",
+            "discretization.spatial.length=[1.0]",
+            "++physics.parameters.dynamic_viscosity=1e-3",
+            f"initial_conditions.interface={1.0 - interface if mirrored else interface}",
+            f"initial_conditions.left={left}",
+            f"initial_conditions.right={right}",
             *([PERIODIC] if periodic else []),
-            "++case.solver.transport.reconstruction.scheme=van_leer",
+            "++solver.transport.reconstruction.scheme=van_leer",
             *extra,
         ],
     )
@@ -275,9 +275,7 @@ def test_the_cell_beyond_an_inlet_is_the_state_the_inlet_holds() -> None:
     rho, u, p = 2.0, 0.3, 0.4
     solver, fields, limiter = tube(
         periodic=False,
-        extra=(
-            f"case.boundary_conditions.x.low={{type: inlet, state: [{rho}, {u}, {p}]}}",
-        ),
+        extra=(f"boundary_conditions.x.low={{type: inlet, state: [{rho}, {u}, {p}]}}",),
     )
     _, ends = end_states(solver, fields, limiter)
     torch.testing.assert_close(
@@ -298,7 +296,7 @@ def test_a_tube_with_an_inlet_the_unlimited_step_refuses_runs_limited() -> None:
     """The hot gas held at the inlet of the tube of a hot and a cold gas: the limiter is
     active there (the face is limited against the state it holds, not left alone), and the
     tube runs where the step without it is refused."""
-    inlet = ("case.boundary_conditions.x.low={type: inlet, state: [1.0, 0.0, 1.0]}",)
+    inlet = ("boundary_conditions.x.low={type: inlet, state: [1.0, 0.0, 1.0]}",)
     solver, fields, limiter = tube(periodic=False, extra=inlet)
     assert isinstance(solver.transport, DugksTransport)
     solver.transport.limiter = None
@@ -317,10 +315,10 @@ def test_a_box_with_a_wall_is_limited_where_the_physics_can_mirror_its_state() -
     case = compose_case(
         "testing/finite_volume_2d_uniform",
         [
-            "++case.obstacles=[{kind: Cylinder, enforcement: link_wall, control_id: body, "
+            "++obstacles=[{kind: Cylinder, enforcement: link_wall, control_id: body, "
             "center: [0.5, 0.5], radius: 0.12, wall: {type: solid_wall, "
             "reconstruction: grad, thermal: adiabatic}}]",
-            "case.discretization.spatial.grid=[32,32]",
+            "discretization.spatial.grid=[32,32]",
         ],
     )
     solver = build_finite_volume(case)

@@ -1,3 +1,4 @@
+# @package _global_
 # Freestream past a stationary continuum-IBM cylinder (Peskin-4 + Guo).
 #
 # Uniform inlet stream; markers enforce u_d = 0. This is the meaningful IBM
@@ -5,12 +6,11 @@
 # checkerboard noise from AbsorbingLayer corners / roundoff).
 #
 # Run:
-#   python -m neurde.apps.simulate case=ibm/cylinder_stationary
+#   python -m neurde.apps.simulate sim=ibm/cylinder_stationary
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
 
 equilibrium_closure:
   G: levermore

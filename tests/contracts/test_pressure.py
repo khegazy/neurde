@@ -133,8 +133,8 @@ def test_a_ratio_of_pressures_is_refused_on_a_physics_without_an_absolute_one(
     with pytest.raises(ValueError, match="pressure of a gas"):
         solver_for(
             case,
-            "collision@case.collision=entropic/numeric/newton",
-            "+subgrid/shock@case.subgrid.shock=pressure_sensor",
+            "collision=entropic/numeric/newton",
+            "+subgrid/shock@subgrid.shock=pressure_sensor",
         )
 
 

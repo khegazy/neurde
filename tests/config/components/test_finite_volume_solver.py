@@ -128,11 +128,11 @@ def test_the_k3_limiter_is_refused_for_another_reconstruction() -> None:
 @pytest.mark.parametrize(
     "overrides",
     [
-        ("++case.solver.transport.reconstruction.scheme=weno9",),
+        ("++solver.transport.reconstruction.scheme=weno9",),
         (
-            "~case.solver.transport",
-            "++case.solver.transport={type: semi_lagrangian, reconstruction: weno9}",
-            "++case.solver.cfl=0.5",
+            "~solver.transport",
+            "++solver.transport={type: semi_lagrangian, reconstruction: weno9}",
+            "++solver.cfl=0.5",
         ),
     ],
     ids=("dugks", "semi-lagrangian"),
@@ -218,9 +218,7 @@ def test_the_semi_lagrangian_presets_are_the_unlimited_and_the_limited_read() ->
         ("semi_lagrangian", "none"),
         ("semi_lagrangian_tvd", "k3_tvd"),
     ):
-        run_cfg = compose_case(
-            "sod/default", [f"solver@case.solver=finite_volume_{preset}"]
-        )
+        run_cfg = compose_case("sod/default", [f"solver=finite_volume_{preset}"])
 
         solver = solver_config_of(run_cfg, FiniteVolumeSolverConfig)
         transport = solver.transport

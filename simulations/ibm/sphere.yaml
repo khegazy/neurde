@@ -1,14 +1,14 @@
+# @package _global_
 # Analytic Sphere continuum-IBM smoke (D3Q27 / ND Peskin).
 #
 # Matched twin of ibm/sphere_link_wall — same freestream
 # and radius, enforcement continuum_ibm with Fibonacci surface markers.
 #
-# Run: python -m neurde.apps.simulate case=ibm/sphere
+# Run: python -m neurde.apps.simulate sim=ibm/sphere
 defaults:
   - /physics: weakly_compressible_isothermal_fluids
   - /collision: entropic/numeric/newton
   - /lattice: d3q27
-  - /forecast: default
 
 equilibrium_closure:
   F: entropic

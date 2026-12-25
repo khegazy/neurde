@@ -64,7 +64,7 @@ def test_a_finished_rollout_carries_its_status_and_step_counts(
 ) -> None:
     path = written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         steps=2,
         backend=backend,
@@ -99,8 +99,8 @@ def test_a_rollout_records_the_physics_dimension_its_grid_holds(
     """
     case = (
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
-        f"++case.physics.parameters.dimension={dimension}",
+        "discretization.spatial.grid=[4,4]",
+        f"++physics.parameters.dimension={dimension}",
     )
     assert solver_for(*case).context.grid.physical_dimension == dimension
 
@@ -123,8 +123,8 @@ def test_a_rollout_with_out_of_plane_components_is_drawn_on_the_axes_of_its_grid
     records 3, and the reader takes the 2 axes of the grid for what a viewer draws."""
     case = (
         "testing/minimal_compressible_mhd",
-        "case.discretization.spatial.grid=[8,8]",
-        "++case.physics.parameters.dimension=3",
+        "discretization.spatial.grid=[8,8]",
+        "++physics.parameters.dimension=3",
     )
     context = solver_for(*case).context
     assert (context.grid.physical_dimension, context.grid.D) == (3, 2)

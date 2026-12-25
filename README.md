@@ -54,14 +54,14 @@ Typical LBM workflow:
 simulate → [coarse_grain] → [train_component: closure] → [train_component: collision] → train_solver → eval
 ```
 
-The finite-volume solver hyperbolic benchmarks (`case=sod/default`, …) are simulate-first today.
+The finite-volume solver hyperbolic benchmarks (`sim=sod/default`, …) are simulate-first today.
 
 ## Features
 
 <details>
 <summary><b>What Neurde implements, and a case that shows each feature</b> (click to expand)</summary>
 
-Run a case with `python -m neurde.apps.simulate case=<group>/<case_id>`. A name in backticks that has a
+Run a case with `python -m neurde.apps.simulate sim=<group>/<case_id>`. A name in backticks that has a
 `/` is a case under [`simulations/`](simulations/). A name without a `/` is a preset under
 [`configs/`](configs/) or a model under [`models/`](models/). The linked pages explain each feature.
 How to change a preset of a case is on the [Configuration](docs/config/index.qmd) page.
@@ -185,7 +185,7 @@ Full tutorials, theory, and API live in the Quarto site under [`docs/`](docs/):
 | Start here                                           |                                                                       |
 | ---------------------------------------------------- | --------------------------------------------------------------------- |
 | **[Quickstart](docs/tutorials/quickstart.qmd)**      | Install, smoke test, simulate → train → eval, SLURM                   |
-| **[Configuration](docs/config/index.qmd)**           | Hydra `case=` / presets / tasks                                       |
+| **[Configuration](docs/config/index.qmd)**           | Hydra `sim=` / presets / tasks                                        |
 | **[Theory site](https://khegazy.github.io/neurde/)** | Kinetic theory, LBM, learned closure, finite-volume solver, IO, units |
 | **[Simulations](simulations/README.md)**             | Case YAML layout                                                      |
 
@@ -196,28 +196,28 @@ Render locally: `cd docs && quarto render` (see [`docs/README.md`](docs/README.m
 Compose check and a short local simulate:
 
 ```bash
-python -m neurde.apps.check case=testing/minimal task=simulate check_yes=true
-python -m neurde.apps.simulate case=testing/minimal
+python -m neurde.apps.check sim=testing/minimal task=simulate check_yes=true
+python -m neurde.apps.simulate sim=testing/minimal
 ```
 
 LBM training pipeline (cylinder flow):
 
 ```bash
-python -m neurde.apps.simulate case=flow_around_objects/cylinder
-python -m neurde.apps.train    case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_component task.population=G
-python -m neurde.apps.train    case=flow_around_objects/cylinder model=learned_closure_mlp_g task=train_solver
-python -m neurde.apps.eval     case=flow_around_objects/cylinder task=eval
+python -m neurde.apps.simulate sim=flow_around_objects/cylinder
+python -m neurde.apps.train    'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_component task.population=G
+python -m neurde.apps.train    'data=[flow_around_objects/cylinder]' model=learned_closure_mlp_g task=train_solver
+python -m neurde.apps.eval     'data=[flow_around_objects/cylinder]' task=eval
 ```
 
 The finite-volume solver shock tube (simulate only):
 
 ```bash
-python -m neurde.apps.simulate case=sod/default
+python -m neurde.apps.simulate sim=sod/default
 ```
 
 The default device is `cuda`. On a machine without a GPU, add `launch.device=cpu` to a command.
 
-All apps take `case=<group>/<case_id>`. Train requires an explicit `task=`. Details, overrides, and HPC submitters: **[Quickstart](docs/tutorials/quickstart.qmd)**.
+All apps take `sim=<group>/<case_id>`. Train requires an explicit `task=`. Details, overrides, and HPC submitters: **[Quickstart](docs/tutorials/quickstart.qmd)**.
 
 ## Repository layout
 

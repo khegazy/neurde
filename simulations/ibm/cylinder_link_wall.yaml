@@ -1,3 +1,4 @@
+# @package _global_
 # Matched link-wall baseline for ibm/cylinder_stationary.
 #
 # Same grid, freestream Ma/Re, BCs, and cylinder size — only enforcement
@@ -5,12 +6,11 @@
 # checkerboarding from physics / BC / freestream setup.
 #
 # Run:
-#   python -m neurde.apps.simulate case=ibm/cylinder_link_wall
+#   python -m neurde.apps.simulate sim=ibm/cylinder_link_wall
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
 
 equilibrium_closure:
   G: levermore

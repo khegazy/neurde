@@ -40,7 +40,7 @@ FORCE = 2.0e-5
 
 def constant_force(dimension: int, force: float) -> str:
     zeros = ", ".join(["0.0"] * (dimension - 1))
-    return f"+case.physics.forcing_term={{type: constant, force: [{force}, {zeros}]}}"
+    return f"+physics.forcing_term={{type: constant, force: [{force}, {zeros}]}}"
 
 
 def scale_departures(solver: BaseSolver) -> list[float]:
@@ -73,11 +73,11 @@ def box(
     run_cfg = compose_case(
         case,
         [
-            f"case.discretization.spatial.grid={grid}",
-            f"case.discretization.temporal.grid={steps}",
-            f"case.physics.parameters.reynolds={reynolds}",
-            f"case.physics.parameters.mach={mach}",
-            "~case.physics.forcing_term",
+            f"discretization.spatial.grid={grid}",
+            f"discretization.temporal.grid={steps}",
+            f"physics.parameters.reynolds={reynolds}",
+            f"physics.parameters.mach={mach}",
+            "~physics.forcing_term",
             constant_force(dimension, force),
             *COLLISIONS[name],
         ],
@@ -123,9 +123,9 @@ def collided_with(
     run_cfg = compose_case(
         "testing/minimal_weakly",
         [
-            "case.discretization.spatial.grid=[8,8]",
+            "discretization.spatial.grid=[8,8]",
             # The case's own collision is entropic: plain BGK is swapped in by name.
-            *(COLLISIONS[name] or ("collision@case.collision=bgk/bgk",)),
+            *(COLLISIONS[name] or ("collision=bgk/bgk",)),
         ],
     )
     solver, _ = build_solver(run_cfg)
@@ -208,10 +208,10 @@ def test_a_forced_run_builds_with_a_learned_relaxation_rate() -> None:
     run_cfg = compose_case(
         BOX,
         [
-            "case.discretization.spatial.grid=[8,8]",
-            "~case.physics.forcing_term",
+            "discretization.spatial.grid=[8,8]",
+            "~physics.forcing_term",
             constant_force(2, FORCE),
-            "collision@case.collision=bgk/bgk",
+            "collision=bgk/bgk",
             "model=tau_net",
         ],
         task="eval_solver",

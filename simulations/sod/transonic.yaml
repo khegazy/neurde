@@ -1,14 +1,14 @@
+# @package _global_
 # Sod shock tube — transonic regime.
 #
 # Same physics stack as subsonic but with lower viscosity and gamma=1.4 (air).
 #
-# Run: python -m neurde.apps.simulate case=sod/transonic
+# Run: python -m neurde.apps.simulate sim=sod/transonic
 
 defaults:
   - /physics: compressible_fluids
   - /collision: entropic/numeric/piecewise
   - /lattice: d2q9
-  - /forecast: default
   - /boundary_conditions: open_ends
 equilibrium_closure:
   G: levermore

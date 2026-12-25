@@ -24,7 +24,7 @@ def test_ranks_with_unequal_batches_train_and_score_every_sample_once(
 ) -> None:
     written_rollout(
         "testing/minimal",
-        "case.discretization.spatial.grid=[4,4]",
+        "discretization.spatial.grid=[4,4]",
         tmp_path=tmp_path,
         steps=20,
         io={"record_equilibria": True},

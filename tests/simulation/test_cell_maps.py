@@ -25,8 +25,8 @@ from tests.support.solvers import fresh_solver_for
 
 ENTROPIC = (
     "testing/minimal_weakly",
-    "case.discretization.spatial.grid=[4,4]",
-    "case.discretization.temporal.grid=4",
+    "discretization.spatial.grid=[4,4]",
+    "discretization.temporal.grid=4",
     "runtime_logging.every_n=2",
     "runtime_logging.store_cell_maps=true",
 )
@@ -193,8 +193,8 @@ def test_a_finite_volume_rollout_logs_the_map_of_its_limiter() -> None:
     run_cfg = compose_case(
         "sod/default",
         [
-            "case.discretization.spatial.grid=[64]",
-            "case.discretization.temporal.grid=4",
+            "discretization.spatial.grid=[64]",
+            "discretization.temporal.grid=4",
             "runtime_logging.every_n=2",
             "runtime_logging.store_cell_maps=true",
             "plots.simulate.cell_maps.enabled=true",
@@ -213,8 +213,8 @@ def test_a_levermore_rollout_logs_the_newton_map_of_its_population() -> None:
     run_cfg = compose_case(
         "testing/minimal_compressible",
         [
-            "case.discretization.spatial.grid=[8,8]",
-            "case.discretization.temporal.grid=4",
+            "discretization.spatial.grid=[8,8]",
+            "discretization.temporal.grid=4",
             "runtime_logging.every_n=2",
             "runtime_logging.store_cell_maps=true",
             "plots.simulate.cell_maps.enabled=true",

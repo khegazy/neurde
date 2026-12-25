@@ -91,8 +91,8 @@ def announce_run_config(
         stored = as_path(run_cfg.paths.run_dir) / RESOLVED_CONFIG_FILENAME
         record_run_launch(
             run_dir=str(run_cfg.paths.run_dir),
-            case_path=run_cfg.case_path,
-            case_id=run_cfg.case.id,
+            simulation_name=run_cfg.simulation_name,
+            case_id=run_cfg.simulation.id,
             task=run_cfg.task.name,
             resume_from=str(resume_from) if resume_from else None,
             hydra_overrides=overrides or None,

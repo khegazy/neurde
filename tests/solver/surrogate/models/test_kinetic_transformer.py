@@ -322,7 +322,7 @@ def test_a_state_in_another_order_is_refused() -> None:
 
 def test_a_shifted_lattice_is_refused() -> None:
     with pytest.raises(ValueError, match="shifted"):
-        built("kinetic_transformer", "++case.lattice.shifts=[0.3,0.0]")
+        built("kinetic_transformer", "++lattice.shifts=[0.3,0.0]")
 
 
 @pytest.mark.parametrize(

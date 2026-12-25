@@ -9,8 +9,8 @@ import pytest
 TRANSPORTS = {
     "face_flux": (),
     "semi_lagrangian": (
-        "~case.solver.transport",
-        "++case.solver.transport={type: semi_lagrangian}",
+        "~solver.transport",
+        "++solver.transport={type: semi_lagrangian}",
     ),
 }
 """The overrides that move a finite-volume case from the face-flux transport (the default) to the

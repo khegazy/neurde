@@ -1,15 +1,15 @@
+# @package _global_
 # Tiny compressible-MHD smoke case (48x48, 40 steps, periodic).
 #
 # Fast, deterministic CPU regression fixture, not a physics demo: the compressible
 # Orszag-Tang vortex at a lattice Mach number of 0.1; fields must stay finite.
 #
-# Run: python -m neurde.apps.simulate case=testing/minimal_compressible_mhd
+# Run: python -m neurde.apps.simulate sim=testing/minimal_compressible_mhd
 
 defaults:
   - /physics: compressible_mhd
   - /collision: bgk/bgk
   - /lattice: d2q9
-  - /forecast: short
 
 equilibrium_closure:
   F: flux_mass

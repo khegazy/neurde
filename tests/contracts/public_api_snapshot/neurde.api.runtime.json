@@ -1447,6 +1447,18 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
+      "lattice_config": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "physics_config": {
        "additionalProperties": true,
        "type": "object"
@@ -2375,6 +2387,18 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
+      "lattice_config": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "physics_config": {
        "additionalProperties": true,
        "type": "object"
@@ -4410,6 +4434,20 @@
        },
        "type": "array"
       },
+      "data": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "id": {
        "type": "string"
       },
@@ -4524,16 +4562,6 @@
    },
    "additionalProperties": false,
    "properties": {
-    "case": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
     "launch": {
      "type": "string"
     },
@@ -4546,13 +4574,23 @@
      },
      "type": "array"
     },
+    "sim": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "task": {
      "type": "string"
     }
    },
    "required": [
     "name",
-    "case",
+    "sim",
     "task",
     "launch",
     "points"
@@ -5156,6 +5194,18 @@
   "schema": {
    "additionalProperties": false,
    "properties": {
+    "lattice_config": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "physics_config": {
      "additionalProperties": true,
      "type": "object"
@@ -5387,6 +5437,20 @@
       "$ref": "#/$defs/Predecessor"
      },
      "type": "array"
+    },
+    "data": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "id": {
      "type": "string"
@@ -7418,6 +7482,18 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
+      "lattice_config": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "physics_config": {
        "additionalProperties": true,
        "type": "object"
@@ -8908,6 +8984,18 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
+      "lattice_config": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "physics_config": {
        "additionalProperties": true,
        "type": "object"
@@ -10379,6 +10467,18 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
+      "lattice_config": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "physics_config": {
        "additionalProperties": true,
        "type": "object"
@@ -11850,6 +11950,18 @@
     "MixtureMember": {
      "additionalProperties": false,
      "properties": {
+      "lattice_config": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "default": null
+      },
       "physics_config": {
        "additionalProperties": true,
        "type": "object"

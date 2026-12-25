@@ -198,7 +198,7 @@ def _run_for_writing(
                 for key, value in io_overrides.items()
             ),
             f"paths.data_root={tmp_path}",
-            f"case.discretization.temporal.grid={steps}",
+            f"discretization.temporal.grid={steps}",
             *overrides,
         ],
     )
@@ -251,10 +251,10 @@ def written_rollout(
     """
     The rollout file a real simulation of *case* writes under *tmp_path*.
 
-    The production driver runs *steps* steps (``case.discretization.temporal.grid``;
+    The production driver runs *steps* steps (``discretization.temporal.grid``;
     an adaptive case stops at its own target) with the synchronous writer unless *io*
     says otherwise; *io* is ``{key: value}`` for ``io.<key>`` overrides and *overrides*
-    are any further Hydra overrides (a small ``case.discretization.spatial.grid=[..]``).
+    are any further Hydra overrides (a small ``discretization.spatial.grid=[..]``).
     Returns the ``rollout.h5`` (or ``rollout.bp``) path; its sibling
     (``sim_checkpoints``) is the run's.
     """

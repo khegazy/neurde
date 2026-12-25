@@ -39,7 +39,7 @@ def exact_at(
     )
     exact = exact_mesh_fields(
         case_initial_conditions(
-            run_cfg, resolve_discretization(run_cfg.case.discretization)
+            run_cfg, resolve_discretization(run_cfg.simulation.discretization)
         ),
         gamma=float(physics.specific_heat_ratio),
         gas_constant=float(physics.R_specific),
