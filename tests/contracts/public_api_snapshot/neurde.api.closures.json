@@ -21,6 +21,7 @@
    "set_warm_start": "(self, carry: LambdaWarmStart, *, region: str = 'bulk') -> None",
    "solve_learning_only_inside": "(self, mask: Tensor, run: Callable[[], T], *, region: str = 'bulk') -> T",
    "solve_on_cells": "(self, cells: CellSet, run: Callable[[LambdaWarmStart], T], *, region: str = 'bulk', seed: str | None = None) -> T",
+   "step_diagnostics": "(self, fields: Fields) -> PendingSample | None",
    "use_gauge": "(self, gauge: Gauge) -> None",
    "variables": "classmethod(cls, D: int, label: str | None = None) -> tuple[VariableSpec, ...]",
    "warm_start": "(self, region: str = 'bulk') -> LambdaWarmStart",
@@ -268,12 +269,15 @@
  },
  "EquilibriumRenormalization": {
   "abstract": [
-   "forward"
+   "form"
   ],
-  "init": "(*, lattice: Lattice, physics_parameters: Mapping[str, Any], numeric: Numeric, label: str, mass_observable: str) -> None",
+  "init": "(*, lattice: Lattice, physics_parameters: Mapping[str, Any], numeric: Numeric, label: str, moment: MomentOfState | None = None, correct: Sequence[int] = ()) -> None",
   "kind": "class",
   "methods": {
-   "forward": "(self, raw_output: Tensor, variables: Mapping[str, Tensor]) -> tuple[Tensor, dict[str, Tensor]]"
+   "form": "(self, raw_output: Tensor, variables: Mapping[str, Tensor]) -> Tensor",
+   "forward": "(self, raw_output: Tensor, variables: Mapping[str, Tensor]) -> Tensor",
+   "moment": "(self, variables: Mapping[str, Tensor], order: int) -> Tensor",
+   "temperature": "(self, variables: Mapping[str, Tensor], like: Tensor) -> Tensor"
   }
  },
  "ExtendedClosure": {
@@ -559,6 +563,26 @@
       "type"
      ],
      "type": "object"
+    },
+    "RenormalizationConfig": {
+     "additionalProperties": false,
+     "properties": {
+      "correct": {
+       "default": [],
+       "items": {
+        "minimum": 0,
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      "form": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "form"
+     ],
+     "type": "object"
     }
    },
    "additionalProperties": false,
@@ -631,7 +655,7 @@
      "default": null
     },
     "renormalization": {
-     "type": "string"
+     "$ref": "#/$defs/RenormalizationConfig"
     },
     "type": {
      "const": "learned_equilibrium",
@@ -1447,18 +1471,27 @@
   "kind": "value",
   "type": "dict"
  },
- "VECTOR_RENORMALIZATION_REGISTRY": {
-  "kind": "value",
-  "type": "dict"
- },
- "VectorEquilibriumRenormalization": {
-  "abstract": [
-   "forward"
-  ],
-  "init": "(*, lattice: Lattice, physics_parameters: Mapping[str, Any], label: str) -> None",
-  "kind": "class",
-  "methods": {
-   "forward": "(self, raw_output: Tensor, variables: Mapping[str, Tensor]) -> tuple[Tensor, dict[str, Tensor]]"
+ "RenormalizationConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "correct": {
+     "default": [],
+     "items": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "form": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "form"
+   ],
+   "type": "object"
   }
  },
  "ViTLambdaMethodConfig": {
@@ -1539,10 +1572,6 @@
   "signature": "(name: str) -> Callable[[TMethod], TMethod]"
  },
  "register_equilibrium_renormalization": {
-  "kind": "function",
-  "signature": "(name: str) -> Callable[[TRenorm], TRenorm]"
- },
- "register_vector_equilibrium_renormalization": {
   "kind": "function",
   "signature": "(name: str) -> Callable[[TRenorm], TRenorm]"
  }

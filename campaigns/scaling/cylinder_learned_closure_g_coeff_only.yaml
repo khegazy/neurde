@@ -41,7 +41,8 @@ training:
   pred_length: 1
   warmup_steps: 100
   lattice_q: 9
-  renormalization: exponential
+  renormalization:
+    form: exponential
 
 run_root: outputs/scaling/cylinder_learned_closure_G_coeff_only
 

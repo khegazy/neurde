@@ -44,6 +44,7 @@
    "labels": "(self) -> list[str]",
    "labels_needing_grid": "(self, stored: Collection[str]) -> list[str]",
    "outputs": "(self) -> list[Output]",
+   "pointwise": "property(self) -> bool",
    "require_physics": "(self, physics: BasePhysics[Any]) -> None",
    "unit_dimensions": "(self) -> dict[str, UnitDimension | None]",
    "variables": "(self, D: int, units: Units) -> tuple[VariableSpec, ...]"

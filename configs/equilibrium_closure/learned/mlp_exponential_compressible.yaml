@@ -4,7 +4,8 @@
 #
 # Selected via: /equilibrium_closure/learned@equilibrium_closure.G: mlp_exponential_compressible
 type: learned_equilibrium
-renormalization: exponential
+renormalization:
+  form: exponential
 method:
   type: mlp
   activation: relu

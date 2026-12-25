@@ -171,6 +171,11 @@ class Calculator:
                 "overwrite an earlier one, and a model would read the feature twice"
             )
 
+    @property
+    def pointwise(self) -> bool:
+        """Whether the output of a cell depends on the inputs of that cell alone."""
+        return all(calc.pointwise for calc in self.calculators)
+
     def require_physics(self, physics: BasePhysics[Any]) -> None:
         """
         Refuse a physics that one of the calculators has no meaning for.

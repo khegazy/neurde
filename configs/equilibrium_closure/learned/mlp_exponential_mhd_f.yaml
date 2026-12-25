@@ -2,7 +2,8 @@
 #
 # Forward inputs: declare on the model's ``closure`` / ``collision`` block (``models/<name>.yaml``).
 type: learned_equilibrium
-renormalization: exponential
+renormalization:
+  form: exponential
 output_layout: scalar
 method:
   type: mlp

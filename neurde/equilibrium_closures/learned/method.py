@@ -3,8 +3,8 @@
 """
 Define EquilibriumMethod, the base of the learned equilibrium networks.
 
-The file also holds the helpers that start a method's output at zero for the
-renormalizations that need it. The methods ``mlp``, ``cnn_lambda``, ``vit_lambda`` and
+The file also holds the helper that starts a method's output at zero, which every
+renormalization form but ``identity`` needs. The methods ``mlp``, ``cnn_lambda``, ``vit_lambda`` and
 ``mhd_g_methods`` subclass the base.
 
 The file is separate so that each method module imports the base without importing the
@@ -14,45 +14,13 @@ others.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import torch
 from torch import nn
 
 if TYPE_CHECKING:
     from neurde.config.components.learned_closure import MethodConfigBase
-
-_ZERO_INIT_COEFF_RENORMALIZATIONS = frozenset(
-    {
-        "exponential",
-        "density_exponential",
-        "density_weighted_exponential",
-        "energy_softmax",
-        "energy_softmax_flux_correction",
-        "linear_mass_correction",
-        "softmax_mass",
-        "weighted_exponential",
-        "softmax_momentum_correction",
-    }
-)
-
-
-def renormalization_zero_inits_coeff_output(renormalization: str) -> bool:
-    """
-    Tell whether a renormalization needs the method output to start at zero.
-
-    ``raw_output`` must start at zero before a positive renormalization. These are
-    ``exponential``, ``density_exponential``, ``density_weighted_exponential``,
-    ``energy_softmax``, ``energy_softmax_flux_correction``, ``linear_mass_correction``,
-    ``softmax_mass``, ``weighted_exponential`` and ``softmax_momentum_correction``.
-
-    Args:
-        renormalization: Registered name of the renormalization.
-
-    Returns:
-        True when the name is one of those listed above.
-    """
-    return renormalization in _ZERO_INIT_COEFF_RENORMALIZATIONS
 
 
 def zero_init_linear(linear: nn.Linear) -> None:
@@ -72,7 +40,16 @@ class EquilibriumMethod[ConfigT: MethodConfigBase](nn.Module, ABC):
 
     ``LearnedEquilibrium`` runs a method before the renormalization. A subclass
     implements ``forward``.
+
+    Attributes:
+        cell_local: Whether the output of a cell is a function of the features of that
+            cell alone. A network that reads neighbours, as a convolution or an
+            attention layer does, sets it to ``False``. So does one that reads
+            statistics of the batch. The equilibrium of a cell-local method can be
+            asked for a set of cells without being asked for the grid.
     """
+
+    cell_local: ClassVar[bool] = False
 
     def _align_features(self, features: torch.Tensor) -> torch.Tensor:
         """Move *features* to the device and dtype of the method's parameters."""
@@ -112,7 +89,7 @@ class EquilibriumMethod[ConfigT: MethodConfigBase](nn.Module, ABC):
         at zero.
 
         Args:
-            renormalization: Registered name of the renormalization.
+            renormalization: The name of the renormalization form.
         """
 
     def arm(self, dtype: torch.dtype) -> None:

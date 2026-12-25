@@ -59,6 +59,7 @@ if TYPE_CHECKING:
     from neurde.context.context import NeurdeContext
     from neurde.kinetic.gauge import Gauge
     from neurde.logging import NeurdeProcessLog
+    from neurde.simulation.metrics import PendingSample
 
 
 class BaseEquilibrium[ConfigT: ClosureConfig](ReadsVariables, Normalize):
@@ -594,6 +595,21 @@ class BaseEquilibrium[ConfigT: ClosureConfig](ReadsVariables, Normalize):
         return self.at_cells(
             observables, cells, like=like, region=region, context=context
         ).sum(dim=1, keepdim=True)
+
+    def step_diagnostics(self, fields: Fields) -> PendingSample | None:
+        """
+        Return what the closure reports about this step, for the run's statistics.
+
+        The method runs eagerly after the step, and the sample stays on the device.
+
+        Args:
+            fields: The carrier, after the step.
+
+        Returns:
+            The pending sample, or ``None`` when the closure reports none, as by default.
+        """
+        del fields
+        return None
 
     def equilibrium(
         self, fields: Fields, *, warm_start: str | LambdaWarmStart | None = BULK

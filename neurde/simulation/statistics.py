@@ -3,7 +3,8 @@
 """
 The step statistics of a rollout: the typed samples of the NR solves and the collision.
 
-``SolverStepStats`` and ``CollisionStepStats`` are typed step samples.
+``SolverStepStats``, ``CollisionStepStats`` and ``RenormalizationStats`` are typed step
+samples.
 ``SimulationStatistics`` is the bag that holds the samples by component. The solvers and
 the normalization import this file to report their step numbers. It sits in a low layer
 next to ``metrics``, so they do not import the solver.
@@ -146,6 +147,27 @@ class CollisionStepStats(StepSample):
         "active_frac",
         "saturated_frac",
     )
+
+
+@dataclass(frozen=True)
+class RenormalizationStats(StepSample):
+    """
+    One accepted step of the sign of an equilibrium whose renormalization is corrected.
+
+    Args:
+        negative_frac: The share of the values of the equilibrium that are negative.
+        negative_max: The magnitude of the most negative value, 0 when none is.
+    """
+
+    negative_frac: float = 0.0
+    negative_max: float = 0.0
+
+    kinds: ClassVar[MetricKinds] = MetricKinds(
+        means=("negative_frac", "negative_max"),
+        peaks=frozenset({"negative_frac", "negative_max"}),
+        fractions=frozenset({"negative_frac"}),
+    )
+    device_keys: ClassVar[tuple[str, ...]] = ("negative_frac", "negative_max")
 
 
 PENDING_LIMIT = 1024
@@ -393,6 +415,7 @@ __all__ = [
     "PENDING_LIMIT",
     "SimulationStatistics",
     "SolverStepStats",
+    "RenormalizationStats",
     "CollisionStepStats",
     "iter_stats_on_device",
 ]

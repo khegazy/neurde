@@ -43,6 +43,7 @@ class PorosityGradient(SingleFieldCalculator[PorosityGradientConfig]):
 
     Config = PorosityGradientConfig
     kind = Kind.SCALAR
+    pointwise = False
 
     @override
     def requires(self) -> tuple[Input, ...]:

@@ -330,17 +330,21 @@ class LatticeCorrections:
         Returns:
             The flux, shape ``(B, D, D, *spatial)``.
         """
-        Pi_eq = torch.unsqueeze(fields.observables["velocity"], 1) * torch.unsqueeze(
-            fields.observables["density"] * fields.observables["velocity"], 2
+        velocity = fields.observables["velocity"]
+        density = fields.observables["density"]
+        momentum = density * velocity
+        pressure = self.physics.ideal_gas_pressure(
+            density,
+            fields.observables["temperature"],
+            self.physics.physics_parameters.R_specific,
         )
-        pressure = (
-            self.physics.physics_parameters.R_specific
-            * fields.observables["density"]
-            * fields.observables["temperature"]
+        return torch.stack(
+            [
+                self.physics.momentum_flux(momentum, velocity, pressure, axis)
+                for axis in range(velocity.shape[1])
+            ],
+            dim=2,
         )
-        # The diagonal, with the component axes last: (B, *spatial, D).
-        Pi_eq.diagonal(dim1=1, dim2=2).add_(pressure.movedim(1, -1))
-        return Pi_eq
 
     def get_momentum_flux_tensor(self, fields: Fields) -> Tensor:
         """

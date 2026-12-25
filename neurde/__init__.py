@@ -311,11 +311,25 @@ def get_model(
     model: BaseEquilibrium[Any] | nn.ModuleDict | BaseCollision[Any]
     if model_type == "learned_closure":
         from neurde.equilibrium_closures import get_equilibrium, get_equilibriums
+        from neurde.lattice import get_lattice
+        from neurde.physics_schemes import get_physics
+        from neurde.physics_schemes.registry import solver_family_of
+        from neurde.porous.physics import porous_family
 
         if run_cfg.equilibrium_closures is None:
             raise ValueError(
                 "get_model('learned_closure') requires closures in the run"
             )
+        # The moment methods of the renormalizations are the physics', in the variant
+        # that the solver of this run would build.
+        physics = get_physics(
+            case.physics,
+            lattice=get_lattice(case.lattice, context.numeric, logger=logger),
+            context=context,
+            solver_family=solver_family_of(case.solver.type),
+            logger=logger,
+            variant=None if context.grid.porous_medium is None else porous_family,
+        )
         if population is None:
             model = get_equilibriums(
                 equilibrium_configs=run_cfg.equilibrium_closures,
@@ -323,6 +337,7 @@ def get_model(
                 context=context,
                 logger=logger,
                 site=site,
+                physics=physics,
             )
         else:
             model = get_equilibrium(
@@ -332,6 +347,7 @@ def get_model(
                 context=context,
                 logger=logger,
                 site=site,
+                physics=physics,
             )
     else:
         from neurde.lattice import get_lattice

@@ -66,11 +66,19 @@ class LBMCompressibleFluids(
             # its pressure is rho T_L: 33 % off at T = 0.25), `polynomial` has a
             # diagonal stress off by rho u^2 (1 - 3T) / (2T), and `entropic`, a closed
             # form derived at T_L, conserves neither mass nor momentum off it.
-            LBMPopulation("F", numeric_closures=frozenset({"extended"})),
+            LBMPopulation(
+                "F",
+                moment="density_moment",
+                numeric_closures=frozenset({"extended"}),
+            ),
             # The energy population has `sum G = 2 rho E` and the flux of the energy flux
             # of the gas: the closures that fix the energy (`levermore`, the product
             # form). A mass closure seeds it as a mass population (`sum G = rho`).
-            LBMPopulation("G", numeric_closures=frozenset({"levermore", "extended"})),
+            LBMPopulation(
+                "G",
+                moment="total_energy_moment",
+                numeric_closures=frozenset({"levermore", "extended"}),
+            ),
         ),
         (
             Moment("density", Term("F", 0)),

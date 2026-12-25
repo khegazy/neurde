@@ -7,15 +7,15 @@ from __future__ import annotations
 
 import pytest
 import torch
+from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
 from neurde.equilibrium_closures.learned.renormalization import (
-    ConservativeProjection,
-    DensityExponential,
-    DensityWeightedExponential,
-    EnergySoftmax,
-    EnergySoftmaxFluxCorrection,
-    SoftmaxMass,
+    Exponential,
+    Identity,
+    Softmax,
 )
 from neurde.fields import Fields
+from neurde.simulation.statistics import RenormalizationStats
+from tests.support.assertions import narrow
 from tests.support.contexts import CPU64
 from tests.support.physics import lattice
 from tests.support.solvers import learned_closure_for
@@ -59,69 +59,6 @@ def test_exponential_renormalization_zero_inits_the_last_coefficient_layer() -> 
     assert float(geq.mean()) < 5.0
 
 
-@pytest.mark.parametrize("mass", ["density", "height"])
-def test_a_mass_renormalization_sums_to_the_physics_own_mass_observable(
-    mass: str,
-) -> None:
-    """The population the learned equilibrium returns sums to the observable its physics
-    names as mass (a shallow layer's ``height``, a gas's ``density``), whatever the
-    network said."""
-    torch.manual_seed(0)
-    grid = (6, 5)
-    variables = {
-        mass: torch.rand(2, 1, *grid, dtype=torch.float64) + 0.5,
-        "velocity": torch.zeros(2, 2, *grid, dtype=torch.float64),
-        "temperature": torch.full((2, 1, *grid), 1 / 3, dtype=torch.float64),
-    }
-    renormalization = SoftmaxMass(
-        lattice=lattice("D2Q9"),
-        physics_parameters={},
-        numeric=CPU64,
-        label="F",
-        mass_observable=mass,
-    )
-
-    equilibrium, _ = renormalization(
-        torch.randn(2, 9, *grid, dtype=torch.float64), variables
-    )
-
-    torch.testing.assert_close(equilibrium.sum(dim=1, keepdim=True), variables[mass])
-
-
-def test_the_conservative_projection_has_the_mass_and_the_momentum_it_is_asked_for() -> (
-    None
-):
-    """Whatever positive candidate the network proposes, the projection onto the
-    conserved moments leaves a population whose zeroth moment is the density and whose
-    first is the momentum."""
-    torch.manual_seed(1)
-    grid = (6, 5)
-    d2q9 = lattice("D2Q9")
-    density = torch.rand(2, 1, *grid, dtype=torch.float64) + 0.5
-    velocity = 0.05 * torch.randn(2, 2, *grid, dtype=torch.float64)
-    variables = {
-        "density": density,
-        "velocity": velocity,
-        "temperature": torch.full((2, 1, *grid), 1 / 3, dtype=torch.float64),
-    }
-    renormalization = ConservativeProjection(
-        lattice=d2q9,
-        physics_parameters={},
-        numeric=CPU64,
-        label="F",
-        mass_observable="density",
-    )
-
-    equilibrium, extra = renormalization(
-        0.1 * torch.randn(2, 9, *grid, dtype=torch.float64), variables
-    )
-
-    assert extra == {}
-    torch.testing.assert_close(equilibrium.sum(dim=1, keepdim=True), density)
-    momentum = torch.einsum("bq...,qd->bd...", equilibrium, d2q9.velocities.double())
-    torch.testing.assert_close(momentum, density * velocity)
-
-
 def _gas_variables(
     grid: tuple[int, ...], gamma: float | None = None
 ) -> dict[str, torch.Tensor]:
@@ -137,141 +74,192 @@ def _gas_variables(
     return variables
 
 
-def _renormalization(cls: type, **parameters: float):
-    return cls(
-        lattice=lattice("D2Q9"),
-        physics_parameters=parameters,
-        numeric=CPU64,
-        label="G",
-        mass_observable="density",
+def _corrected_model(case: str, label: str, orders: str, *overrides: str):
+    model = learned_closure_for(
+        case,
+        f"model.equilibrium_closure.{label}.renormalization.form=softmax",
+        f"model.equilibrium_closure.{label}.renormalization.correct={orders}",
+        *overrides,
+        population=label,
     )
-
-
-def test_the_density_renormalizations_are_homogeneous_in_the_density() -> None:
-    """Doubling the density doubles the populations, for the same raw output."""
-    torch.manual_seed(0)
-    grid = (4, 3)
-    raw = torch.randn(2, 9, *grid, dtype=torch.float64)
-    variables = _gas_variables(grid)
-    doubled = {**variables, "density": 2.0 * variables["density"]}
-
-    for cls in (DensityExponential, DensityWeightedExponential):
-        renormalization = _renormalization(cls)
-        once, _ = renormalization(raw, variables)
-        twice, _ = renormalization(raw, doubled)
-        torch.testing.assert_close(twice, 2.0 * once)
-    plain, _ = _renormalization(DensityExponential)(raw, variables)
-    torch.testing.assert_close(plain, variables["density"] * torch.exp(raw))
+    return narrow(model, LearnedEquilibrium)
 
 
 @pytest.mark.parametrize("gamma", [None, 1.4, 2.0])
-def test_the_energy_softmax_sums_to_twice_the_energy_density(
-    gamma: float | None,
+@pytest.mark.parametrize("label", ["F", "G"])
+def test_a_built_closure_has_the_sum_and_the_flux_of_its_population(
+    label: str, gamma: float | None
 ) -> None:
-    """The populations sum to ``2 rho E`` whatever the network said, with ``C_v`` from
-    the physics or from the ``specific_heat_ratio`` of the variables."""
+    """Whatever the network says, ``F`` has ``rho`` and ``rho u``, and ``G`` has
+    ``2 rho E`` and ``2 (rho E + p) u``, with ``C_v`` from the physics or from the
+    ``specific_heat_ratio`` of a sample."""
     torch.manual_seed(0)
-    grid = (4, 3)
-    variables = _gas_variables(grid, gamma)
-    renormalization = _renormalization(EnergySoftmax, Cv=2.5, R_specific=1.0)
-    heat_capacity = 2.5 if gamma is None else 1.0 / (gamma - 1.0)
+    chosen = () if label == "G" else ("model=learned_closure_mlp_f",)
+    model = _corrected_model("testing/minimal_compressible", label, "[1]", *chosen)
+    renormalization = model.renormalization
+    variables = _gas_variables((4, 3), gamma)
 
-    populations, _ = renormalization(
-        torch.randn(2, 9, *grid, dtype=torch.float64), variables
+    populations = renormalization(
+        torch.randn(2, 9, 4, 3, dtype=torch.float64), variables
     )
 
-    energy = heat_capacity * variables["temperature"] + 0.5 * variables[
-        "velocity"
-    ].square().sum(dim=1, keepdim=True)
+    parameters = model.context.physics_parameters
+    density, velocity = variables["density"], variables["velocity"]
+    temperature = variables["temperature"]
+    if label == "F":
+        sum_, flux = density, density * velocity
+    else:
+        cv = parameters.Cv if gamma is None else 1.0 / (gamma - 1.0)
+        energy = cv * temperature + 0.5 * velocity.square().sum(1, keepdim=True)
+        sum_ = 2.0 * density * energy
+        flux = (sum_ + 2.0 * density * temperature) * velocity
+    torch.testing.assert_close(populations.sum(dim=1, keepdim=True), sum_)
     torch.testing.assert_close(
-        populations.sum(dim=1, keepdim=True), 2.0 * variables["density"] * energy
+        torch.einsum("bq...,qd->bd...", populations, model.lattice.velocities), flux
     )
-    assert float(populations.min()) > 0.0
 
 
-def test_the_energy_softmax_is_finite_where_the_weights_of_the_lattice_are_not_positive() -> (
+@pytest.mark.parametrize(
+    ("case", "moment"),
+    [
+        ("testing/minimal_compressible", "density_moment"),
+        ("testing/minimal_weakly", "density_moment"),
+        ("testing/minimal_swe", "height_moment"),
+    ],
+)
+def test_the_softmax_of_the_mass_population_sums_to_the_physics_own_mass(
+    case: str, moment: str
+) -> None:
+    mass = "height" if moment == "height_moment" else "density"
+    chosen = ("model=learned_closure_mlp_f",) if case.endswith("compressible") else ()
+    model = narrow(
+        learned_closure_for(
+            case,
+            "model.equilibrium_closure.F.renormalization.form=softmax",
+            *chosen,
+            population="F",
+        ),
+        LearnedEquilibrium,
+    )
+    variables = {
+        mass: torch.rand(2, 1, 4, 3, dtype=torch.float64) + 0.5,
+        "temperature": torch.full((2, 1, 4, 3), 1 / 3, dtype=torch.float64),
+    }
+
+    populations = model.renormalization(
+        torch.randn(2, 9, 4, 3, dtype=torch.float64), variables
+    )
+
+    assert model.renormalization.moment_method.__name__ == moment
+    torch.testing.assert_close(populations.sum(dim=1, keepdim=True), variables[mass])
+
+
+def _renormalization(cls: type, correct: tuple[int, ...] = (), **kwargs: object):
+    def moment(variables, order):
+        rho = variables["density"]
+        return rho if order == 0 else rho * variables["velocity"]
+
+    arguments = {"moment": moment, **kwargs}
+    return cls(
+        lattice=arguments.pop("lattice", lattice("D2Q9")),
+        physics_parameters={},
+        numeric=CPU64,
+        label="F",
+        correct=correct,
+        **arguments,
+    )
+
+
+@pytest.mark.parametrize("cls", [Identity, Exponential, Softmax])
+def test_the_correction_gives_the_corrected_moments_to_every_form(cls: type) -> None:
+    torch.manual_seed(1)
+    variables = _gas_variables((4, 3))
+
+    populations = _renormalization(cls, (0, 1))(
+        0.1 * torch.randn(2, 9, 4, 3, dtype=torch.float64), variables
+    )
+
+    torch.testing.assert_close(
+        populations.sum(dim=1, keepdim=True), variables["density"]
+    )
+    torch.testing.assert_close(
+        torch.einsum(
+            "bq...,qd->bd...", populations, lattice("D2Q9").velocities.double()
+        ),
+        variables["density"] * variables["velocity"],
+    )
+
+
+def test_the_correction_moves_the_form_only_along_the_corrected_moments() -> None:
+    """The change lies in the span of the rows ``1`` and ``c`` of the lattice, so the
+    network alone decides the part of the populations outside that span."""
+    torch.manual_seed(2)
+    variables = _gas_variables((4, 3))
+    raw = torch.randn(2, 9, 4, 3, dtype=torch.float64)
+
+    difference = _renormalization(Softmax, (1,))(raw, variables) - _renormalization(
+        Softmax
+    )(raw, variables)
+
+    velocities = lattice("D2Q9").velocities.double()
+    assert difference.abs().max() > 0
+    rows = velocities.T
+    moments = torch.einsum("mq,bq...->bm...", rows, difference)
+    rebuilt = torch.einsum("qm,bm...->bq...", torch.linalg.pinv(rows), moments)
+    torch.testing.assert_close(rebuilt, difference)
+
+
+def test_the_softmax_is_finite_where_the_weights_of_the_lattice_are_not_positive() -> (
     None
 ):
     """
-    The weights of a shifted lattice leave the positive numbers at a high temperature.
+    The weights of a shifted lattice leave the positive numbers at a high
+    temperature.
 
-    The softmax holds them above the floor, so the populations stay finite.
+    The softmax holds them above the floor.
     """
     shifted = lattice("D2Q9", shifts=[0.55, 0.0], use_static_weights=False)
-    grid = (3, 3)
-    variables = _gas_variables(grid)
-    variables["temperature"] = torch.full((2, 1, *grid), 1.3, dtype=torch.float64)
-    renormalization = EnergySoftmax(
-        lattice=shifted,
-        physics_parameters={"Cv": 2.5},
-        numeric=CPU64,
-        label="G",
-        mass_observable="density",
-    )
+    variables = _gas_variables((3, 3))
+    variables["temperature"] = torch.full((2, 1, 3, 3), 1.3, dtype=torch.float64)
 
-    populations, _ = renormalization(
-        torch.zeros(2, 9, *grid, dtype=torch.float64), variables
+    populations = _renormalization(Softmax, lattice=shifted)(
+        torch.zeros(2, 9, 3, 3, dtype=torch.float64), variables
     )
 
     assert torch.isfinite(populations).all()
 
 
-@pytest.mark.parametrize("gamma", [None, 1.4])
-def test_the_flux_correction_gives_the_sum_and_the_flux_of_the_gas(
-    gamma: float | None,
+def test_orders_that_the_lattice_cannot_give_independently_are_refused() -> None:
+    """On D2Q9 ``c_x^3 = c_x``, so a pseudo-inverse would return a fit."""
+    with pytest.raises(ValueError, match="independently"):
+        _renormalization(Softmax, (0, 1, 2, 3))
+
+
+@pytest.mark.parametrize(("cls", "correct"), [(Softmax, ()), (Exponential, (1,))])
+def test_a_population_with_no_moment_method_is_refused(
+    cls: type, correct: tuple[int, ...]
 ) -> None:
-    """Whatever the network said, on a shifted lattice, the populations sum to
-    ``2 rho E`` and their first moment is ``2 (rho E + p) u`` with ``p = rho R T``."""
-    torch.manual_seed(0)
-    grid = (4, 3)
-    shifted = lattice("D2Q9", shifts=[0.55, 0.0], use_static_weights=False)
-    variables = _gas_variables(grid, gamma)
-    renormalization = EnergySoftmaxFluxCorrection(
-        lattice=shifted,
-        physics_parameters={"Cv": 2.5, "R_specific": 1.0},
-        numeric=CPU64,
-        label="G",
-        mass_observable="density",
+    with pytest.raises(ValueError, match="no moment method"):
+        _renormalization(cls, correct, moment=None)
+
+
+def test_a_corrected_closure_reports_its_negative_values() -> None:
+    model = _corrected_model("testing/minimal_compressible", "G", "[1]")
+    geq = torch.ones(1, 9, 2, 2, dtype=torch.float64)
+    geq[0, 0, 0, 0] = -0.25
+    fields = Fields.build(
+        catalog=None,
+        dists={"Geq": geq},
+        mesoscopic={},
+        observables={},
+        units="lattice",
+        normalization_type="none",
     )
 
-    populations, extra = renormalization(
-        torch.randn(2, 9, *grid, dtype=torch.float64), variables
-    )
+    sample = model.step_diagnostics(fields)
 
-    heat_capacity = 2.5 if gamma is None else 1.0 / (gamma - 1.0)
-    density, velocity = variables["density"], variables["velocity"]
-    temperature = variables["temperature"]
-    energy = heat_capacity * temperature + 0.5 * velocity.square().sum(
-        dim=1, keepdim=True
-    )
-    assert extra == {}
+    assert sample is not None
+    assert sample.kind is RenormalizationStats
     torch.testing.assert_close(
-        populations.sum(dim=1, keepdim=True), 2.0 * density * energy
+        sample.values, torch.tensor([1 / 36, 0.25], dtype=torch.float64)
     )
-    flux = torch.einsum("bq...,qd->bd...", populations, shifted.velocities.double())
-    torch.testing.assert_close(
-        flux, 2.0 * (density * energy + density * temperature) * velocity
-    )
-
-
-def test_the_flux_correction_moves_the_softmax_only_along_the_conserved_moments() -> (
-    None
-):
-    """The correction lies in the span of the rows ``1`` and ``c`` of the lattice, so the
-    network alone decides the part of the populations outside that span."""
-    torch.manual_seed(2)
-    grid = (4, 3)
-    variables = _gas_variables(grid)
-    raw = torch.randn(2, 9, *grid, dtype=torch.float64)
-    corrected = _renormalization(EnergySoftmaxFluxCorrection, Cv=2.5)
-    plain = _renormalization(EnergySoftmax, Cv=2.5)
-
-    difference = corrected(raw, variables)[0] - plain(raw, variables)[0]
-
-    d2q9 = lattice("D2Q9")
-    moment_map = torch.cat(
-        [torch.ones(1, 9, dtype=torch.float64), d2q9.velocities.double().T]
-    )
-    moments = torch.einsum("mq,bq...->bm...", moment_map, difference)
-    rebuilt = torch.einsum("qm,bm...->bq...", torch.linalg.pinv(moment_map), moments)
-    torch.testing.assert_close(rebuilt, difference)

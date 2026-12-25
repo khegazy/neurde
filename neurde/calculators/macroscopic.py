@@ -153,6 +153,7 @@ class Curl[C: HasVariations](SingleFieldCalculator[C]):
     """The curl of the vector field ``field_name``, by the host's spatial derivative."""
 
     kind = Kind.PSEUDOVECTOR
+    pointwise = False
     field_name: ClassVar[str]
 
     @override
@@ -207,6 +208,7 @@ class Dilatation(SingleFieldCalculator[DilatationConfig]):
 
     Config = DilatationConfig
     kind = Kind.SCALAR
+    pointwise = False
 
     @override
     def requires(self) -> tuple[Input, ...]:
@@ -294,6 +296,7 @@ class MagneticFieldGradients(BaseCalculator[MagneticFieldGradientsConfig]):
     """
 
     Config = MagneticFieldGradientsConfig
+    pointwise = False
 
     @override
     def outputs(self) -> tuple[Output, ...]:

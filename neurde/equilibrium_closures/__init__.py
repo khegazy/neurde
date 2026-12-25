@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from neurde.config.components.training import ComponentTrainConfig
     from neurde.context.context import NeurdeContext
     from neurde.logging import NeurdeProcessLog
+    from neurde.physics_schemes.base.physics import BasePhysics
 
 
 def load_plugins() -> None:
@@ -88,6 +89,7 @@ def get_equilibrium(
     lattice: Lattice | None = None,
     equilibrium_key: str | None = None,
     site: CheckpointSite = NO_CHECKPOINTS,
+    physics: BasePhysics[Any] | None = None,
 ) -> BaseEquilibrium[Any]:
     """
     Build the equilibrium of one population from its closure config.
@@ -111,6 +113,9 @@ def get_equilibrium(
         equilibrium_key: Key in ``fields.dists`` that the equilibrium writes. ``None``
             selects ``{label}eq``.
         site: Where a learned equilibrium keeps its checkpoints. The default keeps none.
+        physics: The physics that states the moment methods. A learned equilibrium
+            whose renormalization needs a moment refuses ``None``. A numeric one does
+            not read it.
 
     Returns:
         The equilibrium, on the device of ``context``.
@@ -130,6 +135,7 @@ def get_equilibrium(
             context=context,
             equilibrium_key=equilibrium_key,
             site=site,
+            physics=physics,
         )
     else:
         built = cls(
@@ -154,6 +160,7 @@ def get_equilibriums(
     lattices: Mapping[str, Lattice] | None = None,
     equilibrium_keys: Mapping[str, str] | None = None,
     site: CheckpointSite = NO_CHECKPOINTS,
+    physics: BasePhysics[Any] | None = None,
 ) -> EquilibriumSet:
     """
     Build the equilibria of all the closure configs of a run.
@@ -174,6 +181,7 @@ def get_equilibriums(
             is not ``{label}eq``, by label.
         site: The checkpoint site. Each equilibrium takes a child of it named for its
             population.
+        physics: The physics, as in :func:`get_equilibrium`.
 
     Returns:
         The equilibria, in order of the sorted population labels.
@@ -189,6 +197,7 @@ def get_equilibriums(
                 lattice=(lattices or {}).get(name, lattice),
                 equilibrium_key=(equilibrium_keys or {}).get(name),
                 site=site.child(name),
+                physics=physics,
             )
             for name, config in sorted(equilibrium_configs.items())
         }

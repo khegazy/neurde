@@ -24,6 +24,7 @@ from neurde.fields.variables.spec import VariableSpec, mesoscopic, observable
 from neurde.physics_schemes.base.pressure import PressureConvention
 from neurde.physics_schemes.common.capabilities import StatedByPressure
 from neurde.physics_schemes.common.isothermal import IsothermalPhysics
+from neurde.physics_schemes.common.moments import density_moment
 from neurde.physics_schemes.mhd.parameters import MhdPhysicsParameters
 from neurde.physics_schemes.registry import register_physics
 from neurde.units.dimension import (
@@ -79,6 +80,8 @@ class MHD(IsothermalPhysics[MhdPhysicsParameters], StatedByPressure):
         context: The run's context.
         logger: The process log of the run.
     """
+
+    density_moment = density_moment
 
     PhysicsParameters: Final = MhdPhysicsParameters
 

@@ -30,6 +30,7 @@ from neurde.physics_schemes.acoustic.parameters import AcousticPhysicsParameters
 from neurde.physics_schemes.acoustic.transfer import SmoothTransfer
 from neurde.physics_schemes.base.moment_source import MomentSource
 from neurde.physics_schemes.base.pressure import PressureConvention
+from neurde.physics_schemes.common.moments import density_moment
 from neurde.physics_schemes.common.multipole import (
     MultipoleSourceTarget,
     multipole_source,
@@ -61,6 +62,8 @@ class Acoustic(
     The constructor is the one of
     :class:`~neurde.physics_schemes.base.physics.BasePhysics`.
     """
+
+    density_moment = density_moment
 
     PhysicsParameters: Final = AcousticPhysicsParameters
 

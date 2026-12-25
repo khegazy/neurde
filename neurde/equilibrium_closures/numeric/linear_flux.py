@@ -7,6 +7,9 @@ Define the linear-flux equilibria of the vectorial lattice Boltzmann physics.
 ``physics.compressible_mhd.realizability`` cite the classes. The eight classes share one
 abstract base, so they stay in one file.
 
+``CompressibleMhd`` states each variable and its flux in a moment method. A class here
+names the method and gives the parameters that it takes.
+
 Every conserved variable ``Q_k`` has a population set of its own. Its equilibrium is
 linear in the variable and its flux ``Phi_k``::
 
@@ -35,6 +38,8 @@ References:
 from __future__ import annotations
 
 import abc
+from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING, ClassVar
 
 import torch
@@ -46,9 +51,11 @@ from neurde.equilibrium_closures.base_equilibrium import (
 )
 from neurde.equilibrium_closures.registry import register_equilibrium
 from neurde.fields import Fields
+from neurde.physics_schemes.common.moments import density_moment
 from neurde.physics_schemes.compressible_mhd.parameters import (
     CompressibleMhdPhysicsParameters,
 )
+from neurde.physics_schemes.compressible_mhd.physics import CompressibleMhd
 from neurde.utils.newton.warm_start import BULK, LambdaWarmStart
 
 if TYPE_CHECKING:
@@ -130,6 +137,24 @@ class LinearFluxEquilibrium(BaseEquilibrium[LinearFluxClosure], abc.ABC):
             variable and 1 for a scalar one.
         """
 
+    def moments_on_grid(
+        self, moment: Callable[[int], torch.Tensor]
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """
+        Return the variable and its flux, from the moments that the physics states.
+
+        Args:
+            moment: The moment of the variable at an order.
+
+        Returns:
+            The moment of order 0, and that of order 1 along the ``lattice.D`` axes of
+            the grid, shaped as :meth:`conserved_and_flux` returns them.
+        """
+        flux = moment(1)
+        if not self.vector:
+            flux = flux.unsqueeze(1)
+        return moment(0), flux[:, :, : self.lattice.D]
+
     def mhd_parameters(self) -> CompressibleMhdPhysicsParameters:
         """
         Return the compressible MHD parameters in the current units of the context.
@@ -199,9 +224,7 @@ class FluxMassEquilibrium(LinearFluxEquilibrium):
             ``Phi``, shape ``(B, n, D, *spatial)``. Here ``n`` is ``D`` for a vector
             variable and 1 for a scalar one.
         """
-        density = fields.observables["density"]
-        velocity = fields.observables["velocity"][:, : self.lattice.D]
-        return density, (density * velocity).unsqueeze(1)
+        return self.moments_on_grid(partial(density_moment, self, fields.observables))
 
 
 @register_equilibrium("flux_momentum")
@@ -234,22 +257,9 @@ class FluxMomentumEquilibrium(LinearFluxEquilibrium):
             ``Phi``, shape ``(B, n, D, *spatial)``. Here ``n`` is ``D`` for a vector
             variable and 1 for a scalar one.
         """
-        observables = fields.observables
-        density, velocity = observables["density"], observables["velocity"]
-        field = observables["magnetic_field"]
-        momentum = density * velocity
-        total_pressure = observables["pressure"] + 0.5 * (field * field).sum(
-            dim=1, keepdim=True
+        return self.moments_on_grid(
+            partial(CompressibleMhd.momentum_moment, fields.observables)
         )
-        axes = self.lattice.D
-        flux = torch.einsum(
-            "bk...,ba...->bka...", momentum, velocity[:, :axes]
-        ) - torch.einsum("bk...,ba...->bka...", field, field[:, :axes])
-        n = velocity.shape[1]
-        identity = (
-            torch.eye(n, axes).to(velocity).view(1, n, axes, *[1] * (velocity.ndim - 2))
-        )
-        return momentum, flux + total_pressure.unsqueeze(1) * identity
 
 
 @register_equilibrium("flux_energy")
@@ -286,24 +296,27 @@ class FluxEnergyEquilibrium(LinearFluxEquilibrium):
             ``Phi``, shape ``(B, n, D, *spatial)``. Here ``n`` is ``D`` for a vector
             variable and 1 for a scalar one.
         """
-        observables = fields.observables
-        density, velocity = observables["density"], observables["velocity"]
-        pressure, field = observables["pressure"], observables["magnetic_field"]
-        gamma = self.sampled_parameter(
+        return self.moments_on_grid(
+            partial(
+                CompressibleMhd.energy_moment,
+                fields.observables,
+                specific_heat_ratio=self.sampled_specific_heat_ratio(fields),
+            )
+        )
+
+    def sampled_specific_heat_ratio(self, fields: Fields) -> torch.Tensor:
+        """
+        Return ``gamma``: that of each sample, or that of the physics.
+
+        Args:
+            fields: The carrier.
+
+        Returns:
+            The sampled value, or the value of the physics as a scalar.
+        """
+        return self.sampled_parameter(
             fields, "specific_heat_ratio", self.mhd_parameters().specific_heat_ratio
         )
-        magnetic = 0.5 * (field * field).sum(dim=1, keepdim=True)
-        energy = (
-            pressure / (gamma - 1.0)
-            + 0.5 * density * (velocity * velocity).sum(dim=1, keepdim=True)
-            + magnetic
-        )
-        induction = (velocity * field).sum(dim=1, keepdim=True)
-        axes = self.lattice.D
-        flux = (energy + pressure + magnetic) * velocity[:, :axes] - (
-            field[:, :axes] * induction
-        )
-        return energy, flux.unsqueeze(1)
 
 
 @register_equilibrium("flux_field")
@@ -333,13 +346,9 @@ class FluxFieldEquilibrium(LinearFluxEquilibrium):
             ``Phi``, shape ``(B, n, D, *spatial)``. Here ``n`` is ``D`` for a vector
             variable and 1 for a scalar one.
         """
-        velocity = fields.observables["velocity"]
-        field = fields.observables["magnetic_field"]
-        axes = self.lattice.D
-        flux = torch.einsum(
-            "bk...,ba...->bka...", field, velocity[:, :axes]
-        ) - torch.einsum("bk...,ba...->bka...", velocity, field[:, :axes])
-        return field, flux
+        return self.moments_on_grid(
+            partial(CompressibleMhd.magnetic_field_moment, fields.observables)
+        )
 
 
 @register_equilibrium("flux_field_glm")
@@ -372,12 +381,13 @@ class FluxFieldGlmEquilibrium(FluxFieldEquilibrium):
             ``Phi``, shape ``(B, n, D, *spatial)``. Here ``n`` is ``D`` for a vector
             variable and 1 for a scalar one.
         """
-        field, flux = super().conserved_and_flux(fields)
-        n, axes = field.shape[1], self.lattice.D
-        identity = (
-            torch.eye(n, axes).to(field).view(1, n, axes, *[1] * (field.ndim - 2))
+        return self.moments_on_grid(
+            partial(
+                CompressibleMhd.magnetic_field_moment,
+                fields.observables,
+                cleaning=True,
+            )
         )
-        return field, flux + fields.observables["psi"].unsqueeze(1) * identity
 
 
 @register_equilibrium("flux_energy_glm")
@@ -410,12 +420,13 @@ class FluxEnergyGlmEquilibrium(FluxEnergyEquilibrium):
             ``Phi``, shape ``(B, n, D, *spatial)``. Here ``n`` is ``D`` for a vector
             variable and 1 for a scalar one.
         """
-        energy, flux = super().conserved_and_flux(fields)
-        psi = fields.observables["psi"]
-        field = fields.observables["magnetic_field"][:, : self.lattice.D]
-        return (
-            energy + self.mhd_parameters().psi_energy_factor * psi * psi,
-            flux + (psi * field).unsqueeze(1),
+        return self.moments_on_grid(
+            partial(
+                CompressibleMhd.energy_moment,
+                fields.observables,
+                specific_heat_ratio=self.sampled_specific_heat_ratio(fields),
+                psi_energy_factor=self.mhd_parameters().psi_energy_factor,
+            )
         )
 
 
@@ -448,6 +459,10 @@ class FluxPsiEquilibrium(LinearFluxEquilibrium):
             ``Phi``, shape ``(B, n, D, *spatial)``. Here ``n`` is ``D`` for a vector
             variable and 1 for a scalar one.
         """
-        speed = self.mhd_parameters().cleaning_speed
-        field = fields.observables["magnetic_field"][:, : self.lattice.D]
-        return (fields.observables["psi"], (speed * speed * field).unsqueeze(1))
+        return self.moments_on_grid(
+            partial(
+                CompressibleMhd.psi_moment,
+                fields.observables,
+                cleaning_speed=self.mhd_parameters().cleaning_speed,
+            )
+        )

@@ -29,12 +29,6 @@ from neurde.equilibrium_closures.learned.renormalization import (
     get_equilibrium_renormalization,
     register_equilibrium_renormalization,
 )
-from neurde.equilibrium_closures.learned.vector_renormalization import (
-    VECTOR_RENORMALIZATION_REGISTRY,
-    VectorEquilibriumRenormalization,
-    get_vector_equilibrium_renormalization,
-    register_vector_equilibrium_renormalization,
-)
 from neurde.fields import Fields
 from tests.support.solvers import learned_equilibrium_for
 
@@ -46,7 +40,7 @@ COMPRESSIBLE = "testing/minimal_compressible"
 SCALED = (
     "~model.equilibrium_closure.G.method",
     f"+model.equilibrium_closure.G.method={{type: {TAG}, factor: 3.0}}",
-    f"model.equilibrium_closure.G.renormalization={TAG}",
+    f"model.equilibrium_closure.G.renormalization.form={TAG}",
 )
 
 
@@ -80,19 +74,11 @@ class ScaledMethod(EquilibriumMethod[ScaledMethodConfig]):
 
 
 class ScaledExponential(EquilibriumRenormalization):
-    def forward(
+    def form(
         self, raw_output: torch.Tensor, variables: Mapping[str, torch.Tensor]
-    ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+    ) -> torch.Tensor:
         del variables
-        return torch.exp(raw_output), {}
-
-
-class ScaledVectorIdentity(VectorEquilibriumRenormalization):
-    def forward(
-        self, raw_output: torch.Tensor, variables: Mapping[str, torch.Tensor]
-    ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-        del variables
-        return 2.0 * raw_output, {}
+        return torch.exp(raw_output)
 
 
 @pytest.fixture
@@ -101,12 +87,10 @@ def scaled_method() -> Any:
     METHOD_CONFIGS.register(ScaledMethodConfig)
     register_equilibrium_method(TAG)(ScaledMethod)
     register_equilibrium_renormalization(TAG)(ScaledExponential)
-    register_vector_equilibrium_renormalization(TAG)(ScaledVectorIdentity)
     yield
     del METHOD_CONFIGS.models[TAG]
     del METHOD_REGISTRY[TAG]
     del RENORMALIZATION_REGISTRY[TAG]
-    del VECTOR_RENORMALIZATION_REGISTRY[TAG]
 
 
 @pytest.mark.usefixtures("scaled_method")
@@ -115,7 +99,7 @@ def test_a_method_that_a_project_registers_is_what_a_closure_config_names() -> N
         {
             "type": "learned_equilibrium",
             "method": {"type": TAG, "factor": 3.0},
-            "renormalization": TAG,
+            "renormalization": {"form": TAG},
             "input_observables": ["density"],
         }
     )
@@ -157,12 +141,9 @@ def test_a_method_that_a_project_registers_is_what_a_case_runs() -> None:
 @pytest.mark.usefixtures("scaled_method")
 def test_a_renormalization_that_a_project_registers_is_found_by_name() -> None:
     assert get_equilibrium_renormalization(TAG) is ScaledExponential
-    assert get_vector_equilibrium_renormalization(TAG) is ScaledVectorIdentity
 
 
 def test_an_unknown_renormalization_is_refused_with_the_registered_names() -> None:
-    with pytest.raises(ValueError, match="identity"):
-        get_vector_equilibrium_renormalization("no_such_renormalization")
     with pytest.raises(ValueError, match="exponential"):
         get_equilibrium_renormalization("no_such_renormalization")
 

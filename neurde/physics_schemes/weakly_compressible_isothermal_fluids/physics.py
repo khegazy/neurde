@@ -27,6 +27,7 @@ from neurde.physics_schemes.common.capabilities import (
     StatedByPressure,
 )
 from neurde.physics_schemes.common.isothermal import IsothermalPhysics
+from neurde.physics_schemes.common.moments import density_moment
 from neurde.physics_schemes.common.multipole import (
     MultipoleSourceTarget,
     multipole_source,
@@ -59,6 +60,8 @@ class WeaklyCompressibleIsothermalFluids(
     It is the weakly compressible Navier-Stokes limit, with ``p = c_s^2 rho``. The
     constructor is the one of :class:`~neurde.physics_schemes.base.physics.BasePhysics`.
     """
+
+    density_moment = density_moment
 
     PhysicsParameters: Final = WeaklyCompressibleFluidsPhysicsParameters
 

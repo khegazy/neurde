@@ -288,7 +288,7 @@ def test_the_cell_beyond_an_inlet_is_the_state_the_inlet_holds() -> None:
         torch.tensor([rho * u, 0.0], dtype=torch.float64),
     )
     assert isinstance(limiter.realizability, GasRealizability)
-    pressure = limiter.realizability.pressure(ends[0])
+    pressure = limiter.realizability.physics.get_observables(ends[0])["pressure"]
     torch.testing.assert_close(
         pressure.flatten(), torch.tensor([p], dtype=torch.float64)
     )

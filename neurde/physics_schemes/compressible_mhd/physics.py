@@ -37,6 +37,10 @@ from neurde.physics_schemes.common.capabilities import (
     SpecificHeatRatio,
     StencilReader,
 )
+from neurde.physics_schemes.common.equation_of_state import (
+    pressure_from_internal_energy,
+)
+from neurde.physics_schemes.common.moments import density_moment
 from neurde.physics_schemes.compressible_mhd.parameters import (
     CompressibleMhdPhysicsParameters,
 )
@@ -122,6 +126,8 @@ class CompressibleMhd(
         context: The run's context.
         logger: The process log of the run.
     """
+
+    density_moment = density_moment
 
     PhysicsParameters: Final = CompressibleMhdPhysicsParameters
 
@@ -283,14 +289,16 @@ class CompressibleMhd(
                 - parameters.psi_energy_factor * moments["psi"] * moments["psi"]
             )
         internal = self.numeric.clamp_floor(from_total)
+        pressure = pressure_from_internal_energy(
+            internal, parameters.specific_heat_ratio
+        )
         observables = {
             "density": density,
             "velocity": momentum / mass,
             "magnetic_field": magnetic,
-            "pressure": (parameters.specific_heat_ratio - 1.0) * internal,
+            "pressure": pressure,
             "internal_energy": internal,
-            "temperature": ((parameters.specific_heat_ratio - 1.0) * internal)
-            / self.numeric.clamp_floor(density),
+            "temperature": pressure / self.numeric.clamp_floor(density),
         }
         if self.populations.carries("psi"):
             observables["psi"] = moments["psi"]
@@ -300,6 +308,292 @@ class CompressibleMhd(
     def get_pressure(self, observables: Mapping[str, Tensor]) -> Tensor:
         """Return the pressure that the closure of the moments already gives."""
         return observables["pressure"]
+
+    @staticmethod
+    def energy_moment(
+        variables: Mapping[str, Tensor],
+        order: int,
+        *,
+        specific_heat_ratio: Tensor,
+        psi_energy_factor: Tensor | None = None,
+    ) -> Tensor:
+        """
+        Return the total energy ``E`` of ideal MHD or its flux.
+
+        ``E = p / (gamma - 1) + rho |u|^2 / 2 + |B|^2 / 2``, and the flux is
+        ``(E + p + |B|^2 / 2) u - B (u . B)``. With a cleaning scalar, the energy of
+        ``psi`` joins ``E`` and ``psi B`` joins the flux [@Tomida2026, App. B].
+
+        Args:
+            variables: The observables, by name.
+            order: The order of the moment, 0 or 1.
+            specific_heat_ratio: ``gamma``, broadcastable to the pressure.
+            psi_energy_factor: The energy of ``psi`` over ``psi^2``, or ``None`` with no
+                cleaning scalar.
+
+        Returns:
+            The moment. Order 1 has the flux along each velocity component on the axis
+            after the components of the variable.
+
+        Raises:
+            ValueError: If the order is not 0 or 1.
+        """
+        velocity = variables["velocity"]
+        pressure, field = variables["pressure"], variables["magnetic_field"]
+        energy = (
+            pressure / (specific_heat_ratio - 1.0)
+            + 0.5 * variables["density"] * (velocity * velocity).sum(1, keepdim=True)
+            + 0.5 * (field * field).sum(dim=1, keepdim=True)
+        )
+        psi = None if psi_energy_factor is None else variables["psi"]
+        match order:
+            case 0:
+                if psi_energy_factor is None:
+                    return energy
+                psi = variables["psi"]
+                return energy + psi_energy_factor * psi * psi
+            case 1:
+                return torch.cat(
+                    [
+                        CompressibleMhd.energy_flux(
+                            energy, pressure, velocity, field, axis, psi=psi
+                        )
+                        for axis in range(velocity.shape[1])
+                    ],
+                    dim=1,
+                )
+            case _:
+                raise ValueError(f"energy_moment has no order {order}")
+
+    @staticmethod
+    def momentum_moment(
+        variables: Mapping[str, Tensor],
+        order: int,
+    ) -> Tensor:
+        """
+        Return the momentum ``rho u`` of ideal MHD or its flux.
+
+        The flux is ``rho u_a u_b + (p + |B|^2 / 2) delta_ab - B_a B_b``.
+
+        Args:
+            variables: The observables, by name.
+            order: The order of the moment, 0 or 1.
+
+        Returns:
+            The moment. Order 1 has the flux along each velocity component on the axis
+            after the components of the variable.
+
+        Raises:
+            ValueError: If the order is not 0 or 1.
+        """
+        velocity = variables["velocity"]
+        momentum = variables["density"] * velocity
+        match order:
+            case 0:
+                return momentum
+            case 1:
+                return torch.stack(
+                    [
+                        CompressibleMhd.momentum_flux(
+                            momentum,
+                            velocity,
+                            variables["pressure"],
+                            variables["magnetic_field"],
+                            axis,
+                        )
+                        for axis in range(velocity.shape[1])
+                    ],
+                    dim=2,
+                )
+            case _:
+                raise ValueError(f"momentum_moment has no order {order}")
+
+    @staticmethod
+    def magnetic_field_moment(
+        variables: Mapping[str, Tensor],
+        order: int,
+        *,
+        cleaning: bool = False,
+    ) -> Tensor:
+        """
+        Return the magnetic field ``B`` or its induction flux.
+
+        The flux is ``u_a B_k - B_a u_k``, Dellar's induction flux. The generalized
+        Lagrange multiplier formulation adds ``psi delta_ka`` [@Dedner2002, Eq. 24c].
+
+        Args:
+            variables: The observables, by name.
+            order: The order of the moment, 0 or 1.
+            cleaning: Whether the flux carries the cleaning scalar ``psi``.
+
+        Returns:
+            The moment. Order 1 has the flux along each velocity component on the axis
+            after the components of the variable.
+
+        Raises:
+            ValueError: If the order is not 0 or 1.
+        """
+        field = variables["magnetic_field"]
+        match order:
+            case 0:
+                return field
+            case 1:
+                psi = variables["psi"] if cleaning else None
+                return torch.stack(
+                    [
+                        CompressibleMhd.magnetic_field_flux(
+                            variables["velocity"], field, axis, psi=psi
+                        )
+                        for axis in range(field.shape[1])
+                    ],
+                    dim=2,
+                )
+            case _:
+                raise ValueError(f"magnetic_field_moment has no order {order}")
+
+    @staticmethod
+    def psi_moment(
+        variables: Mapping[str, Tensor],
+        order: int,
+        *,
+        cleaning_speed: Tensor,
+    ) -> Tensor:
+        """
+        Return the cleaning scalar ``psi`` or its flux ``c_h^2 B``.
+
+        These are the waves that carry the divergence of ``B`` away [@Dedner2002].
+
+        Args:
+            variables: The observables, by name.
+            order: The order of the moment, 0 or 1.
+            cleaning_speed: The speed ``c_h`` of the cleaning waves.
+
+        Returns:
+            The moment. Order 1 has the flux along each velocity component on the axis
+            after the components of the variable.
+
+        Raises:
+            ValueError: If the order is not 0 or 1.
+        """
+        field = variables["magnetic_field"]
+        match order:
+            case 0:
+                return variables["psi"]
+            case 1:
+                return torch.cat(
+                    [
+                        CompressibleMhd.psi_flux(field, cleaning_speed, axis)
+                        for axis in range(field.shape[1])
+                    ],
+                    dim=1,
+                )
+            case _:
+                raise ValueError(f"psi_moment has no order {order}")
+
+    @staticmethod
+    def momentum_flux(
+        momentum: Tensor,
+        velocity: Tensor,
+        pressure: Tensor,
+        field: Tensor,
+        axis: int,
+    ) -> Tensor:
+        """
+        Return ``rho u u_a + (p + |B|^2 / 2) e_a - B B_a``, the momentum flux.
+
+        Args:
+            momentum: ``rho u``.
+            velocity: ``u``.
+            pressure: The gas pressure.
+            field: The magnetic field ``B``.
+            axis: The spatial axis of the flux.
+
+        Returns:
+            The flux, shaped like the variable.
+        """
+        total_pressure = pressure + 0.5 * (field * field).sum(dim=1, keepdim=True)
+        diagonal = torch.zeros_like(momentum)
+        diagonal[:, axis] = 1.0
+        return (
+            momentum * velocity[:, axis : axis + 1]
+            - field * field[:, axis : axis + 1]
+            + total_pressure * diagonal
+        )
+
+    @staticmethod
+    def energy_flux(
+        energy: Tensor,
+        pressure: Tensor,
+        velocity: Tensor,
+        field: Tensor,
+        axis: int,
+        *,
+        psi: Tensor | None = None,
+    ) -> Tensor:
+        """
+        Return ``(E + p + |B|^2 / 2) u_a - B_a (u . B)``, plus ``psi B_a``.
+
+        Args:
+            energy: ``E``, the energy of the gas and the field, without that of ``psi``.
+            pressure: The gas pressure.
+            velocity: ``u``.
+            field: The magnetic field ``B``.
+            axis: The spatial axis of the flux.
+            psi: The cleaning scalar, or ``None`` with none.
+
+        Returns:
+            The flux, shaped like the variable.
+        """
+        magnetic = 0.5 * (field * field).sum(dim=1, keepdim=True)
+        along_field = field[:, axis : axis + 1]
+        induction = (velocity * field).sum(dim=1, keepdim=True)
+        flux = (energy + pressure + magnetic) * velocity[:, axis : axis + 1]
+        flux = flux - along_field * induction
+        return flux if psi is None else flux + psi * along_field
+
+    @staticmethod
+    def magnetic_field_flux(
+        velocity: Tensor,
+        field: Tensor,
+        axis: int,
+        *,
+        psi: Tensor | None = None,
+    ) -> Tensor:
+        """
+        Return ``B u_a - u B_a``, plus ``psi e_a``, the induction flux.
+
+        Args:
+            velocity: ``u``.
+            field: The magnetic field ``B``.
+            axis: The spatial axis of the flux.
+            psi: The cleaning scalar, or ``None`` with none.
+
+        Returns:
+            The flux, shaped like the variable.
+        """
+        flux = (
+            field * velocity[:, axis : axis + 1] - velocity * field[:, axis : axis + 1]
+        )
+        if psi is None:
+            return flux
+        diagonal = torch.zeros_like(field)
+        diagonal[:, axis] = 1.0
+        return flux + psi * diagonal
+
+    @staticmethod
+    def psi_flux(field: Tensor, cleaning_speed: Tensor, axis: int) -> Tensor:
+        """
+        Return ``c_h^2 B_a``, the flux of the cleaning scalar.
+
+        Args:
+            field: The magnetic field ``B``.
+            cleaning_speed: The speed ``c_h`` of the cleaning waves.
+            axis: The spatial axis of the flux.
+
+        Returns:
+            The flux, shaped like the variable.
+        """
+        return cleaning_speed * cleaning_speed * field[:, axis : axis + 1]
 
     # -------------------------------------------------------------------------------- #
     #                                    RELAXATION                                    #

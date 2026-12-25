@@ -203,6 +203,29 @@ class ShallowWater(
             "temperature": self.constant_temperature(height),
         }
 
+    def height_moment(self, variables: Mapping[str, Tensor], order: int) -> Tensor:
+        """
+        Return the moment of the population of a shallow layer: ``h`` or ``h u``.
+
+        Args:
+            variables: The observables, with ``height`` and, for order 1, ``velocity``.
+            order: The order of the moment, 0 or 1.
+
+        Returns:
+            The height, shape ``(B, 1, *spatial)``, or the momentum, with the components
+            of the velocity.
+
+        Raises:
+            ValueError: If the order is not 0 or 1.
+        """
+        match order:
+            case 0:
+                return variables["height"]
+            case 1:
+                return variables["height"] * variables["velocity"]
+            case _:
+                raise ValueError(f"height_moment has no order {order}")
+
     # -------------------------------------------------------------------------------- #
     #                                    RELAXATION                                    #
     # -------------------------------------------------------------------------------- #
