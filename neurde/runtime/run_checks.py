@@ -27,9 +27,12 @@ from neurde.config.task_models import (
     trains_or_scores_the_collision,
 )
 from neurde.initialization.loader import case_initial_conditions
+from neurde.normalization.normalize import data_normalization_class
+from neurde.normalization.scheme import normalization_class
 from neurde.physics_schemes.registry import get_populations, physics_solver_families
 from neurde.solver.finite_volume.run_validation import validate_finite_volume_run
 from neurde.solver.lbm.collisions import collision_class
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
 from neurde.solver.lbm.subgrid.eddy import eddy_closure_class
 
 
@@ -55,6 +58,7 @@ def check_run_against_registries(run_cfg: SolverRunConfig) -> None:
     _a_learned_collision_acts_on_the_populations_its_physics_advects(run_cfg)
     _a_lattice_run_states_a_closure_for_each_population(run_cfg)
     _each_collision_accepts_its_filter(run_cfg)
+    _each_normalization_can_do_its_job(run_cfg)
     if (
         run_cfg.simulation.solver.type == "lbm"
         and run_cfg.simulation.subgrid.eddy is not None
@@ -217,6 +221,40 @@ def _each_collision_accepts_its_filter(run_cfg: SolverRunConfig) -> None:
     for block in blocks:
         if block is not None and block.filter is not None:
             collision_class(block).check_filter(block)
+
+
+def _each_normalization_can_do_its_job(run_cfg: SolverRunConfig) -> None:
+    """
+    Refuse a normalization scheme that the solver or the learned collision cannot use.
+
+    A data normalization must be undone and needs no fit
+    (:func:`~neurde.normalization.normalize.data_normalization_class`). A feature
+    normalization of a collision that denormalizes what its network writes must hold the
+    statistics of that output. The constructors make the same calls. Each raises a
+    ``ValueError`` that lists the schemes that can do the job. A class that is not a
+    learned collision applies no feature normalization, so its config cannot have one.
+
+    Args:
+        run_cfg: The validated run config.
+
+    Raises:
+        ValueError: If a scheme cannot do its job, or the config of a class that is not a
+            learned collision has a feature normalization.
+    """
+    data_normalization_class(run_cfg.data_normalization)
+    collision = run_cfg.model.collision if run_cfg.model else None
+    features = getattr(collision, "feature_normalization", None)
+    if collision is not None and features is not None:
+        cls = collision_class(collision)
+        if not issubclass(cls, LearnedCollision):
+            raise ValueError(
+                f"the config of {cls.__name__} has a feature_normalization, and only a "
+                "LearnedCollision applies one: extend it, or remove the key"
+            )
+        normalization_class(
+            features,
+            separate_output=cls.denormalized_channels(collision) is not None,
+        )
 
 
 def _a_collision_dataset_holds_what_the_model_reads(run_cfg: NeurdeRunConfig) -> None:

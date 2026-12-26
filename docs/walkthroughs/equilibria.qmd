@@ -153,7 +153,7 @@ def populations(closure, mach, angle=0.0):
         mesoscopic={},
         observables=observables,
         units="lattice",
-        normalization_type="none",
+        data_normalization="none",
     )
     with torch.no_grad():
         closure(carrier)

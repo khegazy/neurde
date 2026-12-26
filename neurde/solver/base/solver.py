@@ -153,7 +153,7 @@ class BaseSolver(Normalize, abc.ABC):
     and binds it to its run.
 
     Every family takes the same arguments and reads from the run what it builds from. The
-    run's normalization is the feature normalization of the solver.
+    run's ``data_normalization`` is that of the solver.
 
     Args:
         run_cfg: The composed run config.
@@ -164,8 +164,6 @@ class BaseSolver(Normalize, abc.ABC):
         logger: The process log.
         site: The checkpoint site of a training run. The default keeps no files. A family
             with no learned part ignores it.
-        channel_dependent: Whether the running statistics hold one number per channel
-            and not one scalar per variable.
 
     Attributes:
         rollout: The class of the rollout orchestration of this family. The run half makes
@@ -270,11 +268,9 @@ class BaseSolver(Normalize, abc.ABC):
         obstacles: CaseObstacles,
         logger: NeurdeProcessLog,
         site: CheckpointSite = NO_CHECKPOINTS,
-        channel_dependent: bool = False,
     ) -> None:
         super().__init__(
-            normalization_type=run_cfg.normalization,
-            channel_dependent=channel_dependent,
+            data_normalization=run_cfg.data_normalization,
             context=context,
             logger=logger,
         )
@@ -830,7 +826,7 @@ class BaseSolver(Normalize, abc.ABC):
             The result of the solver's step.
         """
         with nvtx_range("step"):
-            applied = self.normalize(fields)
+            applied = self.normalize_units_data(fields)
             entered = fields.signature
             try:
                 with self.kernel_compile_scope():
@@ -838,7 +834,7 @@ class BaseSolver(Normalize, abc.ABC):
             finally:
                 # `judge` can hand back a restored backup, so this undoes the
                 # bracket on whatever the step actually ended with.
-                self.denormalize(fields, applied)
+                self.denormalize_units_data(fields, applied)
         if result.accepted and result.fields.signature == entered:
             self.settled_layouts.add(entered)
         self.rollout_stats.note_step(accepted=result.accepted, rejects=result.rejects)
@@ -1081,7 +1077,7 @@ class BaseSolver(Normalize, abc.ABC):
             units=units
             if units is not None
             else (self.context.units.system.name or "none"),
-            normalization_type="none",
+            data_normalization="none",
         )
 
     def enter_solver_units(self) -> None:
@@ -1230,7 +1226,7 @@ class BaseSolver(Normalize, abc.ABC):
         dists = mesoscopic.get("dists")
         if isinstance(dists, dict):
             mesoscopic = {**mesoscopic, "dists": self.whole_populations(dists)}
-        if self.normalization_type == "batch":
+        if self.has_data_normalization:
             return replace(payload, mesoscopic=mesoscopic)
 
         def case_units(bag: Mapping[str, Any]) -> dict[str, Any]:
@@ -1308,7 +1304,7 @@ class BaseSolver(Normalize, abc.ABC):
             key: value.to(stored[key]) if key in stored else value
             for key, value in self.whole_populations(dists).items()
         }
-        if self.normalization_type != "batch":
+        if not self.has_data_normalization:
             return self.to_case_units(dists), self.to_case_units(variables)
         return dists, variables
 

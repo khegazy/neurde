@@ -46,7 +46,7 @@ def entropic_carrier(scale: torch.Tensor | None) -> Fields:
             "temperature": torch.full((1, 1, 2, 2), 1.0 / 3.0, dtype=torch.float64),
         },
         units="lattice",
-        normalization_type="none",
+        data_normalization="none",
     )
 
 

@@ -232,7 +232,7 @@ def _sample_fields(
         mesoscopic=states_on_device,
         observables=observables_on_device,
         units=SOLVER_UNITS,
-        normalization_type="none",
+        data_normalization="none",
     )
 
 

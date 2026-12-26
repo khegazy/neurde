@@ -3,7 +3,8 @@
 """
 The shared network blocks DenseNet and ConvNet, and their helpers.
 
-The file also holds the activation lookup and the layer-width resolvers. The equilibrium
+The file also holds the activation lookup, the layer-width resolvers and the bound that
+keeps an output inside an interval. The equilibrium
 closures, the entropic collisions and the FLOP formulas all build the same networks from
 config. This file gives them one copy.
 """
@@ -14,7 +15,7 @@ from collections.abc import Iterable, Sequence
 
 import torch
 from pydantic import BaseModel as PydanticBaseModel
-from torch import nn
+from torch import Tensor, nn
 
 
 def resolve_layer_widths(layers: Sequence[int], input_dim: int) -> list[int]:
@@ -34,6 +35,44 @@ def resolve_layer_widths(layers: Sequence[int], input_dim: int) -> list[int]:
     if input_dim < 1:
         raise ValueError(f"input_dim must be >= 1, got {input_dim}")
     return [input_dim if width == -1 else width for width in layers]
+
+
+def interval_width(delta: Tensor, lower: float, init: float, upper: float) -> Tensor:
+    """
+    Return the distance from *init* to the end of an interval, on the side of *delta*.
+
+    Args:
+        delta: The departure from *init*, any shape.
+        lower: The lower end of the interval.
+        init: A point strictly inside the interval.
+        upper: The upper end of the interval.
+
+    Returns:
+        ``init - lower`` where *delta* is negative and ``upper - init`` elsewhere, with
+        the shape of *delta*.
+    """
+    return torch.where(delta < 0.0, init - lower, upper - init)
+
+
+def bound_to_interval(delta: Tensor, lower: float, init: float, upper: float) -> Tensor:
+    """
+    Keep ``init + delta`` inside an interval with a smooth bound.
+
+    The value is ``init + w tanh(delta / w)``, with ``w`` the distance from *init* to the
+    end of the interval that *delta* points to (:func:`interval_width`). It is
+    ``init + delta`` for a *delta* well inside the interval, and saturates at the ends.
+
+    Args:
+        delta: The departure from *init*, any shape.
+        lower: The lower end of the interval.
+        init: The value at ``delta = 0``, strictly inside the interval.
+        upper: The upper end of the interval.
+
+    Returns:
+        The bounded value, with the shape of *delta*.
+    """
+    width = interval_width(delta, lower, init, upper)
+    return init + width * torch.tanh(delta / width)
 
 
 def get_activation(activation: str) -> nn.Module:

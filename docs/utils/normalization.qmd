@@ -18,15 +18,14 @@ author:
 This document describes how Neurde **normalizes observables to the lattice frame**
 for the numerical core and converts them back to case units for output. It
 covers `Normalize` (`neurde/normalization/normalize.py`) and the transform it
-drives (`neurde/normalization/units_norm.py`). It describes the two kinds of normalization, the
-characteristic scales, the conversion-factor table and the strict classification rule.
+drives (`neurde/normalization/units_norm.py`). It describes the three normalizations of a model and the
+schemes that two of them use. It then describes the characteristic scales, the conversion-factor table and the strict classification rule.
 It also states **exactly what is and is not normalized at the input, during the simulation, and
 at the output**. It ends with worked examples.
 
 ::: {.callout-note}
-`Normalize` is the base class of every model. It has two independent targets: the
-unit system the model computes in, and the machine-learning normalization it
-applies to its own inputs (`neurde/normalization/feature.py`). The unit **labels**
+`Normalize` is the base class of every model. It holds three independent normalizations: of the
+units, of the data and of the features ([Three normalizations](#three-normalizations)). The unit **labels**
 (strings for HDF5 / plots) come from the run's `Units` — see [Units](units.qmd).
 :::
 
@@ -57,38 +56,139 @@ in and denormalizes them on the way out.
 | **mesoscopic**    | `momentum_time_scale`, `stability_*` (and the working `time_scale`, `thermal_time_scale`) | no — unitless             |
 | **viscous times**    | `viscous_time_<population>`, `thermal_time`                  | **yes** — a time                  |
 
-## Two normalizations
+## Three normalizations {#three-normalizations}
 
-A model's normalization is two independent things, one fixed and one chosen:
+A model has three normalizations. Each has one function that applies it and one that undoes it:
+
+| Normalization | What it acts on | Applies it | Undoes it | Chosen by |
+| ------------- | --------------- | ---------- | --------- | --------- |
+| **Unit**      | The fields of the carrier, from the units of the case to lattice units | `unit_normalize` | `unit_denormalize` | nothing: every model computes in lattice units |
+| **Data**      | The variables that a solver reads from the carrier, one at a time | `data_normalize` | `data_denormalize` | `data_normalization` of the run |
+| **Feature**   | The tensor that the network of a model reads, and the one it writes | `feature_normalize` | `feature_denormalize` | `feature_normalization` of a learned collision |
+
+The unit normalization is the subject of most of this page. The other two serve machine learning: a network
+learns best from numbers of order one. They use the [schemes](#the-schemes) below.
+
+### Unit normalization
+
+Units are not chosen. Every run computes in lattice units
+(`neurde.normalization.SOLVER_UNITS`, the name `"lattice"`), whatever system the case uses.
+The run divides each quantity by its own **characteristic scale**, so the step runs on
+lattice numbers. The context measures its grid and parameters in
+lattice units on request (`NeurdeContext.to_solver_units`). Its units convert
+to lattice units and back, and to nothing else, so there is no second system to
+name. If a second system is ever added, it belongs on the context, as a frame the context
+holds. It does not belong in a string that every model receives.
+
+### Data normalization {#data-normalization}
+
+The key is on the run, beside the case, and its default is `{type: none}`:
 
 ```yaml
-normalization: none # the machine-learning normalization of model inputs
+data_normalization:
+  type: batch
 ```
 
-- **Units** are not chosen. Every run computes in lattice units
-  (`neurde.normalization.SOLVER_UNITS`), whatever system the case uses.
-  The run divides each quantity by its own **characteristic scale**, so the step runs on
-  lattice numbers. This normalization applies to the context and to the fields, and it is the
-  subject of this document. The context measures its grid and parameters in
-  lattice units on request (`NeurdeContext.to_solver_units`). Its units convert
-  to lattice units and back, and to nothing else, so there is no second system to
-  name. If a second system is ever added, it belongs on the context, as a frame the context
-  holds. It does not belong in a string that every model receives.
-- **`feature`** is `none` or `batch`. It is the per-variable mean/std normalization of a
-  model's inputs, with running statistics that the model's checkpoint stores.
-  It applies to fields only, never to the context. It belongs to each model
-  and not to the run. Two models in one step can want different ones, and
-  each undoes only its own.
+- Each variable of the populations, the observables, the forcing, the obstacles and the boundaries has a scheme object of its own. `density` and
+  `velocity` therefore never share a statistic.
+- The variables of the clock, such as `time` and `dt`, stay as they are. So does a tensor that is not floating-point or has fewer than two dimensions.
+- A data normalization is always undone, so its scheme must have an inverse. It must also need no fit, because
+  the training data are read before the first step only for the features of a learned collision. A run that names another scheme is refused
+  when it is checked, before any job starts.
+- The solver is the one model that takes the key. The equilibrium closures and the collisions convert units only, and
+  they do not undo the data normalization of the solver around them.
 
-Every model carries both as targets. It applies only what its input does not
-already have. A component embedded in a converted rollout therefore does nothing.
-The same component trained standalone converts the dataset itself
-([`neurde/normalization/normalize.py`](https://github.com/khegazy/neurde/blob/main/neurde/normalization/normalize.py)).
+::: {.callout-warning}
+**Use the key with a surrogate solver only.** A lattice Boltzmann solver normalizes the carrier at the start of each step, so
+its equilibrium closures and its collision read normalized values. They compute with physical values: a mask of solid cells, an
+entropy or a relaxation that is read on normalized values is wrong. Neurde does not refuse the combination, and no error says so.
+:::
+
+The class attribute `accepts_data_normalization` of `BaseCollision` says whether a collision may normalize the data itself. It is
+`False` on every built-in collision. Setting it to `True` is not enough to support such a collision: no constructor
+of a collision passes a `data_normalization` to `Normalize`, and inside a rollout the bracket of a collision does nothing.
+
+### Feature normalization {#feature-normalization}
+
+The features of a learned collision are one tensor of shape `(B, C, *grid)`, with a channel for each input. The model holds one
+scheme object for it, `feature_norm`, and calls it around its network:
 
 ```python
-SOLVER_UNITS   # "lattice": the tag a model puts on what it hands over
-model.normalization_type  # "none" | "batch"
+features = self.feature_normalize(
+    self.build_features(fields), cells=self.acting_cells(fields)
+)
+delta = self.feature_denormalize(network(features))
 ```
+
+`acting_cells` gives the cells that the collision computes, so solid cells are left out, or `None` for all cells. Only `batch` reads
+`cells`: it takes the statistics of the batch over them, and still normalizes every cell. The other built-in schemes have frozen statistics or none.
+
+These keys are in the block of a learned entropic or KBC collision:
+
+| Key                     | Default                | Meaning |
+| ----------------------- | ---------------------- | ------- |
+| `feature_normalization` | `{type: robust_asinh}` | The scheme. |
+| `denormalize_output`    | `true`                 | Whether the same scheme also maps back what the network writes. It then keeps a second set of statistics, of the quantity that the output stands for. If `false`, `feature_denormalize` returns the output unchanged, in the dtype of the run. |
+| `fit_batches`           | 16                     | The number of training batches that the fit reads. |
+| `cells_per_batch`       | 65536                  | The number of random cells that the fit keeps of each batch. |
+
+For these collisions the output stands for the departure of the scale from its initial value.
+[Feature normalization and bounded output](../learned-closures/collision-learned.qmd#feature-normalization-and-bounded-output)
+gives the equations. The learned relaxation rate takes `feature_normalization` only, with the default `{type: none}`. It trains inside the
+solver, where nothing fits a scheme.
+
+### The pair that a model calls
+
+A model brackets its work with two methods. `normalize_units_data` applies the unit normalization and
+then the data normalization. It returns an `AppliedNorms`, the record of what it changed.
+`denormalize_units_data` undoes what the record says, in reverse order, and nothing else:
+
+```python
+applied = model.normalize_units_data(fields)
+try:
+    ...
+finally:
+    model.denormalize_units_data(fields, applied)
+```
+
+The carrier has a tag for each partition that says which units and which data normalization its numbers are in
+(`fields.units` and `fields.data_normalization`). A model applies only what the tags say is missing. A component inside a converted rollout therefore converts
+nothing, and the same component trained alone converts the dataset itself. A partition that carries the data normalization of
+another scheme is refused. `normalize_units_data(fields, data=False)` converts units only. The rollout entry
+and the collisions call it so.
+
+## The schemes {#the-schemes}
+
+A **scheme** is one method of normalization as a class (`neurde/normalization/scheme.py`). The `type` of a normalization block
+selects it. In the table $x$ is the tensor, $z$ is the normalized tensor, and every statistic is per
+channel unless the text below says otherwise.
+
+| `type`            | Formula                                    | Needs a fit | Can be a data normalization | Can denormalize an output |
+| ----------------- | ------------------------------------------ | ----------- | --------------------------- | ------------------------- |
+| `none`            | $z = x$                                    | no          | yes                         | yes                       |
+| `batch`           | $z = (x - \mu)/\sigma$                     | no          | yes                         | no                        |
+| `mean_center_std` | $z = (x - \mu)/\sigma$                     | yes         | no                          | yes                       |
+| `robust_asinh`    | $z = \operatorname{asinh}\big((x - m)/s\big)$ | yes      | no                          | yes                       |
+
+- **`none`** leaves the tensor as it is.
+- **`batch`** takes the mean $\mu$ and the standard deviation $\sigma$ of the current batch. See [Batch normalization](#batch-normalization).
+- **`mean_center_std`** takes $\mu$ and $\sigma$ from the training data, once. A channel with no spread takes $\sigma = 1$.
+  A few extreme cells can set $\sigma$. An output of zero stands for the mean of its target.
+- **`robust_asinh`** takes the median $m$ and the median absolute deviation $s$, the median of $|x - m|$, from the training data, once. The map is linear near the
+  median and logarithmic in the tails, so it suits a quantity with a few very large values. For the output of a network the
+  centre is 0 and $s$ is the median of $|x|$, so an output of zero stands for zero. The inverse is $x = m + s \sinh(z)$. It clamps $z$ to $[-30, 30]$, which keeps it finite.
+
+To **fit** a scheme is to compute its statistics from training data once and then freeze them. The trainer does it in a _pre-pass_, a pass
+over `fit_batches` batches before the first step that trains nothing (`neurde/training/fitting.py`). Only a learned collision that trains alone
+(`task=train_component task.target=collision`) has one. The statistics are buffers of the model, so a checkpoint carries them, and a model that
+loads a fit is not fitted again. A model that trains inside a rollout with an unfitted scheme logs a warning. A rollout that does not
+train gives none. Before the fit, both schemes pass the features through unchanged. For the output of a network,
+an unfitted `mean_center_std` returns it unchanged, and an unfitted `robust_asinh` returns $\sinh(z)$, its inverse with $s = 1$.
+
+The last column says whether a scheme can keep the statistics of a second quantity, the one that the output of a network
+stands for. A model with `denormalize_output: true` refuses a scheme that cannot.
+
+A plugin adds a scheme by registering its config and its class. [Write your own normalization](../tutorials/plugins.qmd#write-your-own-normalization) holds a working one.
 
 ## Characteristic scales (lattice mode)
 
@@ -299,7 +399,7 @@ default). Volumetric quantities scale per D-volume.
 | `time`, `dt`                                 | `t`                              |
 | `height`                                     | `L`                              |
 
-`normalize(value) = value / scale_factor`. `denormalize(value) = value *
+The unit normalization of a value is `value / scale_factor`, and its inverse is `value *
 scale_factor`.
 
 **Declared dimensionless** (dimension `None`, label `"-"`, no factor, see
@@ -338,9 +438,8 @@ population, or mesoscopic scalar — must therefore have an entry. Add the quant
 gives it both a label and a factor. Or list it among the dimensionless quantities
 there. Neurde then labels it `"-"`, and it deliberately has no factor. A quantity that
 belongs to one physics states its dimension in its `VariableSpec`, or goes in that physics'
-`unit_dimensions(D)` when it is no variable. A model's
-`feature` target does not change any of this. The two halves are independent, so
-a `batch` run converts units through the same classifier.
+`unit_dimensions(D)` when it is no variable. A data normalization
+does not change any of this. The unit normalization comes first and is independent of it.
 
 ::: {.callout-warning}
 **Note (latent bug fixed by the basename step).** The streaming HDF5 writer
@@ -355,10 +454,10 @@ because every shipped config uses unit scale `1.0` (denorm is the identity).
 ```
 initialize()        forward() input        rollout (each step)        record / return
 -----------         ---------------        -------------------        ---------------
-observables: phys → normalize(obs)     →   lattice frame    →   denormalize(obs) → phys
-   ↓ normalize before                       (equilibrium, collide,
+observables: case units → lattice units →  lattice frame    →   lattice units → case units
+   ↓ convert before                         (equilibrium, collide,
    building equilibria                        stream all run here)
-dists: seeded in lattice ────────────────── lattice frame ────────── denormalize(dists) → phys
+dists: seeded in lattice ────────────────── lattice frame ────────── lattice units → case units
 mesoscopic: unitless ─────────────────────── unitless ──────────────── unitless (no-op)
 context (its grid and its physics parameters): case units at rest
    → NeurdeContext.to_solver_units() by the first bracket to open (the rollout
@@ -409,11 +508,11 @@ context (its grid and its physics parameters): case units at rest
   assigns that record. It does not multiply what the move in divided, so it is exact
   at every precision. Viscosity is
   two quantities with two factors (see
-  [Viscosity](#viscosity-two-quantities-two-factors)). A `normalization: batch`
-  run converts units like any other, because the two halves are independent.
+  [Viscosity](#viscosity-two-quantities-two-factors)). A run with a data normalization
+  converts these inputs like any other.
 - **The grid** — `context.grid` holds the model grid's
   resolutions and lengths, and it moves with the unit half of the bracket.
-  Every model's `normalize` asks the context to `to_solver_units()`
+  Every model's `normalize_units_data` asks the context to `to_solver_units()`
   (a step separate from the fields). This call scales the grid and the time axis from
   their records in the case's units (`grid.case`, `time.case`), which never move. It returns whether this call moved them. A model
   nested in another's bracket finds the grid already moved and gets `False`. Only the
@@ -436,13 +535,15 @@ context (its grid and its physics parameters): case units at rest
   returned from `forward()` (via `merge_save_results`) follow the same rule.
   A `save_results=False` rollout skips the record path, so its returned
   observables remain in the normalized frame.
-- **`normalization: batch`** — the mean/std half happens _per step_, inside the
-  bracket that each model opens around its own `forward`. The model that applied it undoes it.
-  The unit half still happens once, at rollout entry.
+- **Data normalization** — the solver applies it at every step, inside the
+  bracket that `BaseSolver.advance` opens, and undoes it when the step ends.
+  The unit normalization still happens once, at rollout entry. A solver with a data normalization
+  does not convert the variables that it records back to the case's units. They stay in lattice units. [The issue note](https://github.com/khegazy/neurde/blob/main/docs/notes/issues/batch_normalization_full_rollout.md)
+  describes this defect.
 - **Resume** — a simulation checkpoint stores the _lattice-frame_ state (resume
   skips input normalization). On resume, `assert_checkpoint_units_match`
   (`neurde/checkpoints/simulation.py`) re-checks the units signature (`Units.record`: characteristic scales, the spatial dimension, the
-  normalization type and the non-zero reference offsets) against the checkpoint.
+  `type` of the data normalization and the non-zero reference offsets) against the checkpoint.
   A mismatch raises a `ValueError`, so a rollout cannot silently continue under a different
   gauge. A checkpoint written before the signature existed passes without a check.
 
@@ -680,7 +781,7 @@ The seed has limits.
 ### Normalize / denormalize a dict (lattice mode)
 
 ```python
-# solver built with `units: SI`, `normalization: none`, and characteristic scales
+# solver built with `units: SI`, no data normalization, and characteristic scales
 # {"mass": 1e-6, "length": 1e-2, "time": 1e-3, "temperature": 300.0}
 # (under `units: lattice` all four scales must be 1)
 phys = {
@@ -724,7 +825,7 @@ conversion_factor(ctx.units, "mach")
 ### Round-trip is exact for identity / power-of-two scales
 
 With `density=temp=1` and `resolution=1` (the default for existing cases),
-every conversion factor is `1.0`. `normalize`/`denormalize` are therefore the identity, and
+every conversion factor is `1.0`. The unit normalization and its inverse are therefore the identity, and
 recorded values are bit-identical to an un-normalized run. Power-of-two gauge
 factors (for example `density_scale = 2`) are also exact in IEEE-754. This is how the
 density-gauge invariance test asserts bit-exact equality
@@ -773,33 +874,29 @@ of `dynamic_viscosity`, `kinematic_viscosity` and `reynolds`. The code refuses a
 
 ## Batch normalization {#batch-normalization}
 
-When a model's `feature` target is `batch`:
+The scheme `batch` has the statistics of each batch and no fit:
 
-- Per-variable mean/std computed from the current batch. `channel_dependent`
-  controls whether stats are per-channel or a single scalar.
-- During training, the model accumulates running mean/std (EMA, momentum 0.1) and
-  registers them as buffers, so they persist in `state_dict`. At eval, the model uses the running
-  stats if they are present.
-- This feature does **not** use characteristic scales.
-- Normalization/denormalization run **per call of each model**, inside the bracket
-  that the model opens around its own `forward` (`Normalize.normalize` /
-  `Normalize.denormalize`). They do not run once at rollout entry. Denormalizing after each
-  step is intentional, because it reverses the pre-step z-score.
+- In training it uses the mean and the standard deviation of the current batch. With `per_channel: false`, the
+  default, one number of each kind covers the whole variable. With `per_channel: true` each channel has its own.
+- In training it also keeps a running average of both. The current batch has the weight 0.1. The averages are buffers, so they are in the `state_dict`. In
+  eval mode the scheme uses them if they exist, and else the statistics of the batch.
+- A standard deviation below the rounding of the dtype becomes that rounding, so a constant field does not divide by zero.
+- It does **not** use characteristic scales.
+- As a data normalization it runs **at each step of the solver** (`BaseSolver.advance`), and the solver undoes it when the
+  step ends. It does not run once at rollout entry.
 
 ### Intended use
 
-The batch feature is for **ML training and inference** on macroscopic fields (learned closure,
-collision, benchmarks). The default `feature` is `none`. No tracked
+`batch` is for **training and inference of networks** on macroscopic fields. The default is `none`. No tracked
 case YAML uses `batch`.
 
 ### Full LBM rollouts under batch (unsupported today)
 
 The unit conversion converts a population by ONE constant factor, the one its moment
-carries. Every moment identity therefore survives it exactly. **The `batch` feature does not
-share that property.** It
-z-scores every floating tensor of every partition that a model consumes, which is
-`dists` and `observables`. Z-scoring
-populations breaks moment identities (`Σ_q F_q ≠ ρ`) before collide and observables
+carries. Every moment identity therefore survives it exactly. **A `batch` data normalization does not
+share that property.** It subtracts a mean from every floating-point field that the solver reads and divides by a standard deviation.
+The populations are among these fields. This
+breaks the moment identities of the populations (`Σ_q F_q ≠ ρ`) before collide and observables
 projection. Multi-step compressible rollouts (for example sod with Levermore on `G`)
 abort with nonfinite observables.
 [Batch normalization and full LBM rollouts](https://github.com/khegazy/neurde/blob/main/docs/notes/issues/batch_normalization_full_rollout.md) documents this.
@@ -817,9 +914,9 @@ until a training workflow needs batch-normalized fields through a multi-step for
 
 - Units are always lattice: the code divides observables by characteristic scales.
 - **The unit conversion** normalizes observables and populations, each by its own
-  constant factor, and mesoscopic scalars stay unitless throughout. **`normalization: batch`**
-  z-scores all floating tensors in the transform dict (including `dists`) — see
-  [batch + full rollout](https://github.com/khegazy/neurde/blob/main/docs/notes/issues/batch_normalization_full_rollout.md).
+  constant factor, and mesoscopic scalars stay unitless throughout. **`data_normalization: {type: batch}`**
+  normalizes every floating-point field that the solver reads, the populations included. See
+  [Batch normalization and full LBM rollouts](https://github.com/khegazy/neurde/blob/main/docs/notes/issues/batch_normalization_full_rollout.md).
 - `length`/`time` come from the discretization. `density` (mass) is the free
   user gauge. The compressible thermal LBM derives `temperature` from the equation of state (not free), and the
   derivation is **physics-specific**. It does not transfer to

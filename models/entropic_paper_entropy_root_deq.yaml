@@ -11,5 +11,5 @@ collision:
     - density
     - velocity
     - vorticity
-  front_end:
-    transform: none
+  feature_normalization:
+    type: none

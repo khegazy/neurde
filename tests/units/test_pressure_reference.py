@@ -159,10 +159,10 @@ def test_the_pressure_offset_is_applied_once_each_way(
     fields = Fields.ephemeral(
         observables={"pressure": pressure.clone()},
         units="SI",
-        normalization_type="none",
+        data_normalization="none",
     )
 
-    applied = solver.normalize(fields, feature=False)
+    applied = solver.normalize_units_data(fields, data=False)
     assert "observables" in applied.units
     torch.testing.assert_close(
         fields.observables["pressure"],
@@ -170,7 +170,7 @@ def test_the_pressure_offset_is_applied_once_each_way(
         rtol=RTOL,
         atol=0.0,
     )
-    solver.denormalize(fields, applied)
+    solver.denormalize_units_data(fields, applied)
 
     torch.testing.assert_close(
         fields.observables["pressure"], pressure, rtol=RTOL, atol=0.0

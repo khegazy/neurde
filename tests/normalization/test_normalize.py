@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import pytest
 import torch
+from neurde.config.common.normalization import BatchNormalizationConfig
 from neurde.fields import Fields
 from neurde.forcing.laws.multipole import MultipoleSourcesLaw
 from neurde.initialization.loader import run_initialize
@@ -68,24 +69,6 @@ class Declares(Normalize):
         return {"probe": None}
 
 
-class BatchScaled(Normalize):
-    """A model whose feature normalization is a recorded, reversible scaling."""
-
-    def __init__(self, **kwargs) -> None:
-        super().__init__(**kwargs)
-        self.scales: dict[str, torch.Tensor] = {}
-
-    def feature_transform(self, fields: Fields, partition: str) -> None:
-        for name in list(fields.observables):
-            scale = fields.observables[name].std().clamp_min(1e-12)
-            self.scales[name] = scale
-            fields.observables[name] = fields.observables[name] / scale
-
-    def feature_inverse(self, fields: Fields, partition: str) -> None:
-        for name in list(fields.observables):
-            fields.observables[name] = fields.observables[name] * self.scales.pop(name)
-
-
 @pytest.fixture
 def observables() -> dict[str, torch.Tensor]:
     torch.manual_seed(0)
@@ -130,15 +113,15 @@ def test_declaring_the_same_units_twice_is_idempotent() -> None:
 def test_a_model_applies_only_what_is_missing(si_context, observables) -> None:
     """Fields already in the model's units are left exactly as they are."""
     fields = Fields.ephemeral(
-        observables=observables, units="lattice", normalization_type="none"
+        observables=observables, units="lattice", data_normalization="none"
     )
     before = {n: fields.observables[n].clone() for n in fields.observables}
 
-    model = Normalize(context=si_context, normalization_type="none")
+    model = Normalize(context=si_context)
     model.consumes = ("observables",)
-    applied = model.normalize(fields)
+    applied = model.normalize_units_data(fields)
 
-    assert not applied.units and not applied.feature, "no field should be converted"
+    assert not applied.units and not applied.data, "no field should be converted"
     for name, original in before.items():
         assert torch.equal(fields.observables[name], original), name
 
@@ -147,13 +130,13 @@ def test_a_model_converts_fields_that_are_not_in_its_units(
     si_context, observables
 ) -> None:
     fields = Fields.ephemeral(
-        observables=observables, units="SI", normalization_type="none"
+        observables=observables, units="SI", data_normalization="none"
     )
     density = fields.observables["density"].clone()
 
-    model = Normalize(context=si_context, normalization_type="none")
+    model = Normalize(context=si_context)
     model.consumes = ("observables",)
-    applied = model.normalize(fields)
+    applied = model.normalize_units_data(fields)
 
     assert "observables" in applied.units
     assert applied.source is si_context, (
@@ -166,36 +149,36 @@ def test_a_model_converts_fields_that_are_not_in_its_units(
 
 def test_denormalize_restores_what_normalize_changed(si_context, observables) -> None:
     fields = Fields.ephemeral(
-        observables=observables, units="SI", normalization_type="none"
+        observables=observables, units="SI", data_normalization="none"
     )
     before = {n: fields.observables[n].clone() for n in fields.observables}
 
-    model = Normalize(context=si_context, normalization_type="none")
+    model = Normalize(context=si_context)
     model.consumes = ("observables",)
-    applied = model.normalize(fields)
-    model.denormalize(fields, applied)
+    applied = model.normalize_units_data(fields)
+    model.denormalize_units_data(fields, applied)
 
     assert fields.units["observables"] == "SI"
     for name, original in before.items():
         assert torch.allclose(fields.observables[name], original, rtol=0, atol=1e-12)
 
 
-def test_a_feature_norm_is_undone_by_the_model_that_applied_it(
+def test_a_data_normalization_is_undone_by_the_model_that_applied_it(
     si_context, observables
 ) -> None:
     fields = Fields.ephemeral(
-        observables=observables, units="lattice", normalization_type="none"
+        observables=observables, units="lattice", data_normalization="none"
     )
     before = {n: fields.observables[n].clone() for n in fields.observables}
 
-    model = BatchScaled(context=si_context, normalization_type="batch")
+    model = Normalize(context=si_context, data_normalization=BatchNormalizationConfig())
     model.consumes = ("observables",)
-    applied = model.normalize(fields)
-    assert "observables" in applied.feature
-    assert fields.normalization_type["observables"] == "batch"
+    applied = model.normalize_units_data(fields)
+    assert applied.data == {("observables", "density"), ("observables", "velocity")}
+    assert fields.data_normalization["observables"] == "batch"
 
-    model.denormalize(fields, applied)
-    assert fields.normalization_type["observables"] == "none"
+    model.denormalize_units_data(fields, applied)
+    assert fields.data_normalization["observables"] == "none"
     for name, original in before.items():
         assert torch.allclose(fields.observables[name], original, rtol=0, atol=1e-12)
 
@@ -206,50 +189,50 @@ def test_two_models_with_different_targets_do_not_interfere(
     """
     The composability rule, stated directly.
 
-    An inner model with its own feature normalization runs inside an outer model's unit
+    An inner model with its own data normalization runs inside an outer model's unit
     conversion, and each leaves only its own mark.
     """
     fields = Fields.ephemeral(
-        observables=observables, units="SI", normalization_type="none"
+        observables=observables, units="SI", data_normalization="none"
     )
     before = {n: fields.observables[n].clone() for n in fields.observables}
 
-    outer = Normalize(context=si_context, normalization_type="none")
+    outer = Normalize(context=si_context)
     outer.consumes = ("observables",)
-    inner = BatchScaled(context=si_context, normalization_type="batch")
+    inner = Normalize(context=si_context, data_normalization=BatchNormalizationConfig())
     inner.consumes = ("observables",)
 
-    outer_applied = outer.normalize(fields)
-    inner_applied = inner.normalize(fields)
-    inner.denormalize(fields, inner_applied)
+    outer_applied = outer.normalize_units_data(fields)
+    inner_applied = inner.normalize_units_data(fields)
+    inner.denormalize_units_data(fields, inner_applied)
 
-    # The inner model undid its feature norm and left the units alone.
+    # The inner model undid its data normalization and left the units alone.
     assert fields.units["observables"] == "lattice"
-    assert fields.normalization_type["observables"] == "none"
+    assert fields.data_normalization["observables"] == "none"
     assert not inner_applied.units
 
-    outer.denormalize(fields, outer_applied)
+    outer.denormalize_units_data(fields, outer_applied)
     for name, original in before.items():
         assert torch.allclose(fields.observables[name], original, rtol=0, atol=1e-12)
 
 
 def test_the_base_batch_norm_centres_and_restores(observables) -> None:
-    """The default feature transform is real: unit variance out, the input back."""
+    """The batch scheme is real: unit variance out, the input back."""
     ctx = case_context(compose_case("testing/minimal", UNIT_VARIANTS["lattice"]))
     fields = Fields.ephemeral(
-        observables=observables, units="lattice", normalization_type="none"
+        observables=observables, units="lattice", data_normalization="none"
     )
     before = {k: fields.observables[k].clone() for k in fields.observables}
 
-    model = Normalize(context=ctx, normalization_type="batch")
+    model = Normalize(context=ctx, data_normalization=BatchNormalizationConfig())
     model.consumes = ("observables",)
-    applied = model.normalize(fields)
+    applied = model.normalize_units_data(fields)
 
-    assert applied.feature == {"observables"}
+    assert applied.data == {("observables", name) for name in before}
     for name in before:
         assert float(fields.observables[name].std()) == pytest.approx(1.0, rel=1e-6)
 
-    model.denormalize(fields, applied)
+    model.denormalize_units_data(fields, applied)
     for name, original in before.items():
         assert torch.allclose(fields.observables[name], original, atol=1e-12)
 
@@ -257,7 +240,7 @@ def test_the_base_batch_norm_centres_and_restores(observables) -> None:
 def test_an_ephemeral_carrier_inherits_the_frame_it_was_cut_from(observables) -> None:
     """A slice of a lattice-unit field is in lattice units."""
     parent = Fields.ephemeral(
-        observables=observables, units="lattice", normalization_type="none"
+        observables=observables, units="lattice", data_normalization="none"
     )
     child = Fields.ephemeral(
         observables={"density": parent.observables["density"][:, :, :2]}, like=parent
@@ -283,9 +266,9 @@ def test_an_untagged_partition_is_refused_rather_than_guessed() -> None:
     untagged = Fields.ephemeral(
         observables={"density": torch.ones(1, 1, 4, 4, dtype=torch.float64)}
     )
-    model = Normalize(context=ctx, normalization_type="none")
+    model = Normalize(context=ctx)
     with pytest.raises(UntaggedPartitionError, match="Fields.build"):
-        model.normalize(untagged)
+        model.normalize_units_data(untagged)
 
 
 def test_a_refused_carrier_leaves_the_context_where_it_was(si_context) -> None:
@@ -298,7 +281,7 @@ def test_a_refused_carrier_leaves_the_context_where_it_was(si_context) -> None:
         observables={"density": torch.ones(1, 1, 4, 4, dtype=torch.float64)}
     )
     with pytest.raises(UntaggedPartitionError):
-        Normalize(context=si_context, normalization_type="none").normalize(untagged)
+        Normalize(context=si_context).normalize_units_data(untagged)
     assert not si_context.in_solver_units
     assert si_context.physics_parameters is authored
 
@@ -319,9 +302,9 @@ def test_normalize_does_not_touch_the_units_table() -> None:
     table = solver.context.units
     entries = dict(table.items())
 
-    applied = solver.normalize(fields)
+    applied = solver.normalize_units_data(fields)
     assert "observables" in applied.units
-    solver.denormalize(fields, applied)
+    solver.denormalize_units_data(fields, applied)
 
     assert solver.context.units is table
     assert dict(table.items()) == entries
@@ -335,18 +318,18 @@ def test_only_the_outer_bracket_moves_and_restores_the_grid() -> None:
     context = solver.context
     authored = context.grid
 
-    outer = solver.normalize(fields)
+    outer = solver.normalize_units_data(fields)
     assert outer.context_units
     assert context.grid is not authored
     assert context.time.fixed_dt == 1.0
 
-    inner = kinetic_solver_of(solver).normalize(fields)
+    inner = kinetic_solver_of(solver).normalize_units_data(fields)
     assert not inner.context_units
     lattice = context.grid
-    kinetic_solver_of(solver).denormalize(fields, inner)
+    kinetic_solver_of(solver).denormalize_units_data(fields, inner)
     assert context.grid is lattice
 
-    solver.denormalize(fields, outer)
+    solver.denormalize_units_data(fields, outer)
     assert context.grid is authored
 
 
@@ -360,19 +343,19 @@ def test_the_outer_bracket_moves_the_parameters_and_brings_them_back(
     ctx = solver.context
     authored = ctx.physics_parameters
 
-    outer = solver.normalize(fields)
+    outer = solver.normalize_units_data(fields)
     lattice = ctx.physics_parameters
     expected = authored.converted(ctx.units)
     for name, value in tensor_leaves(expected).items():
         assert torch.equal(tensor_leaves(lattice)[name], value), name
 
-    inner = kinetic_solver_of(solver).normalize(fields)
+    inner = kinetic_solver_of(solver).normalize_units_data(fields)
     assert not inner.context_units
     assert ctx.physics_parameters is lattice
-    kinetic_solver_of(solver).denormalize(fields, inner)
+    kinetic_solver_of(solver).denormalize_units_data(fields, inner)
     assert ctx.physics_parameters is lattice
 
-    solver.denormalize(fields, outer)
+    solver.denormalize_units_data(fields, outer)
     assert ctx.physics_parameters is authored
 
 
@@ -383,9 +366,9 @@ def test_the_physics_reads_the_context_s_parameters() -> None:
     fields = run_initialize(kinetic_solver_of(solver), run_cfg, discretization).fields
     physics = kinetic_solver_of(solver).physics
     assert physics.physics_parameters is solver.context.physics_parameters
-    applied = solver.normalize(fields)
+    applied = solver.normalize_units_data(fields)
     assert physics.physics_parameters is solver.context.physics_parameters
-    solver.denormalize(fields, applied)
+    solver.denormalize_units_data(fields, applied)
     assert physics.physics_parameters is solver.context.physics_parameters
 
 
@@ -395,12 +378,12 @@ def test_a_patch_inside_the_bracket_survives_its_close() -> None:
     solver, discretization = build_solver(run_cfg)
     fields = run_initialize(kinetic_solver_of(solver), run_cfg, discretization).fields
     ctx = solver.context
-    applied = solver.normalize(fields)
+    applied = solver.normalize_units_data(fields)
     assert float(
         narrow(ctx.physics_parameters, CompressibleFluidsPhysicsParameters).R_specific
     ) == pytest.approx(1.0)
     patch_parameter(ctx, ("R_specific",), 300.0)
-    solver.denormalize(fields, applied)
+    solver.denormalize_units_data(fields, applied)
     assert float(
         narrow(ctx.physics_parameters, CompressibleFluidsPhysicsParameters).R_specific
     ) == pytest.approx(300.0, rel=1e-14)
@@ -459,12 +442,12 @@ def test_no_model_changes_the_frame_it_was_given(case: str) -> None:
             if carried is None:
                 return inner(*args, **kwargs)
             before_units = dict(carried.units)
-            before_normalization = dict(carried.normalization_type)
+            before_normalization = dict(carried.data_normalization)
             for partition, applied in before_normalization.items():
                 if applied != "none":
                     breaches.append(
                         f"{name} was handed {partition!r} already "
-                        f"feature-normalized as {applied!r}"
+                        f"data-normalized as {applied!r}"
                     )
             try:
                 return inner(*args, **kwargs)
@@ -474,9 +457,9 @@ def test_no_model_changes_the_frame_it_was_given(case: str) -> None:
                         f"{name} left units {dict(carried.units)!r}, "
                         f"was given {before_units!r}"
                     )
-                if dict(carried.normalization_type) != before_normalization:
+                if dict(carried.data_normalization) != before_normalization:
                     breaches.append(
-                        f"{name} left normalization {dict(carried.normalization_type)!r}, "
+                        f"{name} left normalization {dict(carried.data_normalization)!r}, "
                         f"was given {before_normalization!r}"
                     )
 
@@ -511,7 +494,7 @@ def test_the_step_runs_in_the_solver_s_own_units(case: str) -> None:
         solver(fields, pred_length=2, save_results=False, record_forecast=False)
     for partition in solver.consumes:
         assert fields.units[partition] == SOLVER_UNITS, partition
-        assert fields.normalization_type[partition] == "none", partition
+        assert fields.data_normalization[partition] == "none", partition
 
 
 # ------------------------------- the frame transform, stressed ------------------------------- #

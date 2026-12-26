@@ -39,6 +39,8 @@ class EntropicPaperEntropyRootDEQCollision(LearnedEntropicBGKCollision):
 
     # The method that selects this class in ``COLLISION_CONFIGS``, with its type.
     method: Literal["paper_entropy_root_deq"] = "paper_entropy_root_deq"
+    # The model iterates on ``alpha`` itself, so there is no output to denormalize.
+    denormalize_output: Literal[False] = False
     # The most iterations of each solve, forward and backward. The default is 18, as in
     # ``entropy_root_deq``. The ``deq`` type defaults to 30. The presets set the value.
     deq_max_iterations: int = Field(default=18, ge=1)

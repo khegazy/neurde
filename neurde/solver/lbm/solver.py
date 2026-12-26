@@ -100,7 +100,7 @@ from neurde.solver.lbm.checkpoints import LBMCheckpoints
 from neurde.solver.lbm.collide_step import CollideStep
 from neurde.solver.lbm.collisions import get_collision
 from neurde.solver.lbm.collisions.bgk.bgk import BGK
-from neurde.solver.lbm.collisions.learned.learned_collisions import LearnedCollisionBase
+from neurde.solver.lbm.collisions.learned.learned_collisions import FullyLearned
 from neurde.solver.lbm.collisions.mrt.mrt import MRT
 from neurde.solver.lbm.compile_layout import iterative_equilibrium_on_solver
 from neurde.solver.lbm.forcing.build import (
@@ -181,7 +181,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
     """
     The case's collision, for the populations that the run's learned collision leaves out.
 
-    ``None`` unless the run's collision is a :class:`LearnedCollisionBase` that does not
+    ``None`` unless the run's collision is a :class:`FullyLearned` that does not
     name every population of the physics.
     """
     subgrid: SubgridClosures
@@ -276,7 +276,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         # relaxes the others, and is built only when there are others.
         self.case_collision = (
             self.setup_collision(case.collision, NO_CHECKPOINTS)
-            if isinstance(self.collision, LearnedCollisionBase)
+            if isinstance(self.collision, FullyLearned)
             and set(self.physics.populations.labels)
             - set(self.collision.config.populations)
             else None
@@ -883,7 +883,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         Build the collision.
 
         A numeric collision relaxes every population of the physics. A learned collision
-        (:class:`LearnedCollisionBase`) relaxes the populations its config names.
+        (:class:`FullyLearned`) relaxes the populations its config names.
 
         Args:
             collision_config: The collision. The method refuses None.
@@ -933,7 +933,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         populations = self.physics.populations
         relaxed = populations.relaxed_by(collision.relaxes)
         given = populations.labels
-        if isinstance(collision, LearnedCollisionBase):
+        if isinstance(collision, FullyLearned):
             given = collision.config.populations
             if unknown := sorted(set(given) - set(populations.labels)):
                 raise ValueError(
@@ -986,7 +986,7 @@ class LBMSolver(KineticSolver, SpatialDerivativeHost):
         """
         for collision in self.collisions:
             if (
-                not isinstance(collision, LearnedCollisionBase)
+                not isinstance(collision, FullyLearned)
                 or label in collision.config.populations
             ):
                 return collision

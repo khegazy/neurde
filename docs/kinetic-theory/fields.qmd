@@ -291,11 +291,11 @@ difference between that and its own target. Neither the carrier nor a caller
 picks the factors. They come from the run's context.
 
 ```python
-applied = model.normalize(fields)  # to the model's units
+applied = model.normalize_units_data(fields)  # to the model's units
 try:
     ...
 finally:
-    model.denormalize(fields, applied)  # back to what it was
+    model.denormalize_units_data(fields, applied)  # back to what it was
 
 # One partition, when there is no bracket to open:
 model.convert_partition(fields, "observables", ctx.units)

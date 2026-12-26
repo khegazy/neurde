@@ -31,12 +31,11 @@ class LearnedEntropicBGKCollision(EntropicBGKCollision, LearnedScaleCollision):
     The fields that every learned entropic collision shares.
 
     They are those of every learned scale (:class:`LearnedScaleCollision`) and the
-    interval of the scale ``alpha``. Most models output a point ``y`` of the chart of
-    ``alpha``, which saturates at ``alpha_min`` and ``alpha_max``. The
-    ``deq`` and ``paper_entropy_root_deq`` models build the chart but do not use it.
-    They start at ``alpha_init`` and clamp each iterate to the interval. The chart is
-    built in one place, the common base class, so that every learned model holds one and
-    the code that fits it needs no case for a model without it. These two ignore it.
+    interval of the scale ``alpha``. The network of most models writes the
+    normalized departure of ``alpha`` from ``alpha_init``. The ``deq`` and
+    ``paper_entropy_root_deq`` models iterate on ``alpha`` itself. They start at
+    ``alpha_init``, clamp each iterate to the interval, and fix ``denormalize_output`` to
+    ``False``.
     """
 
     SCALE_FIELDS = ("alpha_min", "alpha_init", "alpha_max")

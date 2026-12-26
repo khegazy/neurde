@@ -51,7 +51,7 @@ def carrier(observables: dict[str, torch.Tensor]) -> Fields:
         mesoscopic={},
         observables=observables,
         units="lattice",
-        normalization_type="none",
+        data_normalization="none",
     )
 
 

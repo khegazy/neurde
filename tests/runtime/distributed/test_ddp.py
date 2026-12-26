@@ -5,7 +5,7 @@
 
 `DistributedDataParallel` broadcasts every buffer from rank 0 at each forward by
 default, which is wrong for two kinds this repository has: rank-local geometry under
-domain decomposition, and a model's own feature-normalization running statistics.
+domain decomposition, and a model's own data-normalization running statistics.
 Neither failure is visible in a result -- the run completes and the numbers are merely
 wrong -- so the contract is pinned here.
 
@@ -20,11 +20,12 @@ from __future__ import annotations
 import pytest
 import torch
 import torch.nn as nn
+from neurde.config.common.normalization import BatchNormalizationConfig
 from neurde.fields import Fields
 from neurde.logging import NeurdeProcessLog
 from neurde.normalization import Normalize
-from neurde.normalization.feature import running_buffer_names
 from neurde.runtime.distributed.ddp import (
+    RUNNING_STAT_NAMES,
     broadcast_running_stats,
     running_stat_buffers,
     wrap_ddp,
@@ -41,9 +42,9 @@ from tests.support.solvers import fresh_solver_for
 from torch.nn.parallel import DistributedDataParallel
 
 STATISTICS = {
-    name
+    f"data_normalizations.observables_{variable}.{name}"
     for variable in ("density", "velocity")
-    for name in running_buffer_names("observables", variable)
+    for name in RUNNING_STAT_NAMES
 }
 
 
@@ -53,7 +54,7 @@ def batch_normalized() -> Normalize:
     context = case_context(compose_case("testing/minimal", UNIT_VARIANTS["lattice"]))
     model = Normalize(
         context=context,
-        normalization_type="batch",
+        data_normalization=BatchNormalizationConfig(),
         logger=NeurdeProcessLog.null("neurde.tests"),
     )
     model.consumes = ("observables",)
@@ -64,15 +65,20 @@ def batch_normalized() -> Normalize:
             "velocity": torch.rand(1, 2, 4, 4, generator=generator).double(),
         },
         units="lattice",
-        normalization_type="none",
+        data_normalization="none",
     )
-    model.normalize(fields)
+    model.normalize_units_data(fields)
     return model
 
 
 def test_running_statistics_are_found_by_name(batch_normalized: Normalize) -> None:
     names = {name for name, _ in running_stat_buffers(batch_normalized)}
     assert names == STATISTICS
+
+
+def test_the_statistics_of_a_batch_norm_layer_are_not_found() -> None:
+    """A network's own `BatchNorm` holds a `running_mean`, which is no data history."""
+    assert running_stat_buffers(nn.BatchNorm2d(3)) == []
 
 
 def test_a_solvers_rank_local_geometry_is_not_a_running_statistic() -> None:

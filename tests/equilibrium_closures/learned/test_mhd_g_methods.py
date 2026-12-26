@@ -68,7 +68,7 @@ def test_gmag_identity_closure_is_the_method_output(
         mesoscopic={},
         observables=observables,
         units="lattice",
-        normalization_type="none",
+        data_normalization="none",
     )
 
     model(fields)

@@ -5,7 +5,7 @@ Hold NativeDEQ, the entropy-root DEQ collision on a native fixed-point solver.
 
 NativeDEQ is the same surrogate for the ELBM entropy root as
 :class:`~neurde.solver.lbm.collisions.entropic.learned.entropy_root_deq.EntropyRootDEQ`.
-It has a latent state ``y``. The scale is ``α = α_init + δ(y)`` on the chart of the
+It has a latent state ``y``. The scale is ``α_init + δ(y)``, bounded to the interval of the
 model. The physics hints come from the entropy balance. The solve and its gradient come from
 :mod:`~neurde.solver.lbm.collisions.entropic.learned.fixed_point` and not from torchdeq.
 The model registers as ``native_deq``, and ``collisions/plugins.py`` imports this file. A
@@ -61,8 +61,10 @@ from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
     init_conservatively,
     odd_kernel,
     update_net,
+    warm_start_state,
 )
 from neurde.solver.lbm.collisions.entropic.learned.fixed_point import solve
+from neurde.utils.ml.layers import bound_to_interval
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -295,9 +297,11 @@ class NativeDEQ(LearnedEntropicBGK[EntropicNativeDEQCollision]):
         Args:
             fields: The run's fields.
         """
-        features = self.front_end(self.build_features(fields))
+        features = self.feature_normalize(
+            self.build_features(fields), cells=self.acting_cells(fields)
+        )
 
-        # The solve stays out of compile; the front end above does not.
+        # The solve stays out of compile; the feature normalization above does not.
         @torch.compiler.disable
         def solve_scale(features: Tensor) -> None:
             cfg = self.config
@@ -316,18 +320,20 @@ class NativeDEQ(LearnedEntropicBGK[EntropicNativeDEQCollision]):
                 injected = self.update_block.inject(self.encoder(features))
 
             # Last step's scale, detached: the warm start of this step's solve.
-            prev_alpha = fields.mesoscopic.get("entropic_scale")
-            if prev_alpha is not None and prev_alpha.shape[0] == B:
-                state_init = self.chart.state(prev_alpha.detach())
-            else:
-                state_init = self.numeric.zeros((B, 1, *spatial_grid))
+            state_init = warm_start_state(self, fields, (B, 1, *spatial_grid))
+
+            def alpha_of(latent: Tensor) -> Tensor:
+                delta = self.feature_denormalize(latent)
+                return bound_to_interval(delta, *self.config.scale_bounds)
 
             def map_of(
                 problem: EntropyProblem, injected: Tensor
             ) -> Callable[[Tensor], Tensor]:
                 def g(latent: Tensor) -> Tensor:
                     hints = problem.hints(
-                        self.chart(latent), self.config.alpha_min, self.gains
+                        alpha_of(latent),
+                        self.config.alpha_min,
+                        self.gains,
                     )
                     return self.update_block(latent, injected, *hints)
 
@@ -342,11 +348,13 @@ class NativeDEQ(LearnedEntropicBGK[EntropicNativeDEQCollision]):
 
             def held_map() -> Callable[[Tensor], Tensor]:
                 hints = problem.hints(
-                    self.chart(state), self.config.alpha_min, self.gains
+                    alpha_of(state),
+                    self.config.alpha_min,
+                    self.gains,
                 )
                 return lambda y: self.update_block(y, injected, *hints)
 
-            fields.mesoscopic["entropic_scale"] = problem.project(self.chart(state))
+            fields.mesoscopic["entropic_scale"] = problem.project(alpha_of(state))
             fields.mesoscopic["h_pre"] = problem.H_pre
             fields.mesoscopic["deq_info"] = attach_jacobian_probe(info, held_map, state)
 

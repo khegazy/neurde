@@ -19,8 +19,8 @@ The `neurde/units` package maps problem specifications and fields between the **
 multiply per variable (physical → lattice). Memory holds no separate d-frame arrays.
 
 > **Persisted config ids:** `units: lattice` (formerly `dimensionless`) and
-> `normalization: none`. The `normalization:` key is the feature norm
-> (`neurde/config/common/normalization.py`), `none` or `batch`. The conceptual
+> `data_normalization: {type: none}`. The `data_normalization:` key is a normalization of machine learning and not of units
+> ([Three normalizations](../utils/normalization.qmd#three-normalizations)). The conceptual
 > middle frame (d) in older three-frame prose is bookkeeping only. `C_x` is the cell size
 > `dx = L/N`, not the domain length `L`
 > ([Normalization coefficients](normalization-coefficients.qmd) Sec. 1).

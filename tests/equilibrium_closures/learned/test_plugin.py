@@ -124,7 +124,7 @@ def test_a_method_that_a_project_registers_is_what_a_case_runs() -> None:
         mesoscopic={},
         observables=observables,
         units="lattice",
-        normalization_type="none",
+        data_normalization="none",
     )
 
     model(fields)

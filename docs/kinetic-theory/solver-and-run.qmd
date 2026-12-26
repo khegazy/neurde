@@ -69,11 +69,11 @@ The code below is the core of that method. The real method also opens a compile 
 
 ```python
 def advance(self, fields: Fields, *, t_end: float | None = None) -> StepResult:
-    applied = self.normalize(fields)
+    applied = self.normalize_units_data(fields)
     try:
         return self.step(fields, t_end=t_end)
     finally:
-        self.denormalize(fields, applied)
+        self.denormalize_units_data(fields, applied)
 ```
 
 The bracket opens in `advance`, outside the compiled `step`. The step half works only in
@@ -204,8 +204,8 @@ the dtype and device in a constructor call.
 ### The bracket moves the context, and a rollout opens it first
 
 The context's grid, time axis and parameters are in the case's units outside a
-bracket and in the solver's inside one. The outermost `normalize` moves them
-(`NeurdeContext.to_solver_units`), and its `denormalize` brings them back
+bracket and in the solver's inside one. The outermost `normalize_units_data` moves them
+(`NeurdeContext.to_solver_units`), and its `denormalize_units_data` brings them back
 (`to_case_units`). A model nested in another's bracket finds the context already
 moved and leaves it to the one that moved it. The grid, the time axis and the parameters are `Framed` records
 (`neurde.units.framed`). A converted record keeps the record that it came from, in the
@@ -425,7 +425,7 @@ A component whose parameters a run trains is a `LearnedComponent`
 that. A caller asks `isinstance(x, LearnedComponent)` and never a flag, and a numeric
 component carries none of what follows. They are `LearnedEquilibrium` (a learned closure),
 the learned collisions (`LearnedEntropicBGK`, `LearnedKBC`, `LearnedRelaxationRate` and
-`LearnedCollisionBase`) and `SurrogateSolver`. The numeric siblings of the first two are their base
+`FullyLearned`) and `SurrogateSolver`. The numeric siblings of the first two are their base
 classes (`BaseEquilibrium`, and `EntropicBGK` and `KBC`).
 
 What every learned component has, whatever it computes:
@@ -434,13 +434,18 @@ What every learned component has, whatever it computes:
 - `precision`, `supports_autocast`, `apply_precision` and `network_autocast`: the policy
   arms the network's dtype through `arm_network`, and the physics keeps its own.
 - `compile_core()`, which compiles what the component holds as a network and returns the
-  `CompileLayout`. A component declares `compile_targets`, and the dict handling, front
-  end and chart around them stay eager.
-- `needs_fit`, false unless the kind fits something to a train split (the front end and chart
-  of a learned entropic or KBC collision).
+  `CompileLayout`. A component declares `compile_targets`. The dict handling and the
+  feature normalization around them stay eager.
+
+A model with a feature normalization has three more members, all from `Normalize`: `feature_norm`, the
+[normalization scheme](../utils/normalization.qmd#feature-normalization) that `build_feature_norm` made, and
+`feature_normalize` and `feature_denormalize`, which the model calls around its network. `needs_fit` says whether the
+statistics of the scheme still wait for the training data. The trainer then calls `feature_observe` and `feature_fit`.
 
 What belongs to one kind stays on its class. `LearnedEquilibrium` has the method and
-renormalization. `LearnedEntropicBGK` and `LearnedKBC` have `front_end`, `chart`, `observe` and `fit` from their shared base `LearnedScale`; the feature build is on `BaseCollision`.
+renormalization. Every learned collision extends `LearnedCollision`, which holds the constructor: the checkpoints, the precision and the
+feature normalization. `LearnedEntropicBGK` and `LearnedKBC` add `output_target`, the recorded quantity that the output of their network
+stands for. The feature build is on `BaseCollision`.
 Both take their input from an `InputSpec` (a numeric model has one
 too, to name the dists it reads).
 

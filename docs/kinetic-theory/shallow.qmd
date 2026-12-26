@@ -468,7 +468,7 @@ Current support is intentionally limited to:
 - A flat bottom (the forcing path was validated on one, and the model itself has a bed, above).
 - A zero-shift lattice.
 - `units: lattice`.
-- `units: lattice` and `normalization: none`.
+- `data_normalization: {type: none}`.
 - A fully periodic obstacle-free domain.
 
 Positivity clipping must be disabled. This forcing path does not validate wet/dry fronts,

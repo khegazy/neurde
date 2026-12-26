@@ -405,28 +405,16 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
@@ -443,6 +431,11 @@
     "alpha_min": {
      "default": 1.0,
      "type": "number"
+    },
+    "cells_per_batch": {
+     "default": 65536,
+     "minimum": 1,
+     "type": "integer"
     },
     "conv_activation": {
      "default": "relu",
@@ -467,6 +460,13 @@
       }
      ]
     },
+    "denormalize_output": {
+     "default": true,
+     "type": "boolean"
+    },
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
+    },
     "filter": {
      "anyOf": [
       {
@@ -478,8 +478,10 @@
      ],
      "default": null
     },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
+    "fit_batches": {
+     "default": 16,
+     "minimum": 1,
+     "type": "integer"
     },
     "input_dists": {
      "anyOf": [
@@ -590,28 +592,16 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
@@ -650,6 +640,16 @@
      ],
      "default": null
     },
+    "cells_per_batch": {
+     "default": 65536,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "denormalize_output": {
+     "const": false,
+     "default": false,
+     "type": "boolean"
+    },
     "deq_max_iterations": {
      "anyOf": [
       {
@@ -683,6 +683,9 @@
      ],
      "default": null
     },
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
+    },
     "filter": {
      "anyOf": [
       {
@@ -694,8 +697,10 @@
      ],
      "default": null
     },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
+    "fit_batches": {
+     "default": 16,
+     "minimum": 1,
+     "type": "integer"
     },
     "input_dists": {
      "anyOf": [
@@ -871,28 +876,16 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
@@ -930,6 +923,15 @@
       }
      ],
      "default": null
+    },
+    "cells_per_batch": {
+     "default": 65536,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "denormalize_output": {
+     "default": true,
+     "type": "boolean"
     },
     "deq_damping": {
      "anyOf": [
@@ -997,6 +999,9 @@
      ],
      "default": null
     },
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
+    },
     "filter": {
      "anyOf": [
       {
@@ -1008,8 +1013,10 @@
      ],
      "default": null
     },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
+    "fit_batches": {
+     "default": 16,
+     "minimum": 1,
+     "type": "integer"
     },
     "hidden_dim": {
      "anyOf": [
@@ -1186,28 +1193,16 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
@@ -1229,6 +1224,18 @@
      "default": 1.0,
      "type": "number"
     },
+    "cells_per_batch": {
+     "default": 65536,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "denormalize_output": {
+     "default": true,
+     "type": "boolean"
+    },
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
+    },
     "filter": {
      "anyOf": [
       {
@@ -1240,8 +1247,10 @@
      ],
      "default": null
     },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
+    "fit_batches": {
+     "default": 16,
+     "minimum": 1,
+     "type": "integer"
     },
     "input_dists": {
      "anyOf": [
@@ -1397,28 +1406,16 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
@@ -1446,6 +1443,15 @@
      "default": 1.0,
      "type": "number"
     },
+    "cells_per_batch": {
+     "default": 65536,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "denormalize_output": {
+     "default": true,
+     "type": "boolean"
+    },
     "derivative_hint_gain": {
      "default": 100000.0,
      "type": "number"
@@ -1453,6 +1459,9 @@
     "encoder_kernel": {
      "default": 3,
      "type": "integer"
+    },
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
     },
     "filter": {
      "anyOf": [
@@ -1465,8 +1474,10 @@
      ],
      "default": null
     },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
+    "fit_batches": {
+     "default": 16,
+     "minimum": 1,
+     "type": "integer"
     },
     "hidden_dim": {
      "default": 64,
@@ -1650,28 +1661,16 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
@@ -1703,6 +1702,16 @@
      "default": "broyden",
      "type": "string"
     },
+    "cells_per_batch": {
+     "default": 65536,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "denormalize_output": {
+     "const": false,
+     "default": false,
+     "type": "boolean"
+    },
     "deq_max_iterations": {
      "default": 18,
      "minimum": 1,
@@ -1717,6 +1726,9 @@
      "default": "broyden",
      "type": "string"
     },
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
+    },
     "filter": {
      "anyOf": [
       {
@@ -1728,8 +1740,10 @@
      ],
      "default": null
     },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
+    "fit_batches": {
+     "default": 16,
+     "minimum": 1,
+     "type": "integer"
     },
     "hidden_dim": {
      "default": 64,
@@ -1906,28 +1920,16 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
@@ -1945,6 +1947,15 @@
      "default": 1.0,
      "type": "number"
     },
+    "cells_per_batch": {
+     "default": 65536,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "denormalize_output": {
+     "default": true,
+     "type": "boolean"
+    },
     "depth": {
      "type": "integer"
     },
@@ -1953,6 +1964,9 @@
     },
     "embed_dim": {
      "type": "integer"
+    },
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
     },
     "filter": {
      "anyOf": [
@@ -1965,8 +1979,10 @@
      ],
      "default": null
     },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
+    "fit_batches": {
+     "default": 16,
+     "minimum": 1,
+     "type": "integer"
     },
     "in_channels": {
      "anyOf": [
@@ -2079,28 +2095,16 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
@@ -2117,6 +2121,18 @@
     "alpha_min": {
      "default": 1.0,
      "type": "number"
+    },
+    "cells_per_batch": {
+     "default": 65536,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "denormalize_output": {
+     "default": true,
+     "type": "boolean"
+    },
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
     },
     "features": {
      "items": {
@@ -2135,8 +2151,10 @@
      ],
      "default": null
     },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
+    "fit_batches": {
+     "default": 16,
+     "minimum": 1,
+     "type": "integer"
     },
     "in_channels": {
      "anyOf": [
@@ -2246,28 +2264,16 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
@@ -2285,6 +2291,15 @@
      "default": 1.0,
      "type": "number"
     },
+    "cells_per_batch": {
+     "default": 65536,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "denormalize_output": {
+     "default": true,
+     "type": "boolean"
+    },
     "depth": {
      "type": "integer"
     },
@@ -2294,6 +2309,9 @@
     },
     "embed_dim": {
      "type": "integer"
+    },
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
     },
     "filter": {
      "anyOf": [
@@ -2306,8 +2324,10 @@
      ],
      "default": null
     },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
+    "fit_batches": {
+     "default": 16,
+     "minimum": 1,
+     "type": "integer"
     },
     "in_channels": {
      "default": -1,
@@ -2396,6 +2416,12 @@
    ],
    "type": "object"
   }
+ },
+ "FullyLearned": {
+  "abstract": [],
+  "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
+  "kind": "class",
+  "methods": {}
  },
  "FullyLearnedCollision": {
   "kind": "model",
@@ -2642,28 +2668,16 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
@@ -2680,6 +2694,18 @@
      ],
      "type": "string"
     },
+    "cells_per_batch": {
+     "default": 65536,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "denormalize_output": {
+     "default": true,
+     "type": "boolean"
+    },
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
+    },
     "filter": {
      "anyOf": [
       {
@@ -2691,8 +2717,10 @@
      ],
      "default": null
     },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
+    "fit_batches": {
+     "default": 16,
+     "minimum": 1,
+     "type": "integer"
     },
     "gamma_init": {
      "default": 2.0,
@@ -2772,17 +2800,23 @@
    "type": "object"
   }
  },
- "LearnedCollisionBase": {
+ "LearnedCollision": {
   "abstract": [],
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
-  "methods": {}
+  "methods": {
+   "arm_network": "(self, policy: PrecisionPolicy) -> None",
+   "check_filter": "classmethod(cls, config: CollisionConfigBase) -> None",
+   "denormalized_channels": "classmethod(cls, config: CollisionConfigBase) -> int | None"
+  }
  },
  "LearnedEntropicBGK": {
   "abstract": [],
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
-  "methods": {}
+  "methods": {
+   "output_target": "(self, target: PhysicsBuckets) -> Tensor | None"
+  }
  },
  "LearnedEntropicBGKCollision": {
   "kind": "model",
@@ -2822,28 +2856,16 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
@@ -2861,6 +2883,18 @@
      "default": 1.0,
      "type": "number"
     },
+    "cells_per_batch": {
+     "default": 65536,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "denormalize_output": {
+     "default": true,
+     "type": "boolean"
+    },
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
+    },
     "filter": {
      "anyOf": [
       {
@@ -2872,8 +2906,10 @@
      ],
      "default": null
     },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
+    "fit_batches": {
+     "default": 16,
+     "minimum": 1,
+     "type": "integer"
     },
     "input_dists": {
      "anyOf": [
@@ -2930,7 +2966,9 @@
   "abstract": [],
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
-  "methods": {}
+  "methods": {
+   "output_target": "(self, target: PhysicsBuckets) -> Tensor | None"
+  }
  },
  "LearnedKBCCollision": {
   "kind": "model",
@@ -2970,28 +3008,16 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
@@ -3004,6 +3030,18 @@
      ],
      "type": "string"
     },
+    "cells_per_batch": {
+     "default": 65536,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "denormalize_output": {
+     "default": true,
+     "type": "boolean"
+    },
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
+    },
     "filter": {
      "anyOf": [
       {
@@ -3015,8 +3053,10 @@
      ],
      "default": null
     },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
+    "fit_batches": {
+     "default": 16,
+     "minimum": 1,
+     "type": "integer"
     },
     "gamma_init": {
      "default": 2.0,
@@ -3089,7 +3129,6 @@
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
   "methods": {
-   "arm_network": "(self, policy: PrecisionPolicy) -> None",
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
    "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
    "predict_rate": "(self, fields: Fields, *, features: Tensor) -> None",
@@ -3134,33 +3173,24 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
    "additionalProperties": false,
    "properties": {
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
+    },
     "filter": {
      "anyOf": [
       {
@@ -3171,9 +3201,6 @@
       }
      ],
      "default": null
-    },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
     },
     "input_dists": {
      "anyOf": [
@@ -3396,28 +3423,16 @@
      ],
      "type": "object"
     },
-    "FrontEndConfig": {
+    "NormalizationConfigBase": {
      "additionalProperties": false,
      "properties": {
-      "cells_per_batch": {
-       "default": 65536,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "fit_batches": {
-       "default": 16,
-       "minimum": 1,
-       "type": "integer"
-      },
-      "transform": {
-       "default": "asinh",
-       "enum": [
-        "asinh",
-        "none"
-       ],
+      "type": {
        "type": "string"
       }
      },
+     "required": [
+      "type"
+     ],
      "type": "object"
     }
    },
@@ -3426,6 +3441,9 @@
     "activation": {
      "default": "gelu",
      "type": "string"
+    },
+    "feature_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
     },
     "filter": {
      "anyOf": [
@@ -3437,9 +3455,6 @@
       }
      ],
      "default": null
-    },
-    "front_end": {
-     "$ref": "#/$defs/FrontEndConfig"
     },
     "input_dists": {
      "anyOf": [
@@ -3560,6 +3575,10 @@
    "type": "object"
   }
  },
+ "bound_to_interval": {
+  "kind": "function",
+  "signature": "(delta: Tensor, lower: float, init: float, upper: float) -> Tensor"
+ },
  "list_collision_types": {
   "kind": "function",
   "signature": "() -> list[tuple[str, str | None]]"
@@ -3575,5 +3594,9 @@
  "register_filter": {
   "kind": "function",
   "signature": "(name: str) -> Callable[[TFilter], TFilter]"
+ },
+ "run_per_cell": {
+  "kind": "function",
+  "signature": "(collision: LearnedCollision[Any], network: Module, features: Tensor, *, flops: str) -> Tensor"
  }
 }

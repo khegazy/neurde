@@ -15,7 +15,7 @@ numeric realizations live in ``numeric/`` and the learned ones, which subclass
 from __future__ import annotations
 
 from math import prod
-from typing import ClassVar, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 import torch
 
@@ -28,7 +28,12 @@ from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.simulation.flop_formulas import bgk_collision_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.solver.lbm.collisions.common.learned_scale import LearnedScale
+from neurde.solver.lbm.collisions.common.learned_collision import (
+    LearnedCollision,
+)
+
+if TYPE_CHECKING:
+    from neurde.data.sample import PhysicsBuckets
 
 
 class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
@@ -122,7 +127,7 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
 
         The method runs inside :meth:`measuring`. It may read the leaves of the last step
         as its warm start. Every realization, numeric or learned, overrides it: a learned
-        one runs its front end and network here. A realization that accepts a filter
+        one normalizes its features and runs its network here. A realization that accepts a filter
         computes the acting cells only (:meth:`acting_cells`, :meth:`gather_acting`) and
         gives the others ``alpha = 2`` (:meth:`scatter_acting`).
 
@@ -217,15 +222,15 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
 
 
 class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
-    LearnedScale[ConfigT], EntropicBGK[ConfigT]
+    LearnedCollision[ConfigT], EntropicBGK[ConfigT]
 ):
     """
     The entropic collision whose scale a network predicts from the learned features.
 
-    The front end, the chart and their fit are those of every learned scale
-    (:class:`~neurde.solver.lbm.collisions.common.learned_scale.LearnedScale`). The
-    network belongs to the realization, which runs it in :meth:`entropic_scale`, on the
-    acting cells when it accepts a filter (:meth:`acting_cells`).
+    The network belongs to the realization, which runs it in :meth:`entropic_scale`, on
+    the acting cells when it accepts a filter (:meth:`acting_cells`). It writes the
+    departure of ``alpha`` from ``alpha_init``, normalized
+    (:meth:`~neurde.normalization.normalize.Normalize.feature_denormalize`).
 
     Args:
         config: The configuration of the learned collision.
@@ -235,3 +240,21 @@ class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
         lattice_config: The configuration of the lattice, which the checkpoints record.
         site: Where the collision keeps its checkpoints. The default keeps none.
     """
+
+    output_channels: ClassVar[int | None] = 1
+
+    def output_target(self, target: PhysicsBuckets) -> torch.Tensor | None:
+        """
+        Return the recorded quantity that the output of the network stands for.
+
+        Args:
+            target: The target of a train batch.
+
+        Returns:
+            The departure of the teacher's ``entropic_scale`` from its initial value, or
+            ``None`` when the batch holds no scale.
+        """
+        teacher = target.mesoscopic.get("entropic_scale")
+        if teacher is None:
+            return None
+        return teacher.to(dtype=self.numeric.dtype) - self.config.scale_bounds[1]

@@ -615,7 +615,7 @@ def test_levermore_reads_the_lattice_frame_cv() -> None:
                 mesoscopic={},
                 observables=observables,
                 units="lattice",
-                normalization_type="none",
+                data_normalization="none",
             )
             levermore(fields)
         return fields.dists["Geq"]

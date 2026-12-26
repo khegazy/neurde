@@ -723,11 +723,11 @@ class BaseEquilibrium[ConfigT: ClosureConfig](ReadsVariables, Normalize):
             warm_start: Where a solved equilibrium starts from, as
                 :meth:`resolve_warm_start` reads it.
         """
-        applied = self.normalize(fields)
+        applied = self.normalize_units_data(fields)
         try:
             self._equilibrium_step(fields, warm_start=warm_start)
         finally:
-            self.denormalize(fields, applied)
+            self.denormalize_units_data(fields, applied)
 
     def _equilibrium_step(
         self, fields: Fields, *, warm_start: str | LambdaWarmStart | None

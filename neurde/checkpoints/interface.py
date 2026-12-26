@@ -5,7 +5,7 @@ What the weights of a learned component need of the run that loads them.
 
 A checkpoint holds parameters and buffers. Their shapes say the widths and the lattice.
 They do not say the choices that leave no parameter behind. Those are an activation, a
-renormalization, the transform of the front end and which features are read in which
+renormalization, the feature normalization and which features are read in which
 order. A load under another choice runs and computes a different function. So each
 checkpoint carries the *interface* of the component that wrote it. The interface is the
 resolved config of the component and its lattice. It leaves out the settings that do not

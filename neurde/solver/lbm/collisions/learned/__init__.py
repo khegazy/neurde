@@ -3,6 +3,6 @@
 """
 The collisions that a network computes whole, ``type: learned``.
 
-``learned_collisions.py`` holds their base, LearnedCollisionBase, and each other module
+``learned_collisions.py`` holds their base, FullyLearned, and each other module
 holds one realization with its network.
 """

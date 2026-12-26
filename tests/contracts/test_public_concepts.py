@@ -262,6 +262,22 @@ CONCEPTS = (
         ),
     ),
     Concept(
+        "normalization",
+        registries=(
+            "neurde.normalization.scheme:NORMALIZATION_REGISTRY",
+            "neurde.config.common.normalization:NORMALIZATION_CONFIGS",
+        ),
+        decorators=("neurde.normalization.scheme:register_normalization",),
+        bases=(
+            "neurde.normalization.scheme:Normalization",
+            "neurde.normalization.scheme:InvertibleNormalization",
+        ),
+        configs=(
+            "neurde.config.common.normalization:NormalizationConfigBase",
+            "neurde.config.common.normalization:NORMALIZATION_CONFIGS",
+        ),
+    ),
+    Concept(
         "forcing law",
         registries=(
             "neurde.forcing.registry:FORCING_REGISTRY",

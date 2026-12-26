@@ -23,6 +23,7 @@ from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.utils.ml.layers import bound_to_interval
 from neurde.utils.ml.vit import PatchEmbed
 
 if TYPE_CHECKING:
@@ -35,9 +36,9 @@ if TYPE_CHECKING:
 
 class ScalePredictionHead(nn.Module):
     """
-    The head that predicts a chart coordinate for each cell of each patch.
+    The head that predicts one number for each cell of each patch.
 
-    The chart of the model maps the coordinate onto the scale. The head outputs zero at
+    The model maps the number onto the scale. The head outputs zero at
     initialization, so every cell starts as BGK.
 
     Args:
@@ -81,13 +82,13 @@ class ScalePredictionHead(nn.Module):
 
     def forward(self, x: Tensor) -> Tensor:
         """
-        Map the patch embeddings to chart coordinates.
+        Map the patch embeddings to the normalized departures of the scale.
 
         Args:
             x: The embeddings, shape ``(B, N_patches, embed_dim)``.
 
         Returns:
-            The chart coordinates, shape ``(B, N_patches, patch_size * patch_size)``.
+            The normalized departures of the scale, shape ``(B, N_patches, patch_size * patch_size)``.
         """
         return self.head(x)
 
@@ -98,8 +99,8 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
     The learned entropic collision that predicts ``alpha`` with a vision transformer.
 
     A strided convolution embeds each patch of the grid. A transformer encoder attends
-    over the patches, and a head predicts a chart coordinate for each cell. The chart of
-    the model maps the coordinate onto ``alpha``. The model takes a two-dimensional grid.
+    over the patches, and a head predicts one number for each cell. The normalization of
+    the model maps that number onto ``alpha``. The model takes a two-dimensional grid.
     It creates a learned positional embedding on the first call, from the shape of the
     grid. The patch size must divide the grid.
 
@@ -243,7 +244,9 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
         Args:
             fields: The run's fields.
         """
-        features = self.front_end(self.build_features(fields))
+        features = self.feature_normalize(
+            self.build_features(fields), cells=self.acting_cells(fields)
+        )
         if self.nx is None or self.ny is None:
             self.nx = features.shape[-2]
             self.ny = features.shape[-1]
@@ -276,4 +279,7 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
         scale_patches = scale_patches.permute(0, 1, 3, 2, 4).contiguous()
         scale_input = scale_patches.view(B, 1, self.nx, self.ny)
 
-        fields.mesoscopic["entropic_scale"] = self.chart(scale_input)
+        delta = self.feature_denormalize(scale_input)
+        fields.mesoscopic["entropic_scale"] = bound_to_interval(
+            delta, *self.config.scale_bounds
+        )
