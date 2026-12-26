@@ -43,7 +43,7 @@ a plugin realization. The theory is in the pages of [See also](#see-also).
 
 ## What the module holds
 
-The module holds 41 names. The pair `(type, method)` names every config model, and the pair selects one model among the
+The module holds 51 names. The pair `(type, method)` names every config model, and the pair selects one model among the
 registered ones. So `{type: MRT, basis: central_hermite}` is an `MRTCollision`, and
 `{type: entropic, method: newton, input_dists: [F, Feq]}` is an `EntropicNewtonCollision`.
 
@@ -67,7 +67,9 @@ takes the models that extend `NumericCollision`, which have no learned parameter
 ### The collisions of a model
 
 A learned realization predicts with a trained network. It is the `collision` of a task's model, and a case refuses it.
-Two fields name the inputs, `input_dists` and `input_observables`, and the field `front_end` transforms them. A learned
+Two fields name the inputs, `input_dists` and `input_observables`. The field `feature_normalization` names the
+[normalization scheme](../utils/normalization.qmd#the-schemes) of what the network reads. On a learned entropic or KBC
+realization the same scheme also maps back what the network writes, unless `denormalize_output` is false. A learned
 entropic realization predicts `alpha` in the interval `alpha_min` (1), `alpha_init` (2) and `alpha_max` (3), and a learned
 KBC realization predicts `gamma` in `gamma_min` (1), `gamma_init` (2) and `gamma_max` (3). The config refuses an initial
 value outside its interval. The learned entropic and KBC realizations train alone (`train_component task.target=collision`);
@@ -75,7 +77,7 @@ the learned relaxation rate and the fully learned collision train only inside th
 
 | Name                                   | `(type, method)`                    | What it is for                                                                                                     |
 | -------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `LearnedEntropicBGKCollision`          | none                                | The base of the learned entropic models, with the inputs, the front end and the interval of `alpha`.               |
+| `LearnedEntropicBGKCollision`          | none                                | The base of the learned entropic models, with the inputs, the feature normalization and the interval of `alpha`.             |
 | `EntropicMLPCollision`                 | `(entropic, mlp)`                   | A dense network. It needs `layer_widths`. It accepts a `filter`, outside which a cell takes `alpha = 2`.            |
 | `EntropicCNNCollision`                 | `(entropic, cnn)`                   | A convolution stack with a dense head: `conv_filters`, `conv_kernels` and `mlp_widths`.                            |
 | `EntropicUNetCollision`                | `(entropic, unet)`                  | A U-Net. It needs `features`, the channels of each encoder level.                                                  |
@@ -86,7 +88,7 @@ the learned relaxation rate and the fully learned collision train only inside th
 | `EntropicPaperEntropyRootDEQCollision` | `(entropic, paper_entropy_root_deq)` | The entropy-root DEQ as the entropic learned closure paper describes it. Its defaults are the paper's.            |
 | `EntropicNativeDEQCollision`           | `(entropic, native_deq)`            | The entropy-root DEQ on the native fixed-point solver, which its field `solver` configures.                        |
 | `DEQSolverConfig`                      | none                                | The fixed-point solve of a native DEQ model: `max_iterations` (18), `tol`, `damping` and the `adjoint` method.     |
-| `LearnedKBCCollision`                  | none                                | The base of the learned KBC models, with the inputs, the front end and the interval of `gamma`.                    |
+| `LearnedKBCCollision`                  | none                                | The base of the learned KBC models, with the inputs, the feature normalization and the interval of `gamma`.                  |
 | `KBCMLPCollision`                      | `(KBC, mlp)`                        | A dense network that predicts `gamma`, as `models/kbc_mlp.yaml` states it. It needs `layer_widths`.                |
 | `LearnedRelaxationRateCollision`       | none                                | The base of a collision that relaxes as BGK does at a learned rate, `type: learned_relaxation_rate`.               |
 | `TauNetCollision`                      | `(learned_relaxation_rate, tau_net)` | A convolution stack that predicts the log of the viscosity ratio, as `models/tau_net.yaml` states it. The rate is `1 / tau`. |
@@ -156,11 +158,14 @@ collision or the collide step writes, such as `entropic_scale` (`BaseFilter.refu
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BaseCollision`      | The class that every collision implements, `BaseCollision[Config]`. A subclass writes `forward`, which collides one population. `time_scale` returns the scale that it applied. |
 | `EntropicBGK`        | The entropic collision, `EntropicBGK[Config]`. A realization extends it and writes `entropic_scale`, which sets the field `entropic_scale` in place.                           |
-| `LearnedEntropicBGK` | The base of a learned entropic realization with trained weights. It fits a front end and an output chart, and a subclass writes `entropic_scale`.                              |
+| `LearnedCollision`   | The base of every collision with trained weights. It holds the checkpoints, the precision and the feature normalization `feature_norm`. `output_channels` is the number of channels that the network writes for `feature_denormalize`, or `None`. |
+| `LearnedEntropicBGK` | The base of a learned entropic realization, a `LearnedCollision` and an `EntropicBGK`. A subclass writes `entropic_scale`. Its `output_target` gives the recorded departure of `alpha` that the output is fitted to. |
 | `KBC`                | The KBC collision, `KBC[Config]`. A realization extends it and writes `entropic_scale`, which sets `gamma`.                                                                      |
-| `LearnedKBC`         | The base of a learned KBC realization, with its front end and its chart of `gamma`. A subclass writes `entropic_scale`.                                                          |
+| `LearnedKBC`         | The base of a learned KBC realization, a `LearnedCollision` and a `KBC`. A subclass writes `entropic_scale`. Its `output_target` gives the recorded departure of `gamma`. |
 | `LearnedRelaxationRate` | The BGK collision at a learned rate. A subclass writes `predict_rate`, which sets the field `learned_rate`.                                                                   |
-| `LearnedCollisionBase` | The base of a collision that a network computes whole, `type: learned`, with its checkpoints. A subclass writes `forward` for the populations that its config's `populations` name; the case's collision relaxes the others. `Corbetta` is the one realization. |
+| `FullyLearned`       | The base of a collision that a network computes whole, `type: learned`, with its checkpoints. A subclass writes `forward` for the populations that its config's `populations` name. The case's collision relaxes the others. `Corbetta` is the one realization. |
+| `run_per_cell`       | The function that runs a network on the features of one cell at a time. It takes features of shape `(B, C, *cells)`, returns the first output of each cell, `(B, 1, *cells)`, and counts the operations. |
+| `bound_to_interval`  | The function that returns `init + w tanh(delta / w)`, with `w` the distance from `init` to the end of the interval that `delta` points to. The result stays inside the interval. |
 | `register_collision` | The decorator that registers a class under `(type, method)`: `register_collision(type, method=...)`. A class of the wrong kind raises `TypeError`, and a second class under the pair raises `ValueError`. |
 | `CollideStep`        | What a physics calls from `collide`. `relax(label, viscous_time, ...)` collides one population, `deliver_sources()` adds the sources, and `require_complete()` checks both happened.               |
 
@@ -471,8 +476,15 @@ class FixedScale(EntropicBGK[EntropicFixedScaleCollision]):
 ```
 
 The scale has shape `(batch, 1, *grid)`, one value for each cell. A learned realization extends `LearnedEntropicBGK`
-instead and writes the same `entropic_scale`. In it, the realization runs its front end,
-`self.front_end(self.build_features(fields))`, and its network on the features. A realization that acts cell by cell
+instead and writes the same `entropic_scale`. In it, the realization takes four steps:
+
+1. It normalizes its features, `features = self.feature_normalize(self.build_features(fields))`.
+2. It runs its network on them. A network that maps the features of one cell at a time runs with
+   `y = run_per_cell(self, network, features, flops="collision/my_network")`, where `flops` is the name that its floating-point operations are counted under.
+3. It maps the output to the departure of the scale from its initial value, `delta = self.feature_denormalize(y)`.
+4. It keeps the scale inside the interval of the config, `scale = bound_to_interval(delta, *self.config.scale_bounds)`.
+
+A realization that acts cell by cell
 accepts a filter: it takes `cells = self.acting_cells(fields)`, runs on `self.gather_acting(features, cells)`, and
 writes `self.scatter_acting(scale, cells, 2.0)`, so the cells outside the filter take the BGK scale. It also writes `network_flops(n_cells)`, the FLOPs of its network on that many cells, which the training
 FLOP estimate reports under `collision/<type>_<method>`. The default of `BaseCollision` counts none.
@@ -495,7 +507,7 @@ imports it is in [Extending Neurde with plugins](../tutorials/plugins.qmd).
 - [Collisions](../lattice-boltzmann/collisions.qmd): the collisions, the methods each one takes, and what one relaxation applies in order.
 - [Realizations](../learned-closures/collision.qmd): the realizations that set the scale and the choice of a numeric or a learned one.
 - [Numeric realizations](../learned-closures/collision-numeric.qmd): the entropic `alpha`, the KBC `gamma` and the limiters.
-- [Learned realizations](../learned-closures/collision-learned.qmd): training a learned collision, its front end and chart, and the entropy-root DEQ.
+- [Learned realizations](../learned-closures/collision-learned.qmd): training a learned collision, its feature normalization and its bounded output, and the entropy-root DEQ.
 - [Case blocks](../config/case-blocks.qmd): the other blocks of a case, such as boundary conditions and initial conditions.
 - [Extending Neurde with plugins](../tutorials/plugins.qmd) and [the public API](index.qmd).
 - [Using Neurde from Python](../tutorials/library.qmd): the build of a run that this page copies.

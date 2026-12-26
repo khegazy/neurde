@@ -1,14 +1,13 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-`neurde/normalization/feature.py`: the machine-learning normalization a model applies to
-its own inputs, and `neurde/solver/base/input_spec.py`: a clock is never a learned
+`neurde/normalization/batch.py`: the `batch` data normalization that a model applies to
+the variables it reads, and `neurde/solver/base/input_spec.py`: a clock is never a learned
 feature.
 
-Feature normalization is per-variable statistics, running statistics kept as module
-buffers so they survive a checkpoint, and an eval-mode model using what it learned
-rather than what this batch happens to hold: `Normalize.feature_transform` over
-`neurde.normalization.feature`. The unit half lives elsewhere: the label and factor tables
+The scheme keeps statistics per variable, running statistics as module buffers so they
+survive a checkpoint, and an eval-mode model uses what it learned rather than what this
+batch happens to hold: `Normalize.data_normalize` over one scheme for each variable. The unit half lives elsewhere: the label and factor tables
 in `tests/units/`, the conversion itself in `tests/normalization/test_units_norm.py`.
 
 ``input_observables: all`` featurizes every observable, and the clock channels
@@ -22,12 +21,15 @@ from __future__ import annotations
 import pytest
 import torch
 from hypothesis import given
-from neurde.config.common.normalization import NormalizationType
+from neurde.config.common.normalization import (
+    BatchNormalizationConfig,
+    NoNormalizationConfig,
+)
 from neurde.fields import Fields
 from neurde.fields.constants import TIME_KEYS
 from neurde.logging import NeurdeProcessLog
-from neurde.normalization import FeaturePolicyMismatchError, Normalize
-from neurde.normalization.feature import RUNNING_MOMENTUM, scale
+from neurde.normalization import AppliedNorms, DataNormalizationMismatchError, Normalize
+from neurde.normalization.batch import RUNNING_MOMENTUM, divisor
 from neurde.simulation.access import kinetic_solver_of
 from neurde.solver.base.input_spec import InputSpec
 from tests.support import strategies as st_k
@@ -73,14 +75,15 @@ def test_time_channels_are_excluded_from_learned_features() -> None:
     assert features.shape[1] == Q + 1 + 2
 
 
-def model(
-    *, channel_dependent: bool = False, normalization_type: NormalizationType = "batch"
-) -> Normalize:
+def model(*, per_channel: bool = False, normalizes: bool = True) -> Normalize:
     """A bare model with one consumed partition, so the subject is the transform."""
     out = Normalize(
         context=grid_context((4, 4)),
-        normalization_type=normalization_type,
-        channel_dependent=channel_dependent,
+        data_normalization=(
+            BatchNormalizationConfig(per_channel=per_channel)
+            if normalizes
+            else NoNormalizationConfig()
+        ),
         logger=NeurdeProcessLog.null("neurde.tests"),
     )
     out.consumes = ("observables",)
@@ -89,8 +92,22 @@ def model(
 
 def fields(**observables: torch.Tensor) -> Fields:
     return Fields.ephemeral(
-        observables=observables, units="lattice", normalization_type="none"
+        observables=observables, units="lattice", data_normalization="none"
     )
+
+
+def normalize(net: Normalize, carrier: Fields) -> AppliedNorms:
+    """Apply the data normalization alone, and return its record."""
+    applied = AppliedNorms(source=net.context, source_units="lattice")
+    net.data_normalize(carrier, applied)
+    return applied
+
+
+def statistic(net: Normalize, variable: str, which: str = "mean") -> torch.Tensor:
+    """The running statistic that *net* holds of an observable."""
+    return dict(net.named_buffers())[
+        f"data_normalizations.observables_{variable}.data_running_{which}"
+    ]
 
 
 def rand(*shape: int, seed: int = 0) -> torch.Tensor:
@@ -110,21 +127,21 @@ def test_global_statistics_reduce_every_axis(shape: tuple[int, ...]) -> None:
     """One mean and one deviation for the whole variable, whatever its shape."""
     value = rand(*shape)
     carrier = fields(density=value.clone())
-    net = model(channel_dependent=False)
+    net = model(per_channel=False)
 
-    net.feature_transform(carrier, "observables")
+    normalize(net, carrier)
 
     expected = (value - value.mean()) / value.std()
     assert torch.allclose(carrier.observables["density"], expected)
 
 
-def test_channel_dependent_statistics_keep_the_channel_axis() -> None:
+def test_per_channel_statistics_keep_the_channel_axis() -> None:
     """A vector field gets one statistic per component."""
     value = rand(2, 3, 4, 4)
     carrier = fields(velocity=value.clone())
-    net = model(channel_dependent=True)
+    net = model(per_channel=True)
 
-    net.feature_transform(carrier, "observables")
+    normalize(net, carrier)
 
     dims = [0, 2, 3]
     mean = value.mean(dim=dims, keepdim=True)
@@ -133,16 +150,13 @@ def test_channel_dependent_statistics_keep_the_channel_axis() -> None:
 
 
 @pytest.mark.property
-@pytest.mark.parametrize("channel_dependent", [False, True])
+@pytest.mark.parametrize("per_channel", [False, True])
 @given(value=st_k.signed_tensor((2, 3, 5, 5), bound=100.0))
-def test_the_transform_round_trips(
-    channel_dependent: bool, value: torch.Tensor
-) -> None:
+def test_the_transform_round_trips(per_channel: bool, value: torch.Tensor) -> None:
     carrier = fields(density=value.clone())
-    net = model(channel_dependent=channel_dependent)
+    net = model(per_channel=per_channel)
 
-    net.feature_transform(carrier, "observables")
-    net.feature_inverse(carrier, "observables")
+    net.data_denormalize(carrier, normalize(net, carrier))
 
     torch.testing.assert_close(
         carrier.observables["density"], value, rtol=RTOL, atol=1e-10
@@ -156,7 +170,7 @@ def test_each_variable_gets_its_own_statistics() -> None:
     carrier = fields(density=small.clone(), pressure=large.clone())
     net = model()
 
-    net.feature_transform(carrier, "observables")
+    normalize(net, carrier)
 
     for name in ("density", "pressure"):
         assert float(carrier.observables[name].mean()) == pytest.approx(0.0, abs=1e-9)
@@ -168,7 +182,7 @@ def test_a_scalar_is_left_alone() -> None:
     carrier = fields(density=rand(2, 1, 4, 4), gamma=torch.tensor(1.4))
     net = model()
 
-    net.feature_transform(carrier, "observables")
+    normalize(net, carrier)
 
     assert carrier.observables["gamma"] == torch.tensor(1.4)
 
@@ -179,7 +193,7 @@ def test_a_time_channel_is_left_alone() -> None:
     carrier = fields(time=clock.clone(), density=rand(1, 1, 2, 4))
     net = model()
 
-    net.feature_transform(carrier, "observables")
+    normalize(net, carrier)
 
     assert torch.equal(carrier.observables["time"], clock)
 
@@ -191,11 +205,10 @@ def test_training_records_running_statistics_as_buffers() -> None:
     """They are buffers so a checkpoint carries them."""
     net = model()
     net.train()
-    net.feature_transform(fields(density=rand(2, 1, 4, 4)), "observables")
+    normalize(net, fields(density=rand(2, 1, 4, 4)))
 
-    names = dict(net.named_buffers())
-    assert "_bn_running_mean_observables_density" in names
-    assert "_bn_running_std_observables_density" in names
+    assert statistic(net, "density").shape == (1, 1, 1, 1)
+    assert statistic(net, "density", "std").shape == (1, 1, 1, 1)
 
 
 def test_running_statistics_follow_an_exponential_moving_average() -> None:
@@ -205,7 +218,7 @@ def test_running_statistics_follow_an_exponential_moving_average() -> None:
 
     mean = None
     for value in batches:
-        net.feature_transform(fields(density=value.clone()), "observables")
+        normalize(net, fields(density=value.clone()))
         batch_mean = value.mean().reshape(1, 1, 1, 1)
         mean = (
             batch_mean
@@ -213,7 +226,7 @@ def test_running_statistics_follow_an_exponential_moving_average() -> None:
             else (1 - RUNNING_MOMENTUM) * mean + RUNNING_MOMENTUM * batch_mean
         )
 
-    stored = dict(net.named_buffers())["_bn_running_mean_observables_density"]
+    stored = statistic(net, "density")
     assert torch.allclose(stored, present(mean), atol=1e-12)
 
 
@@ -221,15 +234,15 @@ def test_eval_uses_the_running_statistics_not_the_batch() -> None:
     """What the model learned, not what this batch happens to hold."""
     net = model()
     net.train()
-    net.feature_transform(fields(density=rand(2, 1, 4, 4, seed=0)), "observables")
-    learned = dict(net.named_buffers())["_bn_running_mean_observables_density"].clone()
+    normalize(net, fields(density=rand(2, 1, 4, 4, seed=0)))
+    learned = statistic(net, "density").clone()
 
     net.eval()
     other = 50.0 + rand(2, 1, 4, 4, seed=9)
     carrier = fields(density=other.clone())
-    net.feature_transform(carrier, "observables")
+    normalize(net, carrier)
 
-    std = dict(net.named_buffers())["_bn_running_std_observables_density"]
+    std = statistic(net, "density", "std")
     assert torch.allclose(carrier.observables["density"], (other - learned) / std)
 
 
@@ -240,24 +253,22 @@ def test_eval_without_running_statistics_falls_back_to_the_batch() -> None:
     value = rand(2, 1, 4, 4)
     carrier = fields(density=value.clone())
 
-    net.feature_transform(carrier, "observables")
+    normalize(net, carrier)
 
     expected = (value - value.mean()) / value.std()
     assert torch.allclose(carrier.observables["density"], expected)
 
 
-@pytest.mark.parametrize("channel_dependent", [False, True])
+@pytest.mark.parametrize("per_channel", [False, True])
 def test_running_statistics_survive_a_state_dict_round_trip(
-    channel_dependent: bool,
+    per_channel: bool,
 ) -> None:
-    trained = model(channel_dependent=channel_dependent)
+    trained = model(per_channel=per_channel)
     trained.train()
     for seed in range(3):
-        trained.feature_transform(
-            fields(velocity=rand(2, 2, 4, 4, seed=seed)), "observables"
-        )
+        normalize(trained, fields(velocity=rand(2, 2, 4, 4, seed=seed)))
 
-    restored = model(channel_dependent=channel_dependent)
+    restored = model(per_channel=per_channel)
     restored.load_state_dict(trained.state_dict())
 
     before = dict(trained.named_buffers())
@@ -271,9 +282,7 @@ def test_a_restored_model_in_eval_reproduces_the_trained_one() -> None:
     trained = model()
     trained.train()
     for seed in range(3):
-        trained.feature_transform(
-            fields(density=rand(2, 1, 4, 4, seed=seed)), "observables"
-        )
+        normalize(trained, fields(density=rand(2, 1, 4, 4, seed=seed)))
 
     restored = model()
     restored.load_state_dict(trained.state_dict())
@@ -283,65 +292,68 @@ def test_a_restored_model_in_eval_reproduces_the_trained_one() -> None:
     for net in (trained, restored):
         net.eval()
         carrier = fields(density=probe.clone())
-        net.feature_transform(carrier, "observables")
+        normalize(net, carrier)
         outputs.append(carrier.observables["density"])
     assert torch.equal(outputs[0], outputs[1])
 
 
-def test_a_model_that_declares_no_feature_norm_changes_nothing() -> None:
+def test_a_model_without_a_data_normalization_changes_nothing() -> None:
     carrier = fields(density=rand(2, 1, 4, 4))
     before = carrier.observables["density"].clone()
-    net = model(normalization_type="none")
+    net = model(normalizes=False)
 
-    assert net.normalization_type == "none"
+    assert not net.has_data_normalization
+    assert not normalize(net, carrier)
     assert torch.equal(carrier.observables["density"], before)
 
 
 # --------------------- adopting another model's statistics ---------------------- #
 
 
-def _trained(*, channel_dependent: bool) -> dict[str, torch.Tensor]:
+def _trained(*, per_channel: bool) -> dict[str, torch.Tensor]:
     """A state dict from a model that learned running statistics."""
-    trained = model(channel_dependent=channel_dependent)
+    trained = model(per_channel=per_channel)
     trained.train()
-    trained.feature_transform(fields(density=rand(2, 3, 4, 4)), "observables")
+    normalize(trained, fields(density=rand(2, 3, 4, 4)))
     return trained.state_dict()
 
 
 def test_a_warm_start_adopts_statistics_for_variables_it_has_not_seen() -> None:
     """The buffers a checkpoint carries are created before the load fills them."""
     fresh = model()
-    fresh.load_state_dict(_trained(channel_dependent=False))
-    assert "_bn_running_mean_observables_density" in dict(fresh.named_buffers())
+    fresh.load_state_dict(_trained(per_channel=False))
+    assert statistic(fresh, "density").shape == (1, 1, 1, 1)
 
 
 def test_a_different_channel_policy_is_refused_rather_than_adopted() -> None:
     """
-    The buffer's shape is the `channel_dependent` choice, so a mismatch is an error.
+    The buffer's shape is the `per_channel` choice, so a mismatch is an error.
 
     Adopting it silently would leave the model running on per-channel statistics while
     it believes it has one scalar, which nothing downstream could detect.
     """
-    fresh = model(channel_dependent=False)
+    fresh = model(per_channel=False)
     fresh.train()
-    fresh.feature_transform(fields(density=rand(2, 3, 4, 4)), "observables")
-    with pytest.raises(FeaturePolicyMismatchError, match="channel_dependent"):
-        fresh.load_state_dict(_trained(channel_dependent=True))
+    normalize(fresh, fields(density=rand(2, 3, 4, 4)))
+    with pytest.raises(DataNormalizationMismatchError, match="per_channel"):
+        fresh.load_state_dict(_trained(per_channel=True))
 
 
-def test_statistics_are_refused_by_a_model_that_normalizes_no_features() -> None:
-    """A `normalization_type="none"` model would keep the buffers and never use them."""
-    fresh = model(normalization_type="none")
-    with pytest.raises(FeaturePolicyMismatchError, match="normalization_type=.none."):
-        fresh.load_state_dict(_trained(channel_dependent=False))
+def test_statistics_are_refused_by_a_model_without_a_data_normalization() -> None:
+    """A model without a data normalization would keep the buffers and never use them."""
+    fresh = model(normalizes=False)
+    with pytest.raises(
+        DataNormalizationMismatchError, match="data_normalization.type=.none."
+    ):
+        fresh.load_state_dict(_trained(per_channel=False))
 
 
 def test_a_constant_field_normalizes_to_zero_not_to_nan() -> None:
     """No spread divides by the roundoff of the dtype, not by 0 (0 / 0 is NaN)."""
     carrier = fields(density=torch.full((2, 1, 4, 4), 3.0))
-    net = model(channel_dependent=False)
+    net = model(per_channel=False)
 
-    net.feature_transform(carrier, "observables")
+    normalize(net, carrier)
 
     assert torch.equal(carrier.observables["density"], torch.zeros(2, 1, 4, 4))
 
@@ -353,6 +365,74 @@ def test_the_divisor_is_the_deviation_unless_it_is_below_roundoff(
     eps = torch.finfo(dtype).eps
     std = torch.tensor([0.0, eps / 2, 2 * eps, 1.0], dtype=dtype)
 
-    divisor = scale({"std": std})
+    floored = divisor(std)
 
-    assert torch.equal(divisor, torch.tensor([eps, eps, 2 * eps, 1.0], dtype=dtype))
+    assert torch.equal(floored, torch.tensor([eps, eps, 2 * eps, 1.0], dtype=dtype))
+
+
+def test_a_first_call_in_eval_mode_records_no_running_statistics() -> None:
+    """The scheme of a variable is made at its first call, in the mode of its model."""
+    net = model()
+    net.eval()
+
+    normalize(net, fields(density=rand(2, 1, 4, 4)))
+
+    assert not list(net.named_buffers())
+    net.train()
+    normalize(net, fields(density=rand(2, 1, 4, 4)))
+    assert statistic(net, "density").shape == (1, 1, 1, 1)
+
+
+def test_an_inner_model_leaves_what_an_outer_one_normalized() -> None:
+    """Two nested brackets normalize once, and the outer one restores the carrier."""
+    value = rand(2, 1, 4, 4)
+    carrier = fields(density=value.clone())
+    outer, inner = model(), model()
+
+    outer_applied = outer.normalize_units_data(carrier)
+    normalized = carrier.observables["density"].clone()
+    inner_applied = inner.normalize_units_data(carrier)
+
+    assert not inner_applied.data
+    assert torch.equal(carrier.observables["density"], normalized)
+    inner.denormalize_units_data(carrier, inner_applied)
+    assert carrier.data_normalization["observables"] == "batch"
+    assert torch.equal(carrier.observables["density"], normalized)
+    outer.denormalize_units_data(carrier, outer_applied)
+    assert carrier.data_normalization["observables"] == "none"
+    torch.testing.assert_close(carrier.observables["density"], value)
+
+
+def test_a_carrier_that_another_scheme_normalized_is_refused() -> None:
+    carrier = Fields.ephemeral(
+        dists={"F": rand(2, 9, 4, 4)},
+        observables={"density": rand(2, 1, 4, 4)},
+        units="lattice",
+        data_normalization="none",
+    )
+    carrier.data_normalization["observables"] = "another"
+    net = model()
+    net.consumes = ("dists", "observables")
+
+    with pytest.raises(ValueError, match="carries the 'another' data normalization"):
+        normalize(net, carrier)
+
+    assert torch.equal(carrier.dists["F"], rand(2, 9, 4, 4))
+    assert carrier.data_normalization["dists"] == "none"
+
+
+def test_the_general_pair_is_the_unit_and_the_data_functions() -> None:
+    """`data=False` converts the units alone."""
+    value = rand(2, 1, 4, 4)
+    whole, by_type, units = (fields(density=value.clone()) for _ in range(3))
+    net = model()
+
+    applied = net.normalize_units_data(whole)
+    by_hand = AppliedNorms(source=net.context, source_units="lattice")
+    net.unit_normalize(by_type, by_hand)
+    net.data_normalize(by_type, by_hand)
+
+    assert torch.equal(whole.observables["density"], by_type.observables["density"])
+    assert applied.data == by_hand.data == {("observables", "density")}
+    assert not net.normalize_units_data(units, data=False).data
+    assert torch.equal(units.observables["density"], value)

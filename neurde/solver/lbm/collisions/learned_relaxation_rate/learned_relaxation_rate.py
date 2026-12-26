@@ -13,45 +13,34 @@ registers under ``("learned_relaxation_rate", <method>)``.
 from __future__ import annotations
 
 from math import prod
-from typing import TYPE_CHECKING, ClassVar, override
+from typing import ClassVar, override
 
 import torch
 
-from neurde.checkpoints.component import ComponentCheckpoints
-from neurde.checkpoints.interface import component_interface
-from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.learned_relaxation_rate.learned_relaxation_rate import (
     LearnedRelaxationRateCollision,
 )
-from neurde.config.common.lattice import LatticeConfig
-from neurde.context.precision import PrecisionPolicy
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.kinetic.populations import Relaxes
-from neurde.normalization.front_end import FeatureFrontEnd
 from neurde.simulation.flop_formulas import bgk_collision_flops
 from neurde.simulation.flops import add_simulation_flops
-from neurde.solver.base.learned import LearnedComponent
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-    from neurde.context.context import NeurdeContext
-    from neurde.lattice import Lattice
-    from neurde.logging import NeurdeProcessLog
+from neurde.solver.lbm.collisions.common.learned_collision import (
+    LearnedCollision,
+)
 
 
 class LearnedRelaxationRate[ConfigT: LearnedRelaxationRateCollision](
-    LearnedComponent, BaseCollision[ConfigT]
+    LearnedCollision[ConfigT], BaseCollision[ConfigT]
 ):
     """
     The BGK collision with a learned rate, ``F + learned_rate (Feq - F)``.
 
-    The features go through a front end and the network of the realization, which
-    writes ``learned_rate``. The collision cannot train alone: a training batch holds no
-    ``time_scale``, which the rate is built from. So it has no fit of its own, and its
-    front end passes the features through until a checkpoint brings a fitted one.
+    The features go through the feature normalization and the network of the realization,
+    which writes ``learned_rate``. The collision cannot train alone: a training batch
+    holds no ``time_scale``, which the rate is built from. So no pre-pass fits its feature
+    normalization, and its config takes a scheme that needs no fit by default.
 
     Args:
         config: The configuration of the collision.
@@ -74,34 +63,6 @@ class LearnedRelaxationRate[ConfigT: LearnedRelaxationRateCollision](
     The type accepts a filter: a cell outside the acting cells would take the physical
     rate ``1 / time_scale``. No realization acts cell by cell yet, so each refuses one.
     """
-    front_end: FeatureFrontEnd
-    """The frozen centre, scale and ``asinh`` of the features."""
-
-    def __init__(
-        self,
-        config: ConfigT,
-        *,
-        context: NeurdeContext,
-        logger: NeurdeProcessLog,
-        lattices: Mapping[str, Lattice] | None = None,
-        lattice_config: LatticeConfig,
-        site: CheckpointSite = NO_CHECKPOINTS,
-    ) -> None:
-        super().__init__(config, context=context, logger=logger, lattices=lattices)
-        self.checkpoints = ComponentCheckpoints(
-            self,
-            site=site,
-            model_config=config,
-            lattice_config=lattice_config,
-            interface=component_interface(
-                config, lattice_config, name="collision", exempt=config.INTERFACE_EXEMPT
-            ),
-        )
-        self.precision = PrecisionPolicy(physics=self.numeric.dtype)
-        self.front_end = FeatureFrontEnd(
-            self.input_feature_channels(), config.front_end, numeric=self.numeric
-        )
-        self.to(self.numeric.device)
 
     @classmethod
     @override
@@ -141,7 +102,7 @@ class LearnedRelaxationRate[ConfigT: LearnedRelaxationRateCollision](
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end.
+            features: The learned input, normalized.
 
         Raises:
             NotImplementedError: Always. A realization overrides the method.
@@ -175,7 +136,8 @@ class LearnedRelaxationRate[ConfigT: LearnedRelaxationRateCollision](
         with self.normalized(fields, is_normalized=is_normalized):
             with self.measuring(fields):
                 self.predict_rate(
-                    fields, features=self.front_end(self.build_features(fields))
+                    fields,
+                    features=self.feature_normalize(self.build_features(fields)),
                 )
             if dist_label is None:
                 return
@@ -191,13 +153,3 @@ class LearnedRelaxationRate[ConfigT: LearnedRelaxationRateCollision](
                 ),
             )
             fields.dists[f"{dist_label}_collided"] = F
-
-    @override
-    def arm_network(self, policy: PrecisionPolicy) -> None:
-        """
-        Cast the network to the network dtype of the policy.
-
-        The front end stays in the physics dtype.
-        """
-        self.to(dtype=policy.network)
-        self.front_end.to(dtype=policy.physics)

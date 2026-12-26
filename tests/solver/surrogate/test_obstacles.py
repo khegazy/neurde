@@ -122,7 +122,7 @@ def test_a_network_that_reads_no_obstacle_has_no_obstacle_channel() -> None:
 def test_a_network_refuses_a_carrier_that_holds_none_of_the_fields_it_reads() -> None:
     solver = _surrogate(CYLINDER)
     bare = Fields.build(
-        catalog=solver.field_catalog, units=SOLVER_UNITS, normalization_type="none"
+        catalog=solver.field_catalog, units=SOLVER_UNITS, data_normalization="none"
     )
 
     with pytest.raises(ValueError, match="reads the obstacle fields"):

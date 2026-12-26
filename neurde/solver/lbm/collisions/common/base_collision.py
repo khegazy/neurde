@@ -97,6 +97,16 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     it reads the neighbours of a cell, sets it back to ``False`` on its own class. A
     class that covers both cases refuses by config in :meth:`check_filter`.
     """
+    accepts_data_normalization: ClassVar[bool] = False
+    """
+    Whether the bracket of the collision also applies its data normalization.
+
+    ``False`` for every collision that computes physics on the carrier: a mask, a filter,
+    a relaxation or an entropy that is read on normalized values is wrong, and no error
+    says so. A collision that a network computes whole, and that reads nothing else, may
+    set it. It then also adds a ``data_normalization`` to its config, passes it to
+    ``Normalize``, and says how what its network writes is denormalized.
+    """
     gathers_acting: bool = True
     """
     Whether the class computes the acting cells alone, gathered from the grid.
@@ -327,7 +337,9 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         the case, such as a training batch, and nothing in a run. On exit it denormalizes
         them, also when the body raises. Between the two the carrier is in the solver's
         units, whoever called. Every collision type opens it as the first statement of its
-        ``forward``. The ``mesoscopic`` partition is not converted.
+        ``forward``. The ``mesoscopic`` partition is not converted. The bracket applies the
+        data normalization of the collision too, on a class that accepts one
+        (:attr:`accepts_data_normalization`).
 
         Args:
             fields: The carrier.
@@ -340,11 +352,13 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         if is_normalized:
             yield
             return
-        applied = self.normalize(fields)
+        applied = self.normalize_units_data(
+            fields, data=self.accepts_data_normalization
+        )
         try:
             yield
         finally:
-            self.denormalize(fields, applied)
+            self.denormalize_units_data(fields, applied)
 
     def has_acting_cells(self, fields: Fields) -> bool:
         """
@@ -529,7 +543,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
 
     def build_features(self, fields: Fields) -> torch.Tensor:
         """
-        Build the learned input of *fields*, before any front end.
+        Build the learned input of *fields*, before any normalization.
 
         Args:
             fields: The run's fields.

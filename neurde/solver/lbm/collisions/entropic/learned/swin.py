@@ -25,6 +25,7 @@ from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.utils.ml.layers import bound_to_interval
 from neurde.utils.ml.swin import SwinBlock
 
 if TYPE_CHECKING:
@@ -190,7 +191,7 @@ class Swin(LearnedEntropicBGK[EntropicSwinCollision]):
         Args:
             fields: The run's fields.
         """
-        features = self.front_end(self.build_features(fields))
+        features = self.feature_normalize(self.build_features(fields))
         if self.nx is None or self.ny is None:
             self.nx = features.shape[-2]
             self.ny = features.shape[-1]
@@ -208,4 +209,7 @@ class Swin(LearnedEntropicBGK[EntropicSwinCollision]):
             x = x.permute(0, 3, 1, 2).contiguous()
             logits = self.head(x)
 
-        fields.mesoscopic["entropic_scale"] = self.chart(logits)
+        delta = self.feature_denormalize(logits)
+        fields.mesoscopic["entropic_scale"] = bound_to_interval(
+            delta, *self.config.scale_bounds
+        )

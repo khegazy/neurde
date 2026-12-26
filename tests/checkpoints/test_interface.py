@@ -126,7 +126,7 @@ def test_a_load_by_directory_is_checked_too(tmp_path: Path) -> None:
 def test_a_setting_that_leaves_the_function_alone_is_not_compared(
     tmp_path: Path,
 ) -> None:
-    """Where a collision acts and how its front end was fitted are not part of what its
+    """Where a collision acts and the size of the fit of its features are not part of what its
     weights compute."""
     _, saved = trainer_for(
         "testing/minimal_entropic",
@@ -135,7 +135,7 @@ def test_a_setting_that_leaves_the_function_alone_is_not_compared(
     )
     _, other = trainer_for(
         "testing/minimal_entropic",
-        "model.collision.front_end.fit_batches=2",
+        "model.collision.fit_batches=2",
         task="train_collision",
         tmp_path=tmp_path / "other",
     )
@@ -147,7 +147,7 @@ def test_a_setting_that_leaves_the_function_alone_is_not_compared(
         torch.testing.assert_close(other.state_dict()[name], value)
 
 
-def test_a_collision_checkpoint_is_refused_under_another_front_end(
+def test_a_collision_checkpoint_is_refused_under_another_feature_normalization(
     tmp_path: Path,
 ) -> None:
     _, saved = trainer_for(
@@ -157,13 +157,13 @@ def test_a_collision_checkpoint_is_refused_under_another_front_end(
     )
     _, other = trainer_for(
         "testing/minimal_entropic",
-        "model.collision.front_end.transform=none",
+        "model.collision.feature_normalization.type=none",
         task="train_collision",
         tmp_path=tmp_path / "other",
     )
     checkpoints_of(saved).save(1, is_optimal=True)
 
-    with pytest.raises(CheckpointInterfaceError, match="front_end.transform"):
+    with pytest.raises(CheckpointInterfaceError, match="feature_normalization.type"):
         _load(other, _optimal_file(_store(saved).directory))
 
 

@@ -47,7 +47,7 @@ The [grid](#the-grid) cell shows it for a misspelt `resolution`.
 | Name              | What it is for                                                                                                                                                              |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SimulationConfig`      | The `case:` block: `id`, `group`, `units`, `discretization`, `physics`, `lattice`, `solver`, `boundary_conditions` and the optional blocks. It needs a known domain length. |
-| `SolverRunConfig` | What a solver is built from: a `case`, a `precision`, `normalization`, `io`, `runtime_control`, an optional `model` and `weights`. `neurde.build_solver` takes it.     |
+| `SolverRunConfig` | What a solver is built from: a `case`, a `precision`, `data_normalization`, `io`, `runtime_control`, an optional `model` and `weights`. `neurde.build_solver` takes it.     |
 | `NeurdeRunConfig`  | A `SolverRunConfig` with the `task`, `data`, `distributed`, `paths`, `launch` and `plots` of one app call. It checks that the task fits the case and the model.             |
 | `Project`         | The directory that holds `configs/`, `models/` and `simulations/`. `Project.at(root)` opens one, `Project.current()` finds the one of the process.                          |
 
@@ -88,8 +88,22 @@ A case has more blocks than this module holds. They are config models of other c
 | `UnitsConfig`                | The `units:` block: the `system` (`lattice`, `SI`, `CGS`, `custom` or `none`), the scales, the tolerances and the SI factors of a custom system.                |
 | `FundamentalUnitsConfig`     | The six labels of a `custom` system: length, time, mass, temperature, pressure and energy. The labels name units and convert nothing.                           |
 | `CharacteristicScalesConfig` | The gauge scales: `density` (a number or a fluid name), `temperature`, `length` and `time`. Each is finite and above zero.                                      |
-| `FrontEndConfig`             | The transform of the features of a learned model: median, median absolute deviation and `asinh`. The `front_end` field of a learned collision config holds it.  |
 | `PrecisionConfig`            | The `precision:` block: the `dtype` of the run, and the mixed precision `amp_enabled` and `amp_dtype` of learned networks. `torch_dtype` gives the torch dtype. |
+
+A normalization block names a scheme by its `type`, such as `{type: batch}`. The key `data_normalization` of a run holds
+one, and so does the key `feature_normalization` of a learned collision.
+[Normalization](../utils/normalization.qmd#the-schemes) gives the formula of each scheme and says what each can do.
+[Write your own normalization](../tutorials/plugins.qmd#write-your-own-normalization) adds one.
+
+| Name                       | What it is for                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `NormalizationConfigBase`  | The base of every normalization config. It has the field `type`, forbids extra keys and is frozen.                                    |
+| `NoNormalizationConfig`    | `type: none`. The tensor stays as it is. It is the default of `data_normalization`.                                                   |
+| `BatchNormalizationConfig` | `type: batch`. The mean and the standard deviation of each batch. `per_channel` (default false) keeps one pair for each channel.      |
+| `MeanCenterStdConfig`      | `type: mean_center_std`. The mean and the standard deviation of each channel, computed once on the training data.                     |
+| `RobustAsinhConfig`        | `type: robust_asinh`. The median and a robust scale of each channel, computed once on the training data, and `asinh`.                  |
+| `NORMALIZATION_CONFIGS`    | The `Variants` of the normalization configs by `type`. A plugin adds its model with `NORMALIZATION_CONFIGS.register`.                 |
+| `NormalizationConfig`      | The annotated type of a field that holds a normalization block. It validates a mapping into the model that its `type` selects.        |
 
 ### Data and training blocks
 

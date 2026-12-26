@@ -23,6 +23,8 @@ Dated measurements, surveys and reviews. A record, kept as it was written.
 | [What the output form, the input map and the loss do to a learned closure](closure_representation_study.md)                                              | learned_closure | measured  | 2026-11-29 |
 | [What the learned closure speed-up measures: the paper's code and Neurde](learned_closure_speed_benchmark.md)                                            | learned_closure | measured  | 2026-11-29 |
 | [Learned LBM closures: what the prior art does, and which citations were not read](learned_lbm_closures_prior_art.md)                                    | models          | reference | 2026-10-14 |
+| [Review of the plan "Unit, data and feature normalization in `Normalize`"](normalization_schemes_plan_review.md)                                         | models          | measured  | 2026-12-25 |
+| [Second review of the plan "Unit, data and feature normalization in `Normalize`"](normalization_schemes_plan_review_2.md)                                | models          | measured  | 2026-12-25 |
 | [What an LBM step cost on the GPU, what was taken out, and what is left](lbm_step_host_syncs_and_launches.md)                                            | perf            | measured  | 2026-10-14 |
 | [Precision below fp64: what the measurements say](precision_below_fp64.md)                                                                               | perf            | measured  | 2026-10-14 |
 | [Where rollout I/O time goes, and what was not measured](rollout_io_costs.md)                                                                            | perf            | measured  | 2026-10-14 |

@@ -195,7 +195,7 @@ def write_simulation_checkpoint(
         total_pred_length=total_pred_length,
         domain_decomposition=solver.context.layout,
         units=solver.context.units,
-        normalization_type=solver.normalization_type,
+        data_normalization=solver.data_normalization.type,
     )
     return path
 
@@ -224,7 +224,7 @@ def read_simulation_checkpoint(
     process_config = solver.process_config
     payload = load_simulation_checkpoint(path, get_device(process_config.device))
     assert_checkpoint_units_match(
-        payload, solver.context.units, solver.normalization_type
+        payload, solver.context.units, solver.data_normalization.type
     )
     validate_checkpoint_domain_decomposition(
         payload.get("domain_decomposition"), solver.context.layout

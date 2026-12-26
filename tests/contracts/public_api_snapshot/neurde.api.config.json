@@ -36,6 +36,24 @@
    "type": "object"
   }
  },
+ "BatchNormalizationConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "per_channel": {
+     "default": false,
+     "type": "boolean"
+    },
+    "type": {
+     "const": "batch",
+     "default": "batch",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
  "CharacteristicScalesConfig": {
   "kind": "model",
   "schema": {
@@ -410,33 +428,6 @@
    "type": "object"
   }
  },
- "FrontEndConfig": {
-  "kind": "model",
-  "schema": {
-   "additionalProperties": false,
-   "properties": {
-    "cells_per_batch": {
-     "default": 65536,
-     "minimum": 1,
-     "type": "integer"
-    },
-    "fit_batches": {
-     "default": 16,
-     "minimum": 1,
-     "type": "integer"
-    },
-    "transform": {
-     "default": "asinh",
-     "enum": [
-      "asinh",
-      "none"
-     ],
-     "type": "string"
-    }
-   },
-   "type": "object"
-  }
- },
  "FundamentalUnitsConfig": {
   "kind": "model",
   "schema": {
@@ -536,6 +527,24 @@
    ],
    "type": "object"
   }
+ },
+ "MeanCenterStdConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "const": "mean_center_std",
+     "default": "mean_center_std",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "NORMALIZATION_CONFIGS": {
+  "kind": "value",
+  "type": "Variants"
  },
  "NeurdeRunConfig": {
   "kind": "model",
@@ -3652,6 +3661,18 @@
      },
      "type": "object"
     },
+    "NormalizationConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "OptimalDerivationConfig": {
      "additionalProperties": false,
      "properties": {
@@ -5843,6 +5864,9 @@
      },
      "type": "array"
     },
+    "data_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
+    },
     "distributed": {
      "$ref": "#/$defs/DistributedConfig"
     },
@@ -5865,14 +5889,6 @@
       }
      ],
      "default": null
-    },
-    "normalization": {
-     "default": "none",
-     "enum": [
-      "none",
-      "batch"
-     ],
-     "type": "string"
     },
     "other_simulations": {
      "items": {
@@ -5966,6 +5982,39 @@
    "required": [
     "simulation",
     "task"
+   ],
+   "type": "object"
+  }
+ },
+ "NoNormalizationConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "const": "none",
+     "default": "none",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "NormalizationConfig": {
+  "kind": "value",
+  "type": "_AnnotatedAlias"
+ },
+ "NormalizationConfigBase": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "type"
    ],
    "type": "object"
   }
@@ -7128,6 +7177,20 @@
    "models": "property(self) -> Path",
    "plugins": "property(self) -> list[str]",
    "simulations": "property(self) -> Path"
+  }
+ },
+ "RobustAsinhConfig": {
+  "kind": "model",
+  "schema": {
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "const": "robust_asinh",
+     "default": "robust_asinh",
+     "type": "string"
+    }
+   },
+   "type": "object"
   }
  },
  "RolloutPlotsConfig": {
@@ -9929,6 +9992,18 @@
      },
      "type": "object"
     },
+    "NormalizationConfigBase": {
+     "additionalProperties": false,
+     "properties": {
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object"
+    },
     "OptimalDerivationConfig": {
      "additionalProperties": false,
      "properties": {
@@ -10880,6 +10955,9 @@
    },
    "additionalProperties": false,
    "properties": {
+    "data_normalization": {
+     "$ref": "#/$defs/NormalizationConfigBase"
+    },
     "domain_decomposition": {
      "$ref": "#/$defs/DomainDecompositionConfig"
     },
@@ -10896,14 +10974,6 @@
       }
      ],
      "default": null
-    },
-    "normalization": {
-     "default": "none",
-     "enum": [
-      "none",
-      "batch"
-     ],
-     "type": "string"
     },
     "other_simulations": {
      "items": {

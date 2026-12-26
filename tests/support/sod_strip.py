@@ -12,7 +12,10 @@ case's own, as an observable-only initial condition would return them.
 from __future__ import annotations
 
 import torch
-from neurde.config.common.normalization import NormalizationType
+from neurde.config.common.normalization import (
+    NoNormalizationConfig,
+    NormalizationConfigBase,
+)
 from neurde.config.components.riemann import RiemannIC
 from neurde.config.physics.compressible_fluids import CompressibleFluidsParameters
 from neurde.fields import Fields
@@ -33,7 +36,7 @@ STRIP_GRID = (16, 4)
 
 def sod_strip(
     *,
-    normalization_type: NormalizationType = "none",
+    data_normalization: NormalizationConfigBase | None = None,
     steps: int = 4,
     unit_system: str | None = None,
     density: float = 1.0,
@@ -41,14 +44,14 @@ def sod_strip(
     """
     A solver for the sod strip, in lattice units unless *unit_system* is named.
 
-    *normalization_type* is the model's normalization of its inputs; *density* is the free density gauge
+    *data_normalization* is the solver's, none by default; *density* is the free density gauge
     of a physical *unit_system*. The case authors a lattice viscosity, so under a gauge
     it is re-expressed in the declared units (``C_mu = mass L^(2-D) / t`` is just the
     density gauge with length and time pinned to 1): otherwise the run would be a
     different physical problem, not the same one in other units.
     """
     run_cfg = compose_case(CASE_SOD_SUBSONIC)
-    run_cfg.normalization = normalization_type
+    run_cfg.data_normalization = data_normalization or NoNormalizationConfig()
     set_spatial_grid(run_cfg.simulation.discretization, list(STRIP_GRID))
     run_cfg.simulation.discretization.spatial.set_resolution(1.0)
     run_cfg.simulation.discretization.temporal.set_steps(steps)

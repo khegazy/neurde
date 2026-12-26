@@ -3,7 +3,7 @@
 """
 Hold the parts of the entropy-root DEQ models that do not depend on the solver.
 
-The parts are the convolution stacks, the chart between the latent state and the scale,
+The parts are the convolution stacks, the warm start of the latent state from a scale,
 and the entropy problem. The geometry of the entropy problem (``H``, ``H'`` and the
 Newton step) hints the network.
 
@@ -19,7 +19,7 @@ References:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import torch
 import torch.nn as nn
@@ -34,7 +34,12 @@ from neurde.solver.lbm.collisions.entropic.numeric.entropy_root import (
     calculate_entropy_alpha,
     project_alpha_positive_populations,
 )
+from neurde.utils.ml.layers import interval_width
 from neurde.utils.newton.direction import scalar_newton_direction
+from neurde.utils.tensor import dtype_eps
+
+if TYPE_CHECKING:
+    from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 
 
 def get_conv_cls(n_dims: int) -> type[nn.Conv1d | nn.Conv2d | nn.Conv3d]:
@@ -100,7 +105,7 @@ class FeatureEncoder(nn.Module):
     The encoder of the input features, which runs once before the DEQ loop.
 
     It computes ``z = φ₂(φ₁(x))`` with two convolutions of size ``kernel_size``. The
-    log-compressed features balance the channel scales upstream, in the front end of ``LearnedEntropicBGK``.
+    log-compressed features balance the channel scales upstream, in the feature normalization of ``LearnedEntropicBGK``.
 
     Args:
         in_channels: The number of input channels.
@@ -396,3 +401,51 @@ class EntropyProblem:
             torch.log1p(1.0 / (torch.abs(dH_dalpha) + self.numeric.eps)), 0.0, 5.0
         )
         return residual_hint, direction_hint, instability_hint
+
+
+def unbound_scale(scale: Tensor, lower: float, init: float, upper: float) -> Tensor:
+    """
+    Invert :func:`~neurde.utils.ml.layers.bound_to_interval`.
+
+    Args:
+        scale: The bounded scale, any shape. A scale at an end of the interval is taken a
+            rounding inside it.
+        lower: The lower end of the interval.
+        init: The scale at a departure of zero.
+        upper: The upper end of the interval.
+
+    Returns:
+        The departure whose bounded scale is *scale*, of the same shape.
+    """
+    delta = scale - init
+    width = interval_width(delta, lower, init, upper)
+    eps = dtype_eps(delta)
+    return width * torch.atanh(torch.clamp(delta / width, -1.0 + eps, 1.0 - eps))
+
+
+def warm_start_state(
+    collision: LearnedEntropicBGK[Any], fields: Fields, shape: tuple[int, ...]
+) -> Tensor:
+    """
+    Return the latent state whose scale is that of the last step.
+
+    The state is detached. The field it reads is the one that the model wrote with its
+    graph attached, which would chain the graph across the steps of a rollout.
+
+    Args:
+        collision: The model, whose normalization and interval map the state to a scale.
+        fields: The run's fields, with the ``entropic_scale`` of the last step if any.
+        shape: The shape of the state, ``(B, 1, *grid)``.
+
+    Returns:
+        The state in the run's precision. It is zero, the initial scale, when there is no
+        last scale or it has another batch size.
+    """
+    previous = fields.mesoscopic.get("entropic_scale")
+    if previous is None or previous.shape[0] != shape[0]:
+        return collision.numeric.zeros(shape)
+    delta = unbound_scale(
+        previous.detach().to(dtype=collision.numeric.dtype),
+        *collision.config.scale_bounds,
+    )
+    return collision.feature_normalize(delta, output=True)

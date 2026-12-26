@@ -19,8 +19,13 @@ from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import dense_net_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.common.learned_collision import run_per_cell
 from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
-from neurde.utils.ml.layers import DenseNet, resolve_layer_widths
+from neurde.utils.ml.layers import (
+    DenseNet,
+    bound_to_interval,
+    resolve_layer_widths,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -36,7 +41,7 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
     The KBC collision that predicts ``gamma`` of each cell with an MLP.
 
     The network acts on the features of one cell at a time, in every acting cell. It is built
-    after the front end and the chart, as the entropic MLP is, so a fixed seed gives the
+    after the feature normalization, as the entropic MLP is, so a fixed seed gives the
     weights that the entropic MLP has on the same features.
 
     Args:
@@ -99,11 +104,10 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
         cells = self.acting_cells(fields)
         if cells is not None:
             features = torch.where(cells, features, 0.0)
-        gamma = self.per_cell_scale(
-            self.mlp_model,
-            features,
-            flops="collision/kbc_mlp",
-        )
+        features = self.feature_normalize(features)
+        y = run_per_cell(self, self.mlp_model, features, flops="collision/kbc_mlp")
+        delta = self.feature_denormalize(y)
+        gamma = bound_to_interval(delta, *self.config.scale_bounds)
         fields.mesoscopic["entropic_scale"] = self.scatter_acting(
             gamma, cells, 0.0 if cells is None else self.bounded_gamma(fields)
         )

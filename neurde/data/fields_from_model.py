@@ -90,5 +90,5 @@ def fields_from_model(
         observables=observables,
         obstacles=obstacles,
         units=units,
-        normalization_type="none",
+        data_normalization="none",
     )

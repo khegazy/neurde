@@ -27,6 +27,7 @@ from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.utils.ml.layers import bound_to_interval
 from neurde.utils.ml.unet import UNetBlock, get_conv_classes
 
 if TYPE_CHECKING:
@@ -46,7 +47,7 @@ class UNet(LearnedEntropicBGK[EntropicUNetCollision]):
     it with a transposed convolution and joins the skip connection of its level. A
     skip connection and an upsampled map can differ in shape on a grid that is not a
     multiple of two. The model then interpolates the upsampled map to the shape of the skip
-    connection. A final convolution gives one chart coordinate per cell.
+    connection. A final convolution gives one number per cell.
 
     Args:
         config: The configuration of the U-Net model.
@@ -199,7 +200,7 @@ class UNet(LearnedEntropicBGK[EntropicUNetCollision]):
         Args:
             fields: The run's fields.
         """
-        features = self.front_end(self.build_features(fields))
+        features = self.feature_normalize(self.build_features(fields))
         nn_dtype = self.precision.network
         features = features.to(dtype=nn_dtype)
 
@@ -235,4 +236,7 @@ class UNet(LearnedEntropicBGK[EntropicUNetCollision]):
 
             logits = self.final_conv(features)
 
-        fields.mesoscopic["entropic_scale"] = self.chart(logits)
+        delta = self.feature_denormalize(logits)
+        fields.mesoscopic["entropic_scale"] = bound_to_interval(
+            delta, *self.config.scale_bounds
+        )

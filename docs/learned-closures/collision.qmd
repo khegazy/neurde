@@ -43,7 +43,7 @@ The numeric methods are `piecewise`, `newton`, `entropy_limiter` and `closed_for
 
 `collision` takes the numeric methods. The `entropic` collision takes `newton`, `piecewise` and `entropy_limiter`, and the `KBC` collision takes `closed_form`. BGK and MRT take none. A learned method can only be the `collision` of a model.
 
-Every learned method also takes `input_dists`, `input_observables`, `front_end`, `alpha_min` (default 1), `alpha_init` (default 2) and `alpha_max` (default 3).
+Every learned method also takes `input_dists`, `input_observables`, `feature_normalization` (default `{type: robust_asinh}`), `denormalize_output` (default true, and always false for `deq` and `paper_entropy_root_deq`), `fit_batches` (default 16), `cells_per_batch` (default 65536), `alpha_min` (default 1), `alpha_init` (default 2) and `alpha_max` (default 3).
 
 Both kinds write `entropic_scale`, so a collision reads either one. A learned model trains on the scale of a numeric one. The entropic $\alpha$ and the KBC $\gamma$ are different scales, so a learned model fits one collision.
 
@@ -60,7 +60,7 @@ Learned realizations, on [Learned realizations](collision-learned.qmd):
 
 - [Train a learned collision](collision-learned.qmd#train-a-learned-collision) gives the commands.
 - [System-parameter input features](collision-learned.qmd#system-parameter-input-features) and [departure-moment features](collision-learned.qmd#departure-moment-features-and-an-mlp-baseline) give the inputs.
-- [Front end and output chart](collision-learned.qmd#front-end-and-output-chart-of-a-learned-model) gives what every learned model owns.
+- [Feature normalization and bounded output](collision-learned.qmd#feature-normalization-and-bounded-output) gives how a learned model reads its features and forms its scale.
 - [Entropy-root DEQ](collision-learned.qmd#entropy-root-deq) gives the DEQ models and their loss.
 - [Early-frame skip](collision-learned.qmd#early-frame-skip-min_time_index) and [thinned rollouts and bursts](collision-learned.qmd#thinned-rollouts-and-bursts) give what the training data must hold.
 

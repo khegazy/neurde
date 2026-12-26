@@ -8,7 +8,7 @@ A family is a folder: ``bgk/``, ``mrt/``, ``entropic/``, ``kbc/``,
 class. A family whose missing piece can be computed in several ways (the scale of the
 entropic collision and of KBC) holds one realization per file: the closed-form ones in
 ``numeric/`` and the networks in ``learned/``. The folder ``common/`` holds what the
-families share: the base class, the registry, the chart of a learned scale and the moment
+families share: the base class, the registry, the base of the learned collisions and the moment
 bases. The folder ``learned/`` at this level holds the networks that replace the
 relaxation of a population altogether.
 

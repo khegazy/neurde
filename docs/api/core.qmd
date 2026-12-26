@@ -24,8 +24,8 @@ its `Lattice` say how the populations stream. A `Units` table says what the numb
 
 The module `neurde.api.core` holds these types and a few helpers. A user rarely builds them,
 because a solver builds them from a case. A solver, a physics, a closure or a plugin reads
-them, and a script reads them to check a number. The module has no registry, so a plugin does
-not register anything here. It receives these types and builds on them.
+them, and a script reads them to check a number. A plugin receives these types and builds on
+them. The module has one registry, that of the [normalization schemes](#normalization-schemes).
 
 ```python
 from neurde.api.core import Fields, NeurdeContext, Lattice, Numeric, SpatialGrid, Units
@@ -36,7 +36,7 @@ file. The last cell composes them. `tests/contracts/test_guide_core.py` runs the
 
 ## What the module holds
 
-The module holds 51 names. The tables group them by role. The reference holds the fields and
+The module holds 55 names. The tables group them by role. The reference holds the fields and
 the docstring of each name: see the [API reference](../reference/index.qmd).
 
 ### The carrier and its variables
@@ -119,6 +119,19 @@ The [units reference](../units/index.qmd) and the [units page](../utils/units.qm
 | `ValidationReport`     | The checks of one `plan`, in `results`. A solver keeps it as `normalization_report`. It has `failed`, `warned`, `render_console` and `raise_if_failed`.   |
 | `NormalizationValidationError` | What `raise_if_failed` raises when a check is `FAIL`, and what a run in `strict` mode raises. The message holds the full report.               |
 | `bgk_stable_tau`       | The least `tau` at which BGK on a `Lattice` is stable for a flow of a given speed in cells per step, held to the `stability_margin` of the tolerances.      |
+
+### Normalization schemes
+
+A normalization scheme is one method to bring a tensor to a size that a network can learn from.
+[Normalization](../utils/normalization.qmd#the-schemes) lists the built-in schemes, and
+[Write your own normalization](../tutorials/plugins.qmd#write-your-own-normalization) holds a tested recipe.
+
+| Name                      | What it is for                                                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Normalization`           | The base of a scheme that only normalizes. A subclass writes `normalize`. One with fitted `STATISTICS` also writes `fit_statistics`.                   |
+| `InvertibleNormalization` | The base of a scheme that can also be undone. A subclass writes `denormalize` too.                                                                     |
+| `register_normalization`  | The decorator that registers a scheme class under the `type` of its config. A class of the wrong kind raises `TypeError`, and a taken name raises `ValueError`. |
+| `NORMALIZATION_REGISTRY`  | The dict of the scheme classes by `type`. The built-in classes enter it at the first lookup, which a run makes when it is checked or built.             |
 
 ### Helpers
 

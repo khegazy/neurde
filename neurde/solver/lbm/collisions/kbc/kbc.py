@@ -83,7 +83,9 @@ from neurde.lattice import Lattice
 from neurde.simulation.flop_formulas import bgk_collision_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.solver.lbm.collisions.common.learned_scale import LearnedScale
+from neurde.solver.lbm.collisions.common.learned_collision import (
+    LearnedCollision,
+)
 from neurde.solver.lbm.collisions.common.moment_bases import (
     ProductHermite,
     product_hermite,
@@ -92,6 +94,7 @@ from neurde.solver.lbm.collisions.common.moment_bases import (
 
 if TYPE_CHECKING:
     from neurde.context.context import NeurdeContext
+    from neurde.data.sample import PhysicsBuckets
     from neurde.logging import NeurdeProcessLog
 
 POPULATION = "F"
@@ -461,15 +464,15 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
         )
 
 
-class LearnedKBC[ConfigT: LearnedKBCCollision](LearnedScale[ConfigT], KBC[ConfigT]):
+class LearnedKBC[ConfigT: LearnedKBCCollision](LearnedCollision[ConfigT], KBC[ConfigT]):
     """
     The KBC collision whose ``gamma`` a network predicts from the learned features.
 
-    The front end, the chart of ``gamma`` and their fit are those of every learned scale
-    (:class:`~neurde.solver.lbm.collisions.common.learned_scale.LearnedScale`). The chart
-    is fitted to the ``gamma`` of the numeric KBC that made the data. The network
-    belongs to the realization, which runs it in :meth:`entropic_scale`, on the acting
-    cells when it has a filter or a run mask (:meth:`acting_cells`).
+    The network belongs to the realization, which runs it in :meth:`entropic_scale`, on
+    the acting cells when it has a filter or a run mask (:meth:`acting_cells`). It writes
+    the departure of ``gamma`` from ``gamma_init``, normalized
+    (:meth:`~neurde.normalization.normalize.Normalize.feature_denormalize`). The
+    normalization is fitted to the ``gamma`` of the numeric KBC that made the data.
 
     Args:
         config: The configuration of the learned collision.
@@ -479,3 +482,21 @@ class LearnedKBC[ConfigT: LearnedKBCCollision](LearnedScale[ConfigT], KBC[Config
         lattice_config: The configuration of the lattice, which the checkpoints record.
         site: Where the collision keeps its checkpoints. The default keeps none.
     """
+
+    output_channels: ClassVar[int | None] = 1
+
+    def output_target(self, target: PhysicsBuckets) -> torch.Tensor | None:
+        """
+        Return the recorded quantity that the output of the network stands for.
+
+        Args:
+            target: The target of a train batch.
+
+        Returns:
+            The departure of the teacher's ``entropic_scale`` from its initial value, or
+            ``None`` when the batch holds no scale.
+        """
+        teacher = target.mesoscopic.get("entropic_scale")
+        if teacher is None:
+            return None
+        return teacher.to(dtype=self.numeric.dtype) - self.config.scale_bounds[1]

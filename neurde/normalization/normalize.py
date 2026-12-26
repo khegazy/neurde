@@ -4,20 +4,30 @@
 Define the base class that gives every model its normalization.
 
 The solver, the equilibria, the collisions and the surrogates inherit
-:class:`Normalize`, so this file sits below all of them. The unit conversion and the
-batch statistics are separate files that the class composes. The file holds
-:class:`AppliedNorms`, the record of one ``normalize`` call, and the ``Partition`` type.
+:class:`Normalize`, so this file sits below all of them. The file holds
+:class:`AppliedNorms`, the record of one ``normalize_units_data`` call, and the
+``Partition`` type.
 
-A model declares two targets: the unit system it computes in, and the feature
-normalization it wants its inputs in. ``normalize`` brings a context and a set of fields
-to those targets and reports what it changed. ``denormalize`` undoes exactly that and
-nothing else.
+A model has three normalizations, each with one function for each direction:
+
+* **Unit** (``unit_normalize``, ``unit_denormalize``): the units of the case to lattice
+  units and back. The factors are those of ``units_norm``.
+* **Data** (``data_normalize``, ``data_denormalize``): a machine-learning normalization of
+  the variables of the carrier, by the scheme that ``data_normalization`` names. It is
+  always undone.
+* **Feature** (``feature_normalize``, ``feature_denormalize``): what the network of a
+  model reads, and what it writes, by the one scheme object ``feature_norm``. The model
+  calls the two around its network.
+
+``normalize_units_data`` brings the carrier and the context to the targets of the model
+and reports what it changed. ``denormalize_units_data`` undoes exactly that and nothing
+else. The methods themselves are the scheme classes (``neurde.normalization.scheme``).
 
 Two rules make this composable, and both are the point of the class:
 
-* **A model undoes its own work.** No model inspects, reverses or re-applies the
-  normalization of another. A collision with batch normalization can then run
-  inside a step whose solver works in lattice units, and the two do not interfere.
+* **A model undoes its own work.** No model reverses the normalization of another. A
+  collision with a data normalization can then run inside a step whose solver works in
+  lattice units, and the two do not interfere.
 * **Applied state is carried, not assumed.** A model compares the tags on the context
   and the fields with its own targets. It applies only the difference. So the same model
   is correct embedded in a rollout that already converted, and standalone on dataset
@@ -29,17 +39,25 @@ from __future__ import annotations
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final, cast
 
 import torch
 from torch import Tensor, nn
 
-from neurde.config.common.normalization import NormalizationType
+from neurde.config.common.normalization import (
+    NoNormalizationConfig,
+    NormalizationConfigBase,
+)
 from neurde.config.common.units import NO_UNIT_SYSTEM_NAME
 from neurde.context.numeric import Numeric
 from neurde.fields import Fields
-from neurde.fields.constants import FieldPartition
-from neurde.normalization import feature
+from neurde.fields.constants import TIME_KEYS, FieldPartition
+from neurde.normalization.scheme import (
+    DataNormalizationMismatchError,
+    InvertibleNormalization,
+    Normalization,
+    normalization_class,
+)
 from neurde.normalization.units_norm import convert_mapping
 
 if TYPE_CHECKING:
@@ -92,18 +110,17 @@ class UntaggedPartitionError(ValueError):
     """A partition reached a model without saying what units it is in."""
 
 
-class FeaturePolicyMismatchError(RuntimeError):
-    """A checkpoint's feature normalization is not the one it is being loaded into."""
+_NO_NORMALIZATION: Final = NoNormalizationConfig()
 
 
 @dataclass(slots=True)
 class AppliedNorms:
     """
-    The record of a single ``normalize`` call.
+    The record of a single ``normalize_units_data`` call.
 
-    ``denormalize`` undoes what this record says and nothing else. The model that
-    normalized is the one that restores. No model inspects or reverses the work of
-    another, so two models with different targets do not interfere in one step.
+    ``denormalize_units_data`` undoes what this record says and nothing else. The model
+    that normalized is the one that restores. No model reverses the work of another, so
+    two models with different targets do not interfere in one step.
 
     The record carries what it was given, and not only what it did. Restoring converts
     back by the context and to the unit system that were in force. A model that
@@ -113,7 +130,7 @@ class AppliedNorms:
         source: The context whose units converted the fields, and convert them back.
         source_units: The name of the unit system of the fields before the call.
         units: The partitions whose unit system the call changed.
-        feature: The partitions that the call feature-normalized.
+        data: The variables that the call data-normalized, as ``(partition, name)``.
         context_units: Whether the call moved the context, with its grid and parameters,
             into the units of the solver. It is False for a model nested in the bracket
             of another, which found the context already moved.
@@ -125,13 +142,56 @@ class AppliedNorms:
 
     units: set[Partition] = field(default_factory=set)
 
-    feature: set[Partition] = field(default_factory=set)
+    data: set[tuple[Partition, str]] = field(default_factory=set)
 
     context_units: bool = False
 
     def __bool__(self) -> bool:
         """Whether the call changed anything."""
-        return bool(self.units or self.feature or self.context_units)
+        return bool(self.units or self.data or self.context_units)
+
+
+def data_normalization_class(
+    config: NormalizationConfigBase,
+) -> type[Normalization[Any]]:
+    """
+    Find the scheme of a data normalization, and refuse one that cannot be one.
+
+    Args:
+        config: A ``data_normalization`` block.
+
+    Returns:
+        The scheme class.
+
+    Raises:
+        ValueError: If the scheme has no ``denormalize``, or needs a fit. The pre-pass of
+            the trainer fits the features of a learned collision only.
+    """
+    cls = normalization_class(config, invertible=True)
+    if cls.STATISTICS:
+        raise ValueError(
+            f"the {config.type!r} normalization is fitted in a pre-pass, and no pre-pass "
+            "fits a data normalization: use it as a feature_normalization, or take "
+            "data_normalization.type=batch"
+        )
+    return cls
+
+
+def _data_key(partition: Partition, name: str) -> str:
+    """
+    Name the scheme of a variable in ``data_normalizations``.
+
+    The partition is part of the name, because two partitions can hold a variable of the
+    same name, and their statistics are not interchangeable. A module name holds no dot.
+
+    Args:
+        partition: The partition of the variable.
+        name: The name of the variable in its partition, which can be a grouped path.
+
+    Returns:
+        The key.
+    """
+    return f"{partition}_{name}".replace("/", "_").replace(".", "_")
 
 
 class Normalize(nn.Module):
@@ -149,9 +209,8 @@ class Normalize(nn.Module):
 
     Args:
         context: The context of the run that the model is built in.
-        normalization_type: The normalization of the inputs: ``none`` or ``batch``.
-        channel_dependent: If True, the batch statistics hold one number for each
-            channel. If False, they hold one scalar for each variable.
+        data_normalization: The scheme that normalizes the variables of the carrier. The
+            default normalizes none.
         logger: The log that receives the ingestion warnings. ``None`` sends them to the
             ``warnings`` module.
 
@@ -160,8 +219,11 @@ class Normalize(nn.Module):
         context: The context of the run that the model is built in.
         simulation_statistics: The step statistics that a rollout attaches, or ``None``.
         compile_active: True after ``apply_model_compile`` compiled this model.
-        normalization_type: The normalization of the inputs: ``none`` or ``batch``.
-        channel_dependent: Whether the batch statistics are one number for each channel.
+        data_normalization: The config of the data normalization.
+        data_normalizations: The schemes of the data normalization, one for each variable
+            that the model has seen.
+        feature_norm: The scheme of the features of the model's network, and of its
+            output (:meth:`build_feature_norm`). ``None`` for a model without one.
         logger: The log that receives the ingestion warnings, or ``None``.
     """
 
@@ -174,8 +236,7 @@ class Normalize(nn.Module):
         self,
         *,
         context: NeurdeContext,
-        normalization_type: NormalizationType = "none",
-        channel_dependent: bool = False,
+        data_normalization: NormalizationConfigBase = _NO_NORMALIZATION,
         logger: NeurdeProcessLog | None = None,
     ) -> None:
         super().__init__()
@@ -184,15 +245,16 @@ class Normalize(nn.Module):
         self.simulation_statistics = None
         # True after `apply_model_compile` compiled this model.
         self.compile_active = False
-        self.normalization_type = normalization_type
-        # Running statistics are registered as buffers the first time a variable
-        # is seen, so a checkpoint holds buffers this instance has not created
-        # yet. The hook registers them before the load, or the load rejects them
-        # as unexpected keys.
-        self.register_load_state_dict_pre_hook(Normalize._register_running_buffers)
+        self.data_normalization = data_normalization
+        if self.has_data_normalization:
+            data_normalization_class(data_normalization)  # refuse it here, not mid-run
+        self.data_normalizations = nn.ModuleDict()
+        # The scheme of a variable is created the first time the variable is seen, so a
+        # checkpoint holds schemes this instance has not created yet. The hook creates
+        # them before the load, or the load rejects their keys as unexpected.
+        self.register_load_state_dict_pre_hook(Normalize._create_data_schemes)
+        self.feature_norm: Normalization[Any] | None = None
         self._warned: set[tuple[str, str]] = set()
-        self.channel_dependent = channel_dependent
-        self._feature_stats: dict[str, Mapping[str, Tensor]] = {}
         self._vapor_pressure: float | None = None
         self._fluid: str | None = None
 
@@ -200,6 +262,11 @@ class Normalize(nn.Module):
     def numeric(self) -> Numeric:
         """The precision and device of the run."""
         return self.context.numeric
+
+    @property
+    def has_data_normalization(self) -> bool:
+        """Whether the model normalizes the variables of its carrier."""
+        return self.data_normalization.type != "none"
 
     @classmethod
     def variables(cls, D: int) -> tuple[VariableSpec, ...]:
@@ -271,25 +338,14 @@ class Normalize(nn.Module):
         self._fluid = fluid
 
     @staticmethod
-    def _register_running_buffers(
+    def _create_data_schemes(
         module: Normalize,
         state_dict: Mapping[str, Tensor],
         prefix: str,
         *args: object,
     ) -> None:
         """
-        Create the running-statistic buffers that a checkpoint is about to fill.
-
-        A model registers the buffers of a variable the first time it sees that
-        variable. A checkpoint then holds buffers that this instance has not created
-        yet, and the load would reject them as unexpected keys.
-
-        Creating them is also the only place where a feature-policy mismatch can be
-        caught. The shape of a buffer is the ``channel_dependent`` choice: one scalar
-        for each variable, or one number for each channel. A checkpoint whose shape
-        disagrees would be adopted silently, and the model would run on statistics of a
-        kind it does not think it has. The same variables and the same policy are a warm
-        start. Anything else is an error and not a guess.
+        Create the data-normalization schemes that a checkpoint is about to fill.
 
         Args:
             module: The model that loads the state dict.
@@ -298,32 +354,33 @@ class Normalize(nn.Module):
             *args: The remaining arguments of the load hook, which the method ignores.
 
         Raises:
-            FeaturePolicyMismatchError: If the checkpoint holds running statistics and
-                the model has ``normalization_type="none"``, or if a buffer shape differs from the
-                checkpoint.
+            DataNormalizationMismatchError: If the checkpoint holds a data normalization
+                and the model has none.
         """
+        prefix = f"{prefix}data_normalizations."
         for key, value in state_dict.items():
             if not key.startswith(prefix):
                 continue
-            name = key[len(prefix) :]
-            if not name.startswith(("_bn_running_mean_", "_bn_running_std_")):
-                continue
-            if module.normalization_type == "none":
-                raise FeaturePolicyMismatchError(
-                    f"the checkpoint carries {name!r}, so it was trained with a "
-                    f"feature normalization, and this {type(module).__name__} is "
-                    "composed with normalization_type='none'. Compose it under the target it "
-                    "was trained with, or train a new one."
+            if not module.has_data_normalization:
+                raise DataNormalizationMismatchError(
+                    f"the checkpoint carries {key!r}, so it was trained with a data "
+                    f"normalization, and this {type(module).__name__} is composed with "
+                    "data_normalization.type='none'. Compose it under the normalization "
+                    "it was trained with, or train a new one."
                 )
-            existing = getattr(module, name, None)
-            if existing is None:
-                module.register_buffer(name, torch.empty_like(value))
-            elif tuple(existing.shape) != tuple(value.shape):
-                raise FeaturePolicyMismatchError(
-                    f"{name!r} is {tuple(existing.shape)} on this "
-                    f"{type(module).__name__} and {tuple(value.shape)} in the "
-                    "checkpoint, so the two disagree about `channel_dependent`."
-                )
+            # A statistic has the shape (C,) or (1, C, 1, ...).
+            channels = value.shape[min(1, value.dim() - 1)] if value.dim() else 1
+            module._data_scheme(key[len(prefix) :].split(".")[0], channels=channels)
+
+    def _data_scheme(self, key: str, *, channels: int) -> InvertibleNormalization[Any]:
+        """Return the scheme of one variable, created at the first call."""
+        if key not in self.data_normalizations:
+            scheme = data_normalization_class(self.data_normalization)(
+                self.data_normalization, channels=channels, numeric=self.numeric
+            )
+            # A new module starts in training mode, whatever the mode of the model.
+            self.data_normalizations[key] = scheme.train(self.training)
+        return cast("InvertibleNormalization[Any]", self.data_normalizations[key])
 
     def report(self, key: str, tag: str, message: str) -> None:
         """
@@ -350,14 +407,18 @@ class Normalize(nn.Module):
 
     # ------------------------------------------------------------------ #
 
-    def normalize(self, fields: Fields, *, feature: bool = True) -> AppliedNorms:
+    def normalize_units_data(
+        self, fields: Fields, *, data: bool = True
+    ) -> AppliedNorms:
         """
         Bring ``fields`` to the targets of this model and report what changed.
 
+        The units come first and the data normalization second.
+
         The context is never rebuilt. Its units convert the numbers of the case. This
         method measures the grid and the parameters of the context in the units of this
-        model, in a step separate from the fields. ``denormalize`` brings them back. A
-        model nested in the bracket of another finds the context already moved and
+        model, in a step separate from the fields. ``denormalize_units_data`` brings them
+        back. A model nested in the bracket of another finds the context already moved and
         leaves it to the one that moved it. A partition that holds values and has no
         unit tag raises :class:`UntaggedPartitionError`.
 
@@ -367,23 +428,57 @@ class Normalize(nn.Module):
 
         Args:
             fields: The carrier. The method changes it in place.
-            feature: If False, the method converts units only. That is the rollout
-                entry, where the solver converts units and leaves the feature
+            data: If False, the method converts units only. That is the rollout
+                entry, where the solver converts units and leaves the data
                 normalization to the models inside the step.
 
         Returns:
-            The record of what changed. Pass it to :meth:`denormalize`.
+            The record of what changed. Pass it to :meth:`denormalize_units_data`.
         """
         ctx = self.context
         applied = AppliedNorms(
             source=ctx, source_units=ctx.units.system.name or NO_UNIT_SYSTEM_NAME
         )
+        self.unit_normalize(fields, applied)
+        if data:
+            self.data_normalize(fields, applied)
+        # The context moves last, so a carrier refused above leaves it where it was:
+        # callers open their `try` after this method returns. A compiled step runs
+        # inside an eager bracket that already moved it, and reading it while tracing
+        # would guard on objects each rollout builds anew.
+        if not torch.compiler.is_compiling():
+            applied.context_units = ctx.to_solver_units()
+        return applied
 
+    def denormalize_units_data(self, fields: Fields, applied: AppliedNorms) -> None:
+        """
+        Undo ``normalize_units_data`` in reverse: data, then units, then context.
+
+        Args:
+            fields: The carrier that ``normalize_units_data`` changed. The method changes
+                it in place.
+            applied: The record that the matching ``normalize_units_data`` call returned.
+        """
+        self.data_denormalize(fields, applied)
+        self.unit_denormalize(fields, applied)
+        if applied.context_units:
+            applied.source.to_case_units()
+
+    # ------------------------------------------------------------------ #
+
+    def unit_normalize(self, fields: Fields, applied: AppliedNorms) -> None:
+        """
+        Convert each partition that is not in the units of this model.
+
+        Args:
+            fields: The carrier. The method changes it in place.
+            applied: The record. The method adds the partitions that it converted.
+        """
         for partition in self.consumes:
             if self._present(fields, partition):
                 carried = self._carried_units(fields, partition)
                 if carried != SOLVER_UNITS:
-                    self.convert_partition(fields, partition, ctx.units)
+                    self.convert_partition(fields, partition, applied.source.units)
                     fields.units[partition] = SOLVER_UNITS
                     applied.units.add(partition)
             else:
@@ -392,37 +487,186 @@ class Normalize(nn.Module):
                 # all. Declaring the frame now is what makes the seed, which
                 # fills it in this model's units, honest about what it built.
                 fields.units[partition] = SOLVER_UNITS
-            if feature and self.normalization_type != "none":
-                self.feature_transform(fields, partition)
-                fields.normalization_type[partition] = self.normalization_type
-                applied.feature.add(partition)
-        # The context moves last, so a carrier refused above leaves it where it was:
-        # callers open their `try` after `normalize` returns. A compiled step runs
-        # inside an eager bracket that already moved it, and reading it while tracing
-        # would guard on objects each rollout builds anew.
-        if not torch.compiler.is_compiling():
-            applied.context_units = ctx.to_solver_units()
-        return applied
 
-    def denormalize(self, fields: Fields, applied: AppliedNorms) -> None:
+    def unit_denormalize(self, fields: Fields, applied: AppliedNorms) -> None:
         """
-        Undo ``normalize`` in reverse: feature, then units, then context.
+        Convert back the partitions that ``unit_normalize`` converted.
 
         Args:
-            fields: The carrier that ``normalize`` changed. The method changes it in
-                place.
-            applied: The record that the matching ``normalize`` call returned.
+            fields: The carrier. The method changes it in place.
+            applied: The record of the matching call.
         """
-        for partition in applied.feature:
-            self.feature_inverse(fields, partition)
-            fields.normalization_type[partition] = "none"
         for partition in applied.units:
             self.convert_partition(
                 fields, partition, applied.source.units, inverse=True
             )
             fields.units[partition] = applied.source_units
-        if applied.context_units:
-            applied.source.to_case_units()
+
+    def data_normalize(self, fields: Fields, applied: AppliedNorms) -> None:
+        """
+        Normalize each variable of the carrier with a scheme of its own.
+
+        The method leaves out the time channels. They are clocks and not fields, and
+        scaling them would corrupt a resume, which recovers ``t0`` from ``time``. It also
+        leaves out every leaf that is not a floating-point tensor of at least two
+        dimensions. A partition that an outer bracket already normalized stays as it is,
+        and is not recorded.
+
+        Args:
+            fields: The carrier. The method changes it in place.
+            applied: The record. The method adds the variables that it normalized.
+
+        Raises:
+            ValueError: If a partition carries the data normalization of another scheme.
+        """
+        if not self.has_data_normalization:
+            return
+        own = self.data_normalization.type
+        carried_by = {
+            p: fields.data_normalization.get(p, "none") for p in self.consumes
+        }
+        # Every tag is checked first, so that a refused carrier is left as it was.
+        for partition, carried in carried_by.items():
+            if carried not in ("none", own):
+                raise ValueError(
+                    f"the {partition!r} partition carries the {carried!r} data "
+                    f"normalization, and {type(self).__name__} reads "
+                    f"{own!r}"
+                )
+        for partition, carried in carried_by.items():
+            if carried == own:
+                continue
+            view = getattr(fields, partition)
+            for name in list(view):
+                value = view[name]
+                if (
+                    name.rsplit("/", 1)[-1] in TIME_KEYS
+                    or not isinstance(value, Tensor)
+                    or not value.is_floating_point()
+                    or value.dim() < 2
+                ):
+                    continue
+                scheme = self._data_scheme(
+                    _data_key(partition, name), channels=value.shape[1]
+                )
+                view[name] = scheme.normalize(value)
+                applied.data.add((partition, name))
+                fields.data_normalization[partition] = own
+
+    def data_denormalize(self, fields: Fields, applied: AppliedNorms) -> None:
+        """
+        Undo ``data_normalize`` on the variables that it normalized.
+
+        Args:
+            fields: The carrier. The method changes it in place.
+            applied: The record of the matching call.
+        """
+        for partition, name in applied.data:
+            view = getattr(fields, partition)
+            if name in view:
+                value = view[name]
+                scheme = self._data_scheme(
+                    _data_key(partition, name), channels=value.shape[1]
+                )
+                view[name] = scheme.denormalize(value)
+            fields.data_normalization[partition] = "none"
+
+    # ------------------------------------------------------------------ #
+
+    def build_feature_norm(
+        self,
+        config: NormalizationConfigBase,
+        *,
+        channels: int,
+        output_channels: int | None = None,
+    ) -> None:
+        """
+        Build the scheme object of the features, once the model knows their channels.
+
+        Args:
+            config: The scheme.
+            channels: The number of channels that the network reads.
+            output_channels: The number of channels that the network writes and
+                :meth:`feature_denormalize` maps. ``None`` when it maps none.
+        """
+        self.feature_norm = normalization_class(
+            config, separate_output=output_channels is not None
+        )(
+            config,
+            channels=channels,
+            numeric=self.numeric,
+            output_channels=output_channels,
+        )
+
+    def _feature_scheme(self) -> Normalization[Any]:
+        """Return ``feature_norm``, or say that the model built none."""
+        if self.feature_norm is None:
+            raise RuntimeError(f"{type(self).__name__} has no feature normalization")
+        return self.feature_norm
+
+    def feature_normalize(self, x: Tensor, *, output: bool = False) -> Tensor:
+        """
+        Normalize the features that the network of this model reads.
+
+        Args:
+            x: The features, shape ``(B, C, *grid)``.
+            output: If True, *x* is a value of what the network writes, and the method
+                inverts :meth:`feature_denormalize`. A fixed-point solve starts from one.
+
+        Returns:
+            The normalized tensor, of the same shape and dtype. For *output*, it is *x* when
+            the model was built with no output to denormalize.
+        """
+        scheme = self._feature_scheme()
+        if output and not scheme.has_output_side:
+            return x
+        return scheme.normalize(x, output=output)
+
+    def feature_denormalize(self, z: Tensor) -> Tensor:
+        """
+        Map what the network of this model wrote to the quantity that it stands for.
+
+        Args:
+            z: The output of the network, shape ``(B, K, *grid)``, in its dtype.
+
+        Returns:
+            The quantity, in the dtype of the run. It is *z* when the model was built with
+            no output to denormalize.
+        """
+        scheme = self._feature_scheme()
+        if isinstance(scheme, InvertibleNormalization) and scheme.has_output_side:
+            return scheme.denormalize(z)
+        return z.to(dtype=self.numeric.dtype)
+
+    @property
+    def needs_fit(self) -> bool:
+        """Whether the feature normalization waits for the fit of a pre-pass."""
+        return self.feature_norm is not None and self.feature_norm.needs_fit
+
+    def feature_observe(
+        self, features: Tensor, output: Tensor | None = None, *, cells_per_batch: int
+    ) -> None:
+        """
+        Keep cells of one train batch for :meth:`feature_fit`.
+
+        Args:
+            features: The features, shape ``(B, C, *grid)``.
+            output: What the output of the network stands for, shape ``(B, K, *grid)``.
+                ``None`` when the batch holds none.
+            cells_per_batch: The number of cells to keep, for each channel.
+        """
+        self._feature_scheme().observe(
+            features, output, cells_per_batch=cells_per_batch
+        )
+
+    def feature_fit(self) -> str:
+        """
+        Fit the feature normalization to the cells observed, and freeze it.
+
+        Returns:
+            A line that describes the fit, for the log.
+        """
+        return ", ".join(self._feature_scheme().fit())
 
     # ------------------------------------------------------------------ #
 
@@ -454,62 +698,6 @@ class Normalize(nn.Module):
             fluid=self._fluid,
         )
         return converted[name]
-
-    def feature_transform(self, fields: Fields, partition: Partition) -> None:
-        """
-        Centre and scale each variable of a partition to unit standard deviation.
-
-        The method skips time channels and every leaf that is not a floating-point
-        tensor of at least two dimensions. In eval mode, a variable whose statistics
-        this model has already learned uses those. Otherwise it uses the statistics of
-        the batch. In training mode, the method updates the running statistics. It
-        remembers what it applied, so ``feature_inverse`` undoes exactly that, batch
-        statistics included.
-
-        Args:
-            fields: The carrier. The method changes it in place.
-            partition: The partition to transform.
-        """
-        view = getattr(fields, partition)
-        for name in list(view):
-            value = view[name]
-            if feature.excluded(name) or not feature.is_normalizable(value):
-                continue
-            mean_name, std_name = feature.running_buffer_names(partition, name)
-            stats = None
-            if not self.training:
-                stats = feature.stats_from_buffers(self, mean_name, std_name)
-            if stats is None:
-                stats = feature.batch_statistics(
-                    value, channel_dependent=self.channel_dependent
-                )
-            self._feature_stats[f"{partition}/{name}"] = stats
-            view[name] = feature.apply_batch(value, stats)
-            if self.training:
-                self.register_buffer(
-                    mean_name,
-                    feature.blend_running(
-                        getattr(self, mean_name, None), stats["mean"]
-                    ),
-                )
-                self.register_buffer(
-                    std_name,
-                    feature.blend_running(getattr(self, std_name, None), stats["std"]),
-                )
-
-    def feature_inverse(self, fields: Fields, partition: Partition) -> None:
-        """
-        Undo ``feature_transform`` with the statistics that it recorded.
-
-        Args:
-            fields: The carrier. The method changes it in place.
-            partition: The partition to restore.
-        """
-        view = getattr(fields, partition)
-        for name in list(view):
-            stats = self._feature_stats.pop(f"{partition}/{name}", None)
-            if stats is not None:
-                view[name] = feature.undo_batch(view[name], stats)
 
     # ------------------------------------------------------------------ #
 

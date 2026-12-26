@@ -12,12 +12,12 @@ and :class:`~neurde.solver.lbm.collisions.entropic.learned.native_deq.NativeDEQ`
 out of it.
 
 * The DEQ state is ``α`` itself. One update is ``α_{k+1} = 2 + tanh(g_θ(z, α_k − 2, h_k))``.
-  So ``α`` stays in ``[1, 3]`` and the map is centred on BGK. There is no damping and no
-  chart (:mod:`neurde.solver.lbm.collisions.common.learned_scale`). Every iterate is
+  So ``α`` stays in ``[1, 3]`` and the map is centred on BGK. There is no damping, and
+  no output to denormalize (``denormalize_output`` is ``False``). Every iterate is
   clamped to ``[alpha_min, alpha_max]``.
 * The encoder and the update block are convolution stacks. They have ``GroupNorm`` before
   the first convolution and after every one [@LaraBenitez2026, Table 3]. The features
-  reach the encoder as they are. Compose the model with ``front_end.transform: none``
+  reach the encoder as they are. Compose the model with ``feature_normalization.type: none``
   (``models/entropic_paper_entropy_root_deq.yaml``), because the group norm scales them.
 * The model computes three physics hints from the current ``α`` without a graph:
 
@@ -410,9 +410,9 @@ class PaperEntropyRootDEQ(LearnedEntropicBGK[EntropicPaperEntropyRootDEQCollisio
         Args:
             fields: The run's fields.
         """
-        features = self.front_end(self.build_features(fields))
+        features = self.feature_normalize(self.build_features(fields))
 
-        # The solve stays out of compile; the front end above does not.
+        # The solve stays out of compile; the feature normalization above does not.
         @torch.compiler.disable
         def solve_scale(features: Tensor) -> None:
             cfg = self.config

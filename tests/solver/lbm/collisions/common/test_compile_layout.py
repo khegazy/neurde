@@ -52,7 +52,7 @@ def test_the_narrowly_compiled_entropic_mlp_runs_forward_and_backward() -> None:
         mesoscopic={},
         observables={"vorticity": torch.randn(batch, 1, nx, ny, dtype=torch.float64)},
         units="lattice",
-        normalization_type="none",
+        data_normalization="none",
     )
 
     model(fields)

@@ -1,39 +1,28 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold LearnedCollisionBase, the base of the collisions that a network computes whole.
+Hold FullyLearned, the base of the collisions that a network computes whole.
 
 A realization replaces the relaxation of the populations that its config names
-(``populations``) by a network, and writes ``forward``. The base holds the checkpoints and
-the precision. It is not registered; each realization registers under
+(``populations``) by a network, and writes ``forward``. The base is not registered; each realization registers under
 ``("learned", <method>)``, such as
 :class:`~neurde.solver.lbm.collisions.learned.corbetta.Corbetta`.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import ClassVar
 
-from neurde.checkpoints.component import ComponentCheckpoints
-from neurde.checkpoints.interface import component_interface
-from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.learned.learned_collisions import FullyLearnedCollision
-from neurde.config.common.lattice import LatticeConfig
-from neurde.context.precision import PrecisionPolicy
 from neurde.kinetic.populations import Relaxes
-from neurde.solver.base.learned import LearnedComponent
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-    from neurde.context.context import NeurdeContext
-    from neurde.lattice import Lattice
-    from neurde.logging import NeurdeProcessLog
+from neurde.solver.lbm.collisions.common.learned_collision import (
+    LearnedCollision,
+)
 
 
-class LearnedCollisionBase[ConfigT: FullyLearnedCollision](
-    LearnedComponent, BaseCollision[ConfigT]
+class FullyLearned[ConfigT: FullyLearnedCollision](
+    LearnedCollision[ConfigT], BaseCollision[ConfigT]
 ):
     """
     A collision that a network computes whole, for the populations its config names.
@@ -67,25 +56,3 @@ class LearnedCollisionBase[ConfigT: FullyLearnedCollision](
     A fully learned collision accepts a filter when its network acts cell by cell: a cell
     outside the acting cells takes the BGK collide.
     """
-
-    def __init__(
-        self,
-        config: ConfigT,
-        *,
-        context: NeurdeContext,
-        logger: NeurdeProcessLog,
-        lattices: Mapping[str, Lattice] | None = None,
-        lattice_config: LatticeConfig,
-        site: CheckpointSite = NO_CHECKPOINTS,
-    ) -> None:
-        super().__init__(config, context=context, logger=logger, lattices=lattices)
-        self.checkpoints = ComponentCheckpoints(
-            self,
-            site=site,
-            model_config=config,
-            lattice_config=lattice_config,
-            interface=component_interface(
-                config, lattice_config, name="collision", exempt=config.INTERFACE_EXEMPT
-            ),
-        )
-        self.precision = PrecisionPolicy(physics=self.numeric.dtype)

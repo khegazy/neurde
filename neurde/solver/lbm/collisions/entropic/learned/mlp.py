@@ -20,8 +20,13 @@ from neurde.constants import ELBM_BGK_ALPHA
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import dense_net_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
+from neurde.solver.lbm.collisions.common.learned_collision import run_per_cell
 from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
-from neurde.utils.ml.layers import DenseNet, resolve_layer_widths
+from neurde.utils.ml.layers import (
+    DenseNet,
+    bound_to_interval,
+    resolve_layer_widths,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -94,7 +99,7 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
         """
         Write ``entropic_scale`` from the MLP output of the learned features.
 
-        With a filter, the front end, the network and the chart run on the acting cells
+        With a filter, the normalizations and the network run on the acting cells
         only. With no filter, they run on every cell, on zero features outside the
         acting cells, so that a solid cell cannot make the gradients non-finite. In both
         cases the cells that do not act take ``alpha = 2``, BGK.
@@ -106,13 +111,12 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
         cells = self.acting_cells(fields)
         if cells is not None and not self.gathers_acting:
             features = torch.where(cells, features, 0.0)
-        scale = self.per_cell_scale(
-            self.mlp_model,
-            self.gather_acting(features, cells),
-            flops="collision/entropic_mlp",
-        )
+        features = self.feature_normalize(self.gather_acting(features, cells))
+        y = run_per_cell(self, self.mlp_model, features, flops="collision/entropic_mlp")
+        delta = self.feature_denormalize(y)
+        alpha = bound_to_interval(delta, *self.config.scale_bounds)
         fields.mesoscopic["entropic_scale"] = self.scatter_acting(
-            scale, cells, ELBM_BGK_ALPHA
+            alpha, cells, ELBM_BGK_ALPHA
         )
 
     @override

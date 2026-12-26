@@ -157,7 +157,7 @@ class KineticRollout:
             # The entry conversion: the case's numbers become the solver's. The
             # carrier says which system it is in, so a resumed rollout, already in
             # lattice units, passes through untouched.
-            solver.normalize(fields, feature=False)
+            solver.normalize_units_data(fields, data=False)
             self.start_clock(solver, fields, control)
 
             # Seed F = Feq (+ optional analytic corrector) from an observable-only IC,

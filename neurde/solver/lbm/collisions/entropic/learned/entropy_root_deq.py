@@ -12,7 +12,7 @@ native solver. Both models build from ``entropy_root_core.py``, and
 The forward design has seven parts:
 
 1. The ``FeatureEncoder`` runs once and gives the latent context ``z``, the injection.
-2. The DEQ state is an unconstrained latent ``y``. The chart maps ``y`` onto the full
+2. The DEQ state is an unconstrained latent ``y``. The model maps ``y`` onto the full
    configured interval ``[α_min, α_max]`` around ``α_init``, and ``tanh(y)`` feeds the
    update block.
 3. Each iteration uses the damped map ``y_{k+1} = (1−λ) y_k + λ f_θ(z, tanh(y_k), h_k)``.
@@ -63,7 +63,9 @@ from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
     init_conservatively,
     odd_kernel,
     update_net,
+    warm_start_state,
 )
+from neurde.utils.ml.layers import bound_to_interval
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -195,7 +197,7 @@ class EntropyRootDEQ(LearnedEntropicBGK[EntropicEntropyRootDEQCollision]):
     The entropy-root DEQ surrogate for the ELBM ``entropic_scale``.
 
     The model encodes the features once. It solves a damped latent fixed point with
-    detached physics hints. It then maps the latent through the chart of the model, in
+    detached physics hints. It then maps the latent onto the interval of the scale, in
     the precision of the run.
 
     The option ``physics_hint`` selects the direction channel. The value ``newton`` is the
@@ -347,9 +349,9 @@ class EntropyRootDEQ(LearnedEntropicBGK[EntropicEntropyRootDEQCollision]):
         Args:
             fields: The run's fields.
         """
-        features = self.front_end(self.build_features(fields))
+        features = self.feature_normalize(self.build_features(fields))
 
-        # The solve stays out of compile; the front end above does not.
+        # The solve stays out of compile; the feature normalization above does not.
         @torch.compiler.disable
         def solve_scale(features: Tensor) -> None:
             # The features are in the run's precision; the cast to the network's
@@ -373,14 +375,14 @@ class EntropyRootDEQ(LearnedEntropicBGK[EntropicEntropyRootDEQCollision]):
                 injection = self.encoder(features)
 
             # Last step's scale, detached: see the note in `deq.py`.
-            prev_alpha = fields.mesoscopic.get("entropic_scale")
-            if prev_alpha is not None and prev_alpha.shape[0] == B:
-                state_init = self.chart.state(prev_alpha.detach())
-            else:
-                state_init = self.numeric.zeros((B, 1, *spatial_grid))
+            state_init = warm_start_state(self, fields, (B, 1, *spatial_grid))
+
+            def alpha_of(latent: Tensor) -> Tensor:
+                delta = self.feature_denormalize(latent)
+                return bound_to_interval(delta, *self.config.scale_bounds)
 
             def func(latent: Tensor) -> Tensor:
-                alpha = self.chart(latent)
+                alpha = alpha_of(latent)
                 return self.update_block(
                     latent,
                     injection,
@@ -393,11 +395,13 @@ class EntropyRootDEQ(LearnedEntropicBGK[EntropicEntropyRootDEQCollision]):
                 state_out, info = self.deq_solver(func, state_init)
                 state = state_out[0] if isinstance(state_out, list) else state_out
 
-            alpha = problem.project(self.chart(state))
+            alpha = problem.project(alpha_of(state))
 
             def held_map() -> Callable[[Tensor], Tensor]:
                 hints = problem.hints(
-                    self.chart(state), self.config.alpha_min, self.gains
+                    alpha_of(state),
+                    self.config.alpha_min,
+                    self.gains,
                 )
                 return lambda y: self.update_block.candidate(y, injection, *hints)
 

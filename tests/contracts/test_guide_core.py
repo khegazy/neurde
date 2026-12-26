@@ -4,7 +4,9 @@
 The page ``docs/api/core.qmd`` says what its cells do.
 
 The cells run as in ``test_tutorial_cells``, and each test reads the namespace that they
-leave. The module has no registry, so the page has no plugin recipe. The test holds the
+leave. The one plugin of the module is a normalization scheme. Its recipe is a static block of
+``docs/tutorials/plugins.qmd``, so the test takes the block out of that page, runs it and
+removes what it registered. The test also holds the
 numbers that the text of the page states, the refusals that the cells print, the names
 that the tables list and the imports that the cells make.
 """
@@ -13,12 +15,15 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
 import torch
+from neurde.api.config import NORMALIZATION_CONFIGS
 from neurde.api.core import (
+    NORMALIZATION_REGISTRY,
     CellSet,
     ConversionFactors,
     Fields,
@@ -26,6 +31,7 @@ from neurde.api.core import (
     FixedGauge,
     Gauge,
     Identity,
+    InvertibleNormalization,
     Lattice,
     NeurdeContext,
     NormalizationValidationError,
@@ -50,17 +56,92 @@ from neurde.api.core import (
 )
 from neurde.public import PUBLIC_API
 from pydantic import ValidationError
-from tests.contracts.test_tutorial_cells import API_GUIDES, CELL, run_cells
+from tests.contracts.test_tutorial_cells import (
+    API_GUIDES,
+    CELL,
+    TUTORIALS,
+    run_cells,
+)
 from tests.support.assertions import narrow
+from tests.support.training import trainer_for
 
 PAGE = API_GUIDES / "core.qmd"
 MODULE = "neurde.api.core"
+SCHEME = "rms"
+RECIPE = re.compile(
+    rf"^```python\n(# plugin: {SCHEME}\n.*?)^```", re.DOTALL | re.MULTILINE
+)
 
 
 @pytest.fixture(scope="module")
 def page() -> dict[str, object]:
     """The namespace that the cells of the page leave."""
     return run_cells(PAGE.read_text(), PAGE.stem)
+
+
+@pytest.fixture
+def scheme() -> Iterator[type[InvertibleNormalization[Any]]]:
+    """The normalization scheme of the plugin page, registered for one test."""
+    found = RECIPE.findall((TUTORIALS / "plugins.qmd").read_text())
+    assert len(found) == 1, "the page holds exactly one normalization recipe"
+    namespace: dict[str, object] = {"__name__": f"plugin_{SCHEME}"}
+    try:
+        exec(compile(found[0], SCHEME, "exec", dont_inherit=True), namespace)  # noqa: S102
+        yield cast("type[InvertibleNormalization[Any]]", namespace["Rms"])
+    finally:
+        if SCHEME in NORMALIZATION_CONFIGS.models:
+            NORMALIZATION_CONFIGS.unregister(SCHEME)
+        NORMALIZATION_REGISTRY.pop(SCHEME, None)
+
+
+def test_the_scheme_of_the_plugin_page_is_fitted_and_trains_a_collision(
+    scheme: type[InvertibleNormalization[Any]], tmp_path: Path
+) -> None:
+    """The recorded entropic scale and the features set the two root mean squares."""
+    trainer, model = trainer_for(
+        "testing/minimal_entropic",
+        f"+model.collision.feature_normalization.type={SCHEME}",
+        task="train_collision",
+        tmp_path=tmp_path,
+    )
+    norm = narrow(cast("Any", model).feature_norm, scheme)
+    assert norm.needs_fit
+    # The features of the preset start with `F`, which has no calculator to evaluate.
+    samples = list(trainer.train_loader)
+    populations = torch.stack([s.input.dists["F"] for s in samples])
+    departure = torch.stack(
+        [s.target.mesoscopic["entropic_scale"] - 2.0 for s in samples]
+    )
+
+    trainer.train(model=model)
+
+    assert not norm.needs_fit
+    first = populations[:, :, 0].square().mean().sqrt()
+    torch.testing.assert_close(norm.get_buffer("rms")[0], first)
+    output = departure.square().mean().sqrt()
+    torch.testing.assert_close(norm.get_buffer("output_rms")[0], output)
+
+
+def test_the_scheme_of_the_plugin_page_is_undone_on_each_side(
+    scheme: type[InvertibleNormalization[Any]],
+) -> None:
+    numeric = Numeric(dtype=torch.float64, device=torch.device("cpu"))
+    config = NORMALIZATION_CONFIGS.validate({"type": SCHEME})
+    x = torch.tensor([[[3.0, 4.0], [0.0, 0.0]]], dtype=torch.float64)
+
+    norm = scheme(config, channels=2, numeric=numeric)
+    norm.observe(x, cells_per_batch=8)
+    norm.fit()
+    assert norm.get_buffer("rms").tolist() == [12.5**0.5, 1.0]
+    torch.testing.assert_close(norm.denormalize(norm.normalize(x)), x)
+
+    two_sided = scheme(config, channels=2, numeric=numeric, output_channels=1)
+    y = torch.full((1, 1, 2), 2.0, dtype=torch.float64)
+    two_sided.observe(x, y, cells_per_batch=8)
+    two_sided.fit()
+    ones = two_sided.normalize(y, output=True)
+    assert ones.tolist() == [[[1.0, 1.0]]]
+    torch.testing.assert_close(two_sided.denormalize(ones.float()), y)
 
 
 def test_the_page_lists_every_name_of_the_module() -> None:

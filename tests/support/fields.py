@@ -222,7 +222,7 @@ def lattice_carrier(
         mesoscopic=mesoscopic or {},
         observables=observables,
         units="lattice",
-        normalization_type="none",
+        data_normalization="none",
     )
 
 

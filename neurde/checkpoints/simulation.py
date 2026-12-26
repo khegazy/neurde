@@ -64,7 +64,7 @@ class SimulationCheckpointPayload(TypedDict, total=False):
         total_pred_length: The steps of the whole simulation.
         domain_decomposition: The domain decomposition of the run as the checkpoint
             dictionary of ``DomainDecomposition``. ``None`` if the run had none.
-        units_signature: The ``Units.record`` of the run and its ``normalization_type``.
+        units_signature: The ``Units.record`` of the run and its ``data_normalization``.
             ``None`` if the run has none.
     """
 
@@ -83,7 +83,7 @@ class SimulationCheckpointPayload(TypedDict, total=False):
 def assert_checkpoint_units_match(
     payload: Mapping[str, Any],
     units: Units,
-    normalization_type: str,
+    data_normalization: str,
 ) -> None:
     """
     Refuse a checkpoint written under another normalization context.
@@ -94,22 +94,22 @@ def assert_checkpoint_units_match(
     Args:
         payload: The loaded checkpoint payload.
         units: The units of the run that resumes from the checkpoint.
-        normalization_type: The normalization mode of that run.
+        data_normalization: The ``type`` of the data normalization of that run.
 
     Raises:
         TypeError: If the stored ``units_signature`` is not a dictionary.
-        ValueError: If the stored signature differs from the units and the mode of the
-            run.
+        ValueError: If the stored signature differs from the units and the data
+            normalization of the run.
     """
     saved = payload.get("units_signature")
     if saved is None:
         return
     if not isinstance(saved, dict):
         raise TypeError(f"checkpoint units_signature must be dict, got {type(saved)!r}")
-    if saved.get("normalization_type") != normalization_type or not units.matches(
+    if saved.get("data_normalization") != data_normalization or not units.matches(
         saved
     ):
-        current = {**units.record(), "normalization_type": normalization_type}
+        current = {**units.record(), "data_normalization": data_normalization}
         raise ValueError(
             "Simulation checkpoint was written under a different normalization "
             f"context than the current run: checkpoint={saved!r} vs current="
@@ -231,7 +231,7 @@ def save_simulation_checkpoint(
     total_pred_length: int,
     domain_decomposition: DomainDecomposition | None = None,
     units: Units | None = None,
-    normalization_type: str | None = None,
+    data_normalization: str | None = None,
 ) -> None:
     """
     Write a simulation checkpoint file atomically.
@@ -242,8 +242,8 @@ def save_simulation_checkpoint(
     The file stores ``dists`` and ``mesoscopic`` separately. The clock is in
     ``observables``. ``states`` is what the components and the runtime control engine
     collected (:data:`STATES_SECTIONS`). ``units`` and
-    ``normalization_type`` are stored as ``units_signature``
-    (:meth:`~neurde.units.table.Units.record` and the mode), the normalization context
+    ``data_normalization`` are stored as ``units_signature``
+    (:meth:`~neurde.units.table.Units.record` and the type), the normalization context
     that a resume checks. The partitions ``forcing``, ``obstacles`` and ``boundary`` are not
     saved.
 
@@ -260,7 +260,8 @@ def save_simulation_checkpoint(
         domain_decomposition: The decomposition of the run. ``None`` for a run without
             one.
         units: The units of the run. ``None`` stores no normalization context.
-        normalization_type: The normalization mode of the run, stored with *units*.
+        data_normalization: The ``type`` of the run's data normalization, stored with
+            *units*.
 
     Raises:
         ValueError: If *states* has a section that a resume does not read.
@@ -289,7 +290,7 @@ def save_simulation_checkpoint(
         "units_signature": (
             None
             if units is None
-            else {**units.record(), "normalization_type": normalization_type}
+            else {**units.record(), "data_normalization": data_normalization}
         ),
     }
     ensure_dir(ckpt_path.parent)

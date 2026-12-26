@@ -12,7 +12,7 @@ the network.
 One object decides all three, so that a model never rebuilds the choice from a flag and
 a dtype kept side by side. The rule it carries:
 
-* the **physics** (the carrier, every difference, chart and scale) stays in
+* the **physics** (the carrier, every difference, normalization and scale) stays in
   :attr:`PrecisionPolicy.physics`, which is ``precision.dtype``.
 * the **network** body is computed in :attr:`PrecisionPolicy.network`. That is the
   physics' dtype, or float32 when mixed precision is on. Autocast does not downcast
@@ -37,7 +37,7 @@ class PrecisionPolicy:
     The dtypes of one run's learned components (see the module docstring).
 
     Args:
-        physics: The dtype of the physics: the carrier, every difference, chart and
+        physics: The dtype of the physics: the carrier, every difference, normalization and
         scale.
         autocast: The reduced dtype of the network's autocast region, bfloat16 or
             float16. None means no mixed precision.

@@ -22,7 +22,12 @@ from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
 from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
-from neurde.utils.ml.layers import ConvNet, DenseNet, resolve_layer_widths
+from neurde.utils.ml.layers import (
+    ConvNet,
+    DenseNet,
+    bound_to_interval,
+    resolve_layer_widths,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -37,8 +42,8 @@ class CNN(LearnedEntropicBGK[EntropicCNNCollision]):
     """
     The learned entropic collision that predicts the scale ``alpha`` with a CNN.
 
-    A convolutional stack reads the features. A dense head maps its output to the chart
-    coordinate. The chart turns the coordinate into ``alpha``.
+    A convolutional stack reads the features. A dense head maps its output to the
+    normalized departure of ``alpha`` from ``alpha_init``.
 
     Args:
         config: The configuration of the CNN model.
@@ -109,7 +114,7 @@ class CNN(LearnedEntropicBGK[EntropicCNNCollision]):
         Args:
             fields: The run's fields.
         """
-        features = self.front_end(self.build_features(fields))
+        features = self.feature_normalize(self.build_features(fields))
         nn_dtype = self.precision.network
         features = features.to(dtype=nn_dtype)
 
@@ -117,4 +122,7 @@ class CNN(LearnedEntropicBGK[EntropicCNNCollision]):
             conv_output = self.conv_model(features)
             mlp_output = self.mlp_model(conv_output)
 
-        fields.mesoscopic["entropic_scale"] = self.chart(mlp_output)
+        delta = self.feature_denormalize(mlp_output)
+        fields.mesoscopic["entropic_scale"] = bound_to_interval(
+            delta, *self.config.scale_bounds
+        )
