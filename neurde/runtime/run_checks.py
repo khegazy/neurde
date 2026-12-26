@@ -231,17 +231,26 @@ def _each_normalization_can_do_its_job(run_cfg: SolverRunConfig) -> None:
     (:func:`~neurde.normalization.normalize.data_normalization_class`). A feature
     normalization of a collision that denormalizes what its network writes must hold the
     statistics of that output. The constructors make the same calls. Each raises a
-    ``ValueError`` that lists the schemes that can do the job.
+    ``ValueError`` that lists the schemes that can do the job. A class that is not a
+    learned collision applies no feature normalization, so its config cannot have one.
 
     Args:
         run_cfg: The validated run config.
+
+    Raises:
+        ValueError: If a scheme cannot do its job, or the config of a class that is not a
+            learned collision has a feature normalization.
     """
     data_normalization_class(run_cfg.data_normalization)
     collision = run_cfg.model.collision if run_cfg.model else None
     features = getattr(collision, "feature_normalization", None)
     if collision is not None and features is not None:
         cls = collision_class(collision)
-        assert issubclass(cls, LearnedCollision)
+        if not issubclass(cls, LearnedCollision):
+            raise ValueError(
+                f"the config of {cls.__name__} has a feature_normalization, and only a "
+                "LearnedCollision applies one: extend it, or remove the key"
+            )
         normalization_class(
             features,
             separate_output=cls.denormalized_channels(collision) is not None,

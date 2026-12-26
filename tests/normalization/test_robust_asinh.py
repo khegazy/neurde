@@ -198,3 +198,16 @@ def test_the_inverse_of_the_input_side_returns_the_features() -> None:
     recovered = model.denormalize(model.normalize(features))
 
     torch.testing.assert_close(recovered, features, rtol=1e-9, atol=1e-14)
+
+
+def test_the_inverse_reaches_far_into_the_tail() -> None:
+    """A departure of 2.4e8 scales is z = 20, inside the limit of the inverse."""
+    scheme = RobustAsinh(
+        RobustAsinhConfig(), channels=1, numeric=NUMERIC, output_channels=1
+    )
+    z = torch.tensor([-20.0, 20.0], dtype=torch.float64).reshape(1, 1, 2)
+
+    x = scheme.denormalize(z)
+
+    torch.testing.assert_close(x, torch.sinh(z))
+    torch.testing.assert_close(scheme.normalize(x, output=True), z)

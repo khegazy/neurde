@@ -137,7 +137,9 @@ class LearnedRelaxationRate[ConfigT: LearnedRelaxationRateCollision](
             with self.measuring(fields):
                 self.predict_rate(
                     fields,
-                    features=self.feature_normalize(self.build_features(fields)),
+                    features=self.feature_normalize(
+                        self.build_features(fields), cells=self.acting_cells(fields)
+                    ),
                 )
             if dist_label is None:
                 return

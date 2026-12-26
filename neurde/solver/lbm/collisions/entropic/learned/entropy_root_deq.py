@@ -349,7 +349,9 @@ class EntropyRootDEQ(LearnedEntropicBGK[EntropicEntropyRootDEQCollision]):
         Args:
             fields: The run's fields.
         """
-        features = self.feature_normalize(self.build_features(fields))
+        features = self.feature_normalize(
+            self.build_features(fields), cells=self.acting_cells(fields)
+        )
 
         # The solve stays out of compile; the feature normalization above does not.
         @torch.compiler.disable

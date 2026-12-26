@@ -46,8 +46,8 @@ class MeanCenterStd(InvertibleNormalization[MeanCenterStdConfig]):
         Return the mean and the standard deviation of the finite cells of each channel.
 
         A channel with no finite cell takes the mean 0. A channel with no spread takes the
-        standard deviation 1. A spread at the rounding of the dtype of the run about the
-        mean is none.
+        standard deviation 1. A spread below one rounding unit of the mean, in the dtype
+        of the run, is none.
 
         Args:
             cells: The sampled cells, shape ``(C, N)``.
@@ -69,17 +69,21 @@ class MeanCenterStd(InvertibleNormalization[MeanCenterStdConfig]):
         )
 
     @override
-    def normalize(self, x: Tensor, *, output: bool = False) -> Tensor:
+    def normalize(
+        self, x: Tensor, *, output: bool = False, cells: Tensor | None = None
+    ) -> Tensor:
         """
         Return ``(x − mean) / std``.
 
         Args:
             x: The tensor, shape ``(B, C, *grid)``. The statistics take its dtype.
             output: Whether to use the output side.
+            cells: Not used: the statistics are frozen.
 
         Returns:
             The normalized tensor, of the same shape and dtype.
         """
+        del cells
         mean, std = self.statistics(x, output=output)
         return (x - mean) / std
 

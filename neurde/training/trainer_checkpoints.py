@@ -244,6 +244,10 @@ class TrainerCheckpoints:
             if path is None:
                 return None, False
         model_in_bundle = self.store.holds_model(path)
+        if model_in_bundle:
+            # The load is not strict. Without this check it would take the weights of a
+            # model with another normalization, and its `fitted` flags with them.
+            self.store.interface = checkpoints_of(model).interface
         info = self.store.load(
             model=self.core(model) if model_in_bundle else None,
             optimizer=optimizer,

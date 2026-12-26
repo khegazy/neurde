@@ -183,6 +183,7 @@ def _data_key(partition: Partition, name: str) -> str:
 
     The partition is part of the name, because two partitions can hold a variable of the
     same name, and their statistics are not interchangeable. A module name holds no dot.
+    The underscore is escaped too, so that two names never share a scheme.
 
     Args:
         partition: The partition of the variable.
@@ -191,7 +192,8 @@ def _data_key(partition: Partition, name: str) -> str:
     Returns:
         The key.
     """
-    return f"{partition}_{name}".replace("/", "_").replace(".", "_")
+    escaped = name.replace("_", "__").replace("/", "_s").replace(".", "_d")
+    return f"{partition}_{escaped}"
 
 
 class Normalize(nn.Module):
@@ -368,7 +370,7 @@ class Normalize(nn.Module):
                     "data_normalization.type='none'. Compose it under the normalization "
                     "it was trained with, or train a new one."
                 )
-            # A statistic has the shape (C,) or (1, C, 1, ...).
+            # The first buffer of a scheme has the shape (C,) or (1, C, 1, ...).
             channels = value.shape[min(1, value.dim() - 1)] if value.dim() else 1
             module._data_scheme(key[len(prefix) :].split(".")[0], channels=channels)
 
@@ -439,6 +441,8 @@ class Normalize(nn.Module):
         applied = AppliedNorms(
             source=ctx, source_units=ctx.units.system.name or NO_UNIT_SYSTEM_NAME
         )
+        if data:
+            self._partitions_to_normalize(fields)  # refuses before a unit changes
         self.unit_normalize(fields, applied)
         if data:
             self.data_normalize(fields, applied)
@@ -502,6 +506,23 @@ class Normalize(nn.Module):
             )
             fields.units[partition] = applied.source_units
 
+    def _partitions_to_normalize(self, fields: Fields) -> list[Partition]:
+        """List the partitions still to normalize, or refuse the carrier."""
+        if not self.has_data_normalization:
+            return []
+        own = self.data_normalization.type
+        carried_by = {
+            p: fields.data_normalization.get(p, "none") for p in self.consumes
+        }
+        for partition, carried in carried_by.items():
+            if carried not in ("none", own):
+                raise ValueError(
+                    f"the {partition!r} partition carries the {carried!r} data "
+                    f"normalization, and {type(self).__name__} reads "
+                    f"{own!r}"
+                )
+        return [p for p, carried in carried_by.items() if carried == "none"]
+
     def data_normalize(self, fields: Fields, applied: AppliedNorms) -> None:
         """
         Normalize each variable of the carrier with a scheme of its own.
@@ -510,32 +531,14 @@ class Normalize(nn.Module):
         scaling them would corrupt a resume, which recovers ``t0`` from ``time``. It also
         leaves out every leaf that is not a floating-point tensor of at least two
         dimensions. A partition that an outer bracket already normalized stays as it is,
-        and is not recorded.
+        and is not recorded. A partition that carries the data normalization of another
+        scheme is refused with a ``ValueError``.
 
         Args:
             fields: The carrier. The method changes it in place.
             applied: The record. The method adds the variables that it normalized.
-
-        Raises:
-            ValueError: If a partition carries the data normalization of another scheme.
         """
-        if not self.has_data_normalization:
-            return
-        own = self.data_normalization.type
-        carried_by = {
-            p: fields.data_normalization.get(p, "none") for p in self.consumes
-        }
-        # Every tag is checked first, so that a refused carrier is left as it was.
-        for partition, carried in carried_by.items():
-            if carried not in ("none", own):
-                raise ValueError(
-                    f"the {partition!r} partition carries the {carried!r} data "
-                    f"normalization, and {type(self).__name__} reads "
-                    f"{own!r}"
-                )
-        for partition, carried in carried_by.items():
-            if carried == own:
-                continue
+        for partition in self._partitions_to_normalize(fields):
             view = getattr(fields, partition)
             for name in list(view):
                 value = view[name]
@@ -551,7 +554,7 @@ class Normalize(nn.Module):
                 )
                 view[name] = scheme.normalize(value)
                 applied.data.add((partition, name))
-                fields.data_normalization[partition] = own
+                fields.data_normalization[partition] = self.data_normalization.type
 
     def data_denormalize(self, fields: Fields, applied: AppliedNorms) -> None:
         """
@@ -604,7 +607,9 @@ class Normalize(nn.Module):
             raise RuntimeError(f"{type(self).__name__} has no feature normalization")
         return self.feature_norm
 
-    def feature_normalize(self, x: Tensor, *, output: bool = False) -> Tensor:
+    def feature_normalize(
+        self, x: Tensor, *, output: bool = False, cells: Tensor | None = None
+    ) -> Tensor:
         """
         Normalize the features that the network of this model reads.
 
@@ -612,6 +617,9 @@ class Normalize(nn.Module):
             x: The features, shape ``(B, C, *grid)``.
             output: If True, *x* is a value of what the network writes, and the method
                 inverts :meth:`feature_denormalize`. A fixed-point solve starts from one.
+            cells: The cells that hold fluid, a boolean tensor of shape ``(B, 1, *grid)``,
+                or ``None`` for all. A scheme with the statistics of each batch takes them
+                over these cells.
 
         Returns:
             The normalized tensor, of the same shape and dtype. For *output*, it is *x* when
@@ -620,7 +628,7 @@ class Normalize(nn.Module):
         scheme = self._feature_scheme()
         if output and not scheme.has_output_side:
             return x
-        return scheme.normalize(x, output=output)
+        return scheme.normalize(x, output=output, cells=cells)
 
     def feature_denormalize(self, z: Tensor) -> Tensor:
         """

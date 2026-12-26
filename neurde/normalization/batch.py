@@ -112,13 +112,17 @@ class BatchStandardization(InvertibleNormalization[BatchNormalizationConfig]):
                 )
 
     @override
-    def normalize(self, x: Tensor, *, output: bool = False) -> Tensor:
+    def normalize(
+        self, x: Tensor, *, output: bool = False, cells: Tensor | None = None
+    ) -> Tensor:
         """
         Return ``(x − mean) / std``, and in training update the running statistics.
 
         Args:
             x: The tensor, shape ``(B, C, *grid)``.
             output: Must be False: the scheme holds no output side.
+            cells: The cells that the statistics are taken over, a boolean tensor of shape
+                ``(B, 1, *grid)``, or ``None`` for all. Every cell is normalized.
 
         Returns:
             The normalized tensor, of the same shape and dtype.
@@ -129,8 +133,21 @@ class BatchStandardization(InvertibleNormalization[BatchNormalizationConfig]):
             mean, std = running
         else:
             dims = [0, *range(2, x.dim())] if self.config.per_channel else None
-            mean = x.mean(dim=dims, keepdim=True)
-            std = x.std(dim=dims, keepdim=True)
+            if cells is None:
+                mean = x.mean(dim=dims, keepdim=True)
+                std = x.std(dim=dims, keepdim=True)
+            else:
+                # The left-out cells take the mean, so they add no deviation, and the
+                # deviation is rescaled to the number of cells that count. The number of
+                # cells stays out of the shapes, so a compiled step keeps one graph.
+                each = 1 if self.config.per_channel else x.shape[1]
+                count = cells.sum() * each
+                total = cells.numel() * each
+                mean = torch.where(cells, x, 0.0).sum(
+                    dim=dims, keepdim=True
+                ) / count.clamp_min(1)
+                std = torch.where(cells, x, mean).std(dim=dims, keepdim=True)
+                std = std * ((total - 1) / (count - 1).clamp_min(1)).sqrt().to(x.dtype)
         self.applied = (mean, std)
         if self.training:
             for name, old, new in zip(

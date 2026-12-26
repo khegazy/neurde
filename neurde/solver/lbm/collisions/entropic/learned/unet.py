@@ -200,7 +200,9 @@ class UNet(LearnedEntropicBGK[EntropicUNetCollision]):
         Args:
             fields: The run's fields.
         """
-        features = self.feature_normalize(self.build_features(fields))
+        features = self.feature_normalize(
+            self.build_features(fields), cells=self.acting_cells(fields)
+        )
         nn_dtype = self.precision.network
         features = features.to(dtype=nn_dtype)
 

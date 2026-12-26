@@ -84,7 +84,9 @@ class Normalization[ConfigT: NormalizationConfigBase](nn.Module):
     """
     Whether the value of a cell depends on the other cells of the call.
 
-    Such a scheme cannot run on the acting cells of a filter only.
+    A scheme that computes statistics in ``normalize`` sets it to ``True``, and takes them
+    over the ``cells`` that it is given. It is refused beside a filter, which can leave no
+    cell to compute them from.
     """
 
     def __init__(
@@ -173,7 +175,9 @@ class Normalization[ConfigT: NormalizationConfigBase](nn.Module):
             for name in self.STATISTICS
         )
 
-    def normalize(self, x: Tensor, *, output: bool = False) -> Tensor:
+    def normalize(
+        self, x: Tensor, *, output: bool = False, cells: Tensor | None = None
+    ) -> Tensor:
         """
         Normalize a tensor.
 
@@ -181,6 +185,9 @@ class Normalization[ConfigT: NormalizationConfigBase](nn.Module):
             x: The tensor, shape ``(B, C, *grid)``.
             output: Whether to use the statistics of the output side, which inverts
                 ``denormalize``. Only a scheme with an output side is asked to.
+            cells: The cells that count, a boolean tensor of shape ``(B, 1, *grid)``, or
+                ``None`` for all. The others hold no fluid. Only a scheme that
+                :attr:`couples_cells` reads it.
 
         Returns:
             The normalized tensor, of the same shape.
@@ -393,9 +400,11 @@ class NoNormalization(InvertibleNormalization[NoNormalizationConfig]):
     separate_output: ClassVar[bool] = True
 
     @override
-    def normalize(self, x: Tensor, *, output: bool = False) -> Tensor:
+    def normalize(
+        self, x: Tensor, *, output: bool = False, cells: Tensor | None = None
+    ) -> Tensor:
         """Return *x*."""
-        del output
+        del output, cells
         return x
 
     @override

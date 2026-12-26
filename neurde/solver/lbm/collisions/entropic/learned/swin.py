@@ -191,7 +191,9 @@ class Swin(LearnedEntropicBGK[EntropicSwinCollision]):
         Args:
             fields: The run's fields.
         """
-        features = self.feature_normalize(self.build_features(fields))
+        features = self.feature_normalize(
+            self.build_features(fields), cells=self.acting_cells(fields)
+        )
         if self.nx is None or self.ny is None:
             self.nx = features.shape[-2]
             self.ny = features.shape[-1]

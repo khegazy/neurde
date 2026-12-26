@@ -10,17 +10,27 @@ from pathlib import Path
 
 import pytest
 import torch
+from neurde.checkpoints.interface import CheckpointInterfaceError
 from neurde.config.collisions.entropic.entropic import LearnedEntropicBGKCollision
 from neurde.logging import NeurdeProcessLog
 from neurde.normalization.robust_asinh import RobustAsinh
 from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.entropic.learned.mlp import MLP
 from neurde.training.fitting import fit_learned_models
 from neurde.training.train import TrainerClass
+from tests.support.assertions import narrow
 from tests.support.cases import compose_case
 from tests.support.solvers import build_solver, learned_entropic_overrides
-from tests.support.training import trainer_for
+from tests.support.training import initialize_trainer, trainer_for
+from torch.utils.data import DataLoader, Dataset, Subset
 
 CASE = "testing/minimal_entropic"
+SI_CASE = (
+    "++units.system=SI",
+    "++units.characteristic_scales.density=2.0",
+    "discretization.temporal.resolution=0.5",
+)
+"""A case whose numbers are not those of the lattice."""
 
 
 def collision_trainer(
@@ -252,3 +262,145 @@ def test_a_tau_net_inside_a_solver_needs_no_fit() -> None:
     (collision,) = solver.learned_components().values()
 
     assert not collision.needs_fit
+
+
+def fit(trainer: TrainerClass, model: LearnedEntropicBGK) -> None:
+    fit_learned_models(
+        model,
+        trainer.train_loader,
+        device=trainer.process_config.device,
+        reconstructor=trainer.equilibrium_reconstructor,
+        logger=trainer.process_log,
+    )
+
+
+@pytest.mark.parametrize("units", ["lattice", "SI"])
+def test_the_network_reads_what_the_pre_pass_fitted(tmp_path: Path, units: str) -> None:
+    """The fit opens the same brackets as a training step. Without the conversion of the
+    units, the network of an SI case would read features far from order one."""
+    trainer, model = trainer_for(
+        CASE,
+        *(SI_CASE if units == "SI" else ()),
+        *learned_entropic_overrides(
+            "mlp",
+            layer_widths=[-1, 8, 1],
+            feature_normalization={"type": "mean_center_std"},
+        ),
+        task="train_collision",
+        tmp_path=tmp_path,
+        steps=24,
+        batch_size=2,
+    )
+    assert isinstance(model, MLP)
+    fit(trainer, model)
+    read: list[torch.Tensor] = []
+    model.mlp_model.register_forward_pre_hook(lambda _, args: read.append(args[0]))
+
+    with torch.no_grad():
+        for batch in trainer.train_loader:
+            model(batch.to(trainer.device).live_input(model))
+
+    rows = torch.cat(read)
+    varies = rows.std(0) > 1e-6
+    assert varies.any()
+    torch.testing.assert_close(
+        rows.mean(0), torch.zeros_like(rows[0]), atol=1e-6, rtol=0
+    )
+    torch.testing.assert_close(
+        rows[:, varies].std(0), torch.ones_like(rows[0, varies]), atol=1e-2, rtol=0
+    )
+
+
+def test_the_fit_reads_the_batches_and_cells_that_the_config_names(
+    tmp_path: Path,
+) -> None:
+    trainer, model = trainer_for(
+        CASE,
+        *learned_entropic_overrides(
+            "mlp", layer_widths=[-1, 8, 1], fit_batches=2, cells_per_batch=5
+        ),
+        task="train_collision",
+        tmp_path=tmp_path,
+        steps=24,
+    )
+    assert isinstance(model, LearnedEntropicBGK)
+    collected: list[torch.Size] = []
+    norm = robust(model)
+    fit_statistics = norm.fit_statistics
+
+    def recorded(cells: torch.Tensor, *, output: bool):
+        collected.append(cells.shape)
+        return fit_statistics(cells, output=output)
+
+    norm.fit_statistics = recorded  # type: ignore[method-assign]
+    fit(trainer, model)
+
+    assert collected == [(model.input_feature_channels(), 10), (1, 10)]
+
+
+def test_an_empty_loader_is_reported_and_fits_nothing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    trainer, model = collision_trainer(tmp_path)
+
+    with caplog.at_level(logging.WARNING):
+        fit_learned_models(
+            model,
+            DataLoader(Subset(narrow(trainer.train_loader.dataset, Dataset), [])),
+            device=trainer.process_config.device,
+            logger=NeurdeProcessLog("neurde.tests.fitting"),
+        )
+
+    assert model.needs_fit
+    assert any("no batch to fit" in message for message in caplog.messages)
+
+
+def test_a_resume_under_another_scheme_is_refused(tmp_path: Path) -> None:
+    """The flag `fitted` of the old scheme would vouch for statistics never computed."""
+    trainer, model = trainer_for(
+        CASE,
+        *learned_entropic_overrides("mlp", layer_widths=[-1, 16, 1]),
+        "runtime_logging.every_n=1",
+        "task.train.loop.max_steps=3",
+        task="train_collision",
+        tmp_path=tmp_path / "a",
+        steps=24,
+    )
+    trainer.train(model=model)
+    saved = trainer.checkpoints.store.resume_path()
+    assert saved is not None
+    other, fresh = trainer_for(
+        CASE,
+        *learned_entropic_overrides(
+            "mlp",
+            layer_widths=[-1, 16, 1],
+            feature_normalization={"type": "mean_center_std"},
+        ),
+        f"task.train.from_checkpoint={saved}",
+        task="train_collision",
+        tmp_path=tmp_path / "b",
+        steps=24,
+        batch_size=1,
+    )
+
+    with pytest.raises(CheckpointInterfaceError, match="feature_normalization.type"):
+        initialize_trainer(other, fresh)
+
+
+def test_the_fit_rebuilds_an_equilibrium_that_the_dataset_lacks(tmp_path: Path) -> None:
+    trainer, model = trainer_for(
+        CASE,
+        *learned_entropic_overrides(
+            "mlp", layer_widths=[-1, 8, 1], input_dists=["F", "Feq"]
+        ),
+        task="train_collision",
+        tmp_path=tmp_path,
+        steps=24,
+        record_equilibria=False,
+    )
+    assert isinstance(model, LearnedEntropicBGK)
+    assert trainer.equilibrium_reconstructor is not None
+
+    fit(trainer, model)
+
+    assert robust(model).is_fitted()

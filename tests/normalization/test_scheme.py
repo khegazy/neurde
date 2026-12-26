@@ -234,7 +234,13 @@ class LogConfig(NormalizationConfigBase):
 class Log(Normalization[LogConfig]):
     """A scheme with no `denormalize`, which normalizes features only."""
 
-    def normalize(self, x: torch.Tensor, *, output: bool = False) -> torch.Tensor:
+    def normalize(
+        self,
+        x: torch.Tensor,
+        *,
+        output: bool = False,
+        cells: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         return x.abs().log1p()
 
 
@@ -289,3 +295,22 @@ def test_a_checkpoint_creates_a_plugin_scheme_with_the_channels_it_had() -> None
     model.load_state_dict({key: torch.arange(9, dtype=DTYPE)})
 
     assert torch.equal(model.state_dict()[key], torch.arange(9, dtype=DTYPE))
+
+
+@pytest.mark.parametrize("name", FITTED)
+def test_the_statistics_take_the_dtype_of_what_they_act_on(name: str) -> None:
+    model = scheme(name)
+    fit(model, cells(2))
+
+    assert model.normalize(cells(2).float()).dtype == torch.float32
+
+
+def test_a_spread_below_one_rounding_unit_of_the_mean_is_none() -> None:
+    """A float32 run cannot resolve it: dividing by it would hand the network noise."""
+    numeric = Numeric(dtype=torch.float32, device=torch.device("cpu"))
+    model = MeanCenterStd(MeanCenterStdConfig(), channels=1, numeric=numeric)
+    x = 1.0 + 1e-9 * torch.arange(64, dtype=DTYPE).reshape(1, 1, 8, 8) / 64
+
+    fit(model, x)
+
+    assert float(model.std) == 1.0

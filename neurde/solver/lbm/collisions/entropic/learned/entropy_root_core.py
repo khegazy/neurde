@@ -438,14 +438,15 @@ def warm_start_state(
         shape: The shape of the state, ``(B, 1, *grid)``.
 
     Returns:
-        The state in the run's precision. It is zero, the initial scale, when there is no
+        The state in the run's precision. It is that of the initial scale when there is no
         last scale or it has another batch size.
     """
     previous = fields.mesoscopic.get("entropic_scale")
     if previous is None or previous.shape[0] != shape[0]:
-        return collision.numeric.zeros(shape)
-    delta = unbound_scale(
-        previous.detach().to(dtype=collision.numeric.dtype),
-        *collision.config.scale_bounds,
-    )
+        delta = collision.numeric.zeros(shape)
+    else:
+        delta = unbound_scale(
+            previous.detach().to(dtype=collision.numeric.dtype),
+            *collision.config.scale_bounds,
+        )
     return collision.feature_normalize(delta, output=True)

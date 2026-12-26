@@ -148,13 +148,21 @@ class LearnedCollision[ConfigT: CollisionConfigBase](
         """
         Cast the network to the network dtype of the policy.
 
-        The feature normalization acts on the physics side of the network. It stays in the
+        The normalizations act on the physics side of the network. They stay in the
         physics dtype, and so do the buffers that the collision holds itself, such as the
         moment matrices of KBC's split.
         """
+        # A cast to the network dtype and back would round the statistics, so the buffers
+        # from before it are put back.
+        statistics = {
+            name: buffer
+            for name, buffer in self.named_buffers()
+            if name.startswith(("feature_norm.", "data_normalizations."))
+        }
         self.to(dtype=policy.network)
-        if self.feature_norm is not None:
-            self.feature_norm.to(dtype=policy.physics)
+        for name, buffer in statistics.items():
+            owner, _, leaf = name.rpartition(".")
+            setattr(self.get_submodule(owner), leaf, buffer)
         for name, buffer in self.named_buffers(recurse=False):
             if buffer.is_floating_point():
                 setattr(self, name, buffer.to(dtype=policy.physics))

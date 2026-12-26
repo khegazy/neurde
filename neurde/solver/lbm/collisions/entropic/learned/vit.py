@@ -100,7 +100,7 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
 
     A strided convolution embeds each patch of the grid. A transformer encoder attends
     over the patches, and a head predicts one number for each cell. The normalization of
-    the model maps the coordinate onto ``alpha``. The model takes a two-dimensional grid.
+    the model maps that number onto ``alpha``. The model takes a two-dimensional grid.
     It creates a learned positional embedding on the first call, from the shape of the
     grid. The patch size must divide the grid.
 
@@ -244,7 +244,9 @@ class ViT(LearnedEntropicBGK[EntropicViTCollision]):
         Args:
             fields: The run's fields.
         """
-        features = self.feature_normalize(self.build_features(fields))
+        features = self.feature_normalize(
+            self.build_features(fields), cells=self.acting_cells(fields)
+        )
         if self.nx is None or self.ny is None:
             self.nx = features.shape[-2]
             self.ny = features.shape[-1]

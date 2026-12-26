@@ -99,17 +99,21 @@ class RobustAsinh(InvertibleNormalization[RobustAsinhConfig]):
         return {"center": center, "scale": scale}, phrase
 
     @override
-    def normalize(self, x: Tensor, *, output: bool = False) -> Tensor:
+    def normalize(
+        self, x: Tensor, *, output: bool = False, cells: Tensor | None = None
+    ) -> Tensor:
         """
         Compress *x* by ``asinh``, or return it when the input side is not fitted.
 
         Args:
             x: The tensor, shape ``(B, C, *grid)``. The statistics take its dtype.
             output: Whether to use the output side.
+            cells: Not used: the statistics are frozen.
 
         Returns:
             The compressed tensor, of the same shape and dtype.
         """
+        del cells
         if not output and not self.is_fitted():
             return x
         center, scale = self.statistics(x, output=output)

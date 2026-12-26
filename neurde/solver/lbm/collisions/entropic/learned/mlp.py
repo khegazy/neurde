@@ -111,7 +111,10 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
         cells = self.acting_cells(fields)
         if cells is not None and not self.gathers_acting:
             features = torch.where(cells, features, 0.0)
-        features = self.feature_normalize(self.gather_acting(features, cells))
+        features = self.feature_normalize(
+            self.gather_acting(features, cells),
+            cells=None if self.gathers_acting else cells,
+        )
         y = run_per_cell(self, self.mlp_model, features, flops="collision/entropic_mlp")
         delta = self.feature_denormalize(y)
         alpha = bound_to_interval(delta, *self.config.scale_bounds)

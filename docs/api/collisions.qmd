@@ -158,7 +158,7 @@ collision or the collide step writes, such as `entropic_scale` (`BaseFilter.refu
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `BaseCollision`      | The class that every collision implements, `BaseCollision[Config]`. A subclass writes `forward`, which collides one population. `time_scale` returns the scale that it applied. |
 | `EntropicBGK`        | The entropic collision, `EntropicBGK[Config]`. A realization extends it and writes `entropic_scale`, which sets the field `entropic_scale` in place.                           |
-| `LearnedCollision`   | The base of every collision with trained weights. It holds the checkpoints, the precision and the feature normalization `feature_norm`. `output_channels` is the number of channels that the network writes for `feature_denormalize`, or `None`. |
+| `LearnedCollision`   | The base of every collision with trained weights. It holds the checkpoints, the precision and the feature normalization `feature_norm`. `output_channels` is the number of channels that the network writes for `feature_denormalize`, or `None`. It takes effect only with `denormalize_output: true`. |
 | `LearnedEntropicBGK` | The base of a learned entropic realization, a `LearnedCollision` and an `EntropicBGK`. A subclass writes `entropic_scale`. Its `output_target` gives the recorded departure of `alpha` that the output is fitted to. |
 | `KBC`                | The KBC collision, `KBC[Config]`. A realization extends it and writes `entropic_scale`, which sets `gamma`.                                                                      |
 | `LearnedKBC`         | The base of a learned KBC realization, a `LearnedCollision` and a `KBC`. A subclass writes `entropic_scale`. Its `output_target` gives the recorded departure of `gamma`. |
@@ -478,7 +478,7 @@ class FixedScale(EntropicBGK[EntropicFixedScaleCollision]):
 The scale has shape `(batch, 1, *grid)`, one value for each cell. A learned realization extends `LearnedEntropicBGK`
 instead and writes the same `entropic_scale`. In it, the realization takes four steps:
 
-1. It normalizes its features, `features = self.feature_normalize(self.build_features(fields))`.
+1. It normalizes its features, `features = self.feature_normalize(self.build_features(fields), cells=self.acting_cells(fields))`.
 2. It runs its network on them. A network that maps the features of one cell at a time runs with
    `y = run_per_cell(self, network, features, flops="collision/my_network")`, where `flops` is the name that its floating-point operations are counted under.
 3. It maps the output to the departure of the scale from its initial value, `delta = self.feature_denormalize(y)`.

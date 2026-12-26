@@ -95,13 +95,18 @@ data_normalization:
 - A data normalization is always undone, so its scheme must have an inverse. It must also need no fit, because
   the training data are read before the first step only for the features of a learned collision. A run that names another scheme is refused
   when it is checked, before any job starts.
-- The solver is the one model that takes the key. The equilibrium closures and the collisions convert units only.
+- The solver is the one model that takes the key. The equilibrium closures and the collisions convert units only, and
+  they do not undo the data normalization of the solver around them.
 
-A collision computes with physical values. A mask of solid cells, an entropy or a relaxation that is read on
-normalized values is wrong, and no error says so. The class attribute `accepts_data_normalization` of `BaseCollision` is
-therefore `False`, and every built-in collision leaves it so. A collision that a network computes whole can set it to `True`. Its config
-then needs a `data_normalization` key of its own, which the class passes to `Normalize`. The class
-must also denormalize what its network writes.
+::: {.callout-warning}
+**Use the key with a surrogate solver only.** A lattice Boltzmann solver normalizes the carrier at the start of each step, so
+its equilibrium closures and its collision read normalized values. They compute with physical values: a mask of solid cells, an
+entropy or a relaxation that is read on normalized values is wrong. Neurde does not refuse the combination, and no error says so.
+:::
+
+The class attribute `accepts_data_normalization` of `BaseCollision` says whether a collision may normalize the data itself. It is
+`False` on every built-in collision. Setting it to `True` is not enough to support such a collision: no constructor
+of a collision passes a `data_normalization` to `Normalize`, and inside a rollout the bracket of a collision does nothing.
 
 ### Feature normalization {#feature-normalization}
 
@@ -109,9 +114,14 @@ The features of a learned collision are one tensor of shape `(B, C, *grid)`, wit
 scheme object for it, `feature_norm`, and calls it around its network:
 
 ```python
-features = self.feature_normalize(self.build_features(fields))
+features = self.feature_normalize(
+    self.build_features(fields), cells=self.acting_cells(fields)
+)
 delta = self.feature_denormalize(network(features))
 ```
+
+`acting_cells` gives the cells that the collision computes, so solid cells are left out, or `None` for all cells. Only `batch` reads
+`cells`: it takes the statistics of the batch over them, and still normalizes every cell. The other built-in schemes have frozen statistics or none.
 
 These keys are in the block of a learned entropic or KBC collision:
 
@@ -171,8 +181,9 @@ channel unless the text below says otherwise.
 To **fit** a scheme is to compute its statistics from training data once and then freeze them. The trainer does it in a _pre-pass_, a pass
 over `fit_batches` batches before the first step that trains nothing (`neurde/training/fitting.py`). Only a learned collision that trains alone
 (`task=train_component task.target=collision`) has one. The statistics are buffers of the model, so a checkpoint carries them, and a model that
-loads a fit is not fitted again. A model that trains inside a rollout with an unfitted scheme logs a warning. Before the fit,
-both fitted schemes pass the features through unchanged.
+loads a fit is not fitted again. A model that trains inside a rollout with an unfitted scheme logs a warning. A rollout that does not
+train gives none. Before the fit, both schemes pass the features through unchanged. For the output of a network,
+an unfitted `mean_center_std` returns it unchanged, and an unfitted `robust_asinh` returns $\sinh(z)$, its inverse with $s = 1$.
 
 The last column says whether a scheme can keep the statistics of a second quantity, the one that the output of a network
 stands for. A model with `denormalize_output: true` refuses a scheme that cannot.

@@ -104,7 +104,7 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
         cells = self.acting_cells(fields)
         if cells is not None:
             features = torch.where(cells, features, 0.0)
-        features = self.feature_normalize(features)
+        features = self.feature_normalize(features, cells=cells)
         y = run_per_cell(self, self.mlp_model, features, flops="collision/kbc_mlp")
         delta = self.feature_denormalize(y)
         gamma = bound_to_interval(delta, *self.config.scale_bounds)

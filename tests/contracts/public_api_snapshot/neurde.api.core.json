@@ -226,7 +226,7 @@
    "has_output_side": "property(self) -> bool",
    "is_fitted": "(self, *, output: bool = False) -> bool",
    "needs_fit": "property(self) -> bool",
-   "normalize": "(self, x: Tensor, *, output: bool = False) -> Tensor",
+   "normalize": "(self, x: Tensor, *, output: bool = False, cells: Tensor | None = None) -> Tensor",
    "observe": "(self, x: Tensor, output: Tensor | None = None, *, cells_per_batch: int) -> None",
    "statistics": "(self, x: Tensor, *, output: bool) -> tuple[Tensor, ...]"
   }

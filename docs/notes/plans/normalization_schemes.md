@@ -99,7 +99,38 @@ builder's, not the maintainer's.
    `bound_to_interval` in `neurde.api.collisions`, so that a plugin can write a scheme or a
    learned method.
 
-**What was measured, against `main` at `616bad8`.** No value differs in any bit in:
+**What the second review of the build changed.** An adversarial review ran the code after the
+first commit. The maintainer decided item 1 and asked for the fixes. The builder chose how
+each is made.
+
+1. **`batch` features take their statistics over the fluid cells only.** The collision passes
+   `cells=self.acting_cells(fields)` to `feature_normalize`. The other schemes ignore it.
+2. **Mixed precision no longer rounds the fitted statistics** to float32. `arm_network` puts
+   the buffers back after its cast.
+3. **A resume under another scheme is refused.** Before, the checkpoint loaded and the new
+   scheme counted as fitted.
+4. **A carrier with the tag of another scheme is refused before its units change.**
+5. **Two variables can no longer share a data scheme.** The key of a scheme escapes `_`, `/`
+   and `.` in the name of the variable.
+6. **The warm start of a DEQ with no last scale** starts from the initial scale, also when
+   the output has statistics with a mean that is not zero.
+7. **A `feature_normalization` on a class that is not a `LearnedCollision`** gives a
+   `ValueError` and not a failed assertion.
+
+**Left as it is, by the maintainer's decision:** `data_normalization: {type: batch}` on an LBM
+solver. Its closures and its collision then compute on normalized values, as on `main`. The
+run is not refused, and the documentation warns about it.
+
+**Two defects left for later.** Both are also on `main`:
+
+- Under a data normalization, the forecast, the recorded files and the loss stay in lattice
+  units (`payload_for_file` and `merge_recording` in `neurde/solver/base/solver.py`).
+- The pre-pass samples solid cells along with fluid cells.
+
+**What was measured, against `main` at `616bad8`.** The CPU runs were repeated after the
+fixes of the second review. The GPU run was not. No value differs in any bit, except in the
+first item after those fixes: 9 of its 96 settings differ on CPU, all fitted, in float64 and
+with mixed precision. Fix 2 is the only cause, because no setting differs without it.
 
 - The outputs and the parameter gradients of the 12 learned methods, two steps each,
   unfitted and fitted, in float32 and float64, with and without mixed precision (96
@@ -1424,8 +1455,9 @@ is not found by accident. None of it is built now.
 **A known gap.** The tag holds the type of a scheme, not its statistics, and a collision
 that does not accept a data normalization does not check the tag. Under a solver that
 normalized the carrier during a step, such a collision would compute physics on
-normalized values. No shipped solver does that: the rollout entry calls
-`normalize_units_data(fields, data=False)`.
+normalized values. An LBM solver with `data_normalization: {type: batch}` does that, on `main`
+too: the rollout entry converts units only, but each step normalizes the data. The maintainer
+chose to leave it ([What the build changed](#what-the-build-changed)).
 
 ### Files
 
@@ -1703,7 +1735,8 @@ The review of the build found two more, both in the `batch` scheme:
   alone, and a collision inside a solver has no pre-pass. The plan now makes its config
   say so (default `none`). Giving it a fit is not part of this design.
 - **`arm_network` rounds the fitted statistics** to float32 and back under mixed
-  precision. The plan keeps that, for the same reason.
+  precision. The plan kept that, for the same reason. The build now fixes it
+  ([What the build changed](#what-the-build-changed)).
 - **Training on several simulations shares parameters, not buffers.**
   `CaseModels.share_weights` checks that a member holds no parameter of its own
   (`training/case_models.py:60-95`). The fit variables of a `feature_norm` are buffers.

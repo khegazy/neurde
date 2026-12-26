@@ -21,7 +21,9 @@ from neurde.config.common.normalization import (
     RobustAsinhConfig,
 )
 from neurde.context.numeric import Numeric
+from neurde.context.precision import PrecisionPolicy
 from neurde.data.sample import PhysicsBuckets
+from neurde.normalization.mean_center_std import MeanCenterStd
 from neurde.normalization.robust_asinh import COORDINATE_LIMIT, RobustAsinh
 from neurde.solver.lbm.collisions.common.collision_registry import COLLISION_REGISTRY
 from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
@@ -409,3 +411,68 @@ def test_a_collision_without_a_feature_normalization_holds_none() -> None:
                 cls, LearnedEntropicBGK | LearnedKBC
             )
     assert "feature_normalization" in LearnedScaleCollision.model_fields
+
+
+@pytest.mark.parametrize("method", ["mlp", "deq", "native_deq"])
+def test_batch_features_leave_the_solid_cells_out(method: str) -> None:
+    """The network reads the fluid at order one, however many cells an obstacle fills."""
+    model = learned(
+        method,
+        "+model.collision.feature_normalization={type: batch, per_channel: true}",
+        "+model.collision.denormalize_output=false",
+    )
+    fields = nonequilibrium_carrier()
+    grid = fields.dists["F"].shape[2:]
+    solid = torch.zeros(grid, dtype=torch.bool)
+    solid[:2, :2] = True
+    fluid = model.build_features(fields).movedim(1, -1)[:, ~solid]
+    for value in (*fields.dists.values(), *fields.observables.values()):
+        value[..., solid] = 0.0
+    fields.obstacles["fluid_mask"] = ~solid
+
+    model(fields)
+
+    norm = present(model.feature_norm)
+    mean = dict(norm.named_buffers())["data_running_mean"].flatten()
+    torch.testing.assert_close(mean, fluid.flatten(0, 1).mean(0))
+    assert torch.isfinite(fields.mesoscopic["entropic_scale"]).all()
+
+
+def test_mixed_precision_does_not_round_the_statistics() -> None:
+    """The scale of a small feature about a centre of one is lost in float32."""
+    model = learned("mlp")
+    norm = narrow(model.feature_norm, RobustAsinh)
+    norm.center.fill_(1.0 + 1e-10)
+    before = {name: value.clone() for name, value in norm.state_dict().items()}
+
+    model.arm_network(PrecisionPolicy(physics=DTYPE, autocast=torch.bfloat16))
+
+    assert next(model.parameters()).dtype == torch.float32
+    for name, value in norm.state_dict().items():
+        assert torch.equal(value, before[name]) and value.dtype == before[name].dtype
+
+
+def test_an_output_that_is_not_denormalized_takes_the_dtype_of_the_run() -> None:
+    model = learned("mlp", "+model.collision.denormalize_output=false")
+
+    out = model.feature_denormalize(torch.ones(1, 1, 4, 4, dtype=torch.float32))
+
+    assert out.dtype == DTYPE
+
+
+def test_a_first_solve_starts_from_the_initial_scale() -> None:
+    """Under `mean_center_std` that state is not zero, which is the mean of the target."""
+    model = learned(
+        "native_deq", "+model.collision.feature_normalization={type: mean_center_std}"
+    )
+    norm = narrow(model.feature_norm, MeanCenterStd)
+    norm.output_mean.fill_(0.2)
+    norm.output_std.fill_(0.01)
+    fields = nonequilibrium_carrier()
+    assert "entropic_scale" not in fields.mesoscopic
+
+    state = warm_start_state(model, fields, (1, 1, 4, 4))
+
+    torch.testing.assert_close(
+        model.feature_denormalize(state), torch.zeros_like(state), atol=1e-14, rtol=0
+    )

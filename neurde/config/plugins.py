@@ -14,10 +14,10 @@ of two rules:
   effective-viscosity closures follow this rule.
 - The registry fills at the first lookup that needs it (``get_solver_class``,
   ``get_physics_class``, ``forcing_law_class``, ``finite_volume_face``,
-  ``metric_term_registration``), which calls :func:`ensure_package_plugins`. A package
+  ``metric_term_registration``, ``normalization_class``), which calls :func:`ensure_package_plugins`. A package
   that modules below it import cannot import its implementations when it is imported,
   because they import those modules in turn. The solver, physics, forcing and the finite-volume
-  boundary packages and the metric terms follow this rule. Call
+  boundary packages, the metric terms and the normalization schemes follow this rule. Call
   :func:`ensure_package_plugins` with the package name before reading one of them
   directly.
 

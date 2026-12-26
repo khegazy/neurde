@@ -196,12 +196,15 @@ class Rms(InvertibleNormalization[RmsConfig]):
     def fit_statistics(
         self, cells: Tensor, *, output: bool
     ) -> tuple[Mapping[str, Tensor], str]:
+        cells = torch.where(torch.isfinite(cells), cells, torch.nan)
         rms = cells.square().nanmean(dim=1).sqrt()
         rms = torch.where(rms > 0.0, rms, 1.0)  # a channel that is zero everywhere
         side = "output" if output else "feature"
         return {"rms": rms}, f"{side} rms up to {rms.max():.3g}"
 
-    def normalize(self, x: Tensor, *, output: bool = False) -> Tensor:
+    def normalize(
+        self, x: Tensor, *, output: bool = False, cells: Tensor | None = None
+    ) -> Tensor:
         (rms,) = self.statistics(x, output=output)
         return x / rms
 
@@ -217,10 +220,13 @@ declares them there as fields. `Rms` is the class that computes. These are its m
 - `STATISTICS` names the numbers that a fit computes, each with its value before the fit. The base class keeps one number for each
   channel, stores them in the checkpoint and collects the training cells. A scheme with no fit leaves `STATISTICS` out, and `fit_statistics` with it.
 - `fit_statistics` receives the collected cells, of shape `(channels, cells)`. A `nan` fills the place of a missing cell, and `nanmean` skips it.
+  A training cell can also be infinite, so the method makes those cells `nan` first.
   The method returns the statistics and a phrase for the log.
 - `separate_output` says that the class can also keep the statistics of what the network writes. The argument `output` selects them, and
   `denormalize` uses them when the model has them (`has_output_side`).
 - `normalize` keeps the shape and the dtype of its tensor, `(batch, channels, *grid)`. `self.statistics` returns the numbers in a shape that broadcasts against it.
+  The argument `cells` marks the cells that hold fluid, or is `None` for all. `rms` has frozen statistics and does not use it. A scheme that computes
+  statistics in `normalize` takes them over these cells, and sets the class attribute `couples_cells` to `True`. A collision with a filter refuses such a scheme.
 - `denormalize` returns the dtype of the run, because the network can compute in a lower precision.
 
 A scheme that cannot be undone extends `Normalization` instead and has no `denormalize`. It can only normalize features, on a model with
@@ -236,4 +242,5 @@ collision:
 
 The trainer fits it before the first step, as it fits a built-in scheme, and logs the two phrases of `fit_statistics`. As the `data_normalization` of
 a run this scheme is refused, because no pre-pass fits a data normalization. A scheme that extends `InvertibleNormalization` and has no `STATISTICS` can be one.
+If it registers buffers, the first must have the shape `(channels,)` or `(1, channels, 1, ...)`, because a checkpoint is loaded by reading the number of channels from it.
 `tests/contracts/test_guide_core.py` runs this block, trains a collision with it and checks the fitted numbers.

@@ -104,8 +104,11 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     ``False`` for every collision that computes physics on the carrier: a mask, a filter,
     a relaxation or an entropy that is read on normalized values is wrong, and no error
     says so. A collision that a network computes whole, and that reads nothing else, may
-    set it. It then also adds a ``data_normalization`` to its config, passes it to
-    ``Normalize``, and says how what its network writes is denormalized.
+    set it.
+
+    No constructor of a collision passes a ``data_normalization`` to ``Normalize`` yet,
+    and the bracket does nothing inside a run (``is_normalized=True``), so the flag alone
+    does not support such a collision in a rollout.
     """
     gathers_acting: bool = True
     """
@@ -382,9 +385,9 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         They are the cells inside the filter, inside the run mask ``fluid_mask`` and that
         the method can compute (:meth:`method_filter`). With neither a filter nor a run
         mask (:meth:`has_acting_cells`), the collision computes every cell, and the method
-        handles the cells it cannot compute after the relax. Only a realization that
-        accepts a filter calls this, right after it builds its features or first thing
-        when it has none.
+        handles the cells it cannot compute after the relax. A realization that accepts a
+        filter calls this right after it builds its features, or first thing when it has
+        none. A learned one also calls it for the ``cells`` of ``feature_normalize``.
 
         Args:
             fields: The carrier, in the solver's units.
