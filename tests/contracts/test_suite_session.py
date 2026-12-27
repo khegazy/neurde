@@ -15,7 +15,7 @@ import os
 import pytest
 import torch
 from neurde.runtime.hydra.compose import compose_run_config
-from tests.support.cases import CPU_OVERRIDES, training_data
+from tests.support.cases import CPU_OVERRIDES, compose_case, training_data
 from tests.support.session import parallel_thread_pins, selects_gpu
 
 
@@ -85,3 +85,18 @@ def test_the_record_a_training_run_reads_has_the_values_it_was_asked_for() -> No
     ]
 
     assert grids == [[10, 10], [12, 12]]
+
+
+def test_a_value_in_a_block_that_the_run_adds_is_left_out_of_the_record() -> None:
+    """The record would hold the value and not the block, and would not compose."""
+    run_cfg = compose_case(
+        "testing/minimal_weakly",
+        (
+            "+forcing@physics.forcing_term=constant",
+            "physics.forcing_term.force=[1.0e-3,0.0]",
+        ),
+        task="train_collision",
+    )
+
+    forcing = run_cfg.simulation.physics.forcing_term
+    assert forcing is not None and forcing.type == "constant"
