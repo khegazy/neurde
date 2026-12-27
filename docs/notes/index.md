@@ -10,7 +10,7 @@ block (`kind`, `area`, `status`, `opened`) and a `# title`.
 | [issues](issues/index.md)       | 27    | Known defects. A note is deleted when its defect is fixed.                          |
 | [plans](plans/index.md)         | 47    | Designs not built, or not all built. A note becomes a regular doc when it is built. |
 | [decisions](decisions/index.md) | 10    | Why something is unsupported or done a certain way, and what would reverse it.      |
-| [research](research/index.md)   | 29    | Dated measurements, surveys and reviews. A record, kept as it was written.          |
+| [research](research/index.md)   | 27    | Dated measurements, surveys and reviews. A record, kept as it was written.          |
 
 A finding that implies work is linked from an issue or a plan; a lasting fact goes in
 a regular `.qmd` page. `python scripts/notes_index.py` rewrites these indexes, and

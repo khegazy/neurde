@@ -9,10 +9,8 @@ opened: 2026-12-25
 
 **Status:** built on the branch `normalization_schemes`, from `616bad8` (2026-12-25). The
 design is the fifth revision, with the maintainer's answers 1 to 24 ([Decided](#decided)).
-Two adversarial reviews are answered: the
-[first](../research/normalization_schemes_plan_review.md) in the third revision, and the
-[second](../research/normalization_schemes_plan_review_2.md) in the fifth
-([What the reviews changed](#what-the-reviews-changed)). Where the code differs from the
+Two adversarial reviews are answered, the first in the third revision and the second in
+the fifth ([What the reviews changed](#what-the-reviews-changed)). Where the code differs from the
 text below, [What the build changed](#what-the-build-changed) says so, and the code wins.
 One reading and one placement await confirmation ([Open questions](#open-questions)).
 
