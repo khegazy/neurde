@@ -23,7 +23,7 @@ def simulate_save_config(run_cfg: NeurdeRunConfig) -> dict[str, Any]:
     Build the run as it is written beside its rollouts.
 
     The case is recorded whole, because it is the one home of the physics. The precision
-    and the normalization are the run's own choices, and the dict records them next to
+    and the data normalization are the run's own choices, and the dict records them next to
     the case.
 
     Args:
@@ -31,11 +31,12 @@ def simulate_save_config(run_cfg: NeurdeRunConfig) -> dict[str, Any]:
 
     Returns:
         The plain dict that the rollout writer saves as ``config.yaml``. Its keys are
-        ``simulation_name``, ``simulation``, ``precision`` and ``normalization``.
+        ``simulation_name``, ``simulation``, ``precision`` and
+        ``data_normalization``.
     """
     return {
         "simulation_name": run_cfg.simulation_name,
         "simulation": to_plain_value(run_cfg.simulation),
         "precision": {"dtype": run_cfg.precision.dtype},
-        "normalization": to_plain_value(run_cfg.normalization),
+        "data_normalization": to_plain_value(run_cfg.data_normalization),
     }

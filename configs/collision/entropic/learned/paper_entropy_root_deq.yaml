@@ -3,7 +3,7 @@
 # the residual hint at gain 1e10 and the Newton hint through tanh at gain 1e3, Broyden forward
 # and backward with the implicit gradient. Under AMP the network is float32 and only the encoder
 # runs in the autocast dtype.
-# Meant to be composed with ``front_end.transform: none`` (the group norm scales the
+# Meant to be composed with ``feature_normalization.type: none`` (the group norm scales the
 # features); see ``models/entropic_paper_entropy_root_deq.yaml``.
 #
 # Selected via: defaults: [/collision@collision: entropic/learned/paper_entropy_root_deq]

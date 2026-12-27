@@ -118,7 +118,7 @@ A lookup that finds no class refuses the tag with one message. It lists the regi
 
 Neurde imports its own classes with their package. So these registries are full at once: surrogate models, sensors, equilibria, collisions, eddy closures and effective viscosities.
 
-Five registries fill at the first lookup. They are the solvers, the physics classes, the forcing laws, the finite-volume faces and the metric terms. Their package cannot import its classes without an import cycle. A lookup such as `get_solver_class`, `get_physics_class` or `forcing_law_class` fills them. A script that reads one of the four directly first calls `ensure_package_plugins("neurde.solver")` from `neurde.config.plugins`. The argument for the others is `neurde.physics_schemes`, `neurde.forcing`, `neurde.solver.finite_volume.boundaries` or `neurde.evaluation.metrics`.
+Six registries fill at the first lookup. They are the solvers, the physics classes, the forcing laws, the finite-volume faces, the metric terms and the normalization schemes. Their package cannot import its classes without an import cycle. A lookup such as `get_solver_class`, `get_physics_class` or `forcing_law_class` fills them. A script that reads one of these directly first calls `ensure_package_plugins("neurde.solver")` from `neurde.config.plugins`. The argument for the others is `neurde.physics_schemes`, `neurde.forcing`, `neurde.solver.finite_volume.boundaries`, `neurde.evaluation.metrics` or `neurde.normalization`.
 
 ## What a plugin can add
 
@@ -134,6 +134,7 @@ its module has a recipe that a test runs, under "Extend it".
 | Forcing law                                    | `register_forcing`                                                                                                   | `FORCING_CONFIGS`              | [Forcing](../api/forcing.qmd#extend-it)               |
 | Calculator                                     | `register_calculator`                                                                                                | `CALCULATOR_CONFIGS`           | [Calculators](../api/calculators.qmd#writing-one)     |
 | Gradient operator, eddy closure                | `register_gradient_operator`, `register_eddy_closure`                                                                | none                           | [Subgrid](../api/subgrid.qmd#extend-it)               |
+| Normalization scheme                           | `register_normalization`                                                                                             | `NORMALIZATION_CONFIGS`        | [Write your own normalization](#write-your-own-normalization) |
 | Effective viscosity                            | `register_effective_viscosity`                                                                                       | `EFFECTIVE_VISCOSITY_CONFIGS`  | [Subgrid](../api/subgrid.qmd#extend-it)               |
 | Shock viscosity                                | `register_shock_viscosity`                                                                                           | `SHOCK_VISCOSITY_CONFIGS`      | [Subgrid](../api/subgrid.qmd#extend-it)               |
 | Boundary face                                  | `register_lbm_boundary`, `register_finite_volume_face`                                                                        | `FACE_CONFIGS`                 | [Boundaries](../api/boundaries.qmd#extend-it)         |
@@ -164,3 +165,82 @@ different schemes with their own limits. The task is an app entry.
 
 A model in an open block serializes as the model it is. So the plugin's own fields reach
 `config.yaml` and the run's identity.
+
+## Write your own normalization {#write-your-own-normalization}
+
+A normalization scheme brings a tensor to numbers of order one before a network reads it. [The schemes](../utils/normalization.qmd#the-schemes)
+lists the built-in ones. The scheme below, `rms`, divides each channel by its root mean square, the square root of the mean of the squares:
+
+```python
+# plugin: rms
+from collections.abc import Mapping
+from typing import ClassVar, Literal
+
+import torch
+from torch import Tensor
+
+from neurde.api.config import NORMALIZATION_CONFIGS, NormalizationConfigBase
+from neurde.api.core import InvertibleNormalization, register_normalization
+
+
+@NORMALIZATION_CONFIGS.register
+class RmsConfig(NormalizationConfigBase):
+    type: Literal["rms"] = "rms"
+
+
+@register_normalization("rms")
+class Rms(InvertibleNormalization[RmsConfig]):
+    STATISTICS: ClassVar[Mapping[str, float]] = {"rms": 1.0}
+    separate_output: ClassVar[bool] = True
+
+    def fit_statistics(
+        self, cells: Tensor, *, output: bool
+    ) -> tuple[Mapping[str, Tensor], str]:
+        cells = torch.where(torch.isfinite(cells), cells, torch.nan)
+        rms = cells.square().nanmean(dim=1).sqrt()
+        rms = torch.where(rms > 0.0, rms, 1.0)  # a channel that is zero everywhere
+        side = "output" if output else "feature"
+        return {"rms": rms}, f"{side} rms up to {rms.max():.3g}"
+
+    def normalize(
+        self, x: Tensor, *, output: bool = False, cells: Tensor | None = None
+    ) -> Tensor:
+        (rms,) = self.statistics(x, output=output)
+        return x / rms
+
+    def denormalize(self, z: Tensor) -> Tensor:
+        z = z.to(dtype=self.numeric.dtype)
+        (rms,) = self.statistics(z, output=self.has_output_side)
+        return z * rms
+```
+
+The two parts register under one name. `RmsConfig` is the model of the block `{type: rms}`, and a scheme with settings
+declares them there as fields. `Rms` is the class that computes. These are its members:
+
+- `STATISTICS` names the numbers that a fit computes, each with its value before the fit. The base class keeps one number for each
+  channel, stores them in the checkpoint and collects the training cells. A scheme with no fit leaves `STATISTICS` out, and `fit_statistics` with it.
+- `fit_statistics` receives the collected cells, of shape `(channels, cells)`. A `nan` fills the place of a missing cell, and `nanmean` skips it.
+  A training cell can also be infinite, so the method makes those cells `nan` first.
+  The method returns the statistics and a phrase for the log.
+- `separate_output` says that the class can also keep the statistics of what the network writes. The argument `output` selects them, and
+  `denormalize` uses them when the model has them (`has_output_side`).
+- `normalize` keeps the shape and the dtype of its tensor, `(batch, channels, *grid)`. `self.statistics` returns the numbers in a shape that broadcasts against it.
+  The argument `cells` marks the cells that hold fluid, or is `None` for all. `rms` has frozen statistics and does not use it. A scheme that computes
+  statistics in `normalize` takes them over these cells, and sets the class attribute `couples_cells` to `True`. A collision with a filter refuses such a scheme.
+- `denormalize` returns the dtype of the run, because the network can compute in a lower precision.
+
+A scheme that cannot be undone extends `Normalization` instead and has no `denormalize`. It can only normalize features, on a model with
+`denormalize_output: false` or with no output to denormalize.
+
+[Import the module](#getting-the-module-imported) and name the scheme in the block of a learned collision:
+
+```yaml
+collision:
+  feature_normalization:
+    type: rms
+```
+
+The trainer fits it before the first step, as it fits a built-in scheme, and logs the two phrases of `fit_statistics`. As the `data_normalization` of
+a run this scheme is refused, because no pre-pass fits a data normalization. A scheme that extends `InvertibleNormalization` and has no `STATISTICS` can be one.
+If it registers buffers, the first must have the shape `(channels,)` or `(1, channels, 1, ...)`, because a checkpoint is loaded by reading the number of channels from it.
+`tests/contracts/test_guide_core.py` runs this block, trains a collision with it and checks the fitted numbers.

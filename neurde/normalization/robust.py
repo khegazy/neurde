@@ -3,8 +3,8 @@
 """
 Compute the robust statistics of a pre-pass: what a learned model fits once and freezes.
 
-``front_end`` and ``neurde.solver.lbm.collisions.common.learned_scale`` both import this
-file, so it sits below them. The model fits the statistics once, on the train split.
+The scheme base (``scheme``) and ``robust_asinh`` import this file, so it sits below them.
+The model fits the statistics once, on the train split.
 
 A pre-pass reads a few batches and keeps a fixed number of randomly chosen cells from
 each. It keeps cells and not whole batches. A field of ``10^6`` cells carries no more
@@ -77,11 +77,6 @@ class Reservoir:
             flat = torch.nn.functional.pad(flat, (0, self.cells_per_batch - n))
             flat[:, n:] = torch.nan
         self.chunks.append(flat.to(torch.float64))
-
-    @property
-    def empty(self) -> bool:
-        """Whether no batch has been added."""
-        return not self.chunks
 
     def collect(self) -> Tensor:
         """

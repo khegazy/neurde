@@ -48,7 +48,7 @@ def test_exponential_renormalization_zero_inits_the_last_coefficient_layer() -> 
         mesoscopic={},
         observables=observables,
         units="lattice",
-        normalization_type="none",
+        data_normalization="none",
     )
 
     with torch.no_grad():
@@ -253,7 +253,7 @@ def test_a_corrected_closure_reports_its_negative_values() -> None:
         mesoscopic={},
         observables={},
         units="lattice",
-        normalization_type="none",
+        data_normalization="none",
     )
 
     sample = model.step_diagnostics(fields)

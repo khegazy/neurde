@@ -66,7 +66,7 @@ def checkpoint_written_by(solver: BaseSolver, directory: Path) -> dict[str, Any]
         segment_pred_length=5,
         total_pred_length=10,
         units=solver.context.units,
-        normalization_type=solver.normalization_type,
+        data_normalization=solver.data_normalization.type,
     )
     return torch.load(path, weights_only=False)
 
@@ -87,11 +87,11 @@ def test_checkpoint_resume_rejects_mismatched_p_ref(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="different normalization context"):
         assert_checkpoint_units_match(
-            payload, other.context.units, other.normalization_type
+            payload, other.context.units, other.data_normalization.type
         )
 
     assert_checkpoint_units_match(
-        payload, writer.context.units, writer.normalization_type
+        payload, writer.context.units, writer.data_normalization.type
     )
 
 
@@ -105,11 +105,11 @@ def test_checkpoint_signature_without_offsets_accepted(tmp_path: Path) -> None:
     engaged = solver_with_ambient(P_REF)
 
     assert_checkpoint_units_match(
-        payload, solver.context.units, solver.normalization_type
+        payload, solver.context.units, solver.data_normalization.type
     )
     with pytest.raises(ValueError, match="different normalization context"):
         assert_checkpoint_units_match(
-            payload, engaged.context.units, engaged.normalization_type
+            payload, engaged.context.units, engaged.data_normalization.type
         )
 
 
@@ -121,11 +121,11 @@ def test_signature_offset_tolerance(tmp_path: Path) -> None:
     shifted = solver_with_ambient(P_REF * (1.0 + 1e-9))
 
     assert_checkpoint_units_match(
-        payload, rounded.context.units, rounded.normalization_type
+        payload, rounded.context.units, rounded.data_normalization.type
     )
     with pytest.raises(ValueError, match="different normalization context"):
         assert_checkpoint_units_match(
-            payload, shifted.context.units, shifted.normalization_type
+            payload, shifted.context.units, shifted.data_normalization.type
         )
 
 
@@ -140,11 +140,11 @@ def test_a_checkpoint_resumes_under_the_signature_it_was_written_with(
 
     assert payload["units_signature"] == {
         **writer.context.units.record(),
-        "normalization_type": writer.normalization_type,
+        "data_normalization": writer.data_normalization.type,
     }
     assert (
         assert_checkpoint_units_match(
-            payload, writer.context.units, writer.normalization_type
+            payload, writer.context.units, writer.data_normalization.type
         )
         is None
     )
@@ -169,8 +169,8 @@ def test_a_checkpoint_resumes_under_the_signature_it_was_written_with(
         pytest.param("testing/finite_volume_3d_uniform", (), id="different_dimension"),
         pytest.param(
             "testing/minimal_weakly",
-            ("++normalization=batch",),
-            id="different_normalization_mode",
+            ("++data_normalization.type=batch",),
+            id="different_data_normalization",
         ),
     ],
 )
@@ -181,7 +181,7 @@ def test_a_checkpoint_is_refused_under_a_different_signature(
     other = solver_for(case, *overrides)
     with pytest.raises(ValueError, match="different normalization context"):
         assert_checkpoint_units_match(
-            payload, other.context.units, other.normalization_type
+            payload, other.context.units, other.data_normalization.type
         )
 
 
@@ -198,7 +198,7 @@ def test_a_checkpoint_without_a_signature_is_accepted(
     solver = solver_for(WRITER)
     assert (
         assert_checkpoint_units_match(
-            payload, solver.context.units, solver.normalization_type
+            payload, solver.context.units, solver.data_normalization.type
         )
         is None
     )

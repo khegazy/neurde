@@ -47,14 +47,15 @@ def in_case_units(collision: BaseCollision[Any], fields: Fields) -> Fields:
         observables=collision.to_case_units(dict(fields.observables)),
         mesoscopic=dict(fields.mesoscopic),
         units=collision.context.units.system.name,
-        normalization_type="none",
+        data_normalization="none",
     )
 
 
 def spied(collision: BaseCollision[Any], monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Record each call of *collision*'s ``normalize`` and ``denormalize``."""
+    """Record each call of *collision* that opens or closes its bracket."""
     calls: list[str] = []
-    normalize, denormalize = collision.normalize, collision.denormalize
+    normalize = collision.normalize_units_data
+    denormalize = collision.denormalize_units_data
 
     def counted_normalize(fields: Fields, **kwargs: Any) -> Any:
         calls.append("normalize")
@@ -64,8 +65,8 @@ def spied(collision: BaseCollision[Any], monkeypatch: pytest.MonkeyPatch) -> lis
         calls.append("denormalize")
         denormalize(fields, applied)
 
-    monkeypatch.setattr(collision, "normalize", counted_normalize)
-    monkeypatch.setattr(collision, "denormalize", counted_denormalize)
+    monkeypatch.setattr(collision, "normalize_units_data", counted_normalize)
+    monkeypatch.setattr(collision, "denormalize_units_data", counted_denormalize)
     return calls
 
 

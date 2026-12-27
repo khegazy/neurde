@@ -281,10 +281,8 @@ def build_forcing_term(
             "relaxation rate on the weak-fluid path, and BGK and the learned relaxation "
             "rate on shallow water and 2D MHD."
         )
-    if solver.normalization_type == "batch":
-        raise NotImplementedError(
-            "forcing_term does not support normalization_type='batch'."
-        )
+    if solver.has_data_normalization:
+        raise NotImplementedError("forcing_term does not support a data_normalization.")
     # The case's own system, not the solver's: the solver always computes
     # in lattice units, and a rate authored in SI would be converted into them by
     # a factor the law does not apply.

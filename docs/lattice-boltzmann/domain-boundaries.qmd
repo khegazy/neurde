@@ -123,8 +123,7 @@ normal to the selected face. The mass is the physics' own (`populations.mass_obs
 density. A physics with a constant temperature (the isothermal ones) has no temperature face
 to prescribe. The inlet takes the values from the physics initial
 conditions (physical frame, same as group ICs). It maps them into the active
-lattice frame through the solver's `scalar_to` when `lattice` or batch
-normalization is on. It then converts them to populations through the
+lattice frame through the solver's `scalar_to`. It then converts them to populations through the
 solver's configured equilibrium providers:
 
 - `solver.equilibria["F"]` supplies `Feq`.

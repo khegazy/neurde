@@ -34,8 +34,8 @@ class LearnedKBCCollision(KBCCollision, LearnedScaleCollision):
     The fields that every learned KBC collision shares.
 
     They are those of every learned scale (:class:`LearnedScaleCollision`) and the
-    interval of ``gamma``. The network outputs a point ``y`` of the chart of ``gamma``,
-    which saturates at ``gamma_min`` and ``gamma_max``.
+    interval of ``gamma``. The network writes the normalized departure of ``gamma`` from
+    ``gamma_init``, and ``gamma`` stays between ``gamma_min`` and ``gamma_max``.
     """
 
     SCALE_FIELDS = ("gamma_min", "gamma_init", "gamma_max")

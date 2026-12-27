@@ -1,5 +1,5 @@
 # Learned KBC collision: an MLP predicts gamma (entropic_scale, 2 is BGK) in every cell,
-# through a chart bounded by gamma_min and gamma_max and fitted to the gamma of the numeric
+# through a normalization bounded by gamma_min and gamma_max and fitted to the gamma of the numeric
 # KBC that made the data. The split of the departure is that of
 # kbc/numeric/closed_form.
 #

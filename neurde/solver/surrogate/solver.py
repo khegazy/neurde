@@ -88,8 +88,6 @@ class SurrogateSolver(LearnedComponent, BaseSolver, SpatialDerivativeHost):
             reads ``fluid_mask``.
         logger: The process log.
         site: The checkpoint site of the model. The default keeps no files.
-        channel_dependent: Whether the running statistics hold one number per channel
-            and not one scalar per variable.
 
     Raises:
         TypeError: If ``solver`` is not a :class:`SurrogateSolverConfig`.
@@ -244,7 +242,6 @@ class SurrogateSolver(LearnedComponent, BaseSolver, SpatialDerivativeHost):
         obstacles: CaseObstacles,
         logger: NeurdeProcessLog,
         site: CheckpointSite = NO_CHECKPOINTS,
-        channel_dependent: bool = False,
     ) -> None:
         super().__init__(
             run_cfg,
@@ -253,7 +250,6 @@ class SurrogateSolver(LearnedComponent, BaseSolver, SpatialDerivativeHost):
             obstacles=obstacles,
             logger=logger,
             site=site,
-            channel_dependent=channel_dependent,
         )
         self.model_config = self.model_config_of(run_cfg)
         self.block_size = int(self.model_config.get("block_size", 1))
@@ -504,7 +500,7 @@ class SurrogateSolver(LearnedComponent, BaseSolver, SpatialDerivativeHost):
             observables=observables,
             obstacles=obstacles,
             units=units if units is not None else SOLVER_UNITS,
-            normalization_type="none",
+            data_normalization="none",
         )
 
     def ensure_rollout_time_observables(self, fields: Fields) -> None:

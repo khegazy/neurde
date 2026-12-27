@@ -69,7 +69,7 @@ def equilibrium_on_observables(
         like=fields,
     )
     if fields is None:
-        sub.tagged(units=SOLVER_UNITS, normalization_type="none")
+        sub.tagged(units=SOLVER_UNITS, data_normalization="none")
     equilibrium(sub, warm_start=warm_start)
     if key not in sub.dists:
         raise KeyError(f"{context}: equilibrium did not populate dists[{key!r}]")

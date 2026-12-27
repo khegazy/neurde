@@ -97,8 +97,8 @@ equilibrium of `Gmag` with the half-force-corrected velocity. This is
 mechanical MHD forcing. It is not magnetic, electromotive or controlled
 cross-helicity forcing.
 
-The implemented application is currently restricted to `units: lattice`,
-`units: lattice` and `normalization: none`, periodic, single-rank D2Q9 MHD with BGK collision
+The implemented application is currently restricted to `units: lattice` and
+`data_normalization: {type: none}`, periodic, single-rank D2Q9 MHD with BGK collision
 and the numeric `mhd_f` and `mhd_g` equilibria. MHD transport scales now come from
 the global grid. So the missing distributed parity run holds back distributed MHD forcing,
 and a physics defect does not. The parity run is against the single-rank reference

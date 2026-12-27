@@ -3,8 +3,8 @@
 """
 Define FullyLearnedCollision, the base of the configs of a collision a network computes.
 
-It is not registered: a block names its method, such as ``corbetta``. The name is not
-``LearnedCollisionBase`` so that the config is not taken for the solver class.
+It is not registered: a block names its method, such as ``corbetta``. Its solver
+class is ``FullyLearned``.
 """
 
 from __future__ import annotations

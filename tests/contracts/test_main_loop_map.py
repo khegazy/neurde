@@ -64,7 +64,7 @@ def test_the_loop_advances_the_solver() -> None:
 def test_the_solver_takes_its_step_inside_the_unit_bracket() -> None:
     body = inspect.getsource(BaseSolver.advance)
     assert "self.step(" in body
-    assert "self.normalize(" in body
+    assert "self.normalize_units_data(" in body
 
 
 def test_a_kinetic_solvers_step_takes_trials_until_one_is_accepted() -> None:

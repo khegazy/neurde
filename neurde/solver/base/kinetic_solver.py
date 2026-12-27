@@ -513,7 +513,7 @@ class KineticSolver(BaseSolver, abc.ABC):
         # and the context is in the solver's units while the equilibria are built.
         # Inside a rollout the entry already moved it; a seed called on its own moves
         # it here, with what the physics derives from it, and brings both back.
-        applied = self.normalize(fields, feature=False)
+        applied = self.normalize_units_data(fields, data=False)
         try:
             if applied.context_units:
                 self.enter_solver_units()

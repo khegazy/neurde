@@ -3,7 +3,7 @@
   "abstract": [
    "trial"
   ],
-  "init": "(run_cfg: SolverRunConfig, *, context: NeurdeContext, process_config: ProcessConfig, obstacles: CaseObstacles, logger: NeurdeProcessLog, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None), channel_dependent: bool = False) -> None",
+  "init": "(run_cfg: SolverRunConfig, *, context: NeurdeContext, process_config: ProcessConfig, obstacles: CaseObstacles, logger: NeurdeProcessLog, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
   "methods": {
    "acts_on_clock": "property(self) -> bool",
@@ -2102,13 +2102,12 @@
  },
  "LearnedComponent": {
   "abstract": [],
-  "init": "(*, context: NeurdeContext, normalization_type: NormalizationType = 'none', channel_dependent: bool = False, logger: NeurdeProcessLog | None = None) -> None",
+  "init": "(*, context: NeurdeContext, data_normalization: NormalizationConfigBase = NoNormalizationConfig(type='none'), logger: NeurdeProcessLog | None = None) -> None",
   "kind": "class",
   "methods": {
    "apply_precision": "(self, policy: PrecisionPolicy, *, logger: NeurdeProcessLog) -> bool",
    "arm_network": "(self, policy: PrecisionPolicy) -> None",
    "compile_core": "(self) -> CompileLayout",
-   "needs_fit": "property(self) -> bool",
    "network_autocast": "(self) -> autocast"
   }
  },
@@ -2982,7 +2981,7 @@
  },
  "SurrogateSolver": {
   "abstract": [],
-  "init": "(run_cfg: SolverRunConfig, *, context: NeurdeContext, process_config: ProcessConfig, obstacles: CaseObstacles, logger: NeurdeProcessLog, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None), channel_dependent: bool = False) -> None",
+  "init": "(run_cfg: SolverRunConfig, *, context: NeurdeContext, process_config: ProcessConfig, obstacles: CaseObstacles, logger: NeurdeProcessLog, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
   "methods": {
    "bind_observable_physics": "(self, physics_config: PhysicsConfig, lattice_config: LatticeConfig) -> None",

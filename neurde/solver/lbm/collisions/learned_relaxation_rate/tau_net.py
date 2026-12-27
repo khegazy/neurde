@@ -112,7 +112,7 @@ class TauNet(LearnedRelaxationRate[TauNetCollision]):
 
         Args:
             fields: The run's fields.
-            features: The learned input, after the front end.
+            features: The learned input, normalized.
         """
         features = features.to(dtype=self.precision.network)
         with self.network_autocast():

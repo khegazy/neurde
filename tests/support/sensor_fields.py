@@ -57,5 +57,5 @@ def carrier(
             else velocity,
         },
         units="lattice",
-        normalization_type="none",
+        data_normalization="none",
     )

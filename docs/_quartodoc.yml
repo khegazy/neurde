@@ -27,14 +27,19 @@ quartodoc:
       desc: The models that a composed case, a task and a run validate into.
       contents:
         - api.config.AssetSpec
+        - api.config.BatchNormalizationConfig
         - api.config.CharacteristicScalesConfig
         - api.config.DiscretizationConfig
         - api.config.FigureOutputConfig
-        - api.config.FrontEndConfig
         - api.config.FundamentalUnitsConfig
         - api.config.GeometricAugmentationConfig
         - api.config.LatticeConfig
+        - api.config.MeanCenterStdConfig
+        - api.config.NORMALIZATION_CONFIGS
         - api.config.NeurdeRunConfig
+        - api.config.NoNormalizationConfig
+        - api.config.NormalizationConfig
+        - api.config.NormalizationConfigBase
         - api.config.OptimalDerivationConfig
         - api.config.PatchConfig
         - api.config.PlotCorrelationMatrixConfig
@@ -48,6 +53,7 @@ quartodoc:
         - api.config.PlotsConfig
         - api.config.PrecisionConfig
         - api.config.Project
+        - api.config.RobustAsinhConfig
         - api.config.RolloutPlotsConfig
         - api.config.SimulationConfig
         - api.config.SolverRunConfig
@@ -191,12 +197,13 @@ quartodoc:
         - api.collisions.FILTER_CONFIGS
         - api.collisions.FILTER_REGISTRY
         - api.collisions.FilterConfigBase
+        - api.collisions.FullyLearned
         - api.collisions.FullyLearnedCollision
         - api.collisions.KBC
         - api.collisions.KBCClosedFormCollision
         - api.collisions.KBCCollision
         - api.collisions.KBCMLPCollision
-        - api.collisions.LearnedCollisionBase
+        - api.collisions.LearnedCollision
         - api.collisions.LearnedEntropicBGK
         - api.collisions.LearnedEntropicBGKCollision
         - api.collisions.LearnedKBC
@@ -208,10 +215,12 @@ quartodoc:
         - api.collisions.NumericCollision
         - api.collisions.TauNetCollision
         - api.collisions.ThresholdFilterConfig
+        - api.collisions.bound_to_interval
         - api.collisions.list_collision_types
         - api.collisions.list_filter_types
         - api.collisions.register_collision
         - api.collisions.register_filter
+        - api.collisions.run_per_cell
     - title: Equilibrium closures
       desc: The numeric and learned closures and the learned methods.
       contents:
@@ -677,12 +686,15 @@ quartodoc:
         - api.core.Gauge
         - api.core.GradPopulationContract
         - api.core.Identity
+        - api.core.InvertibleNormalization
         - api.core.LBMPopulation
         - api.core.LBMPopulationModel
         - api.core.Lattice
         - api.core.LinkFrame
         - api.core.Moment
+        - api.core.NORMALIZATION_REGISTRY
         - api.core.NeurdeContext
+        - api.core.Normalization
         - api.core.NormalizationValidationError
         - api.core.NotDeclared
         - api.core.Numeric
@@ -714,6 +726,7 @@ quartodoc:
         - api.core.VelocitySet
         - api.core.bgk_stable_tau
         - api.core.conversion_factor
+        - api.core.register_normalization
         - api.core.tensor_to_numpy
         - api.core.velocity_set
     - title: Internals for contributors

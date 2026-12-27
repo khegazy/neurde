@@ -43,17 +43,17 @@
  },
  "Fields": {
   "abstract": [],
-  "init": "(catalog: VariableCatalog | None = None, _store: dict[str, FieldValue] = <factory>, _partitions: dict[str, FieldPartition] = <factory>, units: dict[FieldPartition, str | None] = <factory>, normalization_type: dict[FieldPartition, str] = <factory>) -> None",
+  "init": "(catalog: VariableCatalog | None = None, _store: dict[str, FieldValue] = <factory>, _partitions: dict[str, FieldPartition] = <factory>, units: dict[FieldPartition, str | None] = <factory>, data_normalization: dict[FieldPartition, str] = <factory>) -> None",
   "kind": "class",
   "methods": {
    "boundary": "property(self) -> PartitionView",
-   "build": "classmethod(cls, *, catalog: VariableCatalog | None, dists: Mapping[str, FieldValue] | None = None, mesoscopic: Mapping[str, FieldValue] | None = None, observables: Mapping[str, FieldValue] | None = None, forcing: Mapping[str, FieldValue] | None = None, obstacles: Mapping[str, FieldValue] | None = None, boundary: Mapping[str, FieldValue] | None = None, dev: Mapping[str, FieldValue] | None = None, units: str | None = None, normalization_type: str | None = None) -> Fields",
+   "build": "classmethod(cls, *, catalog: VariableCatalog | None, dists: Mapping[str, FieldValue] | None = None, mesoscopic: Mapping[str, FieldValue] | None = None, observables: Mapping[str, FieldValue] | None = None, forcing: Mapping[str, FieldValue] | None = None, obstacles: Mapping[str, FieldValue] | None = None, boundary: Mapping[str, FieldValue] | None = None, dev: Mapping[str, FieldValue] | None = None, units: str | None = None, data_normalization: str | None = None) -> Fields",
    "clone": "(self) -> Fields",
    "clone_subset": "(self, *, dists: tuple[str, ...] = (), observables: tuple[str, ...] = (), mesoscopic: tuple[str, ...] = ()) -> Fields",
    "dev": "property(self) -> PartitionView",
    "dists": "property(self) -> PartitionView",
    "empty": "classmethod(cls, catalog: VariableCatalog | None = None) -> Fields",
-   "ephemeral": "classmethod(cls, *, dists: Mapping[str, FieldValue] | None = None, mesoscopic: Mapping[str, FieldValue] | None = None, observables: Mapping[str, FieldValue] | None = None, forcing: Mapping[str, FieldValue] | None = None, obstacles: Mapping[str, FieldValue] | None = None, boundary: Mapping[str, FieldValue] | None = None, dev: Mapping[str, FieldValue] | None = None, like: Fields | None = None, units: str | None = None, normalization_type: str | None = None) -> Fields",
+   "ephemeral": "classmethod(cls, *, dists: Mapping[str, FieldValue] | None = None, mesoscopic: Mapping[str, FieldValue] | None = None, observables: Mapping[str, FieldValue] | None = None, forcing: Mapping[str, FieldValue] | None = None, obstacles: Mapping[str, FieldValue] | None = None, boundary: Mapping[str, FieldValue] | None = None, dev: Mapping[str, FieldValue] | None = None, like: Fields | None = None, units: str | None = None, data_normalization: str | None = None) -> Fields",
    "for_recording": "(self, *, forecast: bool = False) -> RecordingPayload",
    "forcing": "property(self) -> PartitionView",
    "mesoscopic": "property(self) -> PartitionView",
@@ -62,7 +62,7 @@
    "replace": "(self, *, dists: Mapping[str, FieldValue] | None = None, mesoscopic: Mapping[str, FieldValue] | None = None, observables: Mapping[str, FieldValue] | None = None, forcing: Mapping[str, FieldValue] | None = None, obstacles: Mapping[str, FieldValue] | None = None, boundary: Mapping[str, FieldValue] | None = None, dev: Mapping[str, FieldValue] | None = None) -> Fields",
    "restore_subset": "(self, source: Fields, *, dists: tuple[str, ...] = (), observables: tuple[str, ...] = (), mesoscopic: tuple[str, ...] = ()) -> None",
    "signature": "property(self) -> Signature",
-   "tagged": "(self, *, units: str | None = None, normalization_type: str | None = None, partitions: tuple[FieldPartition, ...] = ('dists', 'observables', 'forcing', 'obstacles', 'boundary')) -> Fields"
+   "tagged": "(self, *, units: str | None = None, data_normalization: str | None = None, partitions: tuple[FieldPartition, ...] = ('dists', 'observables', 'forcing', 'obstacles', 'boundary')) -> Fields"
   }
  },
  "FiniteVolumePopulation": {
@@ -135,6 +135,14 @@
    "key": "property(self) -> str"
   }
  },
+ "InvertibleNormalization": {
+  "abstract": [],
+  "init": "(config: ConfigT, *, channels: int, numeric: Numeric, output_channels: int | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "denormalize": "(self, z: Tensor) -> Tensor"
+  }
+ },
  "LBMPopulation": {
   "abstract": [],
   "init": "(label: str, *, vector: bool = False, signed: bool = False, moment: str | None = None, numeric_closures: frozenset[str] | None = None) -> None",
@@ -186,6 +194,10 @@
    "evaluate": "(self, populations: Mapping[str, Tensor], nodes: Tensor | Mapping[str, Tensor]) -> Tensor"
   }
  },
+ "NORMALIZATION_REGISTRY": {
+  "kind": "value",
+  "type": "dict"
+ },
  "NeurdeContext": {
   "abstract": [],
   "init": "(units: Units, variables: Variables, grid: SpatialGrid, time: TimeAxis, layout: DomainDecomposition, physics_cls: type[BasePhysics[Any]], physics_parameters: BasePhysicsParameters, numeric: Numeric, identity: Identity | None = None, initial_conditions: Mapping[str, Any] = mappingproxy({}), assets: Mapping[str, Path] = mappingproxy({})) -> None",
@@ -202,6 +214,21 @@
    "to_solver_units": "(self) -> bool",
    "unit_label": "(self, variable: str) -> str | None",
    "units_metadata": "(self) -> dict[str, Any]"
+  }
+ },
+ "Normalization": {
+  "abstract": [],
+  "init": "(config: ConfigT, *, channels: int, numeric: Numeric, output_channels: int | None = None) -> None",
+  "kind": "class",
+  "methods": {
+   "fit": "(self) -> list[str]",
+   "fit_statistics": "(self, cells: Tensor, *, output: bool) -> tuple[Mapping[str, Tensor], str]",
+   "has_output_side": "property(self) -> bool",
+   "is_fitted": "(self, *, output: bool = False) -> bool",
+   "needs_fit": "property(self) -> bool",
+   "normalize": "(self, x: Tensor, *, output: bool = False, cells: Tensor | None = None) -> Tensor",
+   "observe": "(self, x: Tensor, output: Tensor | None = None, *, cells_per_batch: int) -> None",
+   "statistics": "(self, x: Tensor, *, output: bool) -> tuple[Tensor, ...]"
   }
  },
  "NormalizationValidationError": {
@@ -518,6 +545,10 @@
  "conversion_factor": {
   "kind": "function",
   "signature": "(table: Units, name: str) -> float"
+ },
+ "register_normalization": {
+  "kind": "function",
+  "signature": "(name: str) -> Callable[[TScheme], TScheme]"
  },
  "tensor_to_numpy": {
   "kind": "function",

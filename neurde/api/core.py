@@ -41,6 +41,12 @@ from neurde.kinetic.populations import (
 from neurde.lattice import VelocitySet, velocity_set
 from neurde.lattice.lattice import Lattice
 from neurde.lattice.velocity_set import DynamicWeights
+from neurde.normalization.scheme import (
+    NORMALIZATION_REGISTRY,
+    InvertibleNormalization,
+    Normalization,
+    register_normalization,
+)
 from neurde.normalization.units_norm import conversion_factor
 from neurde.units.conversion import ConversionFactors
 from neurde.units.dimension import UnitDimension
@@ -76,12 +82,15 @@ __all__ = [
     "Gauge",
     "GradPopulationContract",
     "Identity",
+    "InvertibleNormalization",
     "LBMPopulation",
     "LBMPopulationModel",
     "Lattice",
     "LinkFrame",
     "Moment",
+    "NORMALIZATION_REGISTRY",
     "NeurdeContext",
+    "Normalization",
     "NormalizationValidationError",
     "NotDeclared",
     "Numeric",
@@ -113,6 +122,7 @@ __all__ = [
     "VelocitySet",
     "bgk_stable_tau",
     "conversion_factor",
+    "register_normalization",
     "tensor_to_numpy",
     "velocity_set",
 ]

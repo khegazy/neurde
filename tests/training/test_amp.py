@@ -83,7 +83,7 @@ def _collision_fields(
         mesoscopic={},
         observables=observables,
         units="lattice",
-        normalization_type="none",
+        data_normalization="none",
     )
 
 
@@ -194,7 +194,7 @@ def test_learned_closure_amp_keeps_the_equilibrium_close_to_the_float64_renormal
             mesoscopic={},
             observables=dict(observables),
             units="lattice",
-            normalization_type="none",
+            data_normalization="none",
         )
 
     fields_ref, fields_amp = fields(), fields()
@@ -333,7 +333,7 @@ def test_casting_a_models_weights_does_not_change_its_precision() -> None:
 def test_a_collision_model_takes_the_policy_and_keeps_its_physics_ends_in_float64() -> (
     None
 ):
-    """The network is cast to float32 for autocast; the front end and the chart are the
+    """The network is cast to float32 for autocast; the feature normalization is the
     physics side of the model and stay in the carrier's dtype, so a scale fitted in
     float64 is not rounded to float32."""
     model = narrow(learned_entropic_for(COLLISION_CASE, "precision.dtype=float64"), MLP)
@@ -346,10 +346,11 @@ def test_a_collision_model_takes_the_policy_and_keeps_its_physics_ends_in_float6
     assert applied
     assert model.numeric.dtype == torch.float64
     assert model.precision == mixed(model)
+    assert model.feature_norm is not None
     assert model.mlp_model.parameters().__next__().dtype == torch.float32
-    assert model.front_end.center.dtype == torch.float64
-    assert model.front_end.scale.dtype == torch.float64
-    assert model.chart.scale.dtype == torch.float64
+    assert model.feature_norm.center.dtype == torch.float64
+    assert model.feature_norm.scale.dtype == torch.float64
+    assert model.feature_norm.output_scale.dtype == torch.float64
 
 
 def test_applying_the_same_policy_twice_is_a_no_op(

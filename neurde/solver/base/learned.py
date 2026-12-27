@@ -54,18 +54,8 @@ class LearnedComponent(Normalize):
     The names of the members that hold the network, which :meth:`compile_core` compiles.
 
     Each member is a module, or a ``ModuleList`` that is compiled per element. What is
-    around them (the dict handling, a front end, a chart) stays eager.
+    around them (the dict handling, a feature normalization) stays eager.
     """
-
-    @property
-    def needs_fit(self) -> bool:
-        """
-        Whether something the component holds still needs a fit to a train split.
-
-        Such a part is a front end or a chart. The default is ``False``, and a kind that
-        fits some parts overrides it.
-        """
-        return False
 
     def arm_network(self, policy: PrecisionPolicy) -> None:
         """

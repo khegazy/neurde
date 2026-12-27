@@ -97,6 +97,19 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     it reads the neighbours of a cell, sets it back to ``False`` on its own class. A
     class that covers both cases refuses by config in :meth:`check_filter`.
     """
+    accepts_data_normalization: ClassVar[bool] = False
+    """
+    Whether the bracket of the collision also applies its data normalization.
+
+    ``False`` for every collision that computes physics on the carrier: a mask, a filter,
+    a relaxation or an entropy that is read on normalized values is wrong, and no error
+    says so. A collision that a network computes whole, and that reads nothing else, may
+    set it.
+
+    No constructor of a collision passes a ``data_normalization`` to ``Normalize`` yet,
+    and the bracket does nothing inside a run (``is_normalized=True``), so the flag alone
+    does not support such a collision in a rollout.
+    """
     gathers_acting: bool = True
     """
     Whether the class computes the acting cells alone, gathered from the grid.
@@ -327,7 +340,9 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         the case, such as a training batch, and nothing in a run. On exit it denormalizes
         them, also when the body raises. Between the two the carrier is in the solver's
         units, whoever called. Every collision type opens it as the first statement of its
-        ``forward``. The ``mesoscopic`` partition is not converted.
+        ``forward``. The ``mesoscopic`` partition is not converted. The bracket applies the
+        data normalization of the collision too, on a class that accepts one
+        (:attr:`accepts_data_normalization`).
 
         Args:
             fields: The carrier.
@@ -340,11 +355,13 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         if is_normalized:
             yield
             return
-        applied = self.normalize(fields)
+        applied = self.normalize_units_data(
+            fields, data=self.accepts_data_normalization
+        )
         try:
             yield
         finally:
-            self.denormalize(fields, applied)
+            self.denormalize_units_data(fields, applied)
 
     def has_acting_cells(self, fields: Fields) -> bool:
         """
@@ -368,9 +385,9 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         They are the cells inside the filter, inside the run mask ``fluid_mask`` and that
         the method can compute (:meth:`method_filter`). With neither a filter nor a run
         mask (:meth:`has_acting_cells`), the collision computes every cell, and the method
-        handles the cells it cannot compute after the relax. Only a realization that
-        accepts a filter calls this, right after it builds its features or first thing
-        when it has none.
+        handles the cells it cannot compute after the relax. A realization that accepts a
+        filter calls this right after it builds its features, or first thing when it has
+        none. A learned one also calls it for the ``cells`` of ``feature_normalize``.
 
         Args:
             fields: The carrier, in the solver's units.
@@ -529,7 +546,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
 
     def build_features(self, fields: Fields) -> torch.Tensor:
         """
-        Build the learned input of *fields*, before any front end.
+        Build the learned input of *fields*, before any normalization.
 
         Args:
             fields: The run's fields.

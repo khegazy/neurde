@@ -105,7 +105,7 @@ All wired body-force applications (every row above but the multipole one, which 
 its own limits below) require:
 
 - `units: lattice`.
-- `normalization: none`, the default. The build refuses `normalization: batch`.
+- `data_normalization: {type: none}`, the default. The build refuses every other data normalization.
 - A collision that the path accepts: BGK, entropic BGK, MRT or KBC on the weak-fluid path, and BGK on shallow water and MHD (`build_forcing_term`). The solver has no positivity clipping to disable.
 - A D2Q9 or D3Q27 lattice, shifted or not.
 - A domain with periodic or no-slip `Wall` faces and no sponge (`build_forcing_term` refuses every other face condition). Obstacles with `link_wall` and a `continuum_ibm` body are free to join. A `Wall` face refuses a shifted lattice and MHD. A shifted lattice takes halfway obstacle walls, and MHD takes obstacles with `wall.magnetic` ([LBM forcing](../lattice-boltzmann/forcing.qmd#what-the-solver-accepts)).

@@ -215,15 +215,15 @@ class Fields:
             probe never converts, so it has nothing to say. Converting an untagged
             partition raises. The guarantee is where the mistake happens and not at each
             of the two hundred places that build a carrier.
-        normalization_type: The normalization type that is now applied to each partition,
-            ``none`` or ``batch``.
+        data_normalization: The ``type`` of the data normalization that is now applied to
+            each partition, ``none`` for none.
     """
 
     catalog: VariableCatalog | None = None
     _store: dict[str, FieldValue] = field(default_factory=dict)
     _partitions: dict[str, FieldPartition] = field(default_factory=dict)
     units: dict[FieldPartition, str | None] = field(default_factory=dict)
-    normalization_type: dict[FieldPartition, str] = field(default_factory=dict)
+    data_normalization: dict[FieldPartition, str] = field(default_factory=dict)
 
     @classmethod
     def empty(cls, catalog: VariableCatalog | None = None) -> Fields:
@@ -252,7 +252,7 @@ class Fields:
         boundary: Mapping[str, FieldValue] | None = None,
         dev: Mapping[str, FieldValue] | None = None,
         units: str | None = None,
-        normalization_type: str | None = None,
+        data_normalization: str | None = None,
     ) -> Fields:
         """
         Build a carrier from partition mappings.
@@ -279,7 +279,7 @@ class Fields:
             dev: The leaves of the ``dev`` partition, by name. ``None`` for none.
             units: The unit system name that the numbers are written in. The carrier
                 tags ``SHELL_FRAME_PARTITIONS`` with it. ``None`` leaves them untagged.
-            normalization_type: The normalization type that is applied to the numbers. The
+            data_normalization: The data normalization that is applied to the numbers. The
                 carrier tags ``SHELL_FRAME_PARTITIONS`` with it. ``None`` leaves them
                 untagged.
 
@@ -292,7 +292,7 @@ class Fields:
         ).items():
             for key, value in bucket.items():
                 out._assign(key, partition, value)
-        return out.tagged(units=units, normalization_type=normalization_type)
+        return out.tagged(units=units, data_normalization=data_normalization)
 
     @classmethod
     def ephemeral(
@@ -307,7 +307,7 @@ class Fields:
         dev: Mapping[str, FieldValue] | None = None,
         like: Fields | None = None,
         units: str | None = None,
-        normalization_type: str | None = None,
+        data_normalization: str | None = None,
     ) -> Fields:
         """
         Build a scoped sub-carrier without catalog validation.
@@ -336,7 +336,7 @@ class Fields:
                 built from numbers that were never in a frame.
             units: The unit system name that the numbers are written in. It replaces the
                 unit tags that *like* carries. ``None`` keeps them.
-            normalization_type: The normalization type that is applied to the numbers. It
+            data_normalization: The data normalization that is applied to the numbers. It
                 replaces the normalization tags that *like* carries. ``None`` keeps them.
 
         Returns:
@@ -354,14 +354,14 @@ class Fields:
         )
         if like is not None:
             out.units = dict(like.units)
-            out.normalization_type = dict(like.normalization_type)
-        return out.tagged(units=units, normalization_type=normalization_type)
+            out.data_normalization = dict(like.data_normalization)
+        return out.tagged(units=units, data_normalization=data_normalization)
 
     def tagged(
         self,
         *,
         units: str | None = None,
-        normalization_type: str | None = None,
+        data_normalization: str | None = None,
         partitions: tuple[FieldPartition, ...] = SHELL_FRAME_PARTITIONS,
     ) -> Fields:
         """
@@ -373,7 +373,7 @@ class Fields:
         Args:
             units: The unit system name to record. ``None`` leaves the unit tags as they
                 are.
-            normalization_type: The normalization type to record. ``None`` leaves the
+            data_normalization: The data normalization to record. ``None`` leaves the
                 normalization tags as they are.
             partitions: The partitions to tag. Default: ``SHELL_FRAME_PARTITIONS``.
 
@@ -383,8 +383,8 @@ class Fields:
         for partition in partitions:
             if units is not None:
                 self.units[partition] = units
-            if normalization_type is not None:
-                self.normalization_type[partition] = normalization_type
+            if data_normalization is not None:
+                self.data_normalization[partition] = data_normalization
         return self
 
     def _require_declared(self, name: str, partition: FieldPartition) -> None:
@@ -548,7 +548,7 @@ class Fields:
     def _inherit_tags(self, out: Fields) -> Fields:
         """Copy the unit and normalization tags of this carrier onto one cut from it."""
         out.units = dict(self.units)
-        out.normalization_type = dict(self.normalization_type)
+        out.data_normalization = dict(self.data_normalization)
         return out
 
     def replace(

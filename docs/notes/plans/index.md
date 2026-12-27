@@ -39,6 +39,7 @@ Designs not built, or not all built. A note becomes a regular doc when it is bui
 | [Compressible MHD (vectorial LBM): what the first slice leaves](compressible_mhd_followups.md)                                                            | mhd           | open     | 2026-10-23 |
 | [One model across physics](cross_physics_models.md)                                                                                                       | models        | proposed | 2026-10-15 |
 | [Non-local models and equivariance: where they make sense](non_local_models_and_equivariance.md)                                                          | models        | proposed | 2026-10-13 |
+| [Unit, data and feature normalization in `Normalize`, with registered schemes](normalization_schemes.md)                                                  | models        | partial  | 2026-12-25 |
 | [Premise](novel_conservative_models.md)                                                                                                                   | models        | proposed | 2026-10-01 |
 | [Research directions: shock capturing, hypersonics, and discovered closures](research_directions_shocks_and_discovered_closures.md)                       | models        | proposed | 2026-10-14 |
 | [Normalization and featurization derived from the solver, not from the data](solver_derived_normalization_for_surrogates.md)                              | models        | proposed | 2026-11-03 |

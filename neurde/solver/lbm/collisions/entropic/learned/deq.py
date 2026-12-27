@@ -397,7 +397,9 @@ class DEQ(LearnedEntropicBGK[EntropicDEQCollision]):
         Args:
             fields: The run's fields.
         """
-        features = self.front_end(self.build_features(fields))
+        features = self.feature_normalize(
+            self.build_features(fields), cells=self.acting_cells(fields)
+        )
         # 2. Pre-compute physics quantities
         dist_label = self.input_spec.input_dists[0]
         F = fields.dists[dist_label]

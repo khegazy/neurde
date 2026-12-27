@@ -25,9 +25,9 @@ import pytest
 from neurde.api.boundaries import FACE_CONFIGS, NESTED_FACE_CONFIGS
 from neurde.api.config import (
     AssetSpec,
+    BatchNormalizationConfig,
     DiscretizationConfig,
     FigureOutputConfig,
-    FrontEndConfig,
     LatticeConfig,
     NeurdeRunConfig,
     PatchConfig,
@@ -127,9 +127,9 @@ def test_the_defaults_that_the_tables_name_are_the_defaults_of_the_models() -> N
     assert PrecisionConfig().dtype == "torch.float64"
     assert PrecisionConfig().amp_enabled is False
     assert PrecisionConfig().amp_dtype == "bf16"
-    assert NeurdeRunConfig.model_fields["normalization"].default == "none"
-    assert FrontEndConfig().transform == "asinh"
-    assert FrontEndConfig().fit_batches == 16
+    data_normalization = NeurdeRunConfig.model_fields["data_normalization"]
+    assert data_normalization.get_default(call_default_factory=True).type == "none"
+    assert BatchNormalizationConfig().per_channel is False
     plots = PlotsConfig()
     assert plots.backend == "matplotlib"
     assert (plots.output.format, plots.output.dpi) == ("png", 150)

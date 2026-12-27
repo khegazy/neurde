@@ -19,7 +19,15 @@ from neurde.config.common.discretization import (
     TemporalDiscretizationConfig,
 )
 from neurde.config.common.lattice import LatticeConfig
-from neurde.config.common.normalization import FrontEndConfig
+from neurde.config.common.normalization import (
+    NORMALIZATION_CONFIGS,
+    BatchNormalizationConfig,
+    MeanCenterStdConfig,
+    NoNormalizationConfig,
+    NormalizationConfig,
+    NormalizationConfigBase,
+    RobustAsinhConfig,
+)
 from neurde.config.common.units import (
     CharacteristicScalesConfig,
     FundamentalUnitsConfig,
@@ -57,15 +65,19 @@ from neurde.config.variants import Subset, Variants
 
 __all__ = [
     "AssetSpec",
-    "SimulationConfig",
+    "BatchNormalizationConfig",
     "CharacteristicScalesConfig",
     "DiscretizationConfig",
     "FigureOutputConfig",
-    "FrontEndConfig",
     "FundamentalUnitsConfig",
     "GeometricAugmentationConfig",
     "LatticeConfig",
+    "MeanCenterStdConfig",
+    "NORMALIZATION_CONFIGS",
     "NeurdeRunConfig",
+    "NoNormalizationConfig",
+    "NormalizationConfig",
+    "NormalizationConfigBase",
     "OptimalDerivationConfig",
     "PatchConfig",
     "PlotCorrelationMatrixConfig",
@@ -79,7 +91,9 @@ __all__ = [
     "PlotsConfig",
     "PrecisionConfig",
     "Project",
+    "RobustAsinhConfig",
     "RolloutPlotsConfig",
+    "SimulationConfig",
     "SolverRunConfig",
     "SpatialDiscretizationConfig",
     "Subset",

@@ -31,7 +31,7 @@ def test_an_initializer_paints_in_the_case_s_units(case: str) -> None:
     expected = solver.context.units.system.name
     for partition in SHELL_FRAME_PARTITIONS:
         assert fields.units[partition] == expected, partition
-        assert fields.normalization_type[partition] == "none", partition
+        assert fields.data_normalization[partition] == "none", partition
 
 
 @pytest.mark.parametrize("case", MINIMAL_LBM_CASES)
@@ -44,7 +44,7 @@ def test_the_rollout_entry_leaves_the_fields_in_lattice_units(case: str) -> None
         solver(fields, pred_length=1, save_results=False, record_forecast=False)
     for partition in SHELL_FRAME_PARTITIONS:
         assert fields.units[partition] == "lattice", partition
-        assert fields.normalization_type[partition] == "none", partition
+        assert fields.data_normalization[partition] == "none", partition
 
 
 def _tagged_carrier() -> Fields:
@@ -53,7 +53,7 @@ def _tagged_carrier() -> Fields:
         dists={"F": torch.ones(1, 9, 2, 2)},
         observables={"density": torch.ones(1, 1, 2, 2)},
         units="SI",
-        normalization_type="none",
+        data_normalization="none",
     )
 
 
@@ -62,7 +62,7 @@ def test_a_replaced_carrier_is_in_the_same_frame() -> None:
     source = _tagged_carrier()
     out = source.replace(observables={"density": torch.zeros(1, 1, 2, 2)})
     assert out.units == source.units
-    assert out.normalization_type == source.normalization_type
+    assert out.data_normalization == source.data_normalization
 
 
 def test_a_cloned_subset_is_in_the_same_frame() -> None:

@@ -1,21 +1,29 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Per-model normalization: the unit system a model computes in, and its features.
+Per-model normalization: the units, the data and the features of a model.
 
 The package offers :class:`Normalize`, the base of every model, and
-:class:`AppliedNorms`, the record of one ``normalize`` call. It offers the unit
-conversion functions :func:`conversion_factor` and :func:`convert_mapping`, and the
-errors that the normalization raises.
+:class:`AppliedNorms`, the record of one ``normalize_units_data`` call. It offers the base
+classes and the registry of the normalization schemes, the unit conversion functions
+:func:`conversion_factor` and :func:`convert_mapping`, and the errors that the
+normalization raises.
 """
 
 from neurde.normalization.normalize import (
     SOLVER_UNITS,
     AppliedNorms,
-    FeaturePolicyMismatchError,
     Normalize,
     Partition,
     UntaggedPartitionError,
+)
+from neurde.normalization.scheme import (
+    NORMALIZATION_REGISTRY,
+    DataNormalizationMismatchError,
+    InvertibleNormalization,
+    Normalization,
+    normalization_class,
+    register_normalization,
 )
 from neurde.normalization.units_norm import (
     DimensionlessConversionError,
@@ -25,9 +33,12 @@ from neurde.normalization.units_norm import (
 )
 
 __all__ = [
+    "NORMALIZATION_REGISTRY",
     "SOLVER_UNITS",
     "AppliedNorms",
-    "FeaturePolicyMismatchError",
+    "DataNormalizationMismatchError",
+    "InvertibleNormalization",
+    "Normalization",
     "Normalize",
     "Partition",
     "DimensionlessConversionError",
@@ -35,4 +46,6 @@ __all__ = [
     "UntaggedPartitionError",
     "conversion_factor",
     "convert_mapping",
+    "normalization_class",
+    "register_normalization",
 ]

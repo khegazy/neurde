@@ -35,6 +35,8 @@ class EntropicDEQCollision(LearnedEntropicBGKCollision):
 
     # The method that selects this class in ``COLLISION_CONFIGS``, with its type.
     method: Literal["deq"] = "deq"
+    # The model iterates on ``alpha`` itself, so there is no output to denormalize.
+    denormalize_output: Literal[False] = False
     # The widths of the pointwise convolutions of the update network, input first and
     # output last. A ``-1`` stands for the feature channels plus 3, the channels of
     # ``alpha - 2`` and the two hints.

@@ -50,7 +50,7 @@ from neurde.fields import Fields
 from neurde.lattice.isometry import Isometry
 from neurde.simulation.flop_formulas import dense_net_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.learned.learned_collisions import LearnedCollisionBase
+from neurde.solver.lbm.collisions.learned.learned_collisions import FullyLearned
 from neurde.utils.ml.layers import get_activation
 
 if TYPE_CHECKING:
@@ -173,7 +173,7 @@ class LearnedRelaxation(nn.Module):
 
 
 @register_collision("learned", method="corbetta")
-class Corbetta(LearnedCollisionBase[CorbettaCollision]):
+class Corbetta(FullyLearned[CorbettaCollision]):
     """
     The learned collision of [@Corbetta2023]: one network for each population it names.
 

@@ -880,7 +880,7 @@ class SyntheticEquilibriumDataset(PicklableLogger, Dataset[SupervisedSample]):
             dists=sampled_dists,
             mesoscopic={},
             units=SOLVER_UNITS,
-            normalization_type="none",
+            data_normalization="none",
         )
         self._get_physics().finalize_step_observables(fields)
         observables = fields.observables

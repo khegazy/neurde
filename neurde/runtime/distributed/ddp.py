@@ -10,7 +10,7 @@ of buffer in this repository.
 * **Rank-local geometry.** Under domain decomposition each rank owns a different slice.
   Its masks, slice indices and immersed-obstacle markers differ by construction.
   Broadcasting the buffers of rank 0 gives every rank the wrong subdomain.
-* **Feature-normalization running statistics.** Each is an exponential moving average of
+* **Data-normalization running statistics.** Each is an exponential moving average of
   what its rank has seen. Broadcasting them at each forward discards the history of
   every rank but rank 0. It does so often enough to look like noise and not like a bug.
 
@@ -36,25 +36,31 @@ if TYPE_CHECKING:
 
     from neurde.runtime.distributed.process import ProcessConfig
 
-RUNNING_STAT_PREFIXES: tuple[str, ...] = ("_bn_running_mean_", "_bn_running_std_")
-"""Buffer-name prefixes that hold a model's own feature-normalization history."""
+RUNNING_STAT_NAMES: tuple[str, str] = ("data_running_mean", "data_running_std")
+"""
+The names of the buffers that hold a model's own data-normalization history.
+
+The ``batch`` scheme (``neurde.normalization.batch``) registers them. They differ from the
+``running_mean`` and ``running_var`` of PyTorch's ``BatchNorm`` layers, which are no such
+history.
+"""
 
 
 def running_stat_buffers(model: nn.Module) -> list[tuple[str, torch.Tensor]]:
     """
-    List the feature-normalization running statistics of a model.
+    List the data-normalization running statistics of a model.
 
     Args:
         model: The module whose buffers are searched.
 
     Returns:
         The ``(qualified name, buffer)`` pairs. A buffer matches when the last part of
-        its name starts with an entry of ``RUNNING_STAT_PREFIXES``.
+        its name is an entry of ``RUNNING_STAT_NAMES``.
     """
     return [
         (name, buffer)
         for name, buffer in model.named_buffers()
-        if name.rsplit(".", 1)[-1].startswith(RUNNING_STAT_PREFIXES)
+        if name.rsplit(".", 1)[-1] in RUNNING_STAT_NAMES
     ]
 
 
@@ -108,7 +114,7 @@ def wrap_ddp[M: nn.Module](
 
 
 __all__ = [
-    "RUNNING_STAT_PREFIXES",
+    "RUNNING_STAT_NAMES",
     "broadcast_running_stats",
     "running_stat_buffers",
     "wrap_ddp",

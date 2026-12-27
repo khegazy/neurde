@@ -109,6 +109,10 @@ from neurde.solver.lbm.collisions.common.collision_registry import (
     list_collision_types,
     register_collision,
 )
+from neurde.solver.lbm.collisions.common.learned_collision import (
+    LearnedCollision,
+    run_per_cell,
+)
 from neurde.solver.lbm.collisions.entropic.entropic import (
     EntropicBGK,
     LearnedEntropicBGK,
@@ -126,11 +130,12 @@ from neurde.solver.lbm.collisions.kbc.kbc import (
     LearnedKBC,
 )
 from neurde.solver.lbm.collisions.learned.learned_collisions import (
-    LearnedCollisionBase,
+    FullyLearned,
 )
 from neurde.solver.lbm.collisions.learned_relaxation_rate.learned_relaxation_rate import (
     LearnedRelaxationRate,
 )
+from neurde.utils.ml.layers import bound_to_interval
 
 __all__ = [
     "BGKCollision",
@@ -160,12 +165,13 @@ __all__ = [
     "FILTER_CONFIGS",
     "FILTER_REGISTRY",
     "FilterConfigBase",
+    "FullyLearned",
     "FullyLearnedCollision",
     "KBC",
     "KBCClosedFormCollision",
     "KBCCollision",
     "KBCMLPCollision",
-    "LearnedCollisionBase",
+    "LearnedCollision",
     "LearnedEntropicBGK",
     "LearnedEntropicBGKCollision",
     "LearnedKBC",
@@ -177,8 +183,10 @@ __all__ = [
     "NumericCollision",
     "TauNetCollision",
     "ThresholdFilterConfig",
+    "bound_to_interval",
     "list_collision_types",
     "list_filter_types",
     "register_collision",
     "register_filter",
+    "run_per_cell",
 ]

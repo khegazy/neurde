@@ -13,7 +13,7 @@ author:
         url: https://www.utk.edu
 ---
 
-This page describes the learned realizations: how to train one, the features it reads, its front end and output chart and the entropy-root DEQ. A learned model needs a rollout and a training run.
+This page describes the learned realizations: how to train one, the features it reads, its feature normalization and its bounded output, and the entropy-root DEQ. A learned model needs a rollout and a training run.
 It is a separate page because its reader trains and evaluates a network.
 The [realizations page](collision.qmd) holds the table of methods and what numeric and learned models share. The numeric models are on [Numeric realizations](collision-numeric.qmd).
 
@@ -110,48 +110,82 @@ most $1.3\times10^{-3}$ here, with p99 $\sim 3\times10^{-4}$:
 | `mlp_departure`               | 2 ± 1e-3                                      | $6\times10^{-5}$, falling monotonically |
 | `native_deq` (bf16 AMP)          | [1, 3]                                        | $0.7$–$1.7\times10^{-4}$, noisy         |
 
-A sigmoid chart over [1, 3] cannot resolve a departure of $10^{-5}$. The output
-window, not the architecture, set those numbers, and a window narrower than the range of the data
-clips. Every learned model now owns the chart described in the next section. With
+The measured models mapped the output of the network onto the window with a sigmoid. A sigmoid over [1, 3] cannot
+resolve a departure of $10^{-5}$. The output window, not the architecture, set those numbers, and a window narrower than
+the range of the data clips. The next section describes the output that every model except the two named there has. With
 it, `mlp_departure` on the default [1, 3] interval, with no window to tune, reaches a
 validation loss of $4.3\times10^{-5}$ at step 600 (72 s). That is below the best hand-tuned
 window. The BGK baseline of this loss is $2.2\times10^{-4}$.
 
-## Front end and output chart of a learned model
+## Feature normalization and bounded output {#feature-normalization-and-bounded-output}
 
-Every learned model has the same front end. Every one but `deq` and `paper_entropy_root_deq`
-(whose state is $\alpha$ itself, clamped to its interval) has the same output chart. Both
-are set once on `LearnedScaleCollision`, which the learned entropic and KBC configs extend, and
-built once in `LearnedScale` (`neurde/solver/lbm/collisions/common/learned_scale.py`):
+A learned entropic or KBC model normalizes the features before its network, and it maps the number that the network
+writes to the scale. One _normalization scheme_ does both. A scheme is a method with a few statistics for each channel,
+such as a median and a scale. The key `feature_normalization` names it, and
+[Normalization](../utils/normalization.qmd#the-schemes) lists the schemes. The default is `robust_asinh`, which this section describes.
+`LearnedScaleCollision`, which the learned entropic and KBC configs extend, holds the keys:
 
-- **Front end** (`front_end:`, `neurde/normalization/front_end.py`). The front end centres each feature channel
-  on its median, divides it by its median absolute deviation and compresses it by
-  $\operatorname{asinh}$. That map is the identity within a few scales and logarithmic beyond. So a
-  departure of $10^{-6}$ and a density of 1 are both order one. A tail a thousand
-  scales out reaches the network at order ten. The statistics are _robust_, because a standard
-  deviation of a sparse nonequilibrium feature is its spikes. A pre-pass fits them once before the
-  first step. The pre-pass runs over `fit_batches` train batches and keeps
-  `cells_per_batch` random cells of each (`neurde/normalization/robust.py` and
-  `neurde/training/fitting.py`). The statistics then stay frozen. They are buffers, so they travel with
-  the checkpoint, and a model that carries a fit is not fitted again. A channel with more
-  than half its cells on the median falls back to the 0.9 quantile of the deviations. A
-  constant channel keeps scale 1. Until fitted, or with `transform: none`, features pass
-  unchanged. The code forms everything in the precision of `Fields`. The model casts to the network's
-  dtype as the last step before the network.
-- **Output chart** (`ScaleChart`). The output
-  $y$ of the model is a coordinate for the departure from BGK,
-  $\delta=w\tanh(s\sinh(y)/w)$, $\alpha=\alpha_{\mathrm{init}}+\delta$. Here $s$ is the median
-  absolute departure of the teacher's scale in the train split. The same pre-pass fits it,
-  and it then stays frozen. $w$ is the distance from `alpha_init` to the end of the interval on
-  the side $y$ points to. The chart is $s\,y$ near $y=0$ (BGK), exponential in $y$ while
-  $\delta$ is inside the interval (a decade per 2.3 units of $y$). It saturates at the
-  interval's ends and never leaves them. It is invertible (the warm start of a DEQ
-  solve). The code forms $\alpha_{\mathrm{init}}+\delta$ in the precision of `Fields`, so a
-  departure of $3\times10^{-7}$ does not round against the 2 that the code adds it to.
-  `alpha_min < alpha_init < alpha_max` must hold (for KBC, the same of `gamma`).
+```yaml
+collision:
+  type: entropic
+  method: mlp
+  feature_normalization:
+    type: robust_asinh
+  denormalize_output: true
+  fit_batches: 16
+  cells_per_batch: 65536
+```
 
-A `deq`-style model fitted inside a rollout (`train_solver`) has no pre-pass. The rollout makes its
-features there, and the model does not read them from a batch. Pretrain it with
+**What the network reads.** The model calls `feature_normalize` on its features. The scheme computes
+
+$$
+z = \operatorname{asinh}\!\left(\frac{x-m}{s_x}\right)
+$$ {#eq-robust-asinh}
+
+for each feature channel $x$. Here $m$ is the median of the channel and $s_x$ is its median absolute deviation, the
+median of $|x-m|$. The map is linear within a few $s_x$ of the median and logarithmic beyond. A
+departure of $10^{-6}$ and a density of 1 are therefore both of order one. A tail a thousand
+scales out reaches the network at order ten. The statistics are _robust_: a few extreme cells do not move them. The standard
+deviation of a sparse nonequilibrium feature, in contrast, is set by its spikes.
+
+**What the network writes.** The network writes one number $y$ for each cell. It stands for the departure $\delta$ of
+the scale from its initial value, which is BGK for the default `alpha_init` of 2. The model calls `feature_denormalize`
+on $y$ and then `bound_to_interval` on the result:
+
+$$
+\delta = s \sinh(y),
+\qquad
+\alpha = \alpha_{\mathrm{init}} + w \tanh\!\left(\frac{\delta}{w}\right)
+$$ {#eq-bounded-scale}
+
+- $s$ is the median absolute departure of the recorded scale from `alpha_init` in the train split. It is a statistic of
+  the same scheme, beside those of the features.
+- $w$ is the distance from `alpha_init` to the end of the interval on the side that $\delta$ points to. It is not fitted.
+  `alpha_min < alpha_init < alpha_max` must hold.
+- Near $y=0$ the departure is $s\,y$. For a larger $y$ it grows by a factor of ten for each 2.3 units of $y$, while $\delta$ is well
+  inside the interval. The scale saturates at the ends of the interval and never leaves them.
+- The two maps have an inverse. A DEQ solve uses it to start from the scale of the last step.
+- The model forms $\alpha_{\mathrm{init}}+\delta$ in the precision of `Fields`. A
+  departure of $3\times10^{-7}$ therefore does not round against the 2 that the model adds it to.
+
+The same holds for the scale $\gamma$ of KBC, with `gamma_min`, `gamma_init` and `gamma_max`.
+
+With `denormalize_output: false` the network writes $\delta$ itself, and only the bound of @eq-bounded-scale acts. The methods `deq` and
+`paper_entropy_root_deq` fix the key to false. Their state is $\alpha$ itself, clamped to its interval, so
+neither of the two equations of @eq-bounded-scale applies to them.
+
+**The fit.** The trainer computes the statistics once before the first step, in a _pre-pass_: a pass over a few train
+batches that trains nothing. It reads `fit_batches` batches and keeps
+`cells_per_batch` random cells of each (`neurde/training/fitting.py` and
+`neurde/normalization/robust.py`). The statistics then stay frozen. They are buffers, so they travel with
+the checkpoint, and a model that carries a fit is not fitted again. If more
+than half of the cells of a channel are on the median, its scale is the 0.9 quantile of the deviations. A
+constant channel keeps the scale 1. Until the fit, the features pass
+unchanged and $s$ is 1. The model computes the features and their normalization in the precision of `Fields`. It casts to the dtype of the network
+as the last step before the network.
+
+A model trained inside a rollout (`train_solver`) has no pre-pass. The rollout makes its
+features there, and a recorded batch does not hold them. Pretrain the model with
 `train_component`, which fits it. The fit travels with the checkpoint.
 
 ## Entropy-root DEQ
@@ -173,25 +207,25 @@ config). A collision task therefore loads it for them, whether or not it is one 
 ### Forward path
 
 1. **Encode once.** Mesoscopic and macroscopic inputs, such as $F$, $|F-F_{\mathrm{eq}}|$,
-   density, velocity and vorticity, go through the front end above. A small convolutional
+   density, velocity and vorticity, go through the feature normalization above. A small convolutional
    encoder then maps them to a context $z$. The kernel size
    is `encoder_kernel` (default 3, odd and positive). The encoder has no GroupNorm, because channel mixing and
    re-centering crushed the sparse non-equilibrium structure that
    $\alpha$ needs.
 2. **DEQ fixed point.** The state is an unconstrained latent $y$ with damped
    update
-   $y_{k+1}=(1-\lambda)y_k+\lambda f_\theta(z,\tanh(y_k),h_k)$ ($y$ is the chart coordinate).
+   $y_{k+1}=(1-\lambda)y_k+\lambda f_\theta(z,\tanh(y_k),h_k)$ ($y$ is the number that the feature normalization maps to a departure of $\alpha$).
    Spatial convolutions in $f_\theta$ use `update_kernel` (default 3, odd and positive).
    The final readout is $1\times 1$.
    Damping does not change the fixed point, but longer-horizon ablations need
-   $\lambda\approx 0.1$. The public $\alpha$ is the one of the chart, on the configured
+   $\lambda\approx 0.1$. The public $\alpha$ is that of @eq-bounded-scale, on the configured
    $[\alpha_{\min},\alpha_{\max}]$ around `alpha_init`. The code enforces discrete
    positivity separately via `project_alpha_positive_populations`
    on the physics hints and the emitted scale. With
    `precision.amp_enabled` (on `train_component` or `train_solver`), the run's
    `PrecisionPolicy` goes to the model. The network weights are float32, and only
    the **encoder** (and, in `native_deq`, the map) uses autocast. The entropy balance
-   $H$/$H'$, the chart, Broyden and the adjoint stay in `precision.dtype`. The
+   $H$/$H'$, the feature normalization, the bound, Broyden and the adjoint stay in `precision.dtype`. The
    `numeric` of the model keeps that dtype (casting the weights does not change it). LBM collide,
    stream and Feq keep `precision.dtype`. The feedforward learnables (`mlp`, `unet`, `cnn`,
    `swin`) take the same policy, with autocast over the NN body.
@@ -217,10 +251,10 @@ and `native_deq`, which grew out of it. The code is in `entropic/learned/paper_e
 
 |                | `paper_entropy_root_deq`                                                                      | `entropy_root_deq`                                                      |
 | -------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| DEQ state      | $\alpha$ itself, $\alpha_{k+1}=2+\tanh(g_\theta)$, clamped to $[\alpha_{\min},\alpha_{\max}]$ | latent $y$, $\alpha=\alpha_{\text{init}}+\delta(y)$ on the fitted chart |
+| DEQ state      | $\alpha$ itself, $\alpha_{k+1}=2+\tanh(g_\theta)$, clamped to $[\alpha_{\min},\alpha_{\max}]$ | latent $y$, $\alpha$ from $y$ by @eq-bounded-scale with a fitted $s$ |
 | Damping        | none                                                                                          | $\lambda=0.1$                                                           |
 | Normalisation  | `GroupNorm` on the input and after every convolution                                          | none                                                                    |
-| Features       | raw (`front_end.transform: none`). The group norm scales them                                 | robust centre and scale, `asinh`                                        |
+| Features       | raw (`feature_normalization: {type: none}`). The group norm scales them                                 | robust centre and scale, `asinh`                                        |
 | Initialisation | every convolution $N(0,0.01^2)$                                                               | readout and layers near zero, readout initialised apart                 |
 
 Both read their hints the same way. The residual is $\mathrm{sign}(G)\log(1+10^{10}|G|)$

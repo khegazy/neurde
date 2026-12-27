@@ -11,6 +11,7 @@ from typing import cast
 
 import pytest
 import torch
+from neurde.config.common.normalization import BatchNormalizationConfig
 from neurde.fields import Fields
 from neurde.simulation.access import kinetic_solver_of
 from neurde.simulation.rollout_results import forecast_on
@@ -126,7 +127,7 @@ def test_batch_normalization_tolerates_an_observable_only_ic() -> None:
     compressible rollouts under batch are unsupported (dists are z-scored each step); see
     ``docs/notes/issues/batch_normalization_full_rollout.md``.
     """
-    solver = sod_strip(normalization_type="batch", steps=2)
+    solver = sod_strip(data_normalization=BatchNormalizationConfig(), steps=2)
     dists, _ = forecast_on(
         solver(sod_strip_fields(solver), pred_length=1, save_results=False)
     )

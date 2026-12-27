@@ -280,7 +280,7 @@ class EquilibriumReconstructor:
                         mesoscopic={},
                         observables=row_observables,
                         units=units,
-                        normalization_type="none",
+                        data_normalization="none",
                     )
                     reference(fields)
                     equilibrium = fields.dists[label]

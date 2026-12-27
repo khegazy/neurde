@@ -1,29 +1,39 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
-"""The front end of a learned model's features (`neurde/normalization/front_end.py`): a
-frozen robust centre and scale per channel, then ``asinh``, in the carrier's
-precision."""
+"""The `robust_asinh` scheme (`neurde/normalization/robust_asinh.py`) on the features of a
+model: a frozen robust centre and scale per channel, then ``asinh``, in the carrier's
+precision. Its output side is tested with the scale it was made for, in
+`tests/solver/lbm/collisions/common/test_learned_collision.py`."""
 
 from __future__ import annotations
 
 import math
-from typing import Literal
 
 import pytest
 import torch
-from neurde.config.common.normalization import FrontEndConfig
+from neurde.config.common.normalization import RobustAsinhConfig
 from neurde.context.numeric import Numeric
-from neurde.normalization.front_end import FeatureFrontEnd
+from neurde.normalization.robust_asinh import RobustAsinh
 
 DTYPE = torch.float64
 NUMERIC = Numeric(dtype=DTYPE, device=torch.device("cpu"))
 
 
-def front_end(
-    channels: int, transform: Literal["asinh", "none"] = "asinh"
-) -> FeatureFrontEnd:
-    config = FrontEndConfig(transform=transform, cells_per_batch=4096)
-    return FeatureFrontEnd(channels, config, numeric=NUMERIC)
+def scheme(channels: int) -> RobustAsinh:
+    return RobustAsinh(RobustAsinhConfig(), channels=channels, numeric=NUMERIC)
+
+
+def holding(center: float, scale: float) -> RobustAsinh:
+    """A scheme of one channel that a state dict gave its statistics."""
+    model = scheme(1)
+    model.load_state_dict(
+        {
+            "center": torch.tensor([center], dtype=DTYPE),
+            "scale": torch.tensor([scale], dtype=DTYPE),
+            "fitted": torch.tensor(True),
+        }
+    )
+    return model
 
 
 def heavy_tailed(shape: tuple[int, ...], *, seed: int = 0) -> torch.Tensor:
@@ -37,23 +47,21 @@ def heavy_tailed(shape: tuple[int, ...], *, seed: int = 0) -> torch.Tensor:
     return x
 
 
-def test_a_front_end_that_has_not_been_fitted_passes_the_features_through() -> None:
+def test_a_scheme_that_has_not_been_fitted_passes_the_features_through() -> None:
     features = heavy_tailed((2, 2, 8, 8))
 
-    out = front_end(2)(features)
+    out = scheme(2).normalize(features)
 
     assert out is features
 
 
-def test_a_fitted_front_end_puts_every_channel_at_order_one_whatever_its_units() -> (
-    None
-):
+def test_a_fitted_scheme_puts_every_channel_at_order_one_whatever_its_units() -> None:
     features = heavy_tailed((4, 2, 64, 64))
-    model = front_end(2)
-    model.observe(features)
+    model = scheme(2)
+    model.observe(features, cells_per_batch=4096)
     model.fit()
 
-    out = model(features)
+    out = model.normalize(features)
 
     # The median is at zero and the median absolute deviation is about 0.67 for each
     # channel, a density of 1 and a departure of 1e-6 alike.
@@ -74,14 +82,10 @@ def test_a_fitted_front_end_puts_every_channel_at_order_one_whatever_its_units()
 
 
 def test_the_transform_is_asinh_of_the_centred_scaled_feature() -> None:
-    model = front_end(1)
-    model.center.fill_(0.5)
-    model.scale.fill_(0.25)
-    model.fitted.fill_(True)
-    model.is_fitted = True
+    model = holding(0.5, 0.25)
     x = torch.tensor([[[0.5, 0.75, 0.25, 5.5]]], dtype=DTYPE).reshape(1, 1, 4)
 
-    out = model(x)
+    out = model.normalize(x)
 
     torch.testing.assert_close(
         out.flatten(), torch.asinh(torch.tensor([0.0, 1.0, -1.0, 20.0], dtype=DTYPE))
@@ -89,65 +93,51 @@ def test_the_transform_is_asinh_of_the_centred_scaled_feature() -> None:
 
 
 def test_it_is_the_identity_to_first_order_and_logarithmic_in_the_tail() -> None:
-    model = front_end(1)
-    model.fitted.fill_(True)
-    model.is_fitted = True
+    model = holding(0.0, 1.0)
     small = torch.tensor([1e-4], dtype=DTYPE).reshape(1, 1, 1)
     large = torch.tensor([1e8], dtype=DTYPE).reshape(1, 1, 1)
 
-    assert float(model(small)) == pytest.approx(1e-4, rel=1e-8)
-    assert float(model(large)) == pytest.approx(math.log(2e8), rel=1e-9)
+    assert float(model.normalize(small)) == pytest.approx(1e-4, rel=1e-8)
+    assert float(model.normalize(large)) == pytest.approx(math.log(2e8), rel=1e-9)
 
 
 def test_the_transform_is_odd_and_monotone() -> None:
-    model = front_end(1)
-    model.scale.fill_(1e-3)
-    model.fitted.fill_(True)
-    model.is_fitted = True
+    model = holding(0.0, 1e-3)
     x = torch.linspace(-1.0, 1.0, 101, dtype=DTYPE).reshape(1, 1, -1)
 
-    out = model(x)
+    out = model.normalize(x)
 
-    torch.testing.assert_close(out, -model(-x))
+    torch.testing.assert_close(out, -model.normalize(-x))
     assert (out.diff(dim=-1) > 0).all()
-
-
-def test_transform_none_leaves_a_fitted_model_alone() -> None:
-    features = heavy_tailed((2, 2, 8, 8))
-    model = front_end(2, "none")
-    model.observe(features)
-    model.fit()
-
-    assert model(features) is features
 
 
 def test_the_fit_lives_in_the_state_dict_and_a_loaded_model_uses_it() -> None:
     """What was fitted travels with the checkpoint: a fresh model that loads it
     transforms as the fitted one did, and nothing is refitted."""
     features = heavy_tailed((4, 2, 32, 32))
-    fitted = front_end(2)
-    fitted.observe(features)
+    fitted = scheme(2)
+    fitted.observe(features, cells_per_batch=4096)
     fitted.fit()
 
-    fresh = front_end(2)
-    assert not fresh.is_fitted
+    fresh = scheme(2)
+    assert not fresh.is_fitted()
     fresh.load_state_dict(fitted.state_dict())
 
-    assert fresh.is_fitted
-    torch.testing.assert_close(fresh(features), fitted(features))
+    assert fresh.is_fitted()
+    torch.testing.assert_close(fresh.normalize(features), fitted.normalize(features))
     assert sorted(fitted.state_dict()) == ["center", "fitted", "scale"]
 
 
 def test_the_features_stay_in_the_carriers_precision_whatever_the_buffers_are() -> None:
     """A model cast to float32 for its network keeps the features it was handed in the
-    carrier's dtype: the front end does not narrow them."""
+    carrier's dtype: the scheme does not narrow them."""
     features = heavy_tailed((2, 2, 8, 8))
-    model = front_end(2)
-    model.observe(features)
+    model = scheme(2)
+    model.observe(features, cells_per_batch=4096)
     model.fit()
     model.to(dtype=torch.float32)
 
-    out = model(features)
+    out = model.normalize(features)
 
     assert out.dtype == torch.float64
     assert model.scale.dtype == torch.float32
@@ -158,14 +148,14 @@ def test_a_departure_of_one_millionth_is_not_rounded_against_the_density() -> No
     millionth the size of its neighbour: the output resolves a relative change of 1e-6 in
     the departure."""
     features = heavy_tailed((2, 2, 16, 16))
-    model = front_end(2)
-    model.observe(features)
+    model = scheme(2)
+    model.observe(features, cells_per_batch=4096)
     model.fit()
 
-    base = model(features)
+    base = model.normalize(features)
     bumped = features.clone()
     bumped[:, 1] = features[:, 1] * (1.0 + 1e-6)
-    delta = (model(bumped) - base)[:, 1]
+    delta = (model.normalize(bumped) - base)[:, 1]
 
     z = (features[:, 1] - model.center[1]) / model.scale[1]
     expected = (features[:, 1] * 1e-6 / model.scale[1]) / torch.sqrt(1 + z**2)
@@ -173,9 +163,11 @@ def test_a_departure_of_one_millionth_is_not_rounded_against_the_density() -> No
     torch.testing.assert_close(delta, expected, rtol=1e-3, atol=1e-14)
 
 
-def test_fitting_without_a_batch_is_an_error() -> None:
-    with pytest.raises(ValueError, match="observed no features"):
-        front_end(2).fit()
+def test_a_side_that_observed_nothing_is_left_unfitted() -> None:
+    model = scheme(2)
+
+    assert model.fit() == []
+    assert not model.is_fitted()
 
 
 def test_the_fit_reports_the_channels_that_could_not_be_scaled() -> None:
@@ -185,11 +177,37 @@ def test_the_fit_reports_the_channels_that_could_not_be_scaled() -> None:
     )
     features[:, 1] = 0.3
     features[:, 2, 0, 0] = 1.0
-    model = front_end(3)
-    model.observe(features)
+    model = scheme(3)
+    model.observe(features, cells_per_batch=4096)
 
-    report = model.fit()
+    (report,) = model.fit()
 
-    assert report["constant"].tolist() == [False, True, False]
-    assert report["fallback"].tolist() == [False, True, True]
-    assert (report["scale"] > 0).all()
+    assert "1 constant channel(s)" in report
+    assert "2 channel(s) on the quantile fallback" in report
+    assert (model.scale > 0).all()
+
+
+def test_the_inverse_of_the_input_side_returns_the_features() -> None:
+    """Without an output side `denormalize` undoes `normalize`, fitted or not."""
+    features = heavy_tailed((4, 2, 32, 32))
+    model = scheme(2)
+    assert model.denormalize(features) is features
+    model.observe(features, cells_per_batch=4096)
+    model.fit()
+
+    recovered = model.denormalize(model.normalize(features))
+
+    torch.testing.assert_close(recovered, features, rtol=1e-9, atol=1e-14)
+
+
+def test_the_inverse_reaches_far_into_the_tail() -> None:
+    """A departure of 2.4e8 scales is z = 20, inside the limit of the inverse."""
+    scheme = RobustAsinh(
+        RobustAsinhConfig(), channels=1, numeric=NUMERIC, output_channels=1
+    )
+    z = torch.tensor([-20.0, 20.0], dtype=torch.float64).reshape(1, 1, 2)
+
+    x = scheme.denormalize(z)
+
+    torch.testing.assert_close(x, torch.sinh(z))
+    torch.testing.assert_close(scheme.normalize(x, output=True), z)

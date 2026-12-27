@@ -28,7 +28,10 @@ from pydantic import (
 )
 
 from neurde.config.collisions.filters.base_filter import FilterConfig
-from neurde.config.common.normalization import FrontEndConfig
+from neurde.config.common.normalization import (
+    NormalizationConfig,
+    RobustAsinhConfig,
+)
 from neurde.config.components.calculators import DistRef
 from neurde.config.variants import Variants
 
@@ -69,26 +72,26 @@ class LearnedScaleCollision(CollisionConfigBase):
     The fields that every learned collision with a bounded scale shares.
 
     The learned entropic BGK and KBC configs extend it, after their family's config, so
-    that the family's ``type`` is theirs. They are its inputs, the front end of its
-    features and the check of the interval of its scale. Each family names its own fields
-    of the interval in :attr:`SCALE_FIELDS`. Most models output a point ``y`` of an
-    unbounded chart of the departure of the scale from its initial value
-    (``neurde.solver.lbm.collisions.common.learned_scale``). The chart saturates at the
-    ends of the interval. Its slope at the origin is fitted to the scale of the teacher,
-    as the centres and scales of the front end are.
+    that the family's ``type`` is theirs. They are its inputs, the feature normalization
+    of its network and the check of the interval of its scale. Each family names its own
+    fields of the interval in :attr:`SCALE_FIELDS`. The network of most models writes the
+    normalized departure of the scale from its initial value. The feature normalization
+    maps it back to the departure, with statistics that are fitted to the scale of the
+    teacher, and ``neurde.utils.ml.layers.bound_to_interval`` keeps the scale inside the
+    interval.
     """
 
     INTERFACE_EXEMPT: ClassVar[frozenset[str]] = (
         CollisionConfigBase.INTERFACE_EXEMPT
         | {
-            "front_end.fit_batches",
-            "front_end.cells_per_batch",
+            "fit_batches",
+            "cells_per_batch",
         }
     )
     """
     The settings that a checkpoint can load under a different value of.
 
-    How the front end was fitted does not change the function of the parameters the model
+    The size of the fit of the feature normalization does not change the function of the parameters the model
     holds, nor does the filter (``neurde.checkpoints.interface``).
     """
 
@@ -102,9 +105,20 @@ class LearnedScaleCollision(CollisionConfigBase):
     # every observable except the time keys. A name that is no observable falls back to
     # the scalar of that name in ``physics.parameters``. ``None`` adds none.
     input_observables: list[DistRef] | str | None = None
-    # The transform of the features before the network, with the size of its fit on the
-    # train split. The fit of the chart takes its ``cells_per_batch`` too.
-    front_end: FrontEndConfig = Field(default_factory=FrontEndConfig)
+    # The normalization of the features that the network reads, and of what it writes.
+    feature_normalization: NormalizationConfig = Field(
+        default_factory=RobustAsinhConfig
+    )
+    denormalize_output: bool = True
+    """
+    Whether the feature normalization also denormalizes what the network writes.
+
+    If ``False``, the network writes the departure of the scale as it is.
+    """
+    # The number of train batches that the fit of the feature normalization reads.
+    fit_batches: int = Field(default=16, ge=1)
+    # The number of random cells that the fit keeps of each of these batches.
+    cells_per_batch: int = Field(default=1 << 16, ge=1)
 
     @property
     def scale_bounds(self) -> tuple[float, float, float]:

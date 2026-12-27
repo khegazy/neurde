@@ -402,10 +402,10 @@ its resolved config and its lattice. Neurde writes it under `interface` beside t
 (`neurde/checkpoints/interface.py`). Loading the checkpoint, from `weights` or a resume, compares the interface with that of the
 loading component and refuses a difference by name (`component: checkpoint 'G', this run 'F'`,
 `model.method.activation: checkpoint 'relu', this run 'tanh'`). Before, a different
-activation, renormalization, front-end transform or input list loaded without a word and computed
+activation, renormalization, feature normalization or input list loaded without a word and computed
 another function. Only a width that changed a shape was caught. The settings that leave the function
-of the parameters alone are exempt. `INTERFACE_EXEMPT` on each learned collision config lists them: the filter, how the
-front end was fitted, and the solver tolerances of a DEQ. A checkpoint written before this carries no
+of the parameters alone are exempt. `INTERFACE_EXEMPT` on each learned collision config lists them: the filter, the size
+of the fit of the feature normalization (`fit_batches` and `cells_per_batch`), and the solver tolerances of a DEQ. A checkpoint written before this carries no
 interface and loads with a warning.
 
 ## Numerical eval {#numerical-eval}

@@ -377,8 +377,8 @@ class TrainerClass:
         # Load previous checkpoint
         self._load_checkpoint(model)
 
-        # What a learned model freezes (its front end, its chart) is fitted to the
-        # train split, unless the checkpoint carried it.
+        # The feature normalization of a learned model is fitted to the
+        # train split and frozen, unless the checkpoint carried it.
         fit_learned_models(
             model,
             self.train_loader,

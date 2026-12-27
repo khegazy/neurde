@@ -24,6 +24,7 @@ from neurde.simulation.access import kinetic_solver_of
 from neurde.simulation.statistics import SimulationStatistics
 from neurde.solver.lbm.collisions import collision_class
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
+from neurde.solver.lbm.collisions.common.learned_collision import run_per_cell
 from neurde.solver.lbm.collisions.entropic.learned.cnn import CNN
 from neurde.solver.lbm.collisions.entropic.learned.deq import DEQ
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_deq import (
@@ -235,7 +236,8 @@ def test_a_reduced_precision_network_is_handed_its_dtype_and_returns_the_physics
     with model.measuring(fields):
         features = model.build_features(fields)
 
-    scale = model.per_cell_scale(model.mlp_model, features, flops="test")
+    y = run_per_cell(model, model.mlp_model, features, flops="test")
+    scale = model.feature_denormalize(y)
 
     assert handed == [torch.float32]
     assert scale.dtype == model.numeric.dtype

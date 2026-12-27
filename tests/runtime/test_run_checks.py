@@ -51,6 +51,26 @@ UNSIGNED_COLLISION = pytest.param(
     r"collisions for \['G'\], which the .* physics does not advect as an unsigned",
     id="a collision for a population that is not an unsigned scalar",
 )
+DATA_NORMALIZATION_WITH_A_FIT = pytest.param(
+    "testing/minimal",
+    "simulate",
+    ["data_normalization.type=robust_asinh"],
+    "no pre-pass fits a data normalization",
+    id="a data normalization that needs a fit",
+)
+FEATURE_NORMALIZATION_WITHOUT_AN_OUTPUT = pytest.param(
+    "testing/minimal_entropic",
+    "train_collision",
+    [
+        *learned_entropic_overrides(
+            "mlp",
+            layer_widths=[-1, 8, 1],
+            feature_normalization={"type": "batch"},
+        )
+    ],
+    "denormalize an output",
+    id="a feature normalization that cannot denormalize the scale",
+)
 COLLISION_DATASET_TRAIN = pytest.param(
     "doubly_periodic/shear_layer",
     "train_collision",
@@ -89,6 +109,8 @@ REFUSED = [
     NO_CLOSURE,
     METHOD_BESIDE_MASS,
     UNSIGNED_COLLISION,
+    DATA_NORMALIZATION_WITH_A_FIT,
+    FEATURE_NORMALIZATION_WITHOUT_AN_OUTPUT,
     COLLISION_DATASET_TRAIN,
     COLLISION_DATASET_EVAL,
     COLLISION_DATASET_FILTER,

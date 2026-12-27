@@ -300,7 +300,7 @@ def carrier(density, velocity):
         mesoscopic={},
         observables={"density": density, "velocity": velocity},
         units="lattice",
-        normalization_type="none",
+        data_normalization="none",
     )
 
 

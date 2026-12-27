@@ -31,7 +31,10 @@ from neurde.config.collisions.common.base_collision import (
     NumericCollision,
 )
 from neurde.config.collisions.learned.learned_collisions import FullyLearnedCollision
-from neurde.config.common.normalization import NormalizationType
+from neurde.config.common.normalization import (
+    NoNormalizationConfig,
+    NormalizationConfig,
+)
 from neurde.config.components.closure_base import ClosureConfig
 from neurde.config.components.domain_decomposition import DomainDecompositionConfig
 from neurde.config.components.drivers import (
@@ -85,9 +88,11 @@ class SolverRunConfig(BaseModel):
     # The dtype of the physics, the data and the weights, and the mixed precision of
     # learned networks.
     precision: PrecisionConfig = Field(default_factory=PrecisionConfig)
-    # The unit system that models compute in, and their ML input normalization. It is a
-    # run-wide choice and not a fact about the physics of the case.
-    normalization: NormalizationType = "none"
+    # The machine-learning normalization of the variables that the solver reads, which the
+    # solver undoes. It is a run-wide choice and not a fact about the physics of the case.
+    data_normalization: NormalizationConfig = Field(
+        default_factory=NoNormalizationConfig
+    )
     # How the grid splits across ranks. The default is disabled.
     domain_decomposition: DomainDecompositionConfig = Field(
         default_factory=DomainDecompositionConfig
