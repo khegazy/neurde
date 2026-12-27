@@ -30,7 +30,8 @@ class ReadsVariables:
     The solver that steps the component checks the sets against the catalog that the run
     seals (:meth:`~neurde.fields.variables.catalog.VariableCatalog.refuse_unmet_reads`).
     A run in which nothing declares a name is refused when it is built and not on the
-    first step. A component whose sets depend on its config sets them on the instance.
+    first step. A component whose sets depend on its config sets them on the instance. A
+    collision with a filter does so: its set holds the reads of its filter too.
 
     Attributes:
         reads: The names of the variables that the component reads and does not declare.

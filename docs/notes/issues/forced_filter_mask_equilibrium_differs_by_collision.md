@@ -34,12 +34,14 @@ reason it runs inside `BaseCollision.measuring(fields, state_equilibrium)`, whic
 
 ## What each collision does now
 
-| Collision                                 | Where the mask is computed                                                                | Equilibrium the filter sees |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------- |
-| Entropic: Newton, piecewise, limiter, MLP | `entropic_scale`, inside `measuring(fields, state_equilibrium)` (`EntropicBGK.forward`)   | `state_equilibrium`         |
-| KBC (closed form and MLP)                 | `entropic_scale`, inside `measuring(fields)`, without `state_equilibrium` (`KBC.forward`) | `Feq`                       |
-| MRT                                       | `acting_cells`, before any bracket (`MRT.forward`)                                        | `Feq`                       |
-| Corbetta                                  | `acting_cells`. `forward` discards `state_equilibrium`                                    | `Feq`                       |
+`BaseCollision.forward` evaluates the filter of every collision, inside
+`measuring(fields, state_equilibrium)`. The class flag `measures_from_state_equilibrium` says whether
+that bracket puts `state_equilibrium` in place of `Feq`.
+
+| Collision                                 | `measures_from_state_equilibrium` | Equilibrium the filter sees |
+| ----------------------------------------- | --------------------------------- | --------------------------- |
+| Entropic: Newton, piecewise, limiter, MLP | `True`                            | `state_equilibrium`         |
+| KBC (closed form and MLP), MRT, Corbetta  | `False`                           | `Feq`                       |
 
 KBC's own split into shear and higher-order parts already uses `state_equilibrium` (its
 `reference`). Only the scale's realization, and so its filter, runs without it.
@@ -62,19 +64,18 @@ The branch reproduces main here. The inconsistency was already in main, for KBC.
 ## The fix to decide
 
 **Proposal (not decided):** compute the mask against `state_equilibrium` in every collision, so
-that a filter judges the true departure whatever the collision. This is about one line in each of
-`KBC.forward` (pass `state_equilibrium` to `measuring`), `MRT.forward` (call `acting_cells` inside
-`measuring(fields, state_equilibrium)`) and Corbetta's `forward` (the same). Add a test of a forced
+that a filter judges the true departure whatever the collision. This is the flag
+`measures_from_state_equilibrium` set on `BaseCollision` and removed from the types. Add a test of a forced
 run with a filter on `|F - Feq|`, which checks that every collision keeps the same cells.
 
 **What it costs.**
 
-- For KBC, passing `state_equilibrium` to `measuring` also changes the learned KBC scale under a
-  force, not only its filter. Forced KBC runs would then differ from main. The collisions are
+- For KBC, the flag also changes what a filter and any features built by the base see under a
+  force. Forced KBC runs with such a filter would then differ from main. The collisions are
   meant to match main bit for bit, with two stated exceptions: the relax arithmetic of decision 50,
   and solid cells. A third exception would have to be accepted, or the change limited to the mask.
-- Limiting the change to the mask means computing the filter inside the bracket and the scale
-  outside it. That is more code than the one line.
+- The network of the KBC MLP builds its features in `collide`, outside the bracket
+  (`builds_features_in_collide`), so its features would keep reading `Feq`.
 
 **Leave it as is** if no forced case uses a filter that reads `Feq`, and record the rule on
 `BaseCollision.filter`. Then a filter compares against `Feq` in KBC, MRT and Corbetta, and against

@@ -108,8 +108,8 @@ the learned relaxation rate and the fully learned collision train only inside th
 
 ### Filters
 
-Every collision config has an optional `filter`, the cells that the collision computes. The collision skips the
-other cells and gives them its type's value, which the table lists. On a case with obstacles the run mask `fluid_mask`
+Every collision config has an optional `filter`, the cells that the collision computes. The collision gives the other
+cells its type's value, which the table lists. On a case with obstacles the run mask `fluid_mask`
 selects too: the solid cells take the type's value, and the fluid cells are computed as before. A class that cannot
 skip a cell, such as BGK or a network that mixes neighbouring cells, refuses a filter when the run composes and when it
 is built, and it computes every cell, solid ones included.
@@ -127,9 +127,15 @@ Newton's cells with a negative population, where the entropy is not defined, sti
 `Feq`, inside or outside a filter. A filter is compared in the solver's units: the carrier is normalized before the
 collision measures, so the `cutoff` of a variable with a dimension is in lattice units.
 
-The `MRT`, `KBC`, `piecewise` and `entropy_limiter` collisions compute every cell and keep the values of the acting
-ones, so a filter saves them no work. The `mlp` collision does the same when only the run mask selects, and it
-gathers the acting cells when its config has a filter. Gathering has a cost. The
+The config field `evaluate_on_filtered` chooses how a collision that accepts a filter uses it. It holds for the run mask
+too.
+
+- `false`, the default of every collision but `newton`: the collision computes every cell and keeps the values of the
+  acting ones. A filter then saves no work, and a compiled step stays whole.
+- `true`, the default of `newton`: the collision gathers the acting cells, computes them alone, and scatters the result.
+
+The two give the same values to rounding. A collision that refuses a filter refuses `evaluate_on_filtered: true`, and so
+does `corbetta`. The network of `corbetta` reads every cell, solid ones included. Gathering has a cost. The
 selection of the acting cells is a graph break of a compiled step unless `torch._dynamo.config` sets
 `capture_dynamic_output_shape_ops` and `capture_scalar_outputs`, and it adds a device sync. On a CPU, a filtered Newton
 step with a tenth of its cells acting was measured 9% slower than an unfiltered one, because its near-equilibrium cells
@@ -504,8 +510,7 @@ normalized, as `features`. In it, the realization takes four steps:
 3. It maps the output to the departure of the scale from its initial value, `delta = self.feature_denormalize(y)`.
 4. It keeps the scale inside the interval of the config, `scale = bound_to_interval(delta, *self.config.scale_bounds)`.
 
-A realization that acts cell by cell
-accepts a filter. It normalizes
+A realization that acts cell by cell accepts a filter. It normalizes
 `self.feature_normalize(self.gather_acting(features, cells, 0.0), cells=self.gather_acting(cells, cells))`, runs its
 network on the result, and writes `self.scatter_acting(scale, cells, 2.0)`, so the cells outside the filter take the BGK
 scale. The pair `gather_acting` and `scatter_acting` reads the config field `evaluate_on_filtered`: when it is true the
