@@ -26,6 +26,7 @@ Designs not built, or not all built. A note becomes a regular doc when it is bui
 | [Observable-only lattice bootstrap (`F ≈ Feq` regeneration)](observable_only_lattice_bootstrap.md)                                                        | io            | deferred | 2026-07-20 |
 | [Airfoil sections for inverse design: what exists and what comes next](airfoil_inverse_design.md)                                                         | lbm           | proposed | 2026-12-03 |
 | [ALD impermeable particulate LBM](ald_impermeable_particles.md)                                                                                           | lbm           | partial  | 2026-07-20 |
+| [A collision config chooses whether a collision gathers its acting cells](collision_gather_route.md)                                                      | lbm           | proposed | 2026-12-26 |
 | [Dual-time stepping: a time step that is not the lattice step](dual_time_stepping.md)                                                                     | lbm           | deferred | 2026-11-10 |
 | [Reaching a Kolmogorov inertial range in forced HIT](hit_inertial_range_campaign.md)                                                                      | lbm           | proposed | 2026-09-08 |
 | [Interpolated streaming: what is still open](interpolated_streaming.md)                                                                                   | lbm           | open     | 2026-10-11 |
@@ -37,6 +38,7 @@ Designs not built, or not all built. A note becomes a regular doc when it is bui
 | [A heat-flux rate for the MRT collision](mrt_heat_flux_rate.md)                                                                                           | lbm           | proposed | 2026-10-13 |
 | [Thermal Robin face and link walls: what is left after their closures were analysed](thermal_robin_face_and_link_walls.md)                                | lbm           | open     | 2026-10-11 |
 | [Compressible MHD (vectorial LBM): what the first slice leaves](compressible_mhd_followups.md)                                                            | mhd           | open     | 2026-10-23 |
+| [One `forward` in `BaseCollision`, one `collide` per collision type, after the two routes of a filter](collision_forward_in_base.md)                      | models        | proposed | 2026-12-24 |
 | [One model across physics](cross_physics_models.md)                                                                                                       | models        | proposed | 2026-10-15 |
 | [Non-local models and equivariance: where they make sense](non_local_models_and_equivariance.md)                                                          | models        | proposed | 2026-10-13 |
 | [Unit, data and feature normalization in `Normalize`, with registered schemes](normalization_schemes.md)                                                  | models        | partial  | 2026-12-25 |
