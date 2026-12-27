@@ -119,12 +119,17 @@ def training_data(
     """
     data = data or (case,)
     # A value under a group that the run chooses (``collision.mode`` with
-    # ``collision=``) may not fit the case's own block, and goes on top of the record.
+    # ``collision=``) may not fit the case's own block, and goes on top of the record. So
+    # does a value that points into the run's ``model``, which a simulation has not.
     chosen = {o.partition("=")[0] for o in overrides if not changes_values(o)}
     recorded = tuple(
         o
         for o in overrides
-        if (changes_values(o) and o.partition(".")[0] not in chosen)
+        if (
+            changes_values(o)
+            and o.partition(".")[0] not in chosen
+            and "${model." not in o
+        )
         or o.startswith("precision.")
     )
     root = _data_root(overrides)
