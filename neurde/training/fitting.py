@@ -97,11 +97,10 @@ def fit_learned_models(
                 sample = reconstructor.complete(model, sample)
             fields = sample.live_input(model)
             # The steps of the collision's forward up to its features.
-            applied = core.normalize_units_data(fields, data=False)
+            applied = core.normalize_units_data(
+                fields, data=core.accepts_data_normalization
+            )
             try:
-                core.cure_input(fields)
-                if core.accepts_data_normalization:
-                    core.data_normalize(fields, applied)
                 with core.measuring(fields):
                     features = core.build_features(fields)
             finally:

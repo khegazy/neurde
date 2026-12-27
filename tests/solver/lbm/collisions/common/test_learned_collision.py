@@ -458,34 +458,3 @@ def test_a_first_solve_starts_from_the_initial_scale() -> None:
     torch.testing.assert_close(
         model.feature_denormalize(state), torch.zeros_like(state), atol=1e-14, rtol=0
     )
-
-
-def test_the_cure_of_the_inputs_runs_before_the_data_normalization(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The forward converts the units, cures, and only then normalizes the data."""
-    model = learned("mlp")
-    model.__class__ = AcceptsData
-    model.data_normalization = BatchNormalizationConfig()
-    fields = nonequilibrium_carrier()
-    before = fields.dists["F"].clone()
-    cured: list[torch.Tensor] = []
-    monkeypatch.setattr(
-        model, "cure_input", lambda carrier: cured.append(carrier.dists["F"].clone())
-    )
-
-    collided: list[torch.Tensor] = []
-    monkeypatch.setattr(
-        model,
-        "collide",
-        lambda carrier, **_: collided.append(carrier.dists["F"].clone()),
-    )
-
-    model(fields)
-
-    (inside,) = collided
-
-    assert len(cured) == 1
-    assert torch.equal(cured[0], before)
-    assert not torch.equal(inside, before)
-    torch.testing.assert_close(fields.dists["F"], before)

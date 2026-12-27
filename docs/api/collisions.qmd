@@ -441,15 +441,14 @@ A collision type writes `collide` and never `forward`: a class that defines `for
 
 1. It converts a carrier in the units of the case, such as a training batch, to the solver's units. The collide step of
    a run passes `is_normalized=True`, because the step has normalized the carrier already.
-2. It cures the carrier with `cure_input(fields)`, which does nothing unless the collision overrides it.
-3. It builds the features of a collision that has a feature normalization, and evaluates the filter
+2. It builds the features of a collision that has a feature normalization, and evaluates the filter
    (`acting_cells(fields)`).
-4. It calls `collide`, with the features as `features` and the cells that the filter selects as `cells`. Both are `None`
+3. It calls `collide`, with the features as `features` and the cells that the filter selects as `cells`. Both are `None`
    for this collision, which has no network and accepts no filter.
-5. It calls `repair_output(fields, dist_label=..., kept=...)`, which does nothing unless the collision overrides it.
-6. It converts the carrier back.
+4. It calls `repair_output(fields, dist_label=..., kept=...)`, which does nothing unless the collision overrides it.
+5. It converts the carrier back.
 
-Steps 3 and 5 run only when `measures(dist_label)` is true. By default that is a collision that accepts a filter or has a
+Steps 2 and 4 run only when `measures(dist_label)` is true. By default that is a collision that accepts a filter or has a
 feature normalization, so not this one. A collision that needs `repair_output` without either overrides `measures`.
 
 A collision that sets no scale of its own, as this one, is never called without a population, so `dist_label` is a label

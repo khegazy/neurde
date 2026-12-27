@@ -355,19 +355,6 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             if collision_equilibrium is not None:
                 fields.dists["Feq"] = collision_equilibrium
 
-    def cure_input(self, fields: Fields) -> None:
-        """
-        Cure the carrier before the collision reads it, in the solver's units.
-
-        :meth:`forward` calls it after the units and before the data normalization.
-        A collision that must mend its input, such as a population that the collision
-        cannot take, overrides it. Here it does nothing.
-
-        Args:
-            fields: The carrier. An override changes it in place.
-        """
-        del fields
-
     def measures(self, dist_label: str | None) -> bool:
         """
         Return whether the call for *dist_label* reads the carrier before it collides.
@@ -676,18 +663,17 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         1. Normalize the units of the carrier, so a carrier in the units of the case,
            such as a training batch, is relaxed in the solver's units. The
            ``mesoscopic`` partition is not converted.
-        2. Cure the carrier (:meth:`cure_input`).
-        3. Normalize the data, on a class that accepts a data normalization.
-        4. Build the features, when the collision has a feature normalization
+        2. Normalize the data, on a class that accepts a data normalization.
+        3. Build the features, when the collision has a feature normalization
            (:meth:`build_features`). They are not normalized: the method normalizes
            what it gathers. A class that sets :attr:`builds_features_in_collide` builds
            them itself.
-        5. Evaluate the filter (:meth:`acting_cells`, :meth:`acting_cell_map`).
-        6. Collide (:meth:`collide`), which the collision type writes.
-        7. Repair the output (:meth:`repair_output`).
-        8. Undo the data normalization and then the units, also when a step raises.
+        4. Evaluate the filter (:meth:`acting_cells`, :meth:`acting_cell_map`).
+        5. Collide (:meth:`collide`), which the collision type writes.
+        6. Repair the output (:meth:`repair_output`).
+        7. Undo the data normalization and then the units, also when a step raises.
 
-        Steps 4 and 5 run inside :meth:`measuring`, and they and step 7 run only on a
+        Steps 3 and 4 run inside :meth:`measuring`, and they and step 6 run only on a
         call that measures (:meth:`measures`).
 
         Args:
@@ -702,7 +688,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                 source, delivered at ``1 - 1/(2 tau)``, assumes that rate. It is in the
                 solver's units: the method does not convert it.
             is_normalized: Whether *fields* is already in the solver's units, as in a
-                run, whose step normalized the carrier. Steps 1, 3 and 8 are then left
+                run, whose step normalized the carrier. Steps 1, 2 and 7 are then left
                 out.
 
         Raises:
@@ -714,12 +700,11 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                 "population to relax: pass `dist_label`."
             )
         applied = (
-            None if is_normalized else self.normalize_units_data(fields, data=False)
+            None
+            if is_normalized
+            else self.normalize_units_data(fields, data=self.accepts_data_normalization)
         )
         try:
-            self.cure_input(fields)
-            if applied is not None and self.accepts_data_normalization:
-                self.data_normalize(fields, applied)
             features = cells = kept = None
             measures = self.measures(dist_label)
             if measures:

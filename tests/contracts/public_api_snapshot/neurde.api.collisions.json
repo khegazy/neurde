@@ -65,7 +65,6 @@
    "check_filter": "classmethod(cls, config: CollisionConfigBase) -> None",
    "collide": "(self, fields: Fields, *, dist_label: str | None, state_equilibrium: Tensor | None, features: Tensor | None, cells: Tensor | None) -> None",
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
-   "cure_input": "(self, fields: Fields) -> None",
    "declare_units": "(self) -> None",
    "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
    "gather_acting": "(self, field: Tensor | None, cells: Tensor | None, outside: float | None = None) -> Tensor | None",
