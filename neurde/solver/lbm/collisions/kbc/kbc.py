@@ -3,10 +3,11 @@
 """
 Entropic multi-relaxation (KBC) collision.
 
-The file holds the collision and its split of the departure, as the base :class:`KBC`,
-and the base of the learned realizations, :class:`LearnedKBC`. A realization sets
-``gamma``: the closed form in ``numeric/closed_form.py``, registered under
-``("KBC", "closed_form")``, or a network in ``learned/``. Neither base is registered.
+The file holds the collision and its split of the departure, as the base :class:`KBC`.
+A realization sets ``gamma``: the closed form in ``numeric/closed_form.py``, registered
+under ``("KBC", "closed_form")``, or a network in ``learned/``, which extends
+:class:`~neurde.solver.lbm.collisions.common.learned_collision.LearnedCollision` and
+:class:`KBC`. The base is not registered.
 
 The collision splits the populations of a cell into three parts. The conserved part is
 ``k``. The shear part ``s`` is the deviatoric stress. The part ``h`` carries every other
@@ -75,7 +76,7 @@ from typing import TYPE_CHECKING, ClassVar, override
 import torch
 
 from neurde.config.collisions.common.moment_bases import MRTBasis
-from neurde.config.collisions.kbc.kbc import KBCCollision, LearnedKBCCollision
+from neurde.config.collisions.kbc.kbc import KBCCollision
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.kinetic.populations import Relaxes
@@ -83,9 +84,6 @@ from neurde.lattice import Lattice
 from neurde.simulation.flop_formulas import bgk_collision_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.solver.lbm.collisions.common.learned_collision import (
-    LearnedCollision,
-)
 from neurde.solver.lbm.collisions.common.moment_bases import (
     ProductHermite,
     product_hermite,
@@ -460,23 +458,3 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
         return torch.einsum(
             "qm,bm...->bq...", self.shear_inverse, x.reshape(batch, -1, *spatial)
         )
-
-
-class LearnedKBC[ConfigT: LearnedKBCCollision](LearnedCollision[ConfigT], KBC[ConfigT]):
-    """
-    The KBC collision whose ``gamma`` a network predicts from the learned features.
-
-    The network belongs to the realization, which runs it in :meth:`entropic_scale`, on
-    the acting cells when it has a filter or a run mask (:meth:`acting_cells`). It writes
-    the departure of ``gamma`` from ``gamma_init``, normalized
-    (:meth:`~neurde.normalization.normalize.Normalize.feature_denormalize`). The
-    normalization is fitted to the ``gamma`` of the numeric KBC that made the data.
-
-    Args:
-        config: The configuration of the learned collision.
-        context: The run's context.
-        logger: The process log of the run.
-        lattices: The lattice of each population, by label. It must hold ``F``.
-        lattice_config: The configuration of the lattice, which the checkpoints record.
-        site: Where the collision keeps its checkpoints. The default keeps none.
-    """

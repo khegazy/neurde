@@ -24,7 +24,8 @@ from neurde.config.collisions.entropic.learned.swin import EntropicSwinCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.utils.ml.layers import bound_to_interval
 from neurde.utils.ml.swin import SwinBlock
 
@@ -37,7 +38,7 @@ if TYPE_CHECKING:
 
 
 @register_collision("entropic", method="swin")
-class Swin(LearnedEntropicBGK[EntropicSwinCollision]):
+class Swin(LearnedCollision[EntropicSwinCollision], EntropicBGK[EntropicSwinCollision]):
     """
     The learned entropic collision that predicts ``alpha`` with a Swin transformer.
 

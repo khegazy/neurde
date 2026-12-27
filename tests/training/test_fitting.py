@@ -17,7 +17,7 @@ from neurde.data.sample import SupervisedSample
 from neurde.logging import NeurdeProcessLog
 from neurde.normalization.robust_asinh import RobustAsinh
 from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.entropic.learned.mlp import MLP
 from neurde.training.fitting import fit_learned_models
 from neurde.training.train import TrainerClass
@@ -38,7 +38,7 @@ SI_CASE = (
 
 def collision_trainer(
     tmp_path: Path, batch_size: int = 1
-) -> tuple[TrainerClass, LearnedEntropicBGK[LearnedEntropicBGKCollision]]:
+) -> tuple[TrainerClass, LearnedCollision[LearnedEntropicBGKCollision]]:
     trainer, model = trainer_for(
         CASE,
         task="train_collision",
@@ -46,11 +46,12 @@ def collision_trainer(
         steps=24,
         batch_size=batch_size,
     )
-    assert isinstance(model, LearnedEntropicBGK)
+    assert isinstance(model, LearnedCollision)
+    assert isinstance(model, EntropicBGK)
     return trainer, model
 
 
-def robust(model: LearnedEntropicBGK[LearnedEntropicBGKCollision]) -> RobustAsinh:
+def robust(model: LearnedCollision[LearnedEntropicBGKCollision]) -> RobustAsinh:
     assert isinstance(model.feature_norm, RobustAsinh)
     return model.feature_norm
 
@@ -243,7 +244,8 @@ def test_the_deq_on_the_scale_itself_is_fitted_on_its_features_alone(
         tmp_path=tmp_path,
         steps=24,
     )
-    assert isinstance(model, LearnedEntropicBGK)
+    assert isinstance(model, LearnedCollision)
+    assert isinstance(model, EntropicBGK)
 
     fit_learned_models(
         model,
@@ -297,7 +299,7 @@ def test_a_tau_net_inside_a_solver_needs_no_fit() -> None:
     assert not collision.needs_fit
 
 
-def fit(trainer: TrainerClass, model: LearnedEntropicBGK) -> None:
+def fit(trainer: TrainerClass, model: LearnedCollision) -> None:
     fit_learned_models(
         model,
         trainer.train_loader,
@@ -360,7 +362,8 @@ def test_the_fit_reads_the_batches_and_cells_that_the_config_names(
         tmp_path=tmp_path,
         steps=24,
     )
-    assert isinstance(model, LearnedEntropicBGK)
+    assert isinstance(model, LearnedCollision)
+    assert isinstance(model, EntropicBGK)
     collected: list[torch.Size] = []
     norm = robust(model)
     fit_statistics = norm.fit_statistics
@@ -435,7 +438,8 @@ def test_the_fit_rebuilds_an_equilibrium_that_the_dataset_lacks(tmp_path: Path) 
         steps=24,
         record_equilibria=False,
     )
-    assert isinstance(model, LearnedEntropicBGK)
+    assert isinstance(model, LearnedCollision)
+    assert isinstance(model, EntropicBGK)
     assert trainer.equilibrium_reconstructor is not None
 
     fit(trainer, model)

@@ -26,7 +26,8 @@ from neurde.config.collisions.entropic.learned.unet import EntropicUNetCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.utils.ml.layers import bound_to_interval
 from neurde.utils.ml.unet import UNetBlock, get_conv_classes
 
@@ -39,7 +40,7 @@ if TYPE_CHECKING:
 
 
 @register_collision("entropic", method="unet")
-class UNet(LearnedEntropicBGK[EntropicUNetCollision]):
+class UNet(LearnedCollision[EntropicUNetCollision], EntropicBGK[EntropicUNetCollision]):
     """
     The learned entropic collision that predicts the scale ``alpha`` with a U-Net.
 

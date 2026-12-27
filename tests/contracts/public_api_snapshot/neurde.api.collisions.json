@@ -2889,12 +2889,6 @@
    "check_filter": "classmethod(cls, config: CollisionConfigBase) -> None"
   }
  },
- "LearnedEntropicBGK": {
-  "abstract": [],
-  "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
-  "kind": "class",
-  "methods": {}
- },
  "LearnedEntropicBGKCollision": {
   "kind": "model",
   "schema": {
@@ -3042,12 +3036,6 @@
    },
    "type": "object"
   }
- },
- "LearnedKBC": {
-  "abstract": [],
-  "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
-  "kind": "class",
-  "methods": {}
  },
  "LearnedKBCCollision": {
   "kind": "model",

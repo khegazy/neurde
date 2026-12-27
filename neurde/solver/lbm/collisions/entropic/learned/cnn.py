@@ -21,7 +21,8 @@ from neurde.config.collisions.entropic.learned.cnn import EntropicCNNCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.utils.ml.layers import (
     ConvNet,
     DenseNet,
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
 
 
 @register_collision("entropic", method="cnn")
-class CNN(LearnedEntropicBGK[EntropicCNNCollision]):
+class CNN(LearnedCollision[EntropicCNNCollision], EntropicBGK[EntropicCNNCollision]):
     """
     The learned entropic collision that predicts the scale ``alpha`` with a CNN.
 

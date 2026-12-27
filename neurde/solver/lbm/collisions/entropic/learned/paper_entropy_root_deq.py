@@ -63,7 +63,8 @@ from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec
 from neurde.simulation.flop_formulas import estimate_entropy_root_deq_forward_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.entropic.learned.deq_jac import (
     attach_jacobian_probe,
     deq_variables,
@@ -271,7 +272,10 @@ class PaperUpdateBlock(nn.Module):
 
 
 @register_collision("entropic", method="paper_entropy_root_deq")
-class PaperEntropyRootDEQ(LearnedEntropicBGK[EntropicPaperEntropyRootDEQCollision]):
+class PaperEntropyRootDEQ(
+    LearnedCollision[EntropicPaperEntropyRootDEQCollision],
+    EntropicBGK[EntropicPaperEntropyRootDEQCollision],
+):
     """
     The entropy-root DEQ of the entropic learned closure paper.
 

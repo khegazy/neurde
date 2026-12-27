@@ -424,8 +424,8 @@ A component whose parameters a run trains is a `LearnedComponent`
 (`neurde/solver/base/learned.py`), and the class is the only statement of
 that. A caller asks `isinstance(x, LearnedComponent)` and never a flag, and a numeric
 component carries none of what follows. They are `LearnedEquilibrium` (a learned closure),
-the learned collisions (`LearnedEntropicBGK`, `LearnedKBC`, `LearnedRelaxationRate` and
-`FullyLearned`) and `SurrogateSolver`. The numeric siblings of the first two are their base
+the learned collisions (every `LearnedCollision`: the learned entropic and KBC realizations,
+`LearnedRelaxationRate` and `FullyLearned`) and `SurrogateSolver`. The numeric siblings of the first two are their base
 classes (`BaseEquilibrium`, and `EntropicBGK` and `KBC`).
 
 What every learned component has, whatever it computes:

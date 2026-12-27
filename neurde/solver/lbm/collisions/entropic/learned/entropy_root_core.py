@@ -39,7 +39,9 @@ from neurde.utils.newton.direction import scalar_newton_direction
 from neurde.utils.tensor import dtype_eps
 
 if TYPE_CHECKING:
-    from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+    from neurde.solver.lbm.collisions.common.learned_collision import (
+        LearnedCollision,
+    )
 
 
 def get_conv_cls(n_dims: int) -> type[nn.Conv1d | nn.Conv2d | nn.Conv3d]:
@@ -105,7 +107,7 @@ class FeatureEncoder(nn.Module):
     The encoder of the input features, which runs once before the DEQ loop.
 
     It computes ``z = φ₂(φ₁(x))`` with two convolutions of size ``kernel_size``. The
-    log-compressed features balance the channel scales upstream, in the feature normalization of ``LearnedEntropicBGK``.
+    log-compressed features balance the channel scales upstream, in the feature normalization of ``LearnedCollision``.
 
     Args:
         in_channels: The number of input channels.
@@ -424,7 +426,7 @@ def unbound_scale(scale: Tensor, lower: float, init: float, upper: float) -> Ten
 
 
 def warm_start_state(
-    collision: LearnedEntropicBGK[Any], fields: Fields, shape: tuple[int, ...]
+    collision: LearnedCollision[Any], fields: Fields, shape: tuple[int, ...]
 ) -> Tensor:
     """
     Return the latent state whose scale is that of the last step.

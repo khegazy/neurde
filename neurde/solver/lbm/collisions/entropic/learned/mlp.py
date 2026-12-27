@@ -18,8 +18,11 @@ from neurde.constants import ELBM_BGK_ALPHA
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import dense_net_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.common.learned_collision import run_per_cell
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import (
+    LearnedCollision,
+    run_per_cell,
+)
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.utils.ml.layers import (
     DenseNet,
     bound_to_interval,
@@ -35,7 +38,7 @@ if TYPE_CHECKING:
 
 
 @register_collision("entropic", method="mlp")
-class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
+class MLP(LearnedCollision[EntropicMLPCollision], EntropicBGK[EntropicMLPCollision]):
     """
     The learned entropic collision that predicts ``alpha`` of each cell with an MLP.
 

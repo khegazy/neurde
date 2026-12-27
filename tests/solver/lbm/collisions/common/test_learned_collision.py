@@ -28,7 +28,7 @@ from neurde.context.precision import PrecisionPolicy
 from neurde.normalization.mean_center_std import MeanCenterStd
 from neurde.normalization.robust_asinh import COORDINATE_LIMIT, RobustAsinh
 from neurde.solver.lbm.collisions.common.collision_registry import COLLISION_REGISTRY
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
     unbound_scale,
     warm_start_state,
@@ -265,7 +265,7 @@ def test_a_teacher_that_is_exactly_bgk_leaves_the_output_scale_at_one() -> None:
 # --------------------------------- the collisions --------------------------------- #
 
 
-def learned(method: str, *overrides: str) -> LearnedEntropicBGK:
+def learned(method: str, *overrides: str) -> LearnedCollision:
     """A small learned entropic collision that solves a fixed point or runs an MLP."""
     sizes = (
         {"layer_widths": [-1, 8, 1]}

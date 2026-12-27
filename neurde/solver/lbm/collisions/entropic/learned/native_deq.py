@@ -48,7 +48,8 @@ from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec
 from neurde.simulation.flop_formulas import estimate_entropy_root_deq_forward_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.entropic.learned.deq_jac import (
     attach_jacobian_probe,
     deq_variables,
@@ -201,7 +202,10 @@ class UpdateMap(nn.Module):
 
 
 @register_collision("entropic", method="native_deq")
-class NativeDEQ(LearnedEntropicBGK[EntropicNativeDEQCollision]):
+class NativeDEQ(
+    LearnedCollision[EntropicNativeDEQCollision],
+    EntropicBGK[EntropicNativeDEQCollision],
+):
     """
     The entropy-root DEQ surrogate for the ELBM scale, on the native solver.
 

@@ -115,7 +115,6 @@ from neurde.solver.lbm.collisions.common.learned_collision import (
 )
 from neurde.solver.lbm.collisions.entropic.entropic import (
     EntropicBGK,
-    LearnedEntropicBGK,
 )
 from neurde.solver.lbm.collisions.filters.base_filter import (
     BaseFilter,
@@ -127,7 +126,6 @@ from neurde.solver.lbm.collisions.filters.filter_registry import (
 )
 from neurde.solver.lbm.collisions.kbc.kbc import (
     KBC,
-    LearnedKBC,
 )
 from neurde.solver.lbm.collisions.learned.learned_collisions import (
     FullyLearned,
@@ -172,9 +170,7 @@ __all__ = [
     "KBCCollision",
     "KBCMLPCollision",
     "LearnedCollision",
-    "LearnedEntropicBGK",
     "LearnedEntropicBGKCollision",
-    "LearnedKBC",
     "LearnedKBCCollision",
     "LearnedRelaxationRate",
     "LearnedRelaxationRateCollision",

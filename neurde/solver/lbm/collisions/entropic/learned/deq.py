@@ -34,7 +34,8 @@ from neurde.kinetic.entropy import boltzmann_h
 from neurde.simulation.flop_formulas import estimate_deq_forward_flops
 from neurde.solver.base.compile_layout import CompileLayout
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.entropic.learned.deq_jac import (
     attach_jacobian_probe,
     deq_variables,
@@ -248,7 +249,7 @@ class DEQFunction(nn.Module):
 
 
 @register_collision("entropic", method="deq")
-class DEQ(LearnedEntropicBGK[EntropicDEQCollision]):
+class DEQ(LearnedCollision[EntropicDEQCollision], EntropicBGK[EntropicDEQCollision]):
     """
     The physics-informed deep equilibrium model that predicts the scale ``alpha``.
 

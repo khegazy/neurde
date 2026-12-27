@@ -17,8 +17,11 @@ from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import dense_net_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.common.learned_collision import run_per_cell
-from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
+from neurde.solver.lbm.collisions.common.learned_collision import (
+    LearnedCollision,
+    run_per_cell,
+)
+from neurde.solver.lbm.collisions.kbc.kbc import KBC
 from neurde.utils.ml.layers import (
     DenseNet,
     bound_to_interval,
@@ -34,7 +37,7 @@ if TYPE_CHECKING:
 
 
 @register_collision("KBC", method="mlp")
-class KBCMLP(LearnedKBC[KBCMLPCollision]):
+class KBCMLP(LearnedCollision[KBCMLPCollision], KBC[KBCMLPCollision]):
     """
     The KBC collision that predicts ``gamma`` of each cell with an MLP.
 

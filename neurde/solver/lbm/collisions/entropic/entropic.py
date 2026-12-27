@@ -1,15 +1,16 @@
 # Copyright (c) 2025-2026 The Neurde authors
 # SPDX-License-Identifier: Apache-2.0
 """
-Hold EntropicBGK and LearnedEntropicBGK, the bases of the entropic BGK collision.
+Hold EntropicBGK, the base of the entropic BGK collision.
 
 The collision relaxes with the time ``2 tau / alpha``. Its scale ``alpha`` is computed
 per cell from the departure of ``F`` from ``Feq``. It enforces the H-theorem and prevents
 numerical blow-up at under-resolved resolutions. The file is the entry of the
-``entropic`` family folder. Neither class is registered: a block of ``type: entropic``
+``entropic`` family folder. The class is not registered: a block of ``type: entropic``
 names its method, and each realization registers under ``("entropic", <method>)``. The
-numeric realizations live in ``numeric/`` and the learned ones, which subclass
-:class:`LearnedEntropicBGK`, in ``learned/``.
+numeric realizations live in ``numeric/``. The learned ones live in ``learned/``; each
+extends :class:`~neurde.solver.lbm.collisions.common.learned_collision.LearnedCollision`
+and :class:`EntropicBGK`.
 """
 
 from __future__ import annotations
@@ -19,18 +20,12 @@ from typing import ClassVar, override
 
 import torch
 
-from neurde.config.collisions.entropic.entropic import (
-    EntropicBGKCollision,
-    LearnedEntropicBGKCollision,
-)
+from neurde.config.collisions.entropic.entropic import EntropicBGKCollision
 from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec, mesoscopic
 from neurde.simulation.flop_formulas import bgk_collision_flops
 from neurde.simulation.flops import add_simulation_flops
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.solver.lbm.collisions.common.learned_collision import (
-    LearnedCollision,
-)
 
 
 class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
@@ -217,24 +212,3 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
                 fields.dists[f"{dist_label}_collided"] = F
             if measures:
                 self.repair_output(fields, dist_label=dist_label, kept=kept)
-
-
-class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
-    LearnedCollision[ConfigT], EntropicBGK[ConfigT]
-):
-    """
-    The entropic collision whose scale a network predicts from the learned features.
-
-    The network belongs to the realization, which runs it in :meth:`entropic_scale`, on
-    the acting cells when it accepts a filter (:meth:`acting_cells`). It writes the
-    departure of ``alpha`` from ``alpha_init``, normalized
-    (:meth:`~neurde.normalization.normalize.Normalize.feature_denormalize`).
-
-    Args:
-        config: The configuration of the learned collision.
-        context: The run's context.
-        logger: The process log of the run.
-        lattices: The velocity sets of the populations, by label.
-        lattice_config: The configuration of the lattice, which the checkpoints record.
-        site: Where the collision keeps its checkpoints. The default keeps none.
-    """
