@@ -156,12 +156,12 @@ collision or the collide step writes, such as `entropic_scale` (`BaseFilter.refu
 
 | Name                 | What it is for                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BaseCollision`      | The class that every collision implements, `BaseCollision[Config]`. A subclass writes `forward`, which collides one population. `time_scale` returns the scale that it applied. |
+| `BaseCollision`      | The class that every collision implements, `BaseCollision[Config]`. It holds the one `forward`; a collision type writes `collide`, which relaxes one population. `time_scale` returns the scale that it applied. |
 | `EntropicBGK`        | The entropic collision, `EntropicBGK[Config]`. A realization extends it and writes `entropic_scale`, which sets the field `entropic_scale` in place.                           |
 | `LearnedCollision`   | The base of every collision with trained weights. It holds the checkpoints, the precision and the feature normalization `feature_norm`. With `denormalize_output: true`, the scheme also holds the statistics of the one scale that the network writes for each cell. A learned realization extends it and the class of its collision type, in that order, as `class MLP(LearnedCollision[Config], EntropicBGK[Config])`, and writes `entropic_scale`. Its output normalization is fitted to the recorded departure of the scale, `alpha` or `gamma`. |
 | `KBC`                | The KBC collision, `KBC[Config]`. A realization extends it and writes `entropic_scale`, which sets `gamma`.                                                                      |
 | `LearnedRelaxationRate` | The BGK collision at a learned rate. A subclass writes `predict_rate`, which sets the field `learned_rate`.                                                                   |
-| `FullyLearned`       | The base of a collision that a network computes whole, `type: learned`, with its checkpoints. A subclass writes `forward` for the populations that its config's `populations` name. The case's collision relaxes the others. `Corbetta` is the one realization. |
+| `FullyLearned`       | The base of a collision that a network computes whole, `type: learned`, with its checkpoints. A subclass writes `collide` for the populations that its config's `populations` name. The case's collision relaxes the others. `Corbetta` is the one realization. |
 | `run_per_cell`       | The function that runs a network on the features of one cell at a time. It takes features of shape `(B, C, *cells)`, returns the first output of each cell, `(B, 1, *cells)`, and counts the operations. |
 | `bound_to_interval`  | The function that returns `init + w tanh(delta / w)`, with `w` the distance from `init` to the end of the interval that `delta` points to. The result stays inside the interval. |
 | `register_collision` | The decorator that registers a class under `(type, method)`: `register_collision(type, method=...)`. A class of the wrong kind raises `TypeError`, and a second class under the pair raises `ValueError`. |
@@ -412,34 +412,48 @@ class TemperedBGK(BaseCollision[TemperedBGKCollision]):
     def collision_time_scale(self, fields: Fields) -> torch.Tensor:
         return fields.mesoscopic["time_scale"]
 
-    def forward(
+    def collide(
         self,
         fields: Fields,
         *,
-        dist_label: str,
-        state_equilibrium: torch.Tensor | None = None,
-        is_normalized: bool = False,
+        dist_label: str | None,
+        state_equilibrium: torch.Tensor | None,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
     ) -> None:
-        del state_equilibrium
-        with self.normalized(fields, is_normalized=is_normalized):
-            F = fields.dists[dist_label]
-            Feq = fields.dists[dist_label + "eq"]
-            tau = self.collision_time_scale(fields)
-            fields.dists[f"{dist_label}_collided"] = F + (Feq - F) / tau
+        del state_equilibrium, features, cells
+        assert dist_label is not None
+        F = fields.dists[dist_label]
+        Feq = fields.dists[dist_label + "eq"]
+        tau = self.collision_time_scale(fields)
+        fields.dists[f"{dist_label}_collided"] = F + (Feq - F) / tau
 ```
 
-`forward` writes the collided population `{label}_collided` into `fields.dists`. The solver streams that population.
-Its body runs inside `self.normalized`, which converts a carrier in the units of the case, such as a training batch, to
-the solver's units and back. The collide step of a run passes `is_normalized=True`, because the step has normalized the
-carrier already.
+`collide` writes the collided population `{label}_collided` into `fields.dists`. The solver streams that population.
+A collision type writes `collide` and never `forward`: a class that defines `forward` is refused when it is defined.
+`BaseCollision.forward` is the same for every collision. It runs these steps in order:
+
+1. It converts a carrier in the units of the case, such as a training batch, to the solver's units. The collide step of
+   a run passes `is_normalized=True`, because the step has normalized the carrier already.
+2. It cures the carrier with `cure_input(fields)`, which does nothing unless the collision overrides it.
+3. It builds the features of a collision that has a feature normalization, and evaluates the filter
+   (`acting_cells(fields)`).
+4. It calls `collide`, with the features as `features` and the cells that the filter selects as `cells`. Both are `None`
+   for this collision, which has no network and accepts no filter.
+5. It calls `repair_output(fields, dist_label=..., kept=...)`, which does nothing unless the collision overrides it.
+6. It converts the carrier back.
+
+A collision that sets no scale of its own, as this one, is never called without a population, so `dist_label` is a label
+inside its `collide`. A collision that can measure its scale alone sets the class attribute `sets_scale = True`.
 The collide step reads the time that the collision applied from `collision_time_scale`. A collision that reads a variable
 sets `reads`, and the build refuses a run in which no component declares a variable that the collision reads.
 
 The second block adds the realization `fixed_scale` of the `entropic` collision. It writes one scale in every cell. The
 config extends `EntropicBGKCollision` and `NumericCollision` and states its `method`. The class extends
-`EntropicBGK[Config]` and implements `entropic_scale`, which sets the field `entropic_scale` in place. `EntropicBGK`
-calls it for the mass population, before it relaxes; a population that relaxes beside the mass population reuses the
-scale already in `fields.mesoscopic`.
+`EntropicBGK[Config]` and implements `entropic_scale`, which sets the field `entropic_scale` in place. The `collide` of
+`EntropicBGK` calls it for the mass population, before it relaxes; a population that relaxes beside the mass population
+reuses the scale already in `fields.mesoscopic`. The method takes the two keywords that `collide` takes: `features` and
+`cells`.
 
 ```python
 # plugin: fixed_scale
@@ -466,7 +480,14 @@ class EntropicFixedScaleCollision(EntropicBGKCollision, NumericCollision):
 
 @register_collision("entropic", method="fixed_scale")
 class FixedScale(EntropicBGK[EntropicFixedScaleCollision]):
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
+        del features, cells
         reference = fields.dists[self.mass_label]
         fields.mesoscopic["entropic_scale"] = torch.full_like(
             reference[:, :1], self.config.scale
@@ -474,17 +495,21 @@ class FixedScale(EntropicBGK[EntropicFixedScaleCollision]):
 ```
 
 The scale has shape `(batch, 1, *grid)`, one value for each cell. A learned realization extends `LearnedCollision`
-and `EntropicBGK`, in that order, and writes the same `entropic_scale`. In it, the realization takes four steps:
+and `EntropicBGK`, in that order, and writes the same `entropic_scale`. It receives its features, not yet
+normalized, as `features`. In it, the realization takes four steps:
 
-1. It normalizes its features, `features = self.feature_normalize(self.build_features(fields), cells=self.acting_cells(fields))`.
+1. It normalizes its features, `features = self.feature_normalize(features, cells=cells)`.
 2. It runs its network on them. A network that maps the features of one cell at a time runs with
    `y = run_per_cell(self, network, features, flops="collision/my_network")`, where `flops` is the name that its floating-point operations are counted under.
 3. It maps the output to the departure of the scale from its initial value, `delta = self.feature_denormalize(y)`.
 4. It keeps the scale inside the interval of the config, `scale = bound_to_interval(delta, *self.config.scale_bounds)`.
 
 A realization that acts cell by cell
-accepts a filter: it takes `cells = self.acting_cells(fields)`, runs on `self.gather_acting(features, cells)`, and
-writes `self.scatter_acting(scale, cells, 2.0)`, so the cells outside the filter take the BGK scale. It also writes `network_flops(n_cells)`, the FLOPs of its network on that many cells, which the training
+accepts a filter. It normalizes
+`self.feature_normalize(self.gather_acting(features, cells, 0.0), cells=self.gather_acting(cells, cells))`, runs its
+network on the result, and writes `self.scatter_acting(scale, cells, 2.0)`, so the cells outside the filter take the BGK
+scale. The pair `gather_acting` and `scatter_acting` reads the config field `evaluate_on_filtered`: when it is true the
+network runs on the selected cells alone, and otherwise on every cell, of which the selected ones are kept. It also writes `network_flops(n_cells)`, the FLOPs of its network on that many cells, which the training
 FLOP estimate reports under `collision/<type>_<method>`. The default of `BaseCollision` counts none.
 
 A case now names both as it names a built-in. `collision` takes `{type: tempered_bgk}`, or

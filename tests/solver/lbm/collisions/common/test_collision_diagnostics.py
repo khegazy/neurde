@@ -126,7 +126,7 @@ def test_a_negative_equilibrium_population_is_a_departure_not_a_quiet_cell() -> 
     fields.dists["Feq"] = feq
     fields.mesoscopic["time_scale"] = torch.ones(1, 1, 1, 1, dtype=torch.float64)
 
-    model.entropic_scale(fields)
+    model.entropic_scale(fields, features=None, cells=None)
 
     # every node, the negative one included, is 10 % from its equilibrium
     assert float(fields.mesoscopic["stability_eps"]) == pytest.approx(0.1)

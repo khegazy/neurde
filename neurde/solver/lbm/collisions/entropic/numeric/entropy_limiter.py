@@ -217,7 +217,30 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
                 return 1.0 / (1.0 + cfg.steepness * entropy**cfg.exponent)
 
     @override
-    def entropic_scale(self, fields: Fields) -> None:
+    def acting_cells(self, fields: Fields) -> torch.Tensor | None:
+        """
+        Return ``None`` in the ``median`` mode, and the cells of the base otherwise.
+
+        The median reads the neighbours of a cell, so that mode computes every cell.
+
+        Args:
+            fields: The carrier, in the solver's units.
+
+        Returns:
+            A boolean tensor of shape ``(batch, 1, *grid)``, or ``None``.
+        """
+        if self.config.mode == "median":
+            return None
+        return super().acting_cells(fields)
+
+    @override
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``entropic_scale`` as ``2 tau - 2 phi (tau - 1)`` and the entropy.
 
@@ -227,9 +250,10 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
 
         Args:
             fields: The run's fields. ``fields.mesoscopic["time_scale"]`` gives ``tau``.
+            features: Ignored: the method has no network.
+            cells: The acting cells, or ``None`` for every cell.
         """
-        # The median reads the neighbours of a cell, so that mode computes every cell.
-        cells = None if self.config.mode == "median" else self.acting_cells(fields)
+        del features
         # A solid cell at equilibrium has an entropy of 0, where the gradient of the
         # smooth limit is not finite for an exponent below 1. The 0 that a cell outside
         # the acting cells reads stops that gradient.

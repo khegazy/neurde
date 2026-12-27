@@ -49,7 +49,14 @@ class MarkedScaleConfig(EntropicBGKCollision, NumericCollision):
 class FixedScale(EntropicBGK[FixedScaleConfig]):
     """Write the configured scale in every cell."""
 
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
+        del features, cells
         reference = fields.dists["F"]
         fields.mesoscopic["entropic_scale"] = torch.full_like(
             reference[:, :1], self.config.scale
@@ -92,7 +99,7 @@ def test_a_method_that_a_project_registers_writes_its_scale() -> None:
         FixedScale,
     )
     fields = lattice_carrier({}, {"F": torch.ones(1, 9, 3, 3, dtype=torch.float64)})
-    model.entropic_scale(fields)
+    model.entropic_scale(fields, features=None, cells=None)
 
     torch.testing.assert_close(
         fields.mesoscopic["entropic_scale"],

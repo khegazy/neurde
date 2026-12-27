@@ -105,7 +105,13 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         self.dist_label = input_dists[(idx_eq + 1) % 2]
 
     @torch.compiler.disable
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write the ELBM path length ``alpha`` of every cell to ``entropic_scale``.
 
@@ -125,10 +131,12 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
 
         Args:
             fields: The run's fields.
+            features: Ignored: the method has no network.
+            cells: The acting cells, or ``None`` for every cell.
         """
         # The failed cells are not among the acting cells (:meth:`method_filter`), and
         # the cells that do not act take alpha = 2 below.
-        cells = self.acting_cells(fields)
+        del features
         F = self.gather_acting(fields.dists[self.dist_label], cells)
         Feq = self.gather_acting(fields.dists[self.eq_dist_label], cells)
         temperature = fields.observables["temperature"]

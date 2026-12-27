@@ -133,7 +133,13 @@ class Piecewise(EntropicBGK[EntropicPiecewiseCollision]):
             )
         )
 
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``entropic_scale`` and ``stability_eps`` from the tolerance bands.
 
@@ -143,8 +149,10 @@ class Piecewise(EntropicBGK[EntropicPiecewiseCollision]):
 
         Args:
             fields: The run's fields. ``fields.mesoscopic["time_scale"]`` gives ``tau``.
+            features: Ignored: the method has no network.
+            cells: The acting cells, or ``None`` for every cell.
         """
-        cells = self.acting_cells(fields)
+        del features
         terms: list[torch.Tensor] = []
         for dst, dst_eq in self.measured_dists:
             F = self.gather_acting(fields.dists[dst], cells)

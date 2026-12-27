@@ -5,7 +5,7 @@ Hold LearnedRelaxationRate, the base of the collisions whose rate a network pred
 
 The collision relaxes as BGK does, ``F + rate (Feq - F)``, with a rate that the
 realization predicts per cell in place of BGK's ``1 / tau``. Its structure mirrors the
-entropic collision: the base holds ``forward`` and a realization writes
+entropic collision: the base holds ``collide`` and a realization writes
 :meth:`LearnedRelaxationRate.predict_rate`. The base is not registered; each realization
 registers under ``("learned_relaxation_rate", <method>)``.
 """
@@ -57,6 +57,9 @@ class LearnedRelaxationRate[ConfigT: LearnedRelaxationRateCollision](
 
     A physics with another population is refused when the solver builds the collision.
     """
+
+    sets_scale: ClassVar[bool] = True
+    """The collision sets its rate, and predicts it alone when it has no population."""
 
     accepts_filter: ClassVar[bool] = True
     """
@@ -110,13 +113,14 @@ class LearnedRelaxationRate[ConfigT: LearnedRelaxationRateCollision](
         raise NotImplementedError
 
     @override
-    def forward(
+    def collide(
         self,
         fields: Fields,
         *,
-        dist_label: str | None = None,
-        state_equilibrium: torch.Tensor | None = None,
-        is_normalized: bool = False,
+        dist_label: str | None,
+        state_equilibrium: torch.Tensor | None,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
     ) -> None:
         """
         Predict the rate and relax the population ``dist_label`` with it.
@@ -128,30 +132,26 @@ class LearnedRelaxationRate[ConfigT: LearnedRelaxationRateCollision](
                 the rate only.
             state_equilibrium: Ignored. The collision relaxes ``Feq - F`` at its rate,
                 as BGK does, and needs no more than ``Feq``.
-            is_normalized: Whether *fields* is already in the solver's units, as in a
-                run, whose step normalized the carrier. ``False`` normalizes it on entry
-                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
+            features: The features of the network, which the type normalizes here.
+            cells: The cells that hold fluid, for the statistics of the normalization,
+                or ``None`` for every cell.
         """
         del state_equilibrium
-        with self.normalized(fields, is_normalized=is_normalized):
-            with self.measuring(fields):
-                self.predict_rate(
-                    fields,
-                    features=self.feature_normalize(
-                        self.build_features(fields), cells=self.acting_cells(fields)
-                    ),
-                )
-            if dist_label is None:
-                return
-            F = fields.dists[dist_label]
-            Feq = fields.dists[dist_label + "eq"]
-            F = F + fields.mesoscopic["learned_rate"] * (Feq - F)
-            add_simulation_flops(
-                self,
-                f"collision/{dist_label}/learned_relaxation_rate",
-                bgk_collision_flops(
-                    n_spatial_points=F.shape[0] * prod(F.shape[2:]),
-                    lattice_q=F.shape[1],
-                ),
-            )
-            fields.dists[f"{dist_label}_collided"] = F
+        assert features is not None  # a learned rate has a feature normalization
+        self.predict_rate(
+            fields, features=self.feature_normalize(features, cells=cells)
+        )
+        if dist_label is None:
+            return
+        F = fields.dists[dist_label]
+        Feq = fields.dists[dist_label + "eq"]
+        F = F + fields.mesoscopic["learned_rate"] * (Feq - F)
+        add_simulation_flops(
+            self,
+            f"collision/{dist_label}/learned_relaxation_rate",
+            bgk_collision_flops(
+                n_spatial_points=F.shape[0] * prod(F.shape[2:]),
+                lattice_q=F.shape[1],
+            ),
+        )
+        fields.dists[f"{dist_label}_collided"] = F

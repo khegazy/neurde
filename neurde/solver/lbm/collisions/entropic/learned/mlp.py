@@ -32,6 +32,8 @@ from neurde.utils.ml.layers import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    import torch
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
@@ -93,7 +95,13 @@ class MLP(LearnedCollision[EntropicMLPCollision], EntropicBGK[EntropicMLPCollisi
         )
 
     @override
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``entropic_scale`` from the MLP output of the learned features.
 
@@ -105,9 +113,10 @@ class MLP(LearnedCollision[EntropicMLPCollision], EntropicBGK[EntropicMLPCollisi
 
         Args:
             fields: The run's fields. The method also adds the FLOPs of the network.
+            features: The features, before any normalization.
+            cells: The acting cells, or ``None`` for every cell.
         """
-        features = self.build_features(fields)
-        cells = self.acting_cells(fields)
+        assert features is not None  # a learned collision has features
         features = self.feature_normalize(
             self.gather_acting(features, cells, 0.0),
             cells=self.gather_acting(cells, cells),

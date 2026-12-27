@@ -168,13 +168,31 @@ class MRT(BaseCollision[MRTCollision]):
         """
         self.relaxations[label].rest_mass = rest.sum()
 
-    def forward(
+    @override
+    def acting_cells(self, fields: Fields) -> torch.Tensor | None:
+        """
+        Return ``None`` with ``sigma``, and the cells of the base otherwise.
+
+        The hybrid stress reads the neighbours of a cell, so with ``sigma`` every cell
+        acts.
+
+        Args:
+            fields: The carrier, in the solver's units.
+
+        Returns:
+            A boolean tensor of shape ``(batch, 1, *grid)``, or ``None``.
+        """
+        return None if self.sigma is not None else super().acting_cells(fields)
+
+    @override
+    def collide(
         self,
         fields: Fields,
         *,
-        dist_label: str,
-        state_equilibrium: torch.Tensor | None = None,
-        is_normalized: bool = False,
+        dist_label: str | None,
+        state_equilibrium: torch.Tensor | None,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
     ) -> None:
         """
         Collide one population with its modal relaxation.
@@ -191,61 +209,58 @@ class MRT(BaseCollision[MRTCollision]):
             dist_label: The population to collide.
             state_equilibrium: The equilibrium of the moments of the populations.
                 ``None`` means ``feq``.
-            is_normalized: Whether *fields* is already in the solver's units, as in a
-                run, whose step normalized the carrier. ``False`` normalizes it on entry
-                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
+            features: Ignored: MRT has no network.
+            cells: The acting cells, or ``None`` for every cell. The others take the BGK
+                collide.
 
         Raises:
             ValueError: If the collision has no lattice for ``dist_label``.
         """
-        with self.normalized(fields, is_normalized=is_normalized):
-            dists = fields.dists
-            if dist_label not in self.relaxations:
-                raise ValueError(
-                    f"The MRT collision was given no lattice for the population "
-                    f"{dist_label!r}; it has {sorted(self.relaxations)}."
-                )
-            relaxation = self.relaxations[dist_label]
-            grid_F, grid_Feq = dists[dist_label], dists[dist_label + "eq"]
-            grid_omega = torch.broadcast_to(
-                1.0 / fields.mesoscopic["time_scale"],
-                (grid_F.shape[0], 1, *grid_F.shape[2:]),
+        del features
+        assert dist_label is not None  # BaseCollision.forward refuses the call
+        dists = fields.dists
+        if dist_label not in self.relaxations:
+            raise ValueError(
+                f"The MRT collision was given no lattice for the population "
+                f"{dist_label!r}; it has {sorted(self.relaxations)}."
             )
-            # The hybrid stress reads the neighbours, so with sigma every cell acts.
-            cells = None if self.sigma is not None else self.acting_cells(fields)
-            F = self.gather_acting(grid_F, cells)
-            Feq = self.gather_acting(grid_Feq, cells)
-            omega = self.gather_acting(grid_omega, cells)
-            reference = (
-                Feq
-                if state_equilibrium is None
-                else self.gather_acting(state_equilibrium, cells)
+        relaxation = self.relaxations[dist_label]
+        grid_F, grid_Feq = dists[dist_label], dists[dist_label + "eq"]
+        grid_omega = torch.broadcast_to(
+            1.0 / fields.mesoscopic["time_scale"],
+            (grid_F.shape[0], 1, *grid_F.shape[2:]),
+        )
+        F = self.gather_acting(grid_F, cells)
+        Feq = self.gather_acting(grid_Feq, cells)
+        omega = self.gather_acting(grid_omega, cells)
+        reference = (
+            Feq
+            if state_equilibrium is None
+            else self.gather_acting(state_equilibrium, cells)
+        )
+        collided = F - relaxation.relax(F, F - reference, omega, lambda rate: rate)
+        if self.sigma is not None:
+            collided = collided + (1.0 - omega) * relaxation.hybrid_stress_correction(
+                F, F - reference, 1.0 / omega, self.sigma
             )
-            collided = F - relaxation.relax(F, F - reference, omega, lambda rate: rate)
-            if self.sigma is not None:
-                collided = collided + (
-                    1.0 - omega
-                ) * relaxation.hybrid_stress_correction(
-                    F, F - reference, 1.0 / omega, self.sigma
-                )
-            if state_equilibrium is not None:
-                collided = collided + omega * (Feq - reference)
+        if state_equilibrium is not None:
+            collided = collided + omega * (Feq - reference)
 
-            n_cells = F.shape[0] * prod(F.shape[2:])
-            Q = F.shape[1]
-            add_simulation_flops(
-                self,
-                f"collision/{dist_label}/mrt",
-                bgk_collision_flops(n_spatial_points=n_cells, lattice_q=Q)
-                + relaxation.flops(n_cells, Q)
-                + (0 if self.sigma is None else relaxation.hybrid_flops(n_cells, Q)),
-            )
-            # The cells outside the acting cells take the BGK collide, as BGK writes it.
-            collided = self.scatter_acting(
-                collided,
-                cells,
-                0.0
-                if cells is None
-                else grid_F + (grid_Feq - grid_F) / fields.mesoscopic["time_scale"],
-            )
-            dists[f"{dist_label}_collided"] = collided
+        n_cells = F.shape[0] * prod(F.shape[2:])
+        Q = F.shape[1]
+        add_simulation_flops(
+            self,
+            f"collision/{dist_label}/mrt",
+            bgk_collision_flops(n_spatial_points=n_cells, lattice_q=Q)
+            + relaxation.flops(n_cells, Q)
+            + (0 if self.sigma is None else relaxation.hybrid_flops(n_cells, Q)),
+        )
+        # The cells outside the acting cells take the BGK collide, as BGK writes it.
+        collided = self.scatter_acting(
+            collided,
+            cells,
+            0.0
+            if cells is None
+            else grid_F + (grid_Feq - grid_F) / fields.mesoscopic["time_scale"],
+        )
+        dists[f"{dist_label}_collided"] = collided

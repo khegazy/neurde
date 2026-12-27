@@ -114,13 +114,11 @@ The features of a learned collision are one tensor of shape `(B, C, *grid)`, wit
 scheme object for it, `feature_norm`, and calls it around its network:
 
 ```python
-features = self.feature_normalize(
-    self.build_features(fields), cells=self.acting_cells(fields)
-)
+features = self.feature_normalize(features, cells=cells)
 delta = self.feature_denormalize(network(features))
 ```
 
-`acting_cells` gives the cells that the collision computes, so solid cells are left out, or `None` for all cells. Only `batch` reads
+`BaseCollision.forward` builds the features and hands them to the collision with `cells`, the cells that the collision computes, so solid cells are left out, or `None` for all cells. Only `batch` reads
 `cells`: it takes the statistics of the batch over them, and still normalizes every cell. The other built-in schemes have frozen statistics or none.
 
 These keys are in the block of a learned entropic or KBC collision:

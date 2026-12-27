@@ -386,7 +386,13 @@ class DEQ(LearnedCollision[EntropicDEQCollision], EntropicBGK[EntropicDEQCollisi
         )
 
     @override
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``entropic_scale`` as the fixed point of the update network.
 
@@ -397,10 +403,12 @@ class DEQ(LearnedCollision[EntropicDEQCollision], EntropicBGK[EntropicDEQCollisi
 
         Args:
             fields: The run's fields.
+            features: The features, before any normalization.
+            cells: The cells that hold fluid, for the statistics of the
+                normalization, or ``None`` for every cell.
         """
-        features = self.feature_normalize(
-            self.build_features(fields), cells=self.acting_cells(fields)
-        )
+        assert features is not None  # a learned collision has features
+        features = self.feature_normalize(features, cells=cells)
         # 2. Pre-compute physics quantities
         dist_label = self.input_spec.input_dists[0]
         F = fields.dists[dist_label]

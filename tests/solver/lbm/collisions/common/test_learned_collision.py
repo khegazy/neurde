@@ -450,3 +450,23 @@ def test_a_first_solve_starts_from_the_initial_scale() -> None:
     torch.testing.assert_close(
         model.feature_denormalize(state), torch.zeros_like(state), atol=1e-14, rtol=0
     )
+
+
+def test_the_cure_of_the_inputs_runs_before_the_data_normalization() -> None:
+    """The bracket converts the units, cures, and only then normalizes the data; the
+    pre-pass of the fit opens the same bracket, so it cures too."""
+    model = learned("mlp")
+    model.__class__ = AcceptsData
+    model.data_normalization = BatchNormalizationConfig()
+    fields = nonequilibrium_carrier()
+    before = fields.dists["F"].clone()
+    cured: list[torch.Tensor] = []
+    model.cure_input = lambda carrier: cured.append(carrier.dists["F"].clone())
+
+    with model.normalized(fields, is_normalized=False):
+        inside = fields.dists["F"].clone()
+
+    assert len(cured) == 1
+    assert torch.equal(cured[0], before)
+    assert not torch.equal(inside, before)
+    torch.testing.assert_close(fields.dists["F"], before)

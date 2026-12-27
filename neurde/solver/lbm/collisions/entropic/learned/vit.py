@@ -235,7 +235,13 @@ class ViT(LearnedCollision[EntropicViTCollision], EntropicBGK[EntropicViTCollisi
             nn.init.constant_(m.weight, 1.0)
 
     @override
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``entropic_scale`` from the ViT output of the learned features.
 
@@ -244,10 +250,12 @@ class ViT(LearnedCollision[EntropicViTCollision], EntropicBGK[EntropicViTCollisi
 
         Args:
             fields: The run's fields.
+            features: The features, before any normalization.
+            cells: The cells that hold fluid, for the statistics of the
+                normalization, or ``None`` for every cell.
         """
-        features = self.feature_normalize(
-            self.build_features(fields), cells=self.acting_cells(fields)
-        )
+        assert features is not None  # a learned collision has features
+        features = self.feature_normalize(features, cells=cells)
         if self.nx is None or self.ny is None:
             self.nx = features.shape[-2]
             self.ny = features.shape[-1]

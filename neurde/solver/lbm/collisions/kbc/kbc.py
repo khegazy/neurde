@@ -56,7 +56,7 @@ The collision needs a positive equilibrium, because the entropic scalar product 
 by ``f_eq``. So it needs the entropic closure. Mass and momentum are conserved to
 rounding for any ``gamma``. The collision takes a single isothermal population. A Guo
 force is taken against the equilibrium of the moments of the populations themselves. The
-shift of the equilibrium by its half step relaxes at ``2 beta`` (:meth:`KBC.forward`).
+shift of the equilibrium by its half step relaxes at ``2 beta`` (:meth:`KBC.collide`).
 In the departure it would relax at ``beta gamma``.
 
 A realization sets ``gamma``
@@ -179,6 +179,9 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
 
     reads_state_equilibrium = True
 
+    sets_scale: ClassVar[bool] = True
+    """The collision sets ``gamma``, and measures it alone when it has no population."""
+
     relaxes: Relaxes = "mass"
 
     accepts_filter: ClassVar[bool] = True
@@ -244,15 +247,24 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
             mesoscopic("kbc_ghost_ghost", owner=KBC.__name__),
         )
 
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``gamma`` of every cell into ``fields.mesoscopic["entropic_scale"]``.
 
-        The method runs inside :meth:`measuring`. Inside a run, the split has left the
-        two scalar products ``kbc_shear_ghost`` and ``kbc_ghost_ghost`` on the fields.
+        Inside a run, the split has left the two scalar products ``kbc_shear_ghost`` and
+        ``kbc_ghost_ghost`` on the fields.
 
         Args:
             fields: The run's fields.
+            features: The features of a learned realization, before any normalization,
+                or ``None`` for a realization without a network.
+            cells: The acting cells (:meth:`acting_cells`), or ``None`` for every cell.
 
         Raises:
             NotImplementedError: Always. A realization overrides the method.
@@ -324,13 +336,14 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
         )
 
     @override
-    def forward(
+    def collide(
         self,
         fields: Fields,
         *,
-        dist_label: str | None = None,
-        state_equilibrium: torch.Tensor | None = None,
-        is_normalized: bool = False,
+        dist_label: str | None,
+        state_equilibrium: torch.Tensor | None,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
     ) -> None:
         """
         Collide one population with the KBC split of its departure.
@@ -350,9 +363,10 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
         measures ``gamma`` and relaxes nothing. It then splits nothing either: the split
         needs the equilibrium, which a training batch need not hold, and a learned
         realization reads its features and not the scalar products. With a filter or a
-        run mask (:meth:`has_acting_cells`) it splits, because the cells outside the
+        run mask (*cells* is not ``None``) it splits, because the cells outside the
         acting cells take the closed-form ``gamma`` (:meth:`bounded_gamma`); the batch then
-        holds ``Feq`` and the viscous time.
+        holds ``Feq`` and the viscous time. The filter is read before the split, so it
+        cannot read the scalar products of this step.
 
         Args:
             fields: The run's fields.
@@ -360,73 +374,69 @@ class KBC[ConfigT: KBCCollision](BaseCollision[ConfigT]):
                 measure ``gamma`` only.
             state_equilibrium: The equilibrium of the moments of the populations.
                 ``None`` means ``feq``.
-            is_normalized: Whether *fields* is already in the solver's units, as in a
-                run, whose step normalized the carrier. ``False`` normalizes it on entry
-                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
+            features: The features of a learned realization, or ``None``.
+            cells: The acting cells, or ``None`` for every cell.
 
         Raises:
             NotImplementedError: If ``dist_label`` is not ``F``.
         """
-        with self.normalized(fields, is_normalized=is_normalized):
-            if dist_label is not None and dist_label != POPULATION:
-                raise NotImplementedError(
-                    f"The KBC collision takes the population {POPULATION!r} of a single "
-                    f"isothermal physics; got {dist_label!r}."
-                )
-            # The cells outside the acting cells take the closed-form gamma, which
-            # reads the split, so a measuring call splits whenever some cells do not
-            # act.
-            if dist_label is None and not self.has_acting_cells(fields):
-                with self.measuring(fields):
-                    self.entropic_scale(fields)
-                return
-            F = fields.dists[POPULATION]
-            Feq = fields.dists[POPULATION + "eq"]
-            reference = Feq if state_equilibrium is None else state_equilibrium
-            departure = F - reference
-            ds = (
-                self.central_shear(F, departure)
-                if self.central
-                else torch.einsum(
-                    "qs,bs...->bq...",
-                    self.shear_inverse,
-                    torch.einsum("sq,bq...->bs...", self.shear_forward, departure),
-                )
+        if dist_label is not None and dist_label != POPULATION:
+            raise NotImplementedError(
+                f"The KBC collision takes the population {POPULATION!r} of a single "
+                f"isothermal physics; got {dist_label!r}."
             )
-            dh = departure - ds
-            fields.mesoscopic["kbc_shear_ghost"] = (ds * dh / reference).sum(
-                dim=1, keepdim=True
+        # The cells outside the acting cells take the closed-form gamma, which
+        # reads the split, so a measuring call splits whenever some cells do not
+        # act.
+        if dist_label is None and cells is None:
+            self.entropic_scale(fields, features=features, cells=cells)
+            return
+        F = fields.dists[POPULATION]
+        Feq = fields.dists[POPULATION + "eq"]
+        reference = Feq if state_equilibrium is None else state_equilibrium
+        departure = F - reference
+        ds = (
+            self.central_shear(F, departure)
+            if self.central
+            else torch.einsum(
+                "qs,bs...->bq...",
+                self.shear_inverse,
+                torch.einsum("sq,bq...->bs...", self.shear_forward, departure),
             )
-            fields.mesoscopic["kbc_ghost_ghost"] = (dh * dh / reference).sum(
-                dim=1, keepdim=True
-            )
-            with self.measuring(fields):
-                self.entropic_scale(fields)
-            if dist_label is None:
-                return
-            beta = 0.5 * torch.broadcast_to(
-                1.0 / fields.mesoscopic["time_scale"],
-                (F.shape[0], 1, *F.shape[2:]),
-            )
-            gamma = fields.mesoscopic["entropic_scale"]
-            collided = F - beta * (2.0 * ds + gamma * dh)
-            if state_equilibrium is not None:
-                collided = collided + 2.0 * beta * (Feq - state_equilibrium)
+        )
+        dh = departure - ds
+        fields.mesoscopic["kbc_shear_ghost"] = (ds * dh / reference).sum(
+            dim=1, keepdim=True
+        )
+        fields.mesoscopic["kbc_ghost_ghost"] = (dh * dh / reference).sum(
+            dim=1, keepdim=True
+        )
+        self.entropic_scale(fields, features=features, cells=cells)
+        if dist_label is None:
+            return
+        beta = 0.5 * torch.broadcast_to(
+            1.0 / fields.mesoscopic["time_scale"],
+            (F.shape[0], 1, *F.shape[2:]),
+        )
+        gamma = fields.mesoscopic["entropic_scale"]
+        collided = F - beta * (2.0 * ds + gamma * dh)
+        if state_equilibrium is not None:
+            collided = collided + 2.0 * beta * (Feq - state_equilibrium)
 
-            n_cells = F.shape[0] * prod(F.shape[2:])
-            Q, S = F.shape[1], self.shear_rows.numel()
-            if self.central:
-                D, n = self.dimension, self.nodes_per_axis
-                extra = 4 * S * Q + 4 * Q * Q + 2 * D * (n + 2) * Q + 12 * Q
-            else:
-                extra = 4 * S * Q + 12 * Q
-            add_simulation_flops(
-                self,
-                "collision/F/kbc",
-                bgk_collision_flops(n_spatial_points=n_cells, lattice_q=Q)
-                + n_cells * extra,
-            )
-            fields.dists[f"{dist_label}_collided"] = collided
+        n_cells = F.shape[0] * prod(F.shape[2:])
+        Q, S = F.shape[1], self.shear_rows.numel()
+        if self.central:
+            D, n = self.dimension, self.nodes_per_axis
+            extra = 4 * S * Q + 4 * Q * Q + 2 * D * (n + 2) * Q + 12 * Q
+        else:
+            extra = 4 * S * Q + 12 * Q
+        add_simulation_flops(
+            self,
+            "collision/F/kbc",
+            bgk_collision_flops(n_spatial_points=n_cells, lattice_q=Q)
+            + n_cells * extra,
+        )
+        fields.dists[f"{dist_label}_collided"] = collided
 
     def central_shear(self, F: torch.Tensor, departure: torch.Tensor) -> torch.Tensor:
         """

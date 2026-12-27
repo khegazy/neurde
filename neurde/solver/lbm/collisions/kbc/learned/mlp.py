@@ -31,6 +31,8 @@ from neurde.utils.ml.layers import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    import torch
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
@@ -55,6 +57,9 @@ class KBCMLP(LearnedCollision[KBCMLPCollision], KBC[KBCMLPCollision]):
     """
 
     compile_targets: ClassVar[tuple[str, ...]] = ("mlp_model",)
+
+    builds_features_in_collide: ClassVar[bool] = True
+    """The features are built after the split, which fixes the rounding of the gradients."""
 
     supports_autocast = True
 
@@ -88,7 +93,13 @@ class KBCMLP(LearnedCollision[KBCMLPCollision], KBC[KBCMLPCollision]):
         )
 
     @override
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``gamma`` as ``entropic_scale``, from the MLP output of the features.
 
@@ -101,9 +112,11 @@ class KBCMLP(LearnedCollision[KBCMLPCollision], KBC[KBCMLPCollision]):
 
         Args:
             fields: The run's fields. The method also adds the FLOPs of the network.
+            features: Ignored. The method builds the features here, after the split
+                (:attr:`builds_features_in_collide`).
+            cells: The acting cells, or ``None`` for every cell.
         """
         features = self.build_features(fields)
-        cells = self.acting_cells(fields)
         features = self.feature_normalize(
             self.gather_acting(features, cells, 0.0),
             cells=self.gather_acting(cells, cells),

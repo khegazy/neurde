@@ -4,9 +4,10 @@
 Define BaseCollision, the interface and the backbone of every collision.
 
 The class carries the flags that tell the solver what to hand a collision and what the
-collision refuses. It also holds what a collision that sets a scale or learns needs: the
-input spec, the view of the physics parameters, the table of the names it touches when it
-trains alone and the bracket in which it measures. Every family folder under
+collision refuses, and the one ``forward`` of every collision: the sequence of steps
+around the ``collide`` that a collision type writes. It also holds what a collision that
+sets a scale or learns needs: the input spec, the view of the physics parameters, the
+table of the names it touches when it trains alone and the bracket in which it measures. Every family folder under
 ``collisions/`` subclasses it, so it sits in ``common/``. A separate file lets
 ``collision_registry.py`` import it.
 """
@@ -52,9 +53,10 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     The interface of a collision, which relaxes populations toward their equilibrium.
 
     The solver builds one collision per run and calls it once for each population that
-    it relaxes. A family that sets a scale (the entropic collision, KBC) measures it
-    inside :meth:`measuring`, from the features that :meth:`build_features` builds when
-    it learns.
+    it relaxes. :meth:`forward` is the same for every collision. A collision type writes
+    :meth:`collide`, and no subclass writes a ``forward``. A family that sets a scale
+    (the entropic collision, KBC) measures it inside :meth:`measuring`, from the
+    features that :meth:`forward` builds when the collision learns.
 
     The run's device, precision and guards (``numeric``), its ``context``, the step
     statistics and the declaration of the collision's variables come from
@@ -88,6 +90,32 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     it). On a forced step the solver then gives the collision ``state_equilibrium``, the
     equilibrium of the moments of the populations. A collision that relaxes ``Feq - F``
     at a rate that ignores the departure (BGK) needs no more than ``Feq``.
+    """
+    sets_scale: ClassVar[bool] = False
+    """
+    Whether the collision sets a scale or a rate of its own.
+
+    Such a collision can be called with no population (``dist_label=None``), as it is
+    when it trains alone: it then measures and relaxes nothing. :meth:`forward` refuses
+    that call on any other class. :meth:`measuring` sets a missing ``time_scale`` for
+    these classes only.
+    """
+    measures_from_state_equilibrium: ClassVar[bool] = False
+    """
+    Whether the features, the filter and the scale see the state equilibrium as ``Feq``.
+
+    On a forced step :meth:`measuring` then holds ``state_equilibrium`` in place of
+    ``Feq`` (the entropic collision). A class that leaves it ``False`` measures against
+    the ``Feq`` of the carrier.
+    """
+    builds_features_in_collide: ClassVar[bool] = False
+    """
+    Whether the collision builds its features itself, inside :meth:`collide`.
+
+    :meth:`forward` then hands it none. The KBC network sets it, to build its features
+    after the split of the departure. Built before the split, they give the same forward
+    values, and gradients that differ in the last digits (at most 7e-15 in float64), so a
+    training run would not reproduce the weights of an earlier version bit for bit.
     """
     accepts_filter: ClassVar[bool] = False
     """
@@ -126,6 +154,21 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     """The populations and observables that the collision reads, from its config."""
     field_catalog: VariableCatalog
     """The names the collision touches when it trains alone (:meth:`scoped_variables`)."""
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        """
+        Refuse a subclass that writes a ``forward``.
+
+        Raises:
+            TypeError: If the class defines ``forward``, which would skip the sequence
+                of :meth:`forward`. The message names ``collide``.
+        """
+        super().__init_subclass__(**kwargs)
+        if "forward" in cls.__dict__:
+            raise TypeError(
+                f"{cls.__name__} defines `forward`. A collision writes `collide`, and "
+                "BaseCollision.forward runs the steps around it."
+            )
 
     def __init__(
         self,
@@ -292,14 +335,17 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         moment defect of half the source. An entropy balance would read the defect as
         nonequilibrium. An ELBM path length and a learned scale are two such balances.
         The caller that has the equilibrium of the moments of the populations hands it in
-        as *state_equilibrium*, and the body sees it in place of ``Feq``. On exit the
-        bracket puts the ``Feq`` of the carrier back, for the collision to relax toward.
-        The bracket runs inside :meth:`normalized`, which ``forward`` opens first, so
-        *fields* and *state_equilibrium* are in the solver's units.
+        as *state_equilibrium*, and on a class that sets
+        :attr:`measures_from_state_equilibrium` the body sees it in place of ``Feq``. On
+        exit the bracket puts the ``Feq`` of the carrier back, for the collision to relax
+        toward. The bracket runs inside :meth:`normalized`, which :meth:`forward` opens
+        first, so *fields* and *state_equilibrium* are in the solver's units.
 
         A collision evaluated alone finds no ``time_scale`` on the carrier: the collide
         step of a run sets it. When the carrier holds the viscous time of the mass
-        population, the bracket sets ``time_scale`` from it, in the units of the solver.
+        population, the bracket sets ``time_scale`` from it, in the units of the solver,
+        on a class that sets a scale (:attr:`sets_scale`). For any other class the
+        bracket does nothing.
         The time scale of a collision evaluated alone is read from the recorded
         viscous time. It is to be computed from the physics
         (``viscous_time``/``viscous_times`` on the physics scheme) once a collision
@@ -314,15 +360,15 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         Yields:
             Nothing. The body measures on *fields*.
         """
-        collision_equilibrium = (
-            fields.dists["Feq"] if state_equilibrium is not None else None
-        )
-        if state_equilibrium is not None:
+        collision_equilibrium = None
+        if state_equilibrium is not None and self.measures_from_state_equilibrium:
+            collision_equilibrium = fields.dists["Feq"]
             fields.dists["Feq"] = state_equilibrium
         try:
             viscous_time = viscous_time_key(self.mass_label)
             if (
-                "time_scale" not in fields.mesoscopic
+                self.sets_scale
+                and "time_scale" not in fields.mesoscopic
                 and viscous_time in fields.mesoscopic
             ):
                 fields.mesoscopic["time_scale"] = time_scale_of(
@@ -336,49 +382,66 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     @contextmanager
     def normalized(self, fields: Fields, *, is_normalized: bool) -> Generator[None]:
         """
-        Hold *fields* in the solver's units for the body of a collision's ``forward``.
+        Hold *fields* in the solver's units, cured, for the body of :meth:`forward`.
 
-        On entry the bracket normalizes *fields*, which converts a carrier in the units of
-        the case, such as a training batch, and nothing in a run. On exit it denormalizes
-        them, also when the body raises. Between the two the carrier is in the solver's
-        units, whoever called. Every collision type opens it as the first statement of its
-        ``forward``. The ``mesoscopic`` partition is not converted. The bracket applies the
-        data normalization of the collision too, on a class that accepts one
-        (:attr:`accepts_data_normalization`).
+        On entry the bracket normalizes the units of *fields*, which converts a carrier
+        in the units of the case, such as a training batch, and nothing in a run. It then
+        cures the carrier (:meth:`cure_input`) and, on a class that accepts one
+        (:attr:`accepts_data_normalization`), applies the data normalization of the
+        collision. On exit it undoes the data normalization and then the units, also
+        when the body raises. Between the two the carrier is in the solver's units,
+        whoever called. The ``mesoscopic`` partition is not converted.
 
         Args:
             fields: The carrier.
             is_normalized: Whether *fields* is already in the solver's units. Then the
-                bracket does nothing: the collide step of a run normalized the carrier.
+                bracket only cures: the collide step of a run normalized the carrier.
 
         Yields:
             Nothing. The body acts on *fields*.
         """
-        if is_normalized:
-            yield
-            return
-        applied = self.normalize_units_data(
-            fields, data=self.accepts_data_normalization
+        applied = (
+            None if is_normalized else self.normalize_units_data(fields, data=False)
         )
         try:
+            self.cure_input(fields)
+            if applied is not None and self.accepts_data_normalization:
+                self.data_normalize(fields, applied)
             yield
         finally:
-            self.denormalize_units_data(fields, applied)
+            if applied is not None:
+                self.denormalize_units_data(fields, applied)
 
-    def has_acting_cells(self, fields: Fields) -> bool:
+    def cure_input(self, fields: Fields) -> None:
         """
-        Return whether the collision computes only some cells of *fields*.
+        Cure the carrier before the collision reads it, in the solver's units.
 
-        It does when it holds a filter or the carrier holds the run mask ``fluid_mask``.
-        :meth:`acting_cells` and ``KBC.forward`` read the rule here.
+        :meth:`normalized` calls it after the units and before the data normalization.
+        A collision that must mend its input, such as a population that the collision
+        cannot take, overrides it. Here it does nothing.
 
         Args:
-            fields: The carrier.
+            fields: The carrier. An override changes it in place.
+        """
+        del fields
+
+    def measures(self, dist_label: str | None) -> bool:
+        """
+        Return whether the call for *dist_label* reads the carrier before it collides.
+
+        :meth:`forward` then builds the features, evaluates the filter and, after the
+        collide, calls :meth:`repair_output`. The default is a collision that accepts a
+        filter or has a feature normalization, for every population. The entropic
+        collision measures for the mass population only.
+
+        Args:
+            dist_label: The population of the call, or ``None``.
 
         Returns:
-            Whether there is a filter or a run mask.
+            Whether the call measures.
         """
-        return self.filter is not None or fields.obstacles.get(FLUID_MASK) is not None
+        del dist_label
+        return self.accepts_filter or self.feature_norm is not None
 
     def acting_cells(self, fields: Fields) -> torch.Tensor | None:
         """
@@ -386,10 +449,10 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
 
         They are the cells inside the filter, inside the run mask ``fluid_mask`` and that
         the method can compute (:meth:`method_filter`). With neither a filter nor a run
-        mask (:meth:`has_acting_cells`), the collision computes every cell, and the method
-        handles the cells it cannot compute after the relax. A realization that accepts a
-        filter calls this right after it builds its features, or first thing when it has
-        none. A learned one also calls it for the ``cells`` of ``feature_normalize``.
+        mask, the collision computes every cell, and the method handles the cells it
+        cannot compute after the relax. :meth:`forward` calls this once, after it builds
+        the features, and hands the result to :meth:`collide`. A class that cannot skip
+        a cell for some configs overrides it to return ``None`` for them.
 
         Args:
             fields: The carrier, in the solver's units.
@@ -402,7 +465,8 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                 or the run mask is not of shape ``*grid``, ``(batch, *grid)`` or
                 ``(batch, 1, *grid)``.
         """
-        if not self.has_acting_cells(fields):
+        fluid = fields.obstacles.get(FLUID_MASK)
+        if self.filter is None and fluid is None:
             return None
         # An input population may be one a calculator derives (a feature of ``F``, not a
         # name on the carrier): the grid is that of the first one stored, or of the
@@ -431,7 +495,6 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                     f"the filter's mask has shape {tuple(mask.shape)}, which does not "
                     f"broadcast to the cells {shape} of the carrier"
                 ) from error
-        fluid = fields.obstacles.get(FLUID_MASK)
         if fluid is not None:
             # A run publishes ``*grid``; a batch holds ``(batch, 1, *grid)``.
             fluid = as_bool_mask(fluid).to(device=self.numeric.device)
@@ -457,7 +520,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         Return the cells the method can compute, or ``None`` for every cell.
 
         A method that cannot compute some cells overrides it, and handles them after the
-        relax (a type's ``repair_output``). The default is every cell.
+        relax (:meth:`repair_output`). The default is every cell.
 
         Args:
             fields: The carrier, in the solver's units.
@@ -657,20 +720,36 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         self,
         fields: Fields,
         *,
-        dist_label: str,
+        dist_label: str | None = None,
         state_equilibrium: torch.Tensor | None = None,
         is_normalized: bool = False,
     ) -> None:
         """
         Collide one population label in ``fields``.
 
-        The method changes ``fields.dists`` and ``fields.mesoscopic`` in place. A
-        subclass implements it. Its body runs inside :meth:`normalized`, so a carrier in
-        the units of the case is relaxed in the solver's units and converted back.
+        The method changes ``fields.dists`` and ``fields.mesoscopic`` in place. It is
+        the same for every collision, and runs these steps in order:
+
+        1. Normalize the units of the carrier (:meth:`normalized`), so a carrier in the
+           units of the case is relaxed in the solver's units.
+        2. Cure the carrier (:meth:`cure_input`).
+        3. Normalize the data, on a class that accepts a data normalization.
+        4. Build the features, when the collision has a feature normalization
+           (:meth:`build_features`). They are not normalized: the method normalizes
+           what it gathers. A class that sets :attr:`builds_features_in_collide` builds
+           them itself.
+        5. Evaluate the filter (:meth:`acting_cells`, :meth:`method_filter`).
+        6. Collide (:meth:`collide`), which the collision type writes.
+        7. Repair the output (:meth:`repair_output`).
+        8. Undo the data normalization and then the units.
+
+        Steps 4 and 5 run inside :meth:`measuring`, and they and step 7 run only on a
+        call that measures (:meth:`measures`).
 
         Args:
             fields: The run's fields.
-            dist_label: The label of the population to collide.
+            dist_label: The label of the population to collide, or ``None`` to measure
+                the scale only, on a class that sets one (:attr:`sets_scale`).
             state_equilibrium: The equilibrium of the moments of the populations, on a
                 step whose force has shifted the observables that ``Feq`` is built from.
                 ``None`` on any other step. A collision that sets
@@ -680,12 +759,91 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                 solver's units: :meth:`normalized` does not convert it.
             is_normalized: Whether *fields* is already in the solver's units, as in a
                 run, whose step normalized the carrier. ``False`` normalizes it on entry
-                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
+                and denormalizes it on exit (:meth:`normalized`).
 
         Raises:
-            NotImplementedError: Always. A subclass overrides the method.
+            ValueError: If *dist_label* is ``None`` and the class sets no scale.
+        """
+        if dist_label is None and not self.sets_scale:
+            raise ValueError(
+                f"{type(self).__name__} sets no scale of its own, so it needs the "
+                "population to relax: pass `dist_label`."
+            )
+        with self.normalized(fields, is_normalized=is_normalized):
+            features = cells = kept = None
+            measures = self.measures(dist_label)
+            if measures:
+                with self.measuring(fields, state_equilibrium):
+                    if (
+                        self.feature_norm is not None
+                        and not self.builds_features_in_collide
+                    ):
+                        features = self.build_features(fields)
+                    cells = self.acting_cells(fields)
+                    kept = self.method_filter(fields)
+            self.collide(
+                fields,
+                dist_label=dist_label,
+                state_equilibrium=state_equilibrium,
+                features=features,
+                cells=cells,
+            )
+            if measures:
+                self.repair_output(fields, dist_label=dist_label, kept=kept)
+
+    def collide(
+        self,
+        fields: Fields,
+        *,
+        dist_label: str | None,
+        state_equilibrium: torch.Tensor | None,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
+        """
+        Relax the population *dist_label*, in the solver's units.
+
+        The one function that a collision type writes. :meth:`forward` calls it inside
+        :meth:`normalized`, and outside :meth:`measuring`, so ``Feq`` is that of the
+        carrier. It writes ``{dist_label}_collided`` to ``fields.dists``. A type whose
+        methods set a scale calls their function here (``entropic_scale``,
+        ``predict_rate``).
+
+        Args:
+            fields: The run's fields.
+            dist_label: The label of the population to collide, or ``None`` on a class
+                that sets a scale, to measure it only.
+            state_equilibrium: The equilibrium of the moments of the populations, or
+                ``None``. See :meth:`forward`.
+            features: The features of the collision, shape ``(batch, channels, *grid)``,
+                before any normalization. ``None`` for a collision with no feature
+                normalization, and on a call that does not measure.
+            cells: The cells the collision computes (:meth:`acting_cells`), or ``None``
+                for every cell.
+
+        Raises:
+            NotImplementedError: Always. A collision type overrides the method.
         """
         raise NotImplementedError
+
+    def repair_output(
+        self, fields: Fields, *, dist_label: str | None, kept: torch.Tensor | None
+    ) -> None:
+        """
+        Repair the output of a call that measures, after the collide.
+
+        :meth:`forward` calls it last, in the solver's units, before it denormalizes. A
+        method that cannot compute some cells (:meth:`method_filter`) overrides it to
+        give those cells their value. Here it does nothing.
+
+        Args:
+            fields: The carrier, after the collide.
+            dist_label: The population that was collided, or ``None`` when the call only
+                measured the scale.
+            kept: The cells the method could compute, from :meth:`method_filter` inside
+                :meth:`measuring`, or ``None`` for every cell.
+        """
+        del fields, dist_label, kept
 
     def collision_time_scale(self, fields: Fields) -> torch.Tensor:
         """

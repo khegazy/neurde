@@ -46,6 +46,12 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
     reads_state_equilibrium = True
     """The collision measures the departure of ``F`` from ``Feq``."""
 
+    sets_scale: ClassVar[bool] = True
+    """The collision sets ``alpha``, and measures it alone when it has no population."""
+
+    measures_from_state_equilibrium: ClassVar[bool] = True
+    """On a forced step the scale, the features and the filter see the state equilibrium."""
+
     accepts_filter: ClassVar[bool] = True
     """
     The entropic collision accepts a filter: a cell outside the acting cells takes
@@ -98,7 +104,7 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
         """
         Relax the population *dist_label* toward its equilibrium by the entropic time.
 
-        The one relax line of the type: :meth:`forward` collides with it, and a method's
+        The one relax line of the type: :meth:`collide` relaxes with it, and a method's
         :meth:`repair_output` reuses it, so a repaired cell gets the same arithmetic.
 
         Args:
@@ -113,69 +119,74 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
         # Relaxes by the entropic time 2 tau / alpha, not by tau.
         return F + (Feq - F) / self.collision_time_scale(fields)
 
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``alpha`` of every cell into ``fields.mesoscopic["entropic_scale"]``.
 
         The method runs inside :meth:`measuring`. It may read the leaves of the last step
         as its warm start. Every realization, numeric or learned, overrides it: a learned
-        one normalizes its features and runs its network here. A realization that accepts a filter
-        computes on what :meth:`gather_acting` gives, the acting cells alone or every
-        cell (:meth:`acting_cells`), keeps the result of the acting cells and gives the
-        others ``alpha = 2`` (:meth:`scatter_acting`).
+        one normalizes its features and runs its network here. A realization that
+        accepts a filter computes on what :meth:`gather_acting` gives, the acting cells
+        alone or every cell, keeps the result of the acting cells and gives the others
+        ``alpha = 2`` (:meth:`scatter_acting`).
 
         Args:
             fields: The run's fields.
+            features: The features of a learned realization, before any normalization,
+                or ``None`` for a realization without a network.
+            cells: The acting cells (:meth:`acting_cells`), or ``None`` for every cell.
 
         Raises:
             NotImplementedError: Always. A realization overrides the method.
         """
         raise NotImplementedError
 
-    def repair_output(
-        self, fields: Fields, *, dist_label: str | None, kept: torch.Tensor | None
-    ) -> None:
+    @override
+    def measures(self, dist_label: str | None) -> bool:
         """
-        Repair the output of the measuring call, after the relax, in the solver's units.
+        Return whether the call measures the scale: the mass population, or none.
 
-        :meth:`forward` calls it last, on the call that measures the scale, before it
-        denormalizes. A method that cannot compute some cells (:meth:`method_filter`)
-        overrides it to give those cells what it gives them today. Here it does nothing.
+        Any other population reuses the ``entropic_scale`` already on
+        ``fields.mesoscopic``, so the physics relaxes the mass population first. The
+        collision of ``G`` in the compressible physics reuses the scale that ``F``
+        computed before it.
 
         Args:
-            fields: The carrier, after the relax.
-            dist_label: The population that was collided, or ``None`` when the call only
-                measured the scale.
-            kept: The cells the method could compute, from :meth:`method_filter` under
-                the measuring equilibrium, or ``None`` for every cell.
+            dist_label: The population of the call, or ``None``.
+
+        Returns:
+            Whether the call measures.
         """
-        del fields, dist_label, kept
+        return dist_label in (None, self.mass_label)
 
     @override
-    def forward(
+    def collide(
         self,
         fields: Fields,
         *,
-        dist_label: str | None = None,
-        state_equilibrium: torch.Tensor | None = None,
-        is_normalized: bool = False,
+        dist_label: str | None,
+        state_equilibrium: torch.Tensor | None,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
     ) -> None:
         """
         Collide the population ``dist_label`` with the entropic BGK operator.
 
-        The collision measures the scale when *dist_label* is the mass population of the
-        physics. Any other population reuses the ``entropic_scale`` already on
-        ``fields.mesoscopic``, so the physics relaxes the mass population first. The
-        collision of ``G`` in the compressible physics reuses the scale that ``F``
-        computed before it. When there is a *state_equilibrium*, the scale is measured
-        against it. Then the half step of a force is not read as nonequilibrium. The
-        population relaxes toward ``Feq`` at the entropic rate. That delivers the shift
-        at the rate that the source assumes.
+        On a call that measures (:meth:`measures`), the method sets the scale first
+        (:meth:`entropic_scale`). When there is a *state_equilibrium*, the scale is
+        measured against it. Then the half step of a force is not read as
+        nonequilibrium. The population relaxes toward ``Feq`` at the entropic rate. That
+        delivers the shift at the rate that the source assumes.
 
         Called with no population, as a collision that trains alone is, the method
         measures the scale and relaxes nothing: a training batch holds no relaxation
-        time. On the call that measures, :meth:`repair_output` runs last, after the
-        relax.
+        time.
 
         Args:
             fields: The run's fields. The method writes ``{dist_label}_collided`` to
@@ -184,31 +195,24 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
                 the scale only.
             state_equilibrium: The equilibrium of the moments of the populations, or
                 ``None``. See :meth:`BaseCollision.forward`.
-            is_normalized: Whether *fields* is already in the solver's units, as in a
-                run, whose step normalized the carrier. ``False`` normalizes it on entry
-                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
+            features: The features of a learned realization, or ``None``.
+            cells: The acting cells, or ``None`` for every cell.
         """
-        with self.normalized(fields, is_normalized=is_normalized):
-            measures = dist_label in (None, self.mass_label)
-            kept = None
-            if measures:
-                # Sets ``entropic_scale`` (alpha) from the departure of F from Feq, after
-                # the closures have settled tau. The cells the method can compute are
-                # read under the same equilibrium.
-                with self.measuring(fields, state_equilibrium):
-                    self.entropic_scale(fields)
-                    kept = self.method_filter(fields)
-            if dist_label is not None:
-                F = self.relax(fields, dist_label)
+        if self.measures(dist_label):
+            # Sets ``entropic_scale`` (alpha) from the departure of F from Feq, after
+            # the closures have settled tau, under the equilibrium that the features
+            # and the filter were read under.
+            with self.measuring(fields, state_equilibrium):
+                self.entropic_scale(fields, features=features, cells=cells)
+        if dist_label is not None:
+            F = self.relax(fields, dist_label)
 
-                add_simulation_flops(
-                    self,
-                    f"collision/{dist_label}/entropic_bgk",
-                    bgk_collision_flops(
-                        n_spatial_points=F.shape[0] * prod(F.shape[2:]),
-                        lattice_q=F.shape[1],
-                    ),
-                )
-                fields.dists[f"{dist_label}_collided"] = F
-            if measures:
-                self.repair_output(fields, dist_label=dist_label, kept=kept)
+            add_simulation_flops(
+                self,
+                f"collision/{dist_label}/entropic_bgk",
+                bgk_collision_flops(
+                    n_spatial_points=F.shape[0] * prod(F.shape[2:]),
+                    lattice_q=F.shape[1],
+                ),
+            )
+            fields.dists[f"{dist_label}_collided"] = F
