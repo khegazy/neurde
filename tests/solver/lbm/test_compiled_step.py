@@ -9,6 +9,7 @@ toolchain is needed (`tests.support.externals.dynamo_graphs`)."""
 from __future__ import annotations
 
 import pytest
+import torch
 from tests.support.cases import compose_case
 from tests.support.externals import RecordingTracker, dynamo_graphs
 from tests.support.rollout_files import simulate
@@ -190,6 +191,8 @@ def test_a_collision_with_solid_cells_has_no_shape_that_depends_on_data(
     assert run.deploy == any(override.startswith("model=") for override in collision)
     # ``eval`` files a run under the dataset it read, and this one changes its physics.
     run.simulation.simulation_subdir = None
+    # The network is untrained. About 1 draw of its weights in 30 makes the run diverge.
+    torch.manual_seed(0)
 
     with dynamo_graphs(monkeypatch) as graphs:
         simulate(run, compile=True)
