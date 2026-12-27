@@ -87,8 +87,9 @@ builder's, not the maintainer's.
    calls, returns its argument in the same case.
 3. **`build_feature_norm` takes a config and not `None`.** `LearnedCollision` calls it only
    if its config has a `feature_normalization`.
-4. **`LearnedCollision.denormalized_channels(config)`** gives the number of output channels
-   to denormalize. The constructor and the compose check of a run both call it.
+4. **The key `denormalize_output` alone says whether the output is denormalized**
+   (answer 26). The constructor of `LearnedCollision` then gives the scheme one output
+   channel, and the compose check of a run reads the same key.
 5. **Each of the two latent DEQs has a local function `alpha_of`** for the denormalization
    and the bound, which its solve calls three times. The text below says that no helper is
    added. The review of the build showed three copies in one function.
@@ -120,9 +121,12 @@ each is made.
 **`output_target` moved to the pre-pass (answer 25).** The maintainer: "The collision classes
 are just for collision functions, this is a normalization function and the normalizations
 are independent of the collisions." `fit_learned_models` now computes the departure of the
-recorded scale from its initial value, in one place. The two type bases hold
-`output_channels` only. This replaces the part of answer 16 about `output_target`, and the
-text below that places it on the type bases.
+recorded scale from its initial value, in one place.
+
+**The class attribute `output_channels` is gone (answer 26).** It repeated what the key
+`denormalize_output` says, and its number was always 1. The argument `output_channels` of a
+scheme stays, because it sizes the statistics. These two changes replace answer 16, and the
+text below that places the two members on the type bases.
 
 **Left as it is, by the maintainer's decision:** `data_normalization: {type: batch}` on an LBM
 solver. Its closures and its collision then compute on normalized values, as on `main`. The
@@ -134,10 +138,11 @@ run is not refused, and the documentation warns about it.
   units (`payload_for_file` and `merge_recording` in `neurde/solver/base/solver.py`).
 - The pre-pass samples solid cells along with fluid cells.
 
-**What was measured, against `main` at `616bad8`.** The CPU runs were repeated after the
-fixes of the second review. The GPU run was not. No value differs in any bit, except in the
-first item after those fixes: 9 of its 96 settings differ on CPU, all fitted, in float64 and
-with mixed precision. Fix 2 is the only cause, because no setting differs without it.
+**What was measured, against `main` at `616bad8`.** The CPU and the GPU runs were repeated
+after the fixes of the second review. No value differs in any bit, except in the first item
+after those fixes: 9 of its 96 settings differ, the same 9 on CPU and on GPU, all fitted, in
+float64 and with mixed precision. Fix 2 is the only cause, because no setting differs
+without it on either device.
 
 - The outputs and the parameter gradients of the 12 learned methods, two steps each,
   unfitted and fitted, in float32 and float64, with and without mixed precision (96
@@ -220,7 +225,7 @@ The maintainer's answers of 2026-12-25 to two questions of the fifth revision.
 
 16. **The two type bases keep their two copies.** `LearnedEntropicBGK` and `LearnedKBC`
     each hold `output_channels = 1` and the same `output_target`: "keep it as is".
-    Answer 25 later removed `output_target` from both.
+    Answers 25 and 26 later removed both members from the two bases.
 17. **The calls are in the collision method.** "The feature normalization and
     denormalization calls should happen inside the collision method, which is a
     realization of a collision type." For the entropic MLP that is
@@ -264,6 +269,9 @@ The maintainer's answers of 2026-12-25 on the functions of `Normalize`.
     "Move it to the fitting pass. [...] The collision classes are just for collision
     functions, this is a normalization function and the normalizations are independent of
     the collisions." It replaces the part of answer 16 about `output_target`.
+26. **The collision classes have no `output_channels`** (2026-12-26). The maintainer asked
+    whether the variable is needed. It is not, and the maintainer approved its removal. It
+    replaces the rest of answer 16.
 
 ## The starting point
 
@@ -1495,7 +1503,7 @@ neurde/training/fitting.py                         the pre-pass above
 neurde/solver/base/learned.py                      needs_fit deleted
 neurde/solver/lbm/collisions/common/learned_collision.py   replaces learned_scale.py
 neurde/solver/lbm/collisions/learned/learned_collisions.py LearnedCollisionBase -> FullyLearned
-neurde/solver/lbm/collisions/entropic/entropic.py, kbc/kbc.py        the type bases set output_channels
+neurde/solver/lbm/collisions/entropic/entropic.py, kbc/kbc.py        the learned type bases
 neurde/solver/lbm/collisions/entropic/learned/entropy_root_core.py   unbound_scale, warm_start_state
 neurde/fields/carrier.py                           the keyword and attribute `normalization_type` -> `data_normalization`
 neurde/runtime/distributed/ddp.py                  RUNNING_STAT_PREFIXES -> RUNNING_STAT_NAMES; batch.py imports it

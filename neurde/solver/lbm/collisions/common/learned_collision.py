@@ -14,7 +14,7 @@ method runs its network, and calls ``feature_normalize`` before it and
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, ClassVar, override
+from typing import TYPE_CHECKING, Any, override
 
 import torch
 from torch import Tensor, nn
@@ -57,13 +57,6 @@ class LearnedCollision[ConfigT: CollisionConfigBase](
         site: Where the collision keeps its checkpoints. The default keeps none.
     """
 
-    output_channels: ClassVar[int | None] = None
-    """
-    The number of channels that the network writes for ``feature_denormalize``.
-
-    ``None`` for a collision type that does not denormalize what its network writes.
-    """
-
     def __init__(
         self,
         config: ConfigT,
@@ -92,27 +85,12 @@ class LearnedCollision[ConfigT: CollisionConfigBase](
             self.build_feature_norm(
                 feature_normalization,
                 channels=self.input_feature_channels(),
-                output_channels=self.denormalized_channels(config),
+                # A network whose output is denormalized writes one scale for each cell.
+                output_channels=1
+                if getattr(config, "denormalize_output", False)
+                else None,
             )
         self.to(self.numeric.device)
-
-    @classmethod
-    def denormalized_channels(cls, config: CollisionConfigBase) -> int | None:
-        """
-        Return the number of output channels that the model denormalizes.
-
-        Args:
-            config: The configuration of the collision.
-
-        Returns:
-            :attr:`output_channels`, or ``None`` when the config switches the
-            denormalization off (``denormalize_output``) or has no such key.
-        """
-        return (
-            cls.output_channels
-            if getattr(config, "denormalize_output", False)
-            else None
-        )
 
     @classmethod
     @override

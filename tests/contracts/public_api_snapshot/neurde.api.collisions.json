@@ -2806,8 +2806,7 @@
   "kind": "class",
   "methods": {
    "arm_network": "(self, policy: PrecisionPolicy) -> None",
-   "check_filter": "classmethod(cls, config: CollisionConfigBase) -> None",
-   "denormalized_channels": "classmethod(cls, config: CollisionConfigBase) -> int | None"
+   "check_filter": "classmethod(cls, config: CollisionConfigBase) -> None"
   }
  },
  "LearnedEntropicBGK": {

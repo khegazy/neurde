@@ -253,7 +253,7 @@ def _each_normalization_can_do_its_job(run_cfg: SolverRunConfig) -> None:
             )
         normalization_class(
             features,
-            separate_output=cls.denormalized_channels(collision) is not None,
+            separate_output=getattr(collision, "denormalize_output", False),
         )
 
 

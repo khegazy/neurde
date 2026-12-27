@@ -481,5 +481,3 @@ class LearnedKBC[ConfigT: LearnedKBCCollision](LearnedCollision[ConfigT], KBC[Co
         lattice_config: The configuration of the lattice, which the checkpoints record.
         site: Where the collision keeps its checkpoints. The default keeps none.
     """
-
-    output_channels: ClassVar[int | None] = 1

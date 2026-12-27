@@ -15,7 +15,10 @@ from __future__ import annotations
 
 import pytest
 import torch
-from neurde.config.collisions.common.base_collision import LearnedScaleCollision
+from neurde.config.collisions.common.base_collision import (
+    COLLISION_CONFIGS,
+    LearnedScaleCollision,
+)
 from neurde.config.common.normalization import (
     BatchNormalizationConfig,
     RobustAsinhConfig,
@@ -25,14 +28,12 @@ from neurde.context.precision import PrecisionPolicy
 from neurde.normalization.mean_center_std import MeanCenterStd
 from neurde.normalization.robust_asinh import COORDINATE_LIMIT, RobustAsinh
 from neurde.solver.lbm.collisions.common.collision_registry import COLLISION_REGISTRY
-from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
 from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
     unbound_scale,
     warm_start_state,
 )
 from neurde.solver.lbm.collisions.entropic.learned.mlp import MLP
-from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
 from neurde.utils.ml.layers import bound_to_interval
 from tests.support.assertions import narrow, present
 from tests.support.fields import nonequilibrium_carrier
@@ -378,14 +379,12 @@ def test_the_bracket_applies_a_data_normalization_only_where_it_is_accepted(
     assert set(fields.data_normalization.values()) == {"none"}
 
 
-def test_a_collision_without_a_feature_normalization_holds_none() -> None:
-    """The config of a fully learned collision has no such key."""
-    for cls in COLLISION_REGISTRY.values():
-        if issubclass(cls, LearnedCollision):
-            assert (cls.output_channels is not None) == issubclass(
-                cls, LearnedEntropicBGK | LearnedKBC
-            )
-    assert "feature_normalization" in LearnedScaleCollision.model_fields
+def test_only_a_learned_scale_denormalizes_its_output() -> None:
+    """The constructor gives the output one channel, which holds for one scale per cell."""
+    for model in COLLISION_CONFIGS.models.values():
+        assert ("denormalize_output" in model.model_fields) == issubclass(
+            model, LearnedScaleCollision
+        )
 
 
 @pytest.mark.parametrize("method", ["mlp", "deq", "native_deq"])
