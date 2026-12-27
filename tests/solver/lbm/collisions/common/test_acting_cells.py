@@ -355,6 +355,39 @@ SKIPPING = {
     "mrt": ("mrt/mrt",),
 }
 """The numeric collisions that accept a filter: a preset and the overrides it needs."""
+ROUTED = {**SKIPPING, "central_mrt": ("mrt/recursive_regularized",)}
+"""Those that run in both routes, with a relaxation of the central moments."""
+ROUTE_ROUNDOFF = {"piecewise": 1e-15, "central_mrt": 1e-15}
+"""The collisions whose two routes agree to roundoff only, with the tolerance.
+
+A gathered tensor is reduced over the populations in another memory layout, which
+rounds ``stability_eps`` and the central moments differently in the last bit.
+"""
+NO_CELL = "+collision.filter={type: threshold, variable: density, cutoff: 1.0e9}"
+"""The override of a filter that keeps no cell."""
+CELLS_FROM = pytest.mark.parametrize("cells_from", ["filter", "run_mask"])
+"""What leaves cells out: a filter at the median departure, or a run mask."""
+
+
+def route(gathers: bool) -> str:
+    """The override that chooses route 2 (*gathers*) or route 1."""
+    return f"+collision.evaluate_on_filtered={str(gathers).lower()}"
+
+
+def routed_collision(
+    name: str, gathers: bool, cells_from: str
+) -> tuple[BaseCollision[Any], Fields]:
+    """The collision *name* in one route and the carrier it runs on, with a filter at
+    the median departure or a run mask whose four middle cells are solid."""
+    overrides = [*ROUTED[name], route(gathers)]
+    fields = skipping_carrier()
+    if cells_from == "filter":
+        overrides.append(median_departure_filter())
+    else:
+        fluid = torch.ones((4, 4), dtype=torch.bool)
+        fluid[1:3, 1:3] = False
+        fields.obstacles["fluid_mask"] = fluid
+    return solver_collision(*overrides), fields
 
 
 def solver_collision(preset: str, *overrides: str) -> BaseCollision[Any]:
@@ -384,15 +417,103 @@ def median_departure_filter() -> str:
     )
 
 
+@CELLS_FROM
+@pytest.mark.parametrize("name", ROUTED)
+def test_the_two_routes_agree(name: str, cells_from: str) -> None:
+    """Every population and every mesoscopic value that the collision writes."""
+    written = []
+    for gathers in (False, True):
+        collision, fields = routed_collision(name, gathers, cells_from)
+        collision(fields, dist_label="F", is_normalized=True)
+        written.append({**fields.dists, **fields.mesoscopic})
+    every, gathered = written
+
+    assert set(gathered) == set(every)
+    for key, value in every.items():
+        torch.testing.assert_close(
+            gathered[key],
+            value,
+            rtol=0,
+            atol=ROUTE_ROUNDOFF.get(name, 0.0),
+            msg=lambda text, key=key: f"{key}: {text}",
+        )
+
+
+@ROUTES
+@pytest.mark.parametrize("name", ROUTED)
+def test_a_filter_that_keeps_no_cell_gives_every_cell_its_types_value(
+    name: str, gathers: bool
+) -> None:
+    collision = solver_collision(*ROUTED[name], NO_CELL, route(gathers))
+    fields = skipping_carrier()
+
+    collision(fields, dist_label="F", is_normalized=True)
+
+    collided = fields.dists["F_collided"]
+    assert torch.isfinite(collided).all()
+    if isinstance(collision, KBC):
+        gamma = fields.mesoscopic["entropic_scale"]
+        assert torch.equal(gamma, collision.bounded_gamma(fields))
+        return
+    F, Feq = fields.dists["F"], fields.dists["Feq"]
+    bgk = F + (Feq - F) / fields.mesoscopic["time_scale"]
+    torch.testing.assert_close(collided, bgk, rtol=0, atol=1e-16)
+
+
+@CELLS_FROM
+def test_newton_records_the_same_statistics_in_both_routes(cells_from: str) -> None:
+    """The statistics are those of the acting cells, whichever cells the solve held."""
+    summaries = []
+    for gathers in (False, True):
+        collision, fields = routed_collision("newton", gathers, cells_from)
+        collision.simulation_statistics = SimulationStatistics()
+        # A cell that does not act is put at equilibrium, where the solve converges at
+        # once, so the statistics of every cell would differ from those of the acting.
+        acting = present(collision.acting_cells(fields))
+        fields.dists["F"] = torch.where(acting, fields.dists["F"], fields.dists["Feq"])
+        collision(fields, dist_label="F", is_normalized=True)
+        summaries.append(
+            collision.simulation_statistics.to_summary_dict()["lbm.entropic"]
+        )
+    every, gathered = summaries
+
+    # The number of cells solved is that of the route.
+    for key in every.keys() - {"sample_count"}:
+        # The two shares per Newton pass sum ``1 / passes`` in another order.
+        exact = not key.startswith(("clamp_frac", "fallback_frac"))
+        assert every[key] == pytest.approx(
+            gathered[key], rel=0 if exact else 1e-15, abs=0
+        ), key
+    assert gathered["iter_mean_avg"] > 0
+
+
+def test_newton_records_zeros_in_route_one_when_its_filter_selects_no_cell() -> None:
+    """The twin of the test of route 2 below: every cell is solved and none counts."""
+    collision = solver_collision(*SKIPPING["newton"], NO_CELL, route(False))
+    collision.simulation_statistics = SimulationStatistics()
+    carrier = skipping_carrier()
+
+    collision(carrier, dist_label="F", is_normalized=True)
+
+    summary = collision.simulation_statistics.to_summary_dict()["lbm.entropic"]
+    assert summary.pop("steps") == 1.0
+    assert summary.pop("sample_count") == 16
+    assert set(summary.values()) == {0.0}
+    assert torch.isfinite(carrier.dists["F_collided"]).all()
+
+
+@ROUTES
 @pytest.mark.parametrize("name", SKIPPING)
 def test_a_method_computes_its_acting_cells_and_gives_the_others_its_types_value(
-    name: str,
+    name: str, gathers: bool
 ) -> None:
     """Inside the filter every output is that of the unfiltered collision; outside it
     is the type's value: ``alpha = 2`` (piecewise's ``stability_eps`` 0), the bounded
     closed-form ``gamma``, or the BGK collide."""
     dense = solver_collision(*SKIPPING[name])
-    filtered = solver_collision(*SKIPPING[name], median_departure_filter())
+    filtered = solver_collision(
+        *SKIPPING[name], median_departure_filter(), route(gathers)
+    )
     expected, fields = skipping_carrier(), skipping_carrier()
 
     dense(expected, dist_label="F", is_normalized=True)

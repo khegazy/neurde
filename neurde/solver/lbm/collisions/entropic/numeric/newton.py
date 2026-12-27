@@ -116,16 +116,18 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         (:func:`~neurde.solver.lbm.collisions.entropic.numeric.entropy_root.entropy_alpha`).
         A cell with a negative population, where ``H`` is not defined
         (:meth:`method_filter`), is left to :meth:`repair_output`, which gives it
-        ``alpha = 2 tau`` after the relax. With a filter or a run mask the method solves
-        the acting cells only (:meth:`acting_cells`), and the others take ``alpha = 2``.
+        ``alpha = 2 tau`` after the relax. With a filter or a run mask the method keeps
+        the solve of the acting cells only (:meth:`acting_cells`), and the others take
+        ``alpha = 2``. It solves the acting cells alone, or every cell
+        (``evaluate_on_filtered``); the statistics are those of the acting cells in both.
         The method carries nothing from the last step. So the result is a function of
         ``(F, Feq)`` of this step alone.
 
         Args:
             fields: The run's fields.
         """
-        # Only the acting cells enter the solve; the failed cells are not among them
-        # (:meth:`method_filter`), and the others take alpha = 2 below.
+        # The failed cells are not among the acting cells (:meth:`method_filter`), and
+        # the cells that do not act take alpha = 2 below.
         cells = self.acting_cells(fields)
         F = self.gather_acting(fields.dists[self.dist_label], cells)
         Feq = self.gather_acting(fields.dists[self.eq_dist_label], cells)
@@ -154,16 +156,16 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         sim_stats = self.simulation_statistics
         # An empty acting set solved nothing, and its statistics are not defined.
         if sim_stats is not None and root.iterations.numel() > 0:
-            # The sparse path solved no failed cell; the dense path solved them all.
-            failed = (
-                torch.zeros_like(root.converged)
-                if cells is not None
-                else ~self.method_filter(fields)
-            )
             sim_stats.record(
                 "lbm.entropic",
                 SolverStepStats.pending(
-                    self.step_stats(root, failed), sample_count=root.iterations.numel()
+                    self.step_stats(
+                        root,
+                        # A solve of the acting cells alone holds no failed cell.
+                        self.gather_acting(~self.method_filter(fields), cells),
+                        self.gather_acting(cells, cells),
+                    ),
+                    sample_count=root.iterations.numel(),
                 ),
             )
         iterations_done = root.iterations_run
@@ -232,7 +234,12 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
                 kept, fields.dists[collided], self.relax(fields, dist_label)
             )
 
-    def step_stats(self, root: EntropyAlpha, failed: torch.Tensor) -> torch.Tensor:
+    def step_stats(
+        self,
+        root: EntropyAlpha,
+        failed: torch.Tensor,
+        cells: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         """
         Summarize a solve in eight values, which stay on the device.
 
@@ -246,27 +253,36 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
 
         Args:
             root: The result of the solve.
-            failed: The cells with a negative population, which skip the solve. Shape
-                ``(B, 1, *grid)``.
+            failed: The cells with a negative population, which skip the solve. The
+                shape of the solve.
+            cells: The cells of the solve that count, in its shape, or ``None`` for
+                every cell. A solve of every cell under a filter or a run mask passes
+                its acting cells. The eight values of no cell are 0.
 
         Returns:
             The summary, shape ``(8,)``, in float64.
         """
         dtype = torch.float64
-        steps_used = root.iterations + root.converged.to(torch.int32)
-        passes = root.iterations.max().clamp_min(1).to(dtype)
-        hit_max = (
-            (root.iterations >= self.max_iterations) & ~root.converged & ~failed
-        ).to(dtype)
+        counted = torch.ones_like(root.converged) if cells is None else cells
+        count = counted.sum().clamp_min(1)
+
+        def of_counted(values: torch.Tensor) -> torch.Tensor:
+            """*values* in float64, with 0 in the cells that do not count."""
+            return torch.where(counted, values.to(dtype), 0.0)
+
+        passes = of_counted(root.iterations).max().clamp_min(1)
+        hit_max = (root.iterations >= self.max_iterations) & ~root.converged & ~failed
         return torch.stack(
             [
                 *iter_stats_on_device(
-                    steps_used, max_steps=self.max_iterations + 1
+                    root.iterations + root.converged.to(torch.int32),
+                    max_steps=self.max_iterations + 1,
+                    cells=cells,
                 ).unbind(),
-                root.converged.to(dtype).mean(),
-                root.step.max().to(dtype),
-                (root.projected.to(dtype) / passes).mean(),
-                ((~root.converged).to(dtype) / passes).mean(),
-                hit_max.mean(),
+                of_counted(root.converged).sum() / count,
+                of_counted(root.step).max(),
+                (of_counted(root.projected) / passes).sum() / count,
+                (of_counted(~root.converged) / passes).sum() / count,
+                of_counted(hit_max).sum() / count,
             ]
         )

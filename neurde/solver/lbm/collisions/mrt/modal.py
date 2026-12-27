@@ -398,8 +398,9 @@ class ModalRelaxation(nn.Module):
         scaled = velocity * self.inverse_root_temperature
         for d in range(D):
             x = shift_along_axis(x, -scaled[:, d], 1 + d)
+        # The number of moments is written out: a tensor of no cell has no size to infer.
         return torch.einsum(
-            "qm,bm...->bq...", self.moments_inverse, x.reshape(batch, -1, *spatial)
+            "qm,bm...->bq...", self.moments_inverse, x.reshape(batch, n**D, *spatial)
         )
 
     def central_correction(
@@ -448,8 +449,9 @@ class ModalRelaxation(nn.Module):
         )
         for d in range(D):
             x = shift_along_axis(x, -scaled[:, d], 1 + d)
+        # The number of moments is written out: a tensor of no cell has no size to infer.
         return torch.einsum(
-            "qm,bm...->bq...", self.moments_inverse, x.reshape(batch, -1, *spatial)
+            "qm,bm...->bq...", self.moments_inverse, x.reshape(batch, n**D, *spatial)
         )
 
     def hybrid_flops(self, n_cells: int, Q: int) -> int:

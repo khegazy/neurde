@@ -220,6 +220,11 @@ class Corbetta(FullyLearned[CorbettaCollision]):
             lattice_config=lattice_config,
             site=site,
         )
+        if config.evaluate_on_filtered:
+            raise ValueError(
+                f"the {type(self).__name__} collision computes every cell, so that a "
+                "compiled step stays whole: remove `evaluate_on_filtered` from its config"
+            )
         self.networks = nn.ModuleDict(
             {
                 label: LearnedRelaxation(
@@ -252,9 +257,9 @@ class Corbetta(FullyLearned[CorbettaCollision]):
         """
         Collide the population *dist_label* in ``fields`` by its network.
 
-        The network acts cell by cell. With a filter or a run mask it runs on the acting
-        cells only (:meth:`acting_cells`), and the others take the BGK collide, which reads
-        ``<dist_label>eq`` and ``time_scale``.
+        The network acts cell by cell, on every cell. With a filter or a run mask its
+        result is kept in the acting cells only (:meth:`acting_cells`), and the others
+        take the BGK collide, which reads ``<dist_label>eq`` and ``time_scale``.
 
         Args:
             fields: The run's fields. The method writes ``{dist_label}_collided`` to
@@ -271,7 +276,7 @@ class Corbetta(FullyLearned[CorbettaCollision]):
         with self.normalized(fields, is_normalized=is_normalized):
             cells = self.acting_cells(fields)
             F = fields.dists[dist_label]
-            collided = self.networks[dist_label](self.gather_acting(F, cells))
+            collided = self.networks[dist_label](F)
             # The cells outside the acting cells take the BGK collide.
             fields.dists[f"{dist_label}_collided"] = self.scatter_acting(
                 collided,

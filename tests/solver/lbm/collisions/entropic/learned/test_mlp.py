@@ -314,6 +314,21 @@ def test_the_network_reads_the_cells_its_route_gives(
     assert network_inputs(model, masked_fields(model)).shape[0] == cells
 
 
+@pytest.mark.parametrize("cutoff", [None, 0.0], ids=["run_mask", "filter"])
+def test_the_two_routes_give_the_same_scale(cutoff: float | None) -> None:
+    """To roundoff: a network of another number of rows may round differently."""
+    every = obstacle_mlp(cutoff=cutoff, evaluate_on_filtered=False)
+    gathered = obstacle_mlp(cutoff=cutoff, evaluate_on_filtered=True)
+    gathered.load_state_dict(every.state_dict())
+    scales = []
+    for model in (every, gathered):
+        fields = masked_fields(model)
+        model(fields)
+        scales.append(fields.mesoscopic["entropic_scale"])
+
+    torch.testing.assert_close(scales[1], scales[0], rtol=0, atol=1e-14)
+
+
 @pytest.mark.parametrize("gathers", [False, True], ids=["route1", "route2"])
 def test_a_nan_in_a_solid_cell_reaches_no_fluid_value_and_no_gradient(
     gathers: bool,

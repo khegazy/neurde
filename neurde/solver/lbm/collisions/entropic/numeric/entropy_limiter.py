@@ -161,24 +161,19 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
         entropy = mesoscopic("nonequilibrium_entropy", owner=cls.__name__, record=True)
         return (*super().variables(D), entropy)
 
-    def nonequilibrium_entropy(
-        self, fields: Fields, cells: torch.Tensor | None
-    ) -> torch.Tensor:
+    def nonequilibrium_entropy(self, fields: Fields) -> torch.Tensor:
         """
         Compute ``sum_i (f_i - f*_i)^2 / |f*_i|`` over the populations read.
 
         Args:
             fields: The run's fields.
-            cells: The acting cells (:meth:`acting_cells`), or ``None`` for every cell.
 
         Returns:
-            The entropy of each acting cell, shape ``(1, 1, n, 1, ...)``, or of every
-            cell, shape ``(B, 1, *spatial)``.
+            The entropy of every cell, shape ``(B, 1, *spatial)``.
         """
         terms = []
         for dist, dist_eq in self.measured_dists:
-            population = self.gather_acting(fields.dists[dist], cells)
-            equilibrium = self.gather_acting(fields.dists[dist_eq], cells)
+            population, equilibrium = fields.dists[dist], fields.dists[dist_eq]
             reference = self.numeric.clamp_eps(equilibrium.abs())
             terms.append(((population - equilibrium) ** 2 / reference).sum(1, True))
         return torch.stack(terms).sum(dim=0)
@@ -235,12 +230,10 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
         """
         # The median reads the neighbours of a cell, so that mode computes every cell.
         cells = None if self.config.mode == "median" else self.acting_cells(fields)
-        entropy = self.nonequilibrium_entropy(fields, cells)
-        if cells is not None:
-            # A solid cell at equilibrium has an entropy of 0, where the gradient of
-            # the smooth limit is not finite for an exponent below 1. ``where`` stops
-            # that gradient.
-            entropy = torch.where(cells, entropy, 0.0)
+        # A solid cell at equilibrium has an entropy of 0, where the gradient of the
+        # smooth limit is not finite for an exponent below 1. The 0 that a cell outside
+        # the acting cells reads stops that gradient.
+        entropy = self.gather_acting(self.nonequilibrium_entropy(fields), cells, 0.0)
         tau = self.numeric.clamp_eps(
             self.gather_acting(fields.mesoscopic["time_scale"], cells)
         )

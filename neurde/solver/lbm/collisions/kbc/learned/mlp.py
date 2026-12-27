@@ -11,8 +11,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, override
 
-import torch
-
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.kbc.learned.mlp import KBCMLPCollision
 from neurde.config.common.lattice import LatticeConfig
@@ -92,9 +90,10 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
         Write ``gamma`` as ``entropic_scale``, from the MLP output of the features.
 
         With a filter or a run mask the gamma of the network is kept in the acting cells
-        only (:meth:`acting_cells`). The network runs on every cell, on zero features
-        outside them, so that a solid cell cannot make its gradients non-finite. The
-        others take the closed-form ``gamma`` with the
+        only (:meth:`acting_cells`). The feature normalization and the network run on
+        what :meth:`gather_acting` gives: the acting cells alone, or every cell with
+        zero features outside the acting cells, so that a solid cell cannot make the
+        gradients non-finite. The others take the closed-form ``gamma`` with the
         contraction bound (:meth:`~KBC.bounded_gamma`).
 
         Args:
@@ -102,9 +101,10 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
         """
         features = self.build_features(fields)
         cells = self.acting_cells(fields)
-        if cells is not None:
-            features = torch.where(cells, features, 0.0)
-        features = self.feature_normalize(features, cells=cells)
+        features = self.feature_normalize(
+            self.gather_acting(features, cells, 0.0),
+            cells=self.gather_acting(cells, cells),
+        )
         y = run_per_cell(self, self.mlp_model, features, flops="collision/kbc_mlp")
         delta = self.feature_denormalize(y)
         gamma = bound_to_interval(delta, *self.config.scale_bounds)
