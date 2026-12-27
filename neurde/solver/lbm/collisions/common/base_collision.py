@@ -84,12 +84,17 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     """
     reads_state_equilibrium: ClassVar[bool] = False
     """
-    Whether the collision measures the departure.
+    Whether the collision uses ``state_equilibrium``.
 
-    The departure is that from equilibrium (the entropic collision, KBC and MRT measure
-    it). On a forced step the solver then gives the collision ``state_equilibrium``, the
-    equilibrium of the moments of the populations. A collision that relaxes ``Feq - F``
-    at a rate that ignores the departure (BGK) needs no more than ``Feq``.
+    That tensor is the equilibrium of the moments of the populations, without the shift
+    that a force gives ``Feq``. A collision that measures the departure from equilibrium
+    (the entropic collision, KBC and MRT) measures it against this tensor. One that only
+    relaxes ``Feq - F`` (BGK) needs no more than ``Feq``.
+
+    The flag saves work: the tensor costs one more equilibrium on a forced step, and the
+    solver computes it only when a collision of the run sets the flag. A collision that
+    uses the tensor and does not set the flag may receive ``None``, with no error, and
+    then measures against the shifted ``Feq``.
     """
     sets_scale: ClassVar[bool] = False
     """
