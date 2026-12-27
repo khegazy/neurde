@@ -121,7 +121,7 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         cancellation-free form of the balance
         (:func:`~neurde.solver.lbm.collisions.entropic.numeric.entropy_root.entropy_alpha`).
         A cell with a negative population, where ``H`` is not defined
-        (:meth:`method_filter`), is left to :meth:`repair_output`, which gives it
+        (:meth:`get_filter`), is left to :meth:`repair_output`, which gives it
         ``alpha = 2 tau`` after the relax. With a filter or a run mask the method keeps
         the solve of the acting cells only (:meth:`acting_cells`), and the others take
         ``alpha = 2``. It solves the acting cells alone, or every cell
@@ -135,7 +135,7 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
             features: Ignored: the method has no network.
             cells: The acting cells, or ``None`` for every cell.
         """
-        # The failed cells are not among the acting cells (:meth:`method_filter`), and
+        # The failed cells are not among the acting cells (:meth:`get_filter`), and
         # the cells that do not act take alpha = 2 below.
         del features
         F = self.gather_acting(fields.dists[self.dist_label], cells)
@@ -171,7 +171,7 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
                     self.step_stats(
                         root,
                         # A solve of the acting cells alone holds no failed cell.
-                        self.gather_acting(~self.method_filter(fields), cells),
+                        self.gather_acting(~self.get_filter(fields), cells),
                         self.gather_acting(cells, cells),
                     ),
                     sample_count=root.iterations.numel(),
@@ -192,7 +192,7 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         )
 
     @override
-    def method_filter(self, fields: Fields) -> torch.Tensor:
+    def get_filter(self, fields: Fields) -> torch.Tensor:
         """
         Return the cells where ``H`` is defined.
 
@@ -230,7 +230,7 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         Args:
             fields: The carrier, after the relax.
             dist_label: The population that was collided, or ``None``.
-            kept: The cells where the solve holds (:meth:`method_filter`), or ``None``.
+            kept: The cells where the solve holds (:meth:`get_filter`), or ``None``.
         """
         if kept is None:
             return

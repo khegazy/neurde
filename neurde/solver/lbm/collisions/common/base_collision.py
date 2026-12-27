@@ -391,7 +391,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         Return the cells the collision computes, or ``None`` for every cell.
 
         They are the cells inside the filter, inside the run mask ``fluid_mask`` and that
-        the method can compute (:meth:`method_filter`). With neither a filter nor a run
+        the method can compute (:meth:`get_filter`). With neither a filter nor a run
         mask, the collision computes every cell, and the method handles the cells it
         cannot compute after the relax. :meth:`forward` calls this once, after it builds
         the features, and hands the result to :meth:`collide`. A class that cannot skip
@@ -453,12 +453,12 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                     f"{shape} of the carrier"
                 )
             cells = cells & fluid.reshape(layouts[tuple(fluid.shape)])
-        kept = self.method_filter(fields)
+        kept = self.get_filter(fields)
         if kept is not None:
             cells = cells & kept
         return cells
 
-    def method_filter(self, fields: Fields) -> torch.Tensor | None:
+    def get_filter(self, fields: Fields) -> torch.Tensor | None:
         """
         Return the cells the method can compute, or ``None`` for every cell.
 
@@ -682,7 +682,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
            (:meth:`build_features`). They are not normalized: the method normalizes
            what it gathers. A class that sets :attr:`builds_features_in_collide` builds
            them itself.
-        5. Evaluate the filter (:meth:`acting_cells`, :meth:`method_filter`).
+        5. Evaluate the filter (:meth:`acting_cells`, :meth:`get_filter`).
         6. Collide (:meth:`collide`), which the collision type writes.
         7. Repair the output (:meth:`repair_output`).
         8. Undo the data normalization and then the units, also when a step raises.
@@ -730,7 +730,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                     ):
                         features = self.build_features(fields)
                     cells = self.acting_cells(fields)
-                    kept = self.method_filter(fields)
+                    kept = self.get_filter(fields)
             self.collide(
                 fields,
                 dist_label=dist_label,
@@ -785,14 +785,14 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         Repair the output of a call that measures, after the collide.
 
         :meth:`forward` calls it last, in the solver's units, before it denormalizes. A
-        method that cannot compute some cells (:meth:`method_filter`) overrides it to
+        method that cannot compute some cells (:meth:`get_filter`) overrides it to
         give those cells their value. Here it does nothing.
 
         Args:
             fields: The carrier, after the collide.
             dist_label: The population that was collided, or ``None`` when the call only
                 measured the scale.
-            kept: The cells the method could compute, from :meth:`method_filter` inside
+            kept: The cells the method could compute, from :meth:`get_filter` inside
                 :meth:`measuring`, or ``None`` for every cell.
         """
         del fields, dist_label, kept

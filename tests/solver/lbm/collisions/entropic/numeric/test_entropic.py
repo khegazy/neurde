@@ -122,7 +122,7 @@ def failed_carrier() -> Fields:
 def test_a_failed_cell_relaxes_to_its_equilibrium_with_a_scale_of_two_tau() -> None:
     """The ``repair_output`` after the relax stores ``alpha = 2 tau`` in the failed cell
     and relaxes it again with that scale (M20 of the filter plan): ``F + (Feq - F)``,
-    bit for bit what the collision gave it before the method filter. A later population
+    bit for bit what the collision gave it before ``get_filter`` existed. A later population
     relaxes with that scale, and is not repaired (M23)."""
     model = standalone_collision_for("testing/minimal_weakly", task="simulate")
     assert isinstance(model, EntropicNewtonRaphson)
@@ -135,7 +135,7 @@ def test_a_failed_cell_relaxes_to_its_equilibrium_with_a_scale_of_two_tau() -> N
 
     failed = torch.zeros_like(scale, dtype=torch.bool)
     failed[0, 0, 0, 0] = True
-    assert torch.equal(model.method_filter(failed_carrier()), ~failed)
+    assert torch.equal(model.get_filter(failed_carrier()), ~failed)
     F, Feq = fields.dists["F"][:, :, 0, 0], fields.dists["Feq"][:, :, 0, 0]
     assert torch.equal(fields.dists["F_collided"][:, :, 0, 0], F + (Feq - F))
     assert torch.equal(scale[failed], 2.0 * tau[failed])
