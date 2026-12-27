@@ -58,6 +58,7 @@
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None) -> None",
   "kind": "class",
   "methods": {
+   "acting_cell_map": "(self, fields: Fields) -> Tensor | None",
    "acting_cells": "(self, fields: Fields) -> Tensor | None",
    "bind_periodic_axes": "(self, periodic_axes: frozenset[int]) -> None",
    "build_features": "(self, fields: Fields) -> Tensor",
@@ -68,7 +69,6 @@
    "declare_units": "(self) -> None",
    "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
    "gather_acting": "(self, field: Tensor | None, cells: Tensor | None, outside: float | None = None) -> Tensor | None",
-   "get_filter": "(self, fields: Fields) -> Tensor | None",
    "input_feature_channels": "(self) -> int",
    "lattice": "property(self) -> Lattice",
    "measures": "(self, dist_label: str | None) -> bool",

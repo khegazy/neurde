@@ -67,7 +67,7 @@ def test_the_steps_of_a_filtered_network_called_alone_run_in_the_order_of_the_se
         "normalize_units_data",
         "cure_input",
         "build_features",
-        "get_filter",
+        "acting_cell_map",
         "collide",
         "feature_normalize",
         "feature_denormalize",
@@ -86,7 +86,7 @@ def test_the_steps_of_a_filtered_network_called_alone_run_in_the_order_of_the_se
         "cure_input",
         "build_features",
         "mask",
-        "get_filter",
+        "acting_cell_map",
         "collide",
         "feature_normalize",
         "feature_denormalize",
@@ -168,7 +168,7 @@ def test_a_population_that_is_not_the_mass_population_measures_nothing() -> None
     for owner, name in (
         (model, "build_features"),
         (present(model.filter), "mask"),
-        (model, "get_filter"),
+        (model, "acting_cell_map"),
         (model, "repair_output"),
     ):
         watch(owner, name, lambda *_args, _name=name, **_kwargs: calls.append(_name))
