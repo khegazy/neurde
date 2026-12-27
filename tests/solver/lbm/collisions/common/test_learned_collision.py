@@ -22,7 +22,6 @@ from neurde.config.common.normalization import (
 )
 from neurde.context.numeric import Numeric
 from neurde.context.precision import PrecisionPolicy
-from neurde.data.sample import PhysicsBuckets
 from neurde.normalization.mean_center_std import MeanCenterStd
 from neurde.normalization.robust_asinh import COORDINATE_LIMIT, RobustAsinh
 from neurde.solver.lbm.collisions.common.collision_registry import COLLISION_REGISTRY
@@ -40,7 +39,6 @@ from tests.support.fields import nonequilibrium_carrier
 from tests.support.solvers import (
     learned_entropic_for,
     learned_entropic_overrides,
-    standalone_collision_for,
 )
 
 DTYPE = torch.float64
@@ -296,29 +294,6 @@ def test_a_warm_start_gives_back_the_scale_of_the_last_step(fitted: bool) -> Non
 
     torch.testing.assert_close(scale, last, rtol=1e-10, atol=0)
     assert not warm_start_state(model, fields, (2, 1, 4, 4)).any()
-
-
-def test_the_entropic_and_the_kbc_scale_come_from_the_same_glue() -> None:
-    """Each type base writes `output_channels` and `output_target`. The two agree."""
-    entropic = learned("mlp")
-    kbc = standalone_collision_for(
-        "testing/minimal_weakly",
-        "collision=kbc/numeric/closed_form",
-        "model=kbc_mlp",
-        "model.collision.layer_widths=[-1,8,1]",
-    )
-    assert isinstance(kbc, LearnedKBC)
-    teacher = 2.0 + 1e-3 * torch.arange(16, dtype=torch.float32).reshape(1, 1, 4, 4)
-    target = PhysicsBuckets(
-        dists={}, observables={}, mesoscopic={"entropic_scale": teacher}
-    )
-    empty = PhysicsBuckets(dists={}, observables={}, mesoscopic={})
-
-    assert entropic.output_channels == kbc.output_channels == 1
-    assert torch.equal(
-        present(entropic.output_target(target)), present(kbc.output_target(target))
-    )
-    assert entropic.output_target(empty) is kbc.output_target(empty) is None
 
 
 @pytest.mark.parametrize("method", ["deq", "paper_entropy_root_deq"])

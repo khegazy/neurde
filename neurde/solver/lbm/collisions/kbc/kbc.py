@@ -94,7 +94,6 @@ from neurde.solver.lbm.collisions.common.moment_bases import (
 
 if TYPE_CHECKING:
     from neurde.context.context import NeurdeContext
-    from neurde.data.sample import PhysicsBuckets
     from neurde.logging import NeurdeProcessLog
 
 POPULATION = "F"
@@ -484,19 +483,3 @@ class LearnedKBC[ConfigT: LearnedKBCCollision](LearnedCollision[ConfigT], KBC[Co
     """
 
     output_channels: ClassVar[int | None] = 1
-
-    def output_target(self, target: PhysicsBuckets) -> torch.Tensor | None:
-        """
-        Return the recorded quantity that the output of the network stands for.
-
-        Args:
-            target: The target of a train batch.
-
-        Returns:
-            The departure of the teacher's ``entropic_scale`` from its initial value, or
-            ``None`` when the batch holds no scale.
-        """
-        teacher = target.mesoscopic.get("entropic_scale")
-        if teacher is None:
-            return None
-        return teacher.to(dtype=self.numeric.dtype) - self.config.scale_bounds[1]

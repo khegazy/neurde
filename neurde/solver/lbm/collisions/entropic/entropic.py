@@ -15,7 +15,7 @@ numeric realizations live in ``numeric/`` and the learned ones, which subclass
 from __future__ import annotations
 
 from math import prod
-from typing import TYPE_CHECKING, ClassVar, override
+from typing import ClassVar, override
 
 import torch
 
@@ -31,9 +31,6 @@ from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from neurde.solver.lbm.collisions.common.learned_collision import (
     LearnedCollision,
 )
-
-if TYPE_CHECKING:
-    from neurde.data.sample import PhysicsBuckets
 
 
 class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
@@ -242,19 +239,3 @@ class LearnedEntropicBGK[ConfigT: LearnedEntropicBGKCollision](
     """
 
     output_channels: ClassVar[int | None] = 1
-
-    def output_target(self, target: PhysicsBuckets) -> torch.Tensor | None:
-        """
-        Return the recorded quantity that the output of the network stands for.
-
-        Args:
-            target: The target of a train batch.
-
-        Returns:
-            The departure of the teacher's ``entropic_scale`` from its initial value, or
-            ``None`` when the batch holds no scale.
-        """
-        teacher = target.mesoscopic.get("entropic_scale")
-        if teacher is None:
-            return None
-        return teacher.to(dtype=self.numeric.dtype) - self.config.scale_bounds[1]

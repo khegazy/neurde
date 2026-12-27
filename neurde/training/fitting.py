@@ -8,8 +8,8 @@ feature normalization waits for a fit (``Normalize.needs_fit``). A fresh model q
 A resumed or pretrained model carries its own fit in its state. The trainer reads a few
 train batches and keeps a fixed number of cells of each. The scheme then fixes its
 statistics: those of the features and, when the model denormalizes what its network
-writes, those of the recorded quantity that the output stands for. The pre-pass learns
-nothing and differentiates nothing.
+writes, those of the recorded departure of the scale from its initial value. The
+pre-pass learns nothing and differentiates nothing.
 
 It is a separate file because ``train.py`` calls it once, from the trainer init, and
 ``tests/training/test_fitting.py`` tests it alone.
@@ -23,7 +23,7 @@ there.
 from __future__ import annotations
 
 from itertools import islice
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import torch
 
@@ -35,15 +35,13 @@ from neurde.solver.lbm.collisions.common.learned_collision import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from torch.utils.data import DataLoader
 
     from neurde import DistributedNeurdeModel
     from neurde.data.rollout.equilibrium_reconstruction import (
         EquilibriumReconstructor,
     )
-    from neurde.data.sample import PhysicsBuckets, SupervisedSample
+    from neurde.data.sample import SupervisedSample
     from neurde.logging import NeurdeProcessLog
 
 
@@ -90,12 +88,6 @@ def fit_learned_models(
         return
     feature_norm = core.feature_norm
     assert feature_norm is not None
-    # A collision type that sets `output_channels` writes `output_target` beside it.
-    output_target = (
-        cast("Callable[[PhysicsBuckets], torch.Tensor | None]", core.output_target)
-        if feature_norm.has_output_side
-        else None
-    )
 
     seen = 0
     with torch.no_grad():
@@ -106,10 +98,14 @@ def fit_learned_models(
             fields = sample.live_input(model)
             with core.normalized(fields, is_normalized=False), core.measuring(fields):
                 features = core.build_features(fields)
+            # The output of the network stands for the departure of the scale from BGK.
+            departure = None
+            teacher = sample.target.mesoscopic.get("entropic_scale")
+            if feature_norm.has_output_side and teacher is not None:
+                teacher = teacher.to(dtype=core.numeric.dtype)
+                departure = teacher - core.config.scale_bounds[1]
             core.feature_observe(
-                features,
-                None if output_target is None else output_target(sample.target),
-                cells_per_batch=core.config.cells_per_batch,
+                features, departure, cells_per_batch=core.config.cells_per_batch
             )
             seen += 1
     if seen == 0:

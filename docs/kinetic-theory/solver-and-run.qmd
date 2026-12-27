@@ -444,8 +444,7 @@ statistics of the scheme still wait for the training data. The trainer then call
 
 What belongs to one kind stays on its class. `LearnedEquilibrium` has the method and
 renormalization. Every learned collision extends `LearnedCollision`, which holds the constructor: the checkpoints, the precision and the
-feature normalization. `LearnedEntropicBGK` and `LearnedKBC` add `output_target`, the recorded quantity that the output of their network
-stands for. The feature build is on `BaseCollision`.
+feature normalization. The pre-pass (`neurde/training/fitting.py`) takes the target of the output from the training data: the recorded scale less its initial value. The feature build is on `BaseCollision`.
 Both take their input from an `InputSpec` (a numeric model has one
 too, to name the dists it reads).
 

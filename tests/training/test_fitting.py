@@ -6,14 +6,17 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 import torch
 from neurde.checkpoints.interface import CheckpointInterfaceError
 from neurde.config.collisions.entropic.entropic import LearnedEntropicBGKCollision
+from neurde.data.sample import SupervisedSample
 from neurde.logging import NeurdeProcessLog
 from neurde.normalization.robust_asinh import RobustAsinh
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
 from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
 from neurde.solver.lbm.collisions.entropic.learned.mlp import MLP
 from neurde.training.fitting import fit_learned_models
@@ -104,11 +107,34 @@ def test_the_fit_is_the_robust_statistics_of_the_features_the_model_sees(
     torch.testing.assert_close(norm.scale, scale, rtol=1e-9, atol=1e-12)
 
 
+@pytest.mark.parametrize(
+    ("case", "overrides"),
+    [
+        (CASE, []),
+        (
+            "testing/minimal_weakly",
+            [
+                "collision=kbc/numeric/closed_form",
+                "model=kbc_mlp",
+                "model.collision.layer_widths=[-1,8,1]",
+            ],
+        ),
+    ],
+    ids=["entropic", "kbc"],
+)
 def test_the_output_scale_is_the_typical_departure_of_the_recorded_scale(
-    tmp_path: Path,
+    tmp_path: Path, case: str, overrides: list[str]
 ) -> None:
-    trainer, model = collision_trainer(tmp_path, batch_size=4)
-    norm = robust(model)
+    trainer, model = trainer_for(
+        case,
+        *overrides,
+        task="train_collision",
+        tmp_path=tmp_path,
+        steps=24,
+        batch_size=4,
+    )
+    assert isinstance(model, LearnedCollision)
+    norm = narrow(model.feature_norm, RobustAsinh)
 
     departures = []
     for batch in trainer.train_loader:
@@ -232,15 +258,22 @@ def test_the_deq_on_the_scale_itself_is_fitted_on_its_features_alone(
 
 
 def test_a_batch_without_a_teacher_scale_leaves_the_output_unfitted(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     trainer, model = collision_trainer(tmp_path)
-    monkeypatch.setattr(type(model), "output_target", lambda self, target: None)
+    collate = trainer.train_loader.collate_fn
+
+    def without_teacher(items: list[SupervisedSample]) -> SupervisedSample:
+        batch = collate(items)
+        return replace(batch, target=replace(batch.target, mesoscopic={}))
 
     with caplog.at_level(logging.INFO):
         fit_learned_models(
             model,
-            trainer.train_loader,
+            DataLoader(
+                narrow(trainer.train_loader.dataset, Dataset),
+                collate_fn=without_teacher,
+            ),
             device=trainer.process_config.device,
             reconstructor=trainer.equilibrium_reconstructor,
             logger=NeurdeProcessLog("neurde.tests.fitting"),

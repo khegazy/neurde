@@ -117,6 +117,13 @@ each is made.
 7. **A `feature_normalization` on a class that is not a `LearnedCollision`** gives a
    `ValueError` and not a failed assertion.
 
+**`output_target` moved to the pre-pass (answer 25).** The maintainer: "The collision classes
+are just for collision functions, this is a normalization function and the normalizations
+are independent of the collisions." `fit_learned_models` now computes the departure of the
+recorded scale from its initial value, in one place. The two type bases hold
+`output_channels` only. This replaces the part of answer 16 about `output_target`, and the
+text below that places it on the type bases.
+
 **Left as it is, by the maintainer's decision:** `data_normalization: {type: batch}` on an LBM
 solver. Its closures and its collision then compute on normalized values, as on `main`. The
 run is not refused, and the documentation warns about it.
@@ -212,8 +219,8 @@ The maintainer's answer of 2026-12-25 to open question 1 of the third revision.
 The maintainer's answers of 2026-12-25 to two questions of the fifth revision.
 
 16. **The two type bases keep their two copies.** `LearnedEntropicBGK` and `LearnedKBC`
-    each hold `output_channels = 1` and the same `output_target`: "keep it as is". A test
-    checks that the two agree.
+    each hold `output_channels = 1` and the same `output_target`: "keep it as is".
+    Answer 25 later removed `output_target` from both.
 17. **The calls are in the collision method.** "The feature normalization and
     denormalization calls should happen inside the collision method, which is a
     realization of a collision type." For the entropic MLP that is
@@ -253,6 +260,10 @@ The maintainer's answers of 2026-12-25 on the functions of `Normalize`.
     functions related to the fit of the feature normalization. These don't seem like
     they should live there." The maintainer did not say where they go. Where the plan
     puts them is the plan author's proposal ([Open questions](#open-questions)).
+25. **The target of the output is computed in the pre-pass** (2026-12-26, after the build).
+    "Move it to the fitting pass. [...] The collision classes are just for collision
+    functions, this is a normalization function and the normalizations are independent of
+    the collisions." It replaces the part of answer 16 about `output_target`.
 
 ## The starting point
 
@@ -938,7 +949,7 @@ Notes:
   | Sampling cells, the statistics, the `fitted` flags         | The scheme class (`Normalization.observe`, `fit`)      |
   | The entry points, named like the other feature functions   | `Normalize.needs_fit`, `feature_observe`, `feature_fit` |
   | Reading train batches and handing over the two tensors     | The pre-pass, `training/fitting.py`                    |
-  | Which recorded quantity the output of a network stands for | `output_target`, on the two type bases (answer 16)     |
+  | Which recorded quantity the output of a network stands for | The pre-pass, `training/fitting.py` (answer 25)        |
 
   The fifth revision had a hook `fit_inputs` on `Normalize`, written by `LearnedCollision`,
   which built the two tensors. The pre-pass now builds them: it is the one place that
@@ -1482,7 +1493,7 @@ neurde/training/fitting.py                         the pre-pass above
 neurde/solver/base/learned.py                      needs_fit deleted
 neurde/solver/lbm/collisions/common/learned_collision.py   replaces learned_scale.py
 neurde/solver/lbm/collisions/learned/learned_collisions.py LearnedCollisionBase -> FullyLearned
-neurde/solver/lbm/collisions/entropic/entropic.py, kbc/kbc.py        the type bases set output_channels and output_target
+neurde/solver/lbm/collisions/entropic/entropic.py, kbc/kbc.py        the type bases set output_channels
 neurde/solver/lbm/collisions/entropic/learned/entropy_root_core.py   unbound_scale, warm_start_state
 neurde/fields/carrier.py                           the keyword and attribute `normalization_type` -> `data_normalization`
 neurde/runtime/distributed/ddp.py                  RUNNING_STAT_PREFIXES -> RUNNING_STAT_NAMES; batch.py imports it
@@ -1671,9 +1682,8 @@ section is where it is corrected.
 belong in `LearnedCollision`, and did not name the place. The plan puts the building of
 the two tensors in the pre-pass (`training/fitting.py`), and the entry points
 `feature_observe` and `feature_fit` on `Normalize`
-([What `Normalize` becomes](#what-normalize-becomes)). One function that the fit uses
-stays in the collisions: `output_target`, on the two type bases. Only the collision type
-knows that the output of its network stands for `entropic_scale` less its initial value.
+([What `Normalize` becomes](#what-normalize-becomes)). Answer 25 settles the one function
+that had stayed in the collisions, `output_target`: the pre-pass computes it.
 
 ## What does not change
 
