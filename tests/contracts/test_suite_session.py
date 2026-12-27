@@ -14,6 +14,8 @@ import os
 
 import pytest
 import torch
+from neurde.runtime.hydra.compose import compose_run_config
+from tests.support.cases import CPU_OVERRIDES, training_data
 from tests.support.session import parallel_thread_pins, selects_gpu
 
 
@@ -65,3 +67,21 @@ def test_a_parallel_worker_computes_with_the_threads_it_was_pinned_to(
     assert not in_worker or torch.get_num_threads() == int(
         os.environ["OMP_NUM_THREADS"]
     )
+
+
+def test_the_record_a_training_run_reads_has_the_values_it_was_asked_for() -> None:
+    """Whatever an earlier test of the process recorded of the same case."""
+    grids = [
+        compose_run_config(
+            [
+                *training_data(
+                    "testing/minimal", [f"discretization.spatial.grid=[{n},{n}]"]
+                ),
+                "task=coarse_grain",
+                *CPU_OVERRIDES,
+            ]
+        ).simulation.discretization.spatial.grid
+        for n in (10, 12)
+    ]
+
+    assert grids == [[10, 10], [12, 12]]
