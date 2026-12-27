@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any, ClassVar, override
+from typing import TYPE_CHECKING, Any, ClassVar, overload, override
 
 import torch
 
@@ -110,16 +110,6 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     and the bracket does nothing inside a run (``is_normalized=True``), so the flag alone
     does not support such a collision in a rollout.
     """
-    gathers_acting: bool = True
-    """
-    Whether the class computes the acting cells alone, gathered from the grid.
-
-    A class whose work per cell is cheap sets it to ``False``. A class whose work is
-    worth skipping only under a filter sets it on the instance. It then computes every
-    cell and keeps the values of the acting cells, which gives the same result. The
-    number of acting cells is known only at run time, so a gathered step is not traced
-    into one compiled graph.
-    """
     config: ConfigT
     filter: BaseFilter[Any] | None
     """The filter of the config, which selects the cells the collision computes."""
@@ -198,13 +188,24 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             config: The ``collision:`` block.
 
         Raises:
-            ValueError: If *config* has a filter and the class does not accept one, or
+            ValueError: If *config* has a filter, or gathers the acting cells
+                (``evaluate_on_filtered``), and the class does not accept a filter, or
                 the filter is written for another collision family. The message lists the
                 collisions that accept a filter.
         """
-        if config.filter is None:
+        refused = [
+            f"`{name}`"
+            for name, is_set in (
+                ("filter", config.filter is not None),
+                ("evaluate_on_filtered", config.evaluate_on_filtered),
+            )
+            if is_set
+        ]
+        if not refused:
             return
         if cls.accepts_filter:
+            if config.filter is None:
+                return
             target = filter_class(config.filter).applies_to
             if target is not None and not issubclass(cls, target):
                 raise ValueError(
@@ -225,7 +226,8 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         named = f"{config.type}/{config.method}" if config.method else config.type
         raise ValueError(
             f"the {named} collision ({cls.__name__}) computes every cell and takes no "
-            f"filter: remove `filter`, or take a collision that accepts one: {accepting}"
+            f"filter: remove {' and '.join(refused)}, or take a collision that accepts "
+            f"one: {accepting}"
         )
 
     @property
@@ -466,32 +468,68 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         del fields
         return None
 
+    @overload
     def gather_acting(
-        self, field: torch.Tensor, cells: torch.Tensor | None
-    ) -> torch.Tensor:
-        """
-        Take the acting cells of *field*, with the batch folded into the cells.
+        self,
+        field: torch.Tensor,
+        cells: torch.Tensor | None,
+        outside: float | None = None,
+    ) -> torch.Tensor: ...
 
-        A tensor that broadcasts to ``(batch, C, *grid)`` once padded on the right with
-        unit axes is expanded to that shape and gathered to ``(1, C, n, 1, ...)``: the
-        ``n`` cells where *cells* is true, along the first spatial axis. Code written per
-        cell for ``(batch, C, *grid)`` runs on the result as it is. A per-sample scalar
+    # The mask of the acting cells is gathered too, and it is ``None`` for every cell.
+    @overload
+    def gather_acting(
+        self,
+        field: torch.Tensor | None,
+        cells: torch.Tensor | None,
+        outside: float | None = None,
+    ) -> torch.Tensor | None: ...
+
+    def gather_acting(
+        self,
+        field: torch.Tensor | None,
+        cells: torch.Tensor | None,
+        outside: float | None = None,
+    ) -> torch.Tensor | None:
+        """
+        Give a method what it computes on: the acting cells of *field*, or every cell.
+
+        The config chooses (``evaluate_on_filtered``), and this method and
+        :meth:`scatter_acting` are the only code that reads the choice. A method calls
+        the pair on every tensor it reads and writes, and so runs either way.
+
+        When the collision gathers, a tensor that broadcasts to ``(batch, C, *grid)``
+        once padded on the right with unit axes is expanded to that shape and gathered
+        to ``(1, C, n, 1, ...)``: the ``n`` cells where *cells* is true, along the first
+        spatial axis, with the batch folded into the cells. Code written per cell for
+        ``(batch, C, *grid)`` runs on the result as it is. A per-sample scalar
         ``(batch, 1)`` is expanded too. A 0-d tensor is returned as it is.
 
+        When it computes every cell, *field* is returned as it is, or with *outside* in
+        the cells that do not act. ``self.gather_acting(cells, cells)`` is therefore the
+        mask of the cells that count in what a method computes on: *cells* itself, or
+        an all-true mask of the gathered shape.
+
         Args:
-            field: The tensor to gather.
+            field: The tensor to gather, or ``None`` with *cells* ``None``.
             cells: The acting cells, shape ``(batch, 1, *grid)``, or ``None``.
+            outside: What a cell that does not act reads when every cell is computed.
+                ``None`` leaves its value. A learned method passes ``0.0``, so that a
+                solid cell cannot make its gradients non-finite. It has no effect on a
+                gathered tensor, which holds acting cells only.
 
         Returns:
-            The gathered tensor. *field* itself when the class accepts no filter, does
-            not gather (:attr:`gathers_acting`) or *cells* is ``None``.
+            What the method computes on. *field* itself when the class accepts no
+            filter or *cells* is ``None``.
         """
-        if not (self.accepts_filter and self.gathers_acting) or cells is None:
+        if not self.accepts_filter or cells is None or field is None:
             return field
         if field.dim() == 0:
             return field
         batch, spatial = cells.shape[0], cells.shape[2:]
         padded = field.reshape(*field.shape, *[1] * (2 + len(spatial) - field.dim()))
+        if not self.config.evaluate_on_filtered:
+            return field if outside is None else torch.where(cells, padded, outside)
         channels = padded.shape[1]
         rows = padded.expand(batch, channels, *spatial).movedim(1, -1)[cells[:, 0]]
         return rows.T.reshape(1, channels, rows.shape[0], *[1] * (len(spatial) - 1))
@@ -503,13 +541,15 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         outside: torch.Tensor | float,
     ) -> torch.Tensor:
         """
-        Put gathered *values* back on the grid, with *outside* in the other cells.
+        Put *outside* in the cells that do not act, and *values* in the others.
 
         The inverse of :meth:`gather_acting`. The result is a new tensor, so that a
         gradient flows through it when a filtered network trains.
 
         Args:
-            values: The values of the acting cells, shape ``(1, C, n, 1, ...)``.
+            values: What the method computed: the values of the acting cells, shape
+                ``(1, C, n, 1, ...)``, when the collision gathers
+                (``evaluate_on_filtered``), or those of every cell.
             cells: The acting cells, shape ``(batch, 1, *grid)``, or ``None``.
             outside: The value of the other cells: a number, or a tensor that broadcasts
                 to ``(batch, C, *grid)``.
@@ -523,7 +563,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             return values
         if isinstance(outside, torch.Tensor):
             outside = outside.to(dtype=values.dtype, device=values.device)
-        if not self.gathers_acting:
+        if not self.config.evaluate_on_filtered:
             return torch.where(cells, values, outside)
         batch, spatial = cells.shape[0], cells.shape[2:]
         channels = values.shape[1]

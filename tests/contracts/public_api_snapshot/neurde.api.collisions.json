@@ -18,6 +18,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "filter": {
      "anyOf": [
       {
@@ -61,7 +65,7 @@
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
    "declare_units": "(self) -> None",
    "forward": "(self, fields: Fields, *, dist_label: str, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
-   "gather_acting": "(self, field: Tensor, cells: Tensor | None) -> Tensor",
+   "gather_acting": "(self, field: Tensor | None, cells: Tensor | None, outside: float | None = None) -> Tensor | None",
    "has_acting_cells": "(self, fields: Fields) -> bool",
    "input_feature_channels": "(self) -> int",
    "lattice": "property(self) -> Lattice",
@@ -126,6 +130,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "filter": {
      "anyOf": [
       {
@@ -193,6 +201,10 @@
     },
     "correct": {
      "default": true,
+     "type": "boolean"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
      "type": "boolean"
     },
     "filter": {
@@ -336,6 +348,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "filter": {
      "anyOf": [
       {
@@ -462,6 +478,10 @@
     },
     "denormalize_output": {
      "default": true,
+     "type": "boolean"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
      "type": "boolean"
     },
     "feature_normalization": {
@@ -672,6 +692,10 @@
      ],
      "default": null
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "f_solver": {
      "anyOf": [
       {
@@ -779,6 +803,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "exponent": {
      "default": 1.0,
      "exclusiveMinimum": 0.0,
@@ -987,6 +1015,10 @@
       }
      ],
      "default": null
+    },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
     },
     "f_solver": {
      "anyOf": [
@@ -1233,6 +1265,10 @@
      "default": true,
      "type": "boolean"
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"
     },
@@ -1460,6 +1496,10 @@
      "default": 3,
      "type": "integer"
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"
     },
@@ -1574,6 +1614,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": true,
+     "type": "boolean"
+    },
     "filter": {
      "anyOf": [
       {
@@ -1722,6 +1766,10 @@
      "exclusiveMinimum": 0.0,
      "type": "number"
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "f_solver": {
      "default": "broyden",
      "type": "string"
@@ -1834,6 +1882,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "filter": {
      "anyOf": [
       {
@@ -1964,6 +2016,10 @@
     },
     "embed_dim": {
      "type": "integer"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
     },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"
@@ -2129,6 +2185,10 @@
     },
     "denormalize_output": {
      "default": true,
+     "type": "boolean"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
      "type": "boolean"
     },
     "feature_normalization": {
@@ -2310,6 +2370,10 @@
     "embed_dim": {
      "type": "integer"
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"
     },
@@ -2442,6 +2506,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "filter": {
      "anyOf": [
       {
@@ -2534,6 +2602,10 @@
      ],
      "default": null
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "filter": {
      "anyOf": [
       {
@@ -2595,6 +2667,10 @@
       "central_hermite"
      ],
      "type": "string"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
     },
     "filter": {
      "anyOf": [
@@ -2701,6 +2777,10 @@
     },
     "denormalize_output": {
      "default": true,
+     "type": "boolean"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
      "type": "boolean"
     },
     "feature_normalization": {
@@ -2889,6 +2969,10 @@
      "default": true,
      "type": "boolean"
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"
     },
@@ -3032,6 +3116,10 @@
     },
     "denormalize_output": {
      "default": true,
+     "type": "boolean"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
      "type": "boolean"
     },
     "feature_normalization": {
@@ -3183,6 +3271,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"
     },
@@ -3285,6 +3377,10 @@
    "properties": {
     "basis": {
      "$ref": "#/$defs/MRTBasis"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
     },
     "filter": {
      "anyOf": [
@@ -3436,6 +3532,10 @@
     "activation": {
      "default": "gelu",
      "type": "string"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
     },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"

@@ -41,12 +41,14 @@ class CollisionConfigBase(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    INTERFACE_EXEMPT: ClassVar[frozenset[str]] = frozenset({"filter"})
+    INTERFACE_EXEMPT: ClassVar[frozenset[str]] = frozenset(
+        {"filter", "evaluate_on_filtered"}
+    )
     """
     The settings that a checkpoint can load under a different value of.
 
-    Where a network acts does not change the function of the parameters it holds
-    (``neurde.checkpoints.interface``).
+    Where a network acts, and whether it is handed those cells alone, does not change
+    the function of the parameters it holds (``neurde.checkpoints.interface``).
     """
 
     type: str
@@ -64,6 +66,16 @@ class CollisionConfigBase(BaseModel):
     The other cells take the value of the collision type without being computed.
     ``None`` means every cell. A collision class that cannot skip a cell refuses a filter
     (``BaseCollision.check_filter``).
+    """
+    evaluate_on_filtered: bool = False
+    """
+    Whether the collision computes its acting cells alone, gathered from the grid.
+
+    ``False`` computes every cell and keeps the values of the acting cells, which gives
+    the same result. ``True`` does less work under a filter that keeps few cells, but
+    the number of acting cells is known only at run time, so a compiled step splits
+    there. A method that runs outside the compiler defaults to ``True``. A class that
+    refuses a filter refuses ``True``.
     """
 
 

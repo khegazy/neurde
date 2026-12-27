@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 import pytest
 import torch
+from neurde.config.collisions.common.base_collision import COLLISION_CONFIGS
 from neurde.config.collisions.filters.base_filter import (
     FILTER_CONFIGS,
     FilterConfigBase,
@@ -24,6 +25,9 @@ from neurde.simulation.access import kinetic_solver_of
 from neurde.simulation.statistics import SimulationStatistics
 from neurde.solver.lbm.collisions import collision_class
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
+from neurde.solver.lbm.collisions.common.collision_registry import (
+    COLLISION_REGISTRY,
+)
 from neurde.solver.lbm.collisions.common.learned_collision import run_per_cell
 from neurde.solver.lbm.collisions.entropic.learned.cnn import CNN
 from neurde.solver.lbm.collisions.entropic.learned.deq import DEQ
@@ -57,14 +61,18 @@ from tests.support.solvers import (
 CASE = "testing/minimal_entropic"
 
 
-def mlp_with_filter(**threshold: object) -> BaseCollision[Any]:
-    """A small entropic MLP of the minimal entropic case with a threshold *filter*."""
+def mlp_with_filter(
+    *, evaluate_on_filtered: bool = True, **threshold: object
+) -> BaseCollision[Any]:
+    """A small entropic MLP of the minimal entropic case with a threshold *filter*,
+    which gathers its acting cells (route 2) unless *evaluate_on_filtered* is false."""
     return standalone_collision_for(
         CASE,
         *learned_entropic_overrides(
             "mlp",
             layer_widths=[-1, 8, 1],
             filter={"type": "threshold", **threshold},
+            evaluate_on_filtered=evaluate_on_filtered,
         ),
     )
 
@@ -131,7 +139,7 @@ def test_a_threshold_refuses_what_it_cannot_compare(
     threshold: dict[str, object], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        mlp_with_filter(**threshold)
+        mlp_with_filter(evaluate_on_filtered=True, **threshold)
 
 
 @pytest.mark.parametrize(
@@ -168,11 +176,18 @@ def per_batch_cells() -> torch.Tensor:
     return cells
 
 
+ROUTES = pytest.mark.parametrize("gathers", [False, True], ids=["route1", "route2"])
+"""Route 1 computes every cell; route 2 (``evaluate_on_filtered``) gathers."""
+
+
+@ROUTES
 @pytest.mark.parametrize("outside_is_tensor", [False, True], ids=["float", "tensor"])
 def test_a_gather_then_scatter_restores_the_acting_cells_and_fills_the_rest(
-    outside_is_tensor: bool,
+    outside_is_tensor: bool, gathers: bool
 ) -> None:
-    model = mlp_with_filter(variable="density", cutoff=1.0)
+    model = mlp_with_filter(
+        variable="density", cutoff=1.0, evaluate_on_filtered=gathers
+    )
     cells = per_batch_cells()
     field = torch.arange(2 * 3 * 16, dtype=torch.float64).reshape(2, 3, 4, 4)
     outside: float | torch.Tensor = (
@@ -184,25 +199,113 @@ def test_a_gather_then_scatter_restores_the_acting_cells_and_fills_the_rest(
     gathered = model.gather_acting(field, cells)
     restored = model.scatter_acting(gathered, cells, outside)
 
-    assert gathered.shape == (1, 3, int(cells.sum()), 1)
+    if gathers:
+        assert gathered.shape == (1, 3, int(cells.sum()), 1)
+    else:
+        assert gathered is field
     expected = torch.where(cells, field, torch.as_tensor(outside, dtype=field.dtype))
     assert torch.equal(restored, expected)
 
 
-def test_a_per_sample_value_is_gathered_cell_by_cell() -> None:
-    model = mlp_with_filter(variable="density", cutoff=1.0)
+@ROUTES
+def test_a_per_sample_value_is_gathered_cell_by_cell(gathers: bool) -> None:
+    model = mlp_with_filter(
+        variable="density", cutoff=1.0, evaluate_on_filtered=gathers
+    )
     cells = per_batch_cells()
     per_sample = torch.tensor([[1.0], [2.0]], dtype=torch.float64)
 
     gathered = model.gather_acting(per_sample, cells)
 
-    assert gathered.reshape(-1).tolist() == [1.0, 1.0, 2.0, 2.0, 2.0, 2.0]
+    if gathers:
+        assert gathered.reshape(-1).tolist() == [1.0, 1.0, 2.0, 2.0, 2.0, 2.0]
+    else:
+        assert gathered is per_sample
 
 
-def test_with_every_cell_or_no_filter_the_gather_and_scatter_return_their_input() -> (
-    None
-):
-    accepting = mlp_with_filter(variable="density", cutoff=1.0)
+def test_route_one_gives_the_outside_value_to_what_the_other_cells_read() -> None:
+    model = mlp_with_filter(variable="density", cutoff=1.0, evaluate_on_filtered=False)
+    cells = per_batch_cells()
+    field = torch.arange(2 * 3 * 16, dtype=torch.float64).reshape(2, 3, 4, 4)
+    per_sample = torch.tensor([[1.0], [2.0]], dtype=torch.float64)
+
+    assert torch.equal(
+        model.gather_acting(field, cells, 0.0), torch.where(cells, field, 0.0)
+    )
+    assert torch.equal(
+        model.gather_acting(per_sample, cells, 0.0),
+        torch.where(cells, per_sample.reshape(2, 1, 1, 1), 0.0),
+    )
+
+
+def test_route_two_ignores_the_outside_value() -> None:
+    model = mlp_with_filter(variable="density", cutoff=1.0)
+    cells = per_batch_cells()
+    field = torch.arange(2 * 3 * 16, dtype=torch.float64).reshape(2, 3, 4, 4)
+
+    assert torch.equal(
+        model.gather_acting(field, cells, 0.0), model.gather_acting(field, cells)
+    )
+
+
+def test_the_gathered_mask_of_the_acting_cells_is_all_true() -> None:
+    model = mlp_with_filter(variable="density", cutoff=1.0)
+    cells = per_batch_cells()
+
+    gathered = model.gather_acting(cells, cells)
+
+    assert gathered.shape == (1, 1, int(cells.sum()), 1)
+    assert gathered.dtype == torch.bool
+    assert gathered.all()
+
+
+@ROUTES
+def test_the_mask_of_every_cell_is_gathered_as_none(gathers: bool) -> None:
+    model = mlp_with_filter(
+        variable="density", cutoff=1.0, evaluate_on_filtered=gathers
+    )
+
+    assert model.gather_acting(None, None) is None
+
+
+def test_only_newton_gathers_by_default() -> None:
+    """Newton solves outside the compiler, so its gather splits no compiled graph."""
+    gathering = {
+        key
+        for key, config in COLLISION_CONFIGS.models.items()
+        if config.model_fields["evaluate_on_filtered"].default
+    }
+
+    assert gathering == {("entropic", "newton")}
+
+
+def test_a_collision_that_refuses_a_filter_refuses_to_gather() -> None:
+    # The message is the refusal of the class, not that of an unknown config field.
+    refusal = "takes no filter: remove `evaluate_on_filtered`"
+    with pytest.raises(ValueError, match=refusal):
+        compose_case(
+            CASE, ("collision=bgk/bgk", "+collision.evaluate_on_filtered=true")
+        )
+    refused = collision_config({"type": "BGK", "evaluate_on_filtered": True})
+    with pytest.raises(ValueError, match=refusal):
+        collision_class(refused).check_filter(refused)
+
+
+def test_no_class_has_the_flag_gathers_acting() -> None:
+    assert not [
+        cls.__name__
+        for cls in COLLISION_REGISTRY.values()
+        if hasattr(cls, "gathers_acting")
+    ]
+
+
+@ROUTES
+def test_with_every_cell_or_no_filter_the_gather_and_scatter_return_their_input(
+    gathers: bool,
+) -> None:
+    accepting = mlp_with_filter(
+        variable="density", cutoff=1.0, evaluate_on_filtered=gathers
+    )
     refusing = narrow(
         kinetic_solver_of(fresh_solver_for(CASE, "collision=bgk/bgk")).collision,
         BaseCollision,

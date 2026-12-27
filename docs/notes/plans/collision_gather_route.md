@@ -184,6 +184,7 @@ def gather_acting(
     # Route 1: field, or torch.where(cells, field, outside) when outside is given, after
     # the same padding on the right that route 2 applies.
 
+
 def scatter_acting(
     self, values: Tensor, cells: Tensor | None, outside: Tensor | float
 ) -> Tensor:

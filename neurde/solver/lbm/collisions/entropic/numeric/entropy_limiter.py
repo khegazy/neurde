@@ -79,8 +79,6 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
             population.
     """
 
-    gathers_acting = False
-
     def __init__(
         self,
         config: EntropicEntropyLimiterCollision,

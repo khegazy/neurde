@@ -24,6 +24,9 @@ class EntropicNewtonCollision(EntropicBGKCollision, NumericCollision):
 
     # The method that selects this class in ``COLLISION_CONFIGS``, with its type.
     method: Literal["newton"] = "newton"
+    # The solve runs outside the compiler, so gathering the acting cells splits no graph
+    # and saves the solve of the others.
+    evaluate_on_filtered: bool = True
     # uint8 cell maps when store_cell_maps / record_cell_maps: keep <= 255.
     max_iterations: int = 20
     # Tolerance on the Newton step in alpha. It is sqrt(machine eps) when unset.

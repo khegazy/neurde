@@ -239,19 +239,25 @@ routes with a normal filter and with an empty one.
 
 ```python
 # common/base_collision.py
-def forward(self, fields, *, dist_label=None, state_equilibrium=None, is_normalized=False):
+def forward(
+    self, fields, *, dist_label=None, state_equilibrium=None, is_normalized=False
+):
     if dist_label is None and not self.sets_scale:
-        raise ValueError(...)  # names the class and says that it needs a population (D8)
-    with self.normalized(fields, is_normalized=is_normalized):  # steps 1, 2, 3; 8 on exit
+        raise ValueError(
+            ...
+        )  # names the class and says that it needs a population (D8)
+    with self.normalized(
+        fields, is_normalized=is_normalized
+    ):  # steps 1, 2, 3; 8 on exit
         features = cells = kept = None
         measures = self.measures(dist_label)
         if measures:
             with self.measuring(fields, state_equilibrium):
                 if self.feature_norm is not None:
-                    features = self.build_features(fields)      # step 4
-                cells = self.acting_cells(fields)               # step 5
+                    features = self.build_features(fields)  # step 4
+                cells = self.acting_cells(fields)  # step 5
                 kept = self.method_filter(fields)
-        self.collide(                                           # step 6
+        self.collide(  # step 6
             fields,
             dist_label=dist_label,
             state_equilibrium=state_equilibrium,
@@ -261,17 +267,18 @@ def forward(self, fields, *, dist_label=None, state_equilibrium=None, is_normali
         if measures:
             self.repair_output(fields, dist_label=dist_label, kept=kept)  # step 7
 
+
 @contextmanager
 def normalized(self, fields, *, is_normalized):
     applied = None if is_normalized else self.normalize_units_data(fields, data=False)
     try:
-        self.cure_input(fields)                                 # step 2
+        self.cure_input(fields)  # step 2
         if applied is not None and self.accepts_data_normalization:
-            self.data_normalize(fields, applied)                # step 3
+            self.data_normalize(fields, applied)  # step 3
         yield
     finally:
         if applied is not None:
-            self.denormalize_units_data(fields, applied)        # step 8
+            self.denormalize_units_data(fields, applied)  # step 8
 ```
 
 - **Why `cure_input` sits inside `normalized`.** The request puts it between the unit
@@ -364,7 +371,9 @@ body is today's `forward` body without the unit bracket.
       features = self.feature_normalize(features, cells=...)  # the gathered cells (G4)
       y = run_per_cell(self, self.mlp_model, features, flops="collision/entropic_mlp")
       alpha = bound_to_interval(self.feature_denormalize(y), *self.config.scale_bounds)
-      fields.mesoscopic["entropic_scale"] = self.scatter_acting(alpha, cells, ELBM_BGK_ALPHA)
+      fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+          alpha, cells, ELBM_BGK_ALPHA
+      )
   ```
 
 - **A learned method that refuses a filter** writes
