@@ -118,7 +118,7 @@ features = self.feature_normalize(features, cells=cells)
 delta = self.feature_denormalize(network(features))
 ```
 
-`BaseCollision.forward` builds the features and hands them to the collision with `cells`, the cells that the collision computes, so solid cells are left out, or `None` for all cells. Only `batch` reads
+`BaseCollision.forward` builds the features and hands them to the collision (the KBC network builds its own) with `cells`, the cells that the collision computes, so solid cells are left out, or `None` for all cells. Only `batch` reads
 `cells`: it takes the statistics of the batch over them, and still normalizes every cell. The other built-in schemes have frozen statistics or none.
 
 These keys are in the block of a learned entropic or KBC collision:

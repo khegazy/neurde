@@ -453,8 +453,8 @@ def test_a_first_solve_starts_from_the_initial_scale() -> None:
 
 
 def test_the_cure_of_the_inputs_runs_before_the_data_normalization() -> None:
-    """The bracket converts the units, cures, and only then normalizes the data; the
-    pre-pass of the fit opens the same bracket, so it cures too."""
+    """The bracket converts the units, cures, and only then normalizes the
+    data."""
     model = learned("mlp")
     model.__class__ = AcceptsData
     model.data_normalization = BatchNormalizationConfig()

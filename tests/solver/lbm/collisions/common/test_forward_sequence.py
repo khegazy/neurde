@@ -242,3 +242,14 @@ def test_bgk_called_alone_with_only_a_viscous_time_still_finds_no_time_scale() -
 
     with pytest.raises(KeyError, match="time_scale"):
         model(fields, dist_label="F", is_normalized=True)
+
+
+def test_a_carrier_that_a_run_has_normalized_is_cured_too() -> None:
+    model = solver_collision("entropic/numeric/newton")
+    cured: list[Fields] = []
+    watch(model, "cure_input", cured.append)
+    fields = skipping_carrier()
+
+    model(fields, dist_label="F", is_normalized=True)
+
+    assert cured == [fields]

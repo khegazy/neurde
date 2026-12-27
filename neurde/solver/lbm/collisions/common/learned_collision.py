@@ -44,8 +44,8 @@ class LearnedCollision[ConfigT: CollisionConfigBase](
     """
     A collision with trained weights.
 
-    The base of a collision type extends the class and the collision of the type, in that
-    order, so that the constructor of the type runs. A config with a
+    A learned method extends the class and the class of its collision type, in that order,
+    so that the constructor of the type runs. A config with a
     ``feature_normalization`` gives the model its ``feature_norm``.
 
     Args:

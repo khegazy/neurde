@@ -449,6 +449,9 @@ A collision type writes `collide` and never `forward`: a class that defines `for
 5. It calls `repair_output(fields, dist_label=..., kept=...)`, which does nothing unless the collision overrides it.
 6. It converts the carrier back.
 
+Steps 3 and 5 run only when `measures(dist_label)` is true. By default that is a collision that accepts a filter or has a
+feature normalization, so not this one. A collision that needs `repair_output` without either overrides `measures`.
+
 A collision that sets no scale of its own, as this one, is never called without a population, so `dist_label` is a label
 inside its `collide`. A collision that can measure its scale alone sets the class attribute `sets_scale = True`.
 The collide step reads the time that the collision applied from `collision_time_scale`. A collision that reads a variable

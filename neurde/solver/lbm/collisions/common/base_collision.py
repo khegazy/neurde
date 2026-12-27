@@ -7,9 +7,9 @@ The class carries the flags that tell the solver what to hand a collision and wh
 collision refuses, and the one ``forward`` of every collision: the sequence of steps
 around the ``collide`` that a collision type writes. It also holds what a collision that
 sets a scale or learns needs: the input spec, the view of the physics parameters, the
-table of the names it touches when it trains alone and the bracket in which it measures. Every family folder under
-``collisions/`` subclasses it, so it sits in ``common/``. A separate file lets
-``collision_registry.py`` import it.
+table of the names it touches when it trains alone and the bracket in which it measures.
+Every family folder under ``collisions/`` subclasses it, so it sits in ``common/``. A
+separate file lets ``collision_registry.py`` import it.
 """
 
 from __future__ import annotations
@@ -135,7 +135,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     set it.
 
     No constructor of a collision passes a ``data_normalization`` to ``Normalize`` yet,
-    and the bracket does nothing inside a run (``is_normalized=True``), so the flag alone
+    and the bracket normalizes nothing inside a run (``is_normalized=True``), so the flag alone
     does not support such a collision in a rollout.
     """
     config: ConfigT

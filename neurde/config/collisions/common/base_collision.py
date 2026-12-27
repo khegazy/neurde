@@ -75,7 +75,9 @@ class CollisionConfigBase(BaseModel):
     the same result. ``True`` does less work under a filter that keeps few cells, but
     the number of acting cells is known only at run time, so a compiled step splits
     there. A method that runs outside the compiler defaults to ``True``. A class that
-    refuses a filter refuses ``True``.
+    never accepts a filter refuses ``True``. A class that refuses a filter for some
+    configs only (MRT with ``sigma``, the limiter in the ``median`` mode) computes every
+    cell for them, whatever the field says.
     """
 
 

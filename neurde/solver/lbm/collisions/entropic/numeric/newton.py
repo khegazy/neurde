@@ -125,7 +125,8 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         ``alpha = 2 tau`` after the relax. With a filter or a run mask the method keeps
         the solve of the acting cells only (:meth:`acting_cells`), and the others take
         ``alpha = 2``. It solves the acting cells alone, or every cell
-        (``evaluate_on_filtered``); the statistics are those of the acting cells in both.
+        (``evaluate_on_filtered``); the statistics are those of the acting cells in both. On
+        a step with no acting cell, the first records nothing and the second records zeros.
         The method carries nothing from the last step. So the result is a function of
         ``(F, Feq)`` of this step alone.
 
