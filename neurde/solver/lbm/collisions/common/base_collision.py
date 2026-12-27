@@ -153,7 +153,13 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     input_spec: InputSpec
     """The populations and observables that the collision reads, from its config."""
     field_catalog: VariableCatalog
-    """The names the collision touches when it trains alone (:meth:`scoped_variables`)."""
+    """
+    The names the collision touches when it trains alone, with no table of a run.
+
+    It holds what the collision reads: the populations and the observables of its input,
+    the time scales, the post-collision populations and the run mask ``fluid_mask`` of a
+    case with obstacles. It also holds what the collision writes (:meth:`variables`).
+    """
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         """
@@ -191,10 +197,20 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                 (*self.input_spec.input_observables, *self.physics_parameters.keys())
             )
         )
-        self.field_catalog = type(self).scoped_variables(
+        owner = type(self).__name__
+        self.field_catalog = component_variables(
             spatial_ndim=context.grid.D,
             dist_labels=self.input_spec.input_dists,
             observable_labels=observable_labels,
+            mesoscopic_labels=("time_scale", "momentum_time_scale"),
+        ).with_variables(
+            *(
+                population(f"{label}_collided", owner=owner, record=False)
+                for label in self.input_spec.input_dists
+                if not label.endswith("eq")
+            ),
+            fluid_mask_field(context.grid.D, owner=owner),
+            *type(self).variables(context.grid.D),
         )
         self.filter = (
             None
@@ -277,51 +293,6 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     def lattice(self) -> Lattice:
         """The velocity set of the mass population, which a scale is measured on."""
         return self.lattices[self.mass_label]
-
-    @classmethod
-    def scoped_variables(
-        cls,
-        *,
-        spatial_ndim: int,
-        dist_labels: tuple[str, ...] | list[str],
-        observable_labels: tuple[str, ...] | list[str] = (),
-        mesoscopic_labels: tuple[str, ...] | list[str] = (),
-    ) -> VariableCatalog:
-        """
-        Return the names that a collision of this class can touch when it trains alone.
-
-        The collision has no table of a run to declare against. The catalog holds what
-        the collision reads: the populations, the observables, the time scale, the
-        post-collision populations and the run mask ``fluid_mask`` of a case with
-        obstacles. It also holds what the collision writes
-        (:meth:`variables`). That is the scale, and a residual or an iteration count where
-        the collision reports one.
-
-        Args:
-            spatial_ndim: The number of spatial dimensions.
-            dist_labels: The labels of the populations that the collision reads.
-            observable_labels: The labels of the observables that the collision reads.
-            mesoscopic_labels: The labels of mesoscopic variables to add to the
-                ``time_scale`` and the momentum time scale.
-
-        Returns:
-            The catalog of the variables that the collision reads and writes.
-        """
-        collided = tuple(
-            population(f"{label}_collided", owner=cls.__name__, record=False)
-            for label in dist_labels
-            if not label.endswith("eq")
-        )
-        return component_variables(
-            spatial_ndim=spatial_ndim,
-            dist_labels=dist_labels,
-            observable_labels=observable_labels,
-            mesoscopic_labels=("time_scale", "momentum_time_scale", *mesoscopic_labels),
-        ).with_variables(
-            *collided,
-            fluid_mask_field(spatial_ndim, owner=cls.__name__),
-            *cls.variables(spatial_ndim),
-        )
 
     @contextmanager
     def measuring(

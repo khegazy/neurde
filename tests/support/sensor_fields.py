@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import torch
 from neurde.fields import Fields
+from neurde.fields.variables.scoped import component_variables
 from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 
 N = 8
@@ -36,12 +37,12 @@ def carrier(
     density: float = 1.0,
 ) -> Fields:
     """What a sensor or a limiter reads, on the ``(1, 1, N, N)`` grid."""
-    catalog = EntropicBGK.scoped_variables(
+    catalog = component_variables(
         spatial_ndim=2,
         dist_labels=("F", "Feq"),
         observable_labels=("density", "velocity", "pressure", "temperature"),
-        mesoscopic_labels=("shock_time_scale", "nonequilibrium_entropy"),
-    )
+        mesoscopic_labels=("time_scale", "shock_time_scale", "nonequilibrium_entropy"),
+    ).with_variables(*EntropicBGK.variables(2))
     ones = torch.ones((1, 1, N, N), dtype=DTYPE)
     populations = torch.full((1, 9, N, N), 1.0 / 9.0, dtype=DTYPE)
     return Fields.build(

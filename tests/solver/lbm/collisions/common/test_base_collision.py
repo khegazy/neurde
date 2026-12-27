@@ -16,7 +16,7 @@ from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from tests.support.assertions import narrow
 from tests.support.cases import UNIT_VARIANTS
 from tests.support.fields import nonequilibrium_carrier
-from tests.support.solvers import fresh_solver_for
+from tests.support.solvers import fresh_solver_for, standalone_collision_for
 
 CASE = "testing/minimal_entropic"
 
@@ -161,3 +161,16 @@ def test_newtons_repair_output_gives_one_scale_in_case_and_solver_units() -> Non
     torch.testing.assert_close(
         case_fields.mesoscopic["entropic_scale"], scale, rtol=0, atol=1e-15
     )
+
+
+def test_the_catalog_of_a_collision_alone_names_what_it_reads_and_writes() -> None:
+    catalog = standalone_collision_for(
+        "testing/minimal_weakly", task="simulate"
+    ).field_catalog
+
+    assert {"F", "Feq", "F_collided"} <= set(catalog.partition_names("dists"))
+    assert {"entropic_scale", "momentum_time_scale", "time_scale"} <= set(
+        catalog.partition_names("mesoscopic")
+    )
+    assert "Feq_collided" not in catalog.names()
+    assert "fluid_mask" in catalog.partition_names("obstacles")

@@ -15,6 +15,7 @@ from __future__ import annotations
 import pytest
 import torch
 from neurde.fields import Fields
+from neurde.fields.variables.scoped import component_variables
 from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.entropic.numeric.entropy_root import EntropyAlpha
 from neurde.solver.lbm.collisions.entropic.numeric.newton import (
@@ -26,11 +27,12 @@ from tests.support.solvers import standalone_collision_for
 def entropic_carrier(scale: torch.Tensor | None) -> Fields:
     """A carrier holding one cell's worth of what the model reads; ``G`` is declared
     for a test that collides a second population."""
-    catalog = EntropicBGK.scoped_variables(
+    catalog = component_variables(
         spatial_ndim=2,
-        dist_labels=("F", "Feq", "G", "Geq"),
+        dist_labels=("F", "Feq", "F_collided", "G", "Geq", "G_collided"),
         observable_labels=("density", "velocity", "temperature"),
-    )
+        mesoscopic_labels=("time_scale",),
+    ).with_variables(*EntropicBGK.variables(2))
     weights = torch.full((1, 9, 2, 2), 1.0 / 9.0, dtype=torch.float64)
     mesoscopic: dict[str, torch.Tensor] = {
         "time_scale": torch.full((1, 1, 2, 2), 0.6, dtype=torch.float64),

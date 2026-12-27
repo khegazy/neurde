@@ -78,7 +78,6 @@
    "repair_output": "(self, fields: Fields, *, dist_label: str | None, kept: Tensor | None) -> None",
    "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool) -> None",
    "scatter_acting": "(self, values: Tensor, cells: Tensor | None, outside: Tensor | float) -> Tensor",
-   "scoped_variables": "classmethod(cls, *, spatial_ndim: int, dist_labels: tuple[str, ...] | list[str], observable_labels: tuple[str, ...] | list[str] = (), mesoscopic_labels: tuple[str, ...] | list[str] = ()) -> VariableCatalog",
    "step_diagnostics": "(self, fields: Fields) -> PendingSample | None"
   }
  },
