@@ -121,7 +121,7 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         cancellation-free form of the balance
         (:func:`~neurde.solver.lbm.collisions.entropic.numeric.entropy_root.entropy_alpha`).
         A cell with a negative population, where ``H`` is not defined
-        (:meth:`acting_cell_map`), is left to :meth:`repair_output`, which gives it
+        (:meth:`acting_cell_map`), is left to :meth:`relax_failed_cells`, which gives it
         ``alpha = 2 tau`` after the relax. With a filter or a run mask the method keeps
         the solve of the acting cells only (:meth:`acting_cells`), and the others take
         ``alpha = 2``. It solves the acting cells alone, or every cell
@@ -197,8 +197,8 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         Return the cells where ``H`` is defined.
 
         Those are the cells with no value of ``F`` or ``Feq`` below ``-eps``. The others
-        (the failed ones) have no isoentropy segment; :meth:`repair_output` gives them
-        ``alpha = 2 tau``.
+        (the failed ones) have no isoentropy segment; :meth:`relax_failed_cells` gives
+        them ``alpha = 2 tau``.
 
         Args:
             fields: The run's fields, inside :meth:`measuring`.
@@ -214,33 +214,62 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         )
 
     @override
-    def repair_output(
-        self, fields: Fields, *, dist_label: str | None, kept: torch.Tensor | None
+    def collide(
+        self,
+        fields: Fields,
+        *,
+        dist_label: str | None,
+        state_equilibrium: torch.Tensor | None,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
     ) -> None:
         """
-        Give the failed cells what ``alpha = 2 tau`` gives, after the relax.
+        Collide as :meth:`EntropicBGK.collide`, then relax the failed cells again.
+
+        Args:
+            fields: The run's fields.
+            dist_label: The population to collide, or ``None`` to measure the scale only.
+            state_equilibrium: The equilibrium of the moments of the populations, or
+                ``None``.
+            features: Ignored: the method has no network.
+            cells: The acting cells, or ``None`` for every cell.
+        """
+        super().collide(
+            fields,
+            dist_label=dist_label,
+            state_equilibrium=state_equilibrium,
+            features=features,
+            cells=cells,
+        )
+        if self.measures(dist_label):
+            with self.measuring(fields, state_equilibrium):
+                solved = self.acting_cell_map(fields)
+            self.relax_failed_cells(fields, dist_label=dist_label, solved=solved)
+
+    def relax_failed_cells(
+        self, fields: Fields, *, dist_label: str | None, solved: torch.Tensor
+    ) -> None:
+        """
+        Give the failed cells what ``alpha = 2 tau`` gives.
 
         That value makes the entropic time ``2 tau / alpha`` equal to 1, so the relax
         gives ``F + (Feq - F)``, which is ``Feq`` up to rounding. The method writes
         ``entropic_scale = 2 tau``, which a later population reads, and relaxes the
-        failed cells of this call again with it (:meth:`relax`). So they get what main's
-        stabilizer gave them, which set ``alpha = 2 tau`` before the one relax. A later
-        population is not repaired, as before.
+        failed cells of this call again with it (:meth:`relax`). A later population is
+        relaxed once, with that scale.
 
         Args:
             fields: The carrier, after the relax.
             dist_label: The population that was collided, or ``None``.
-            kept: The cells where the solve holds (:meth:`acting_cell_map`), or ``None``.
+            solved: The cells where the solve holds (:meth:`acting_cell_map`).
         """
-        if kept is None:
-            return
         tau = fields.mesoscopic["time_scale"].to(dtype=self.numeric.dtype)
         scale = fields.mesoscopic["entropic_scale"]
-        fields.mesoscopic["entropic_scale"] = torch.where(kept, scale, 2.0 * tau)
+        fields.mesoscopic["entropic_scale"] = torch.where(solved, scale, 2.0 * tau)
         if dist_label is not None:
             collided = f"{dist_label}_collided"
             fields.dists[collided] = torch.where(
-                kept, fields.dists[collided], self.relax(fields, dist_label)
+                solved, fields.dists[collided], self.relax(fields, dist_label)
             )
 
     def step_stats(

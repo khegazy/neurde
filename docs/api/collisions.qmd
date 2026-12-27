@@ -445,11 +445,10 @@ A collision type writes `collide` and never `forward`: a class that defines `for
    (`acting_cells(fields)`).
 3. It calls `collide`, with the features as `features` and the cells that the filter selects as `cells`. Both are `None`
    for this collision, which has no network and accepts no filter.
-4. It calls `repair_output(fields, dist_label=..., kept=...)`, which does nothing unless the collision overrides it.
-5. It converts the carrier back.
+4. It converts the carrier back.
 
-Steps 2 and 4 run only when `measures(dist_label)` is true. By default that is a collision that accepts a filter or has a
-feature normalization, so not this one. A collision that needs `repair_output` without either overrides `measures`.
+Step 2 runs only when `measures(dist_label)` is true. By default that is a collision that accepts a filter or has a
+feature normalization, so not this one.
 
 A collision that sets no scale of its own, as this one, is never called without a population, so `dist_label` is a label
 inside its `collide`. A collision that can measure its scale alone sets the class attribute `sets_scale = True`.

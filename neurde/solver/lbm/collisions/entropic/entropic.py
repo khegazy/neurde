@@ -104,8 +104,8 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
         """
         Relax the population *dist_label* toward its equilibrium by the entropic time.
 
-        The one relax line of the type: :meth:`collide` relaxes with it, and a method's
-        :meth:`repair_output` reuses it, so a repaired cell gets the same arithmetic.
+        The one relax line of the type: :meth:`collide` relaxes with it, and a method that
+        relaxes some cells again reuses it, so they get the same arithmetic.
 
         Args:
             fields: The run's fields, after the scale was written.

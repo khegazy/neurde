@@ -359,10 +359,9 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         """
         Return whether the call for *dist_label* reads the carrier before it collides.
 
-        :meth:`forward` then builds the features, evaluates the filter and, after the
-        collide, calls :meth:`repair_output`. The default is a collision that accepts a
-        filter or has a feature normalization, for every population. The entropic
-        collision measures for the mass population only.
+        :meth:`forward` then builds the features and evaluates the filter. The default is
+        a collision that accepts a filter or has a feature normalization, for every
+        population. The entropic collision measures for the mass population only.
 
         Args:
             dist_label: The population of the call, or ``None``.
@@ -449,8 +448,8 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         """
         Return the cells the method can compute, or ``None`` for every cell.
 
-        A method that cannot compute some cells overrides it, and handles them after the
-        relax (:meth:`repair_output`). The default is every cell.
+        A method that cannot compute some cells overrides it, and handles them at the end
+        of its :meth:`collide`. The default is every cell.
 
         Args:
             fields: The carrier, in the solver's units.
@@ -670,11 +669,10 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
            them itself.
         4. Evaluate the filter (:meth:`acting_cells`, :meth:`acting_cell_map`).
         5. Collide (:meth:`collide`), which the collision type writes.
-        6. Repair the output (:meth:`repair_output`).
-        7. Undo the data normalization and then the units, also when a step raises.
+        6. Undo the data normalization and then the units, also when a step raises.
 
-        Steps 3 and 4 run inside :meth:`measuring`, and they and step 6 run only on a
-        call that measures (:meth:`measures`).
+        Steps 3 and 4 run inside :meth:`measuring`, and only on a call that measures
+        (:meth:`measures`).
 
         Args:
             fields: The run's fields.
@@ -688,7 +686,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                 source, delivered at ``1 - 1/(2 tau)``, assumes that rate. It is in the
                 solver's units: the method does not convert it.
             is_normalized: Whether *fields* is already in the solver's units, as in a
-                run, whose step normalized the carrier. Steps 1, 2 and 7 are then left
+                run, whose step normalized the carrier. Steps 1, 2 and 6 are then left
                 out.
 
         Raises:
@@ -705,9 +703,8 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             else self.normalize_units_data(fields, data=self.accepts_data_normalization)
         )
         try:
-            features = cells = kept = None
-            measures = self.measures(dist_label)
-            if measures:
+            features = cells = None
+            if self.measures(dist_label):
                 with self.measuring(fields, state_equilibrium):
                     if (
                         self.feature_norm is not None
@@ -715,7 +712,6 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                     ):
                         features = self.build_features(fields)
                     cells = self.acting_cells(fields)
-                    kept = self.acting_cell_map(fields)
             self.collide(
                 fields,
                 dist_label=dist_label,
@@ -723,8 +719,6 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                 features=features,
                 cells=cells,
             )
-            if measures:
-                self.repair_output(fields, dist_label=dist_label, kept=kept)
         finally:
             if applied is not None:
                 self.denormalize_units_data(fields, applied)
@@ -762,25 +756,6 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             NotImplementedError: Always. A collision type overrides the method.
         """
         raise NotImplementedError
-
-    def repair_output(
-        self, fields: Fields, *, dist_label: str | None, kept: torch.Tensor | None
-    ) -> None:
-        """
-        Repair the output of a call that measures, after the collide.
-
-        :meth:`forward` calls it last, in the solver's units, before it denormalizes. A
-        method that cannot compute some cells (:meth:`acting_cell_map`) overrides it to
-        give those cells their value. Here it does nothing.
-
-        Args:
-            fields: The carrier, after the collide.
-            dist_label: The population that was collided, or ``None`` when the call only
-                measured the scale.
-            kept: The cells the method could compute, from :meth:`acting_cell_map` inside
-                :meth:`measuring`, or ``None`` for every cell.
-        """
-        del fields, dist_label, kept
 
     def collision_time_scale(self, fields: Fields) -> torch.Tensor:
         """

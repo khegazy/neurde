@@ -361,7 +361,7 @@ def test_alone_it_measures_from_what_the_recipe_loads_and_collides_nothing() -> 
     The batch of the default MLP's collision task holds ``F`` and the observables.
 
     It holds no ``Feq`` and no viscous time. The forward needs nothing more (M21 of the
-    filter plan: the ``repair_output`` reads nothing new).
+    filter plan).
     """
     model = standalone_collision_for(
         "testing/minimal_entropic",

@@ -70,7 +70,6 @@ def test_the_steps_of_a_filtered_network_called_alone_run_in_the_order_of_the_se
         "collide",
         "feature_normalize",
         "feature_denormalize",
-        "repair_output",
         "denormalize_units_data",
     )
     for name in steps:
@@ -79,7 +78,6 @@ def test_the_steps_of_a_filtered_network_called_alone_run_in_the_order_of_the_se
 
     model(nonequilibrium_carrier())
 
-    # The acting cells hold the cells the method can compute, so the base asks twice.
     assert [name for name, _ in groupby(calls)] == [
         "normalize_units_data",
         "build_features",
@@ -88,7 +86,6 @@ def test_the_steps_of_a_filtered_network_called_alone_run_in_the_order_of_the_se
         "collide",
         "feature_normalize",
         "feature_denormalize",
-        "repair_output",
         "denormalize_units_data",
     ]
 
@@ -167,7 +164,6 @@ def test_a_population_that_is_not_the_mass_population_measures_nothing() -> None
         (model, "build_features"),
         (present(model.filter), "mask"),
         (model, "acting_cell_map"),
-        (model, "repair_output"),
     ):
         watch(owner, name, lambda *_args, _name=name, **_kwargs: calls.append(_name))
 
