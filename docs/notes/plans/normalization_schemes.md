@@ -8,11 +8,12 @@ opened: 2026-12-25
 # Unit, data and feature normalization in `Normalize`, with registered schemes
 
 **Status:** built on the branch `normalization_schemes`, from `616bad8` (2026-12-25). The
-design is the fifth revision, with the maintainer's answers 1 to 24 ([Decided](#decided)).
+design is the fifth revision, with the maintainer's answers 1 to 26 ([Decided](#decided)).
 Two adversarial reviews are answered, the first in the third revision and the second in
 the fifth ([What the reviews changed](#what-the-reviews-changed)). Where the code differs from the
 text below, [What the build changed](#what-the-build-changed) says so, and the code wins.
-One reading and one placement await confirmation ([Open questions](#open-questions)).
+The maintainer confirmed the last reading and the last placement, so nothing is open
+([Open questions](#open-questions)).
 
 **Replaces:** the draft `data_normalizations_in_normalize.md`, which was never committed
 and whose central idea the maintainer rejected.
@@ -261,8 +262,9 @@ The maintainer's answers of 2026-12-25 on the functions of `Normalize`.
     The first collision that sets `accepts_data_normalization` adds it to its own config.
 24. **`LearnedCollision` holds no function of the fit.** "In LearnedCollision, there are
     functions related to the fit of the feature normalization. These don't seem like
-    they should live there." The maintainer did not say where they go. Where the plan
-    puts them is the plan author's proposal ([Open questions](#open-questions)).
+    they should live there." The maintainer did not say where they go. The plan
+    author proposed the place, and the maintainer confirmed it
+    ([Open questions](#open-questions)).
 25. **The target of the output is computed in the pre-pass** (2026-12-26, after the build).
     "Move it to the fitting pass. [...] The collision classes are just for collision
     functions, this is a normalization function and the normalizations are independent of
@@ -1662,8 +1664,7 @@ The learned collisions:
 
 ## Open questions
 
-No design question is open. One reading and one placement await the maintainer's
-confirmation.
+None is open. The maintainer confirmed both items below.
 
 **1. The reading of answer 19.** The maintainer wrote: "only use the feature normalization
 if the current code uses it." The plan reads it as: no collision method gains a call that
@@ -1683,8 +1684,7 @@ the boolean `accepts_data_normalization`
 The plan already did this, so the reading changes nothing. It bears on one default. The
 tau net calls its front end today, and nothing can fit that front end, so its features
 pass through unchanged. The plan gives its config the default `{type: none}`, which keeps
-the call and the numbers and gives no warning. If answer 19 means something else, this
-section is where it is corrected.
+the call and the numbers and gives no warning.
 
 **2. Where the functions of the fit go** (answer 24). The maintainer said that they do not
 belong in `LearnedCollision`, and did not name the place. The plan puts the building of
@@ -1765,69 +1765,29 @@ The review of the build found two more, both in the `batch` scheme:
 
 ## What the reviews changed
 
-### The first review (third revision)
+Two adversarial reviews read the plan before the build. Their full text is not in the
+repository. A "finding" with a number in the text above is one of theirs.
 
-| Finding | What the review said                                                              | What this revision does                                                                                                 |
-| ------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| 1 to 5  | In-place data normalization corrupts a collision silently                         | Only a class that sets `accepts_data_normalization` takes one, and none does (answers 9, 10).                           |
-| 2       | "The logarithm gives `nan`" is false: `entropy_h` clamps, so the error is silent  | The sentence is gone. The measured table takes its place.                                                               |
-| 6       | The scheme configs were in a layer the config layer may not import                | The configs are in `neurde/config`. The lookup copies `filter_class`.                                                   |
-| 7       | `LearnedComponent.needs_fit` hides the new property                               | It is deleted, in step 3.                                                                                               |
-| 8       | `observe` could not be written, `fit_batches` was undefined, a double read        | The pre-pass written out (it builds the tensors itself since answer 24), and the pre-pass settings on the model config. |
-| 9       | The slots accepted schemes that cannot work there                                 | The output slot is gone, so the cases are gone.                                                                         |
-| 10      | Deleting `LearnedScaleCollision` breaks the check of which collisions train alone | The config class stays. `Corbetta`'s config gains no key.                                                               |
-| 11      | The named harness does not cover the change                                       | Step 0 stores a baseline of all 12 learned methods.                                                                     |
-| 12      | The tag cannot tell statistics apart, and an error leaves the carrier half done   | Stated as a known gap. No collision of today applies a data normalization.                                              |
-| 13      | The output slot is scope creep                                                    | Dropped. The model's one `feature_norm` holds the output side (answer 13).                                              |
-| 14      | `alpha_of`, `gamma_of` and the validator were written twice                       | One `scale_bounds`, one validator, one `interval_width`. Each model calls the two lines (answer 12).                    |
-| 15      | `LearnedCollision` is vague beyond the constructor, and its name clashes          | `run_per_cell` is a function. `LearnedCollisionBase` is renamed (answer 8).                                             |
-| 16      | Schemes "made when first seen" lose the load hook and the rank broadcast          | A collision builds its schemes in the constructor. A solver keeps the hook. `ddp.py` is listed.                         |
-| 17      | `batch.denormalize` undoes only the most recent call                              | Stated as a limit, as today. A collision restores by putting the tensors back.                                          |
-| 18      | One `arm_network` for every learned model is not right                            | It is one for the learned collisions. `LearnedEquilibrium` keeps its own.                                               |
-| 19      | Closures and surrogates were not addressed                                        | Stated as out of scope, and the summary no longer claims more.                                                          |
-| 20      | The two plans conflict                                                            | Answer 7, with what the other plan must rewrite.                                                                        |
-| 21      | "After each step the tests are green" was false                                   | Each step now updates its own YAML, fixtures, snapshot and docs.                                                        |
-| 22      | The file list and the rename table were incomplete                                | Both are extended, with the decision for each file.                                                                     |
-| 23      | "The same 15 lines, three times" was wrong                                        | Corrected in the table of what exists today.                                                                            |
-| 24      | One test was named                                                                | The section "Tests".                                                                                                    |
+- **The first review** (third revision, 24 findings) measured that an in-place data
+  normalization makes the numbers of a collision wrong without an error. So a collision
+  takes one only if its class sets `accepts_data_normalization`, and none does. The review
+  also called a separate normalization of the output scope creep, and that slot is gone.
+  Other findings moved the scheme configs into the config layer, set a baseline of all 12
+  learned methods, and completed the lists of files, renames and tests.
+- **The second review** (fifth revision, 21 findings) found the design of one object sound,
+  and the text around it not ready to build from. The plan then fixed these points:
+  - A side that is fitted stays frozen, and the fit has one signature.
+  - An unfitted output side always applies its formula, so the DEQ warm starts keep their
+    numbers.
+  - The data tag is read, so that nothing is normalized twice.
+  - `{type: none}` is the one way to switch a normalization off, and `mean_center_std` and
+    `none` work on every method that denormalizes its output.
+  - The steps that move the fit and the chart are one step.
+- **Advice not followed.** The bound and its inverse are in two files (answer 2). The two
+  type bases kept their two members at first (answer 16), and answers 25 and 26 later
+  removed them.
 
-Where I did not follow the first review: it advised keeping the bound and its inverse in
-one file. Your answer 2 puts the inverse with the DEQ code, so they are in two files, and
-they share the one `interval_width`.
-
-### The second review (this revision)
-
-The review judged the one-object design sound and the text around it not fit to build
-from. I checked its claims about `main` against the code before changing the plan: the
-frozen fit, the chart's cast and inverse, the unread data tag, the matching of buffer
-names in `ddp.py`, the layer order, the 12 call sites and the files it found missing all
-hold.
-
-| Finding | What the review said                                                                   | What this revision does                                                                                                                                     |
-| ------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1       | The fit overwrites statistics that are already fitted                                  | `observe` skips a fitted side. Stated, with today's test.                                                                                                   |
-| 2       | The unfitted output had two readings, and one moves two DEQ warm starts                | The output side always applies its formula. Written in the pseudocode and tested.                                                                           |
-| 3       | Three signatures of the fit, and `deq` is handed a target it cannot hold               | One signature, with the base class calling `fit_statistics` once for each side. The pre-pass asks for a target only with an output side.                    |
-| 4       | Only `robust_asinh` was accepted on 8 of 11 methods                                    | `mean_center_std` and `none` are accepted too, and the denormalization can be switched off (answers 18 and 20).                                             |
-| 5       | `null` and `none` contradicted each other, and the refusals had no mechanism           | `{type: none}` is the one way to switch off, with a config class. `separate_output` and `normalization_class` hold the refusals. `run_checks.py` is listed. |
-| 6       | `ddp.py` may not import from `batch.py`                                                | The constant stays in `ddp.py`, and `batch.py` imports it. The names avoid those of `BatchNorm`.                                                            |
-| 7       | Steps 3 and 4 cannot be separated                                                      | They are one step. Step 1 says that the old config classes stay until their last user goes.                                                                 |
-| 8       | "Not normalized twice" was not implemented                                             | `data_normalize` reads the data tag. Written in the pseudocode and tested.                                                                                  |
-| 9       | A `batch` scheme made at the first call starts in training mode                        | It is created with `.train(self.training)`, and tested.                                                                                                     |
-| 10      | `mean_center_std` had no guard for constant or non-finite channels                     | It follows the rules of `robust.py`.                                                                                                                        |
-| 11      | The baseline fails on the ViT without a seed                                           | Step 0 states the seed, the threads and the first forward.                                                                                                  |
-| 12      | The cast, the denormalization and the bound are written 12 times                       | The cast is inside `denormalize`. The count is corrected. No helper is added, which is my call.                                                             |
-| 13      | The two type bases hold the same two members                                           | Kept (answers 11 and 16), with a test.                                                                                                                      |
-| 14      | `denormalize` does not undo `normalize` while unfitted                                 | With one side, `denormalize` passes through until the fit.                                                                                                  |
-| 15      | The tau net starts to give a warning that cannot be followed                           | Its config defaults to `none`, and the warning names pretraining only where it is possible.                                                                 |
-| 16      | "The random numbers after the pre-pass are those of `main`" is false for the paper DEQ | Stated as an accepted difference.                                                                                                                           |
-| 17      | `RobustAsinhConfig.center` has no user                                                 | Deleted.                                                                                                                                                    |
-| 18      | A planned test fails on an interval that the config accepts                            | The test uses the shipped interval.                                                                                                                         |
-| 19      | The list of files is incomplete                                                        | Extended. The count is 89, with the search pattern recorded.                                                                                                |
-| 20      | Small gaps in the pseudocode                                                           | A fitted flag only for a scheme that fits; the `getattr` explained; the key of the `ModuleDict`; the name `output_channels`.                                |
-| 21      | Tests that the plan should name                                                        | Added to "Tests".                                                                                                                                           |
-
-The stale passages that the review listed are corrected.
+The reviews of the built code are in [What the build changed](#what-the-build-changed).
 
 ## Confidence
 
@@ -1856,7 +1816,7 @@ The stale passages that the review listed are corrected.
   inside its forward, and that it cannot train alone. That an unfitted front end of the
   tau net passes its features through, so that the default `none` keeps its numbers.
 - **Unsure:** whether the step 0 baseline under mixed precision needs a GPU to mean
-  anything, and my reading of answer 19.
+  anything.
 - **Mine, not from a source:** the reading of the chart as a bound composed with the
   inverse of `robust_asinh`, the `output_channels` argument, the `separate_output`
   attribute, the `output_target` hook, the key `denormalize_output` beside the block, the
