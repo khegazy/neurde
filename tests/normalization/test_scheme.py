@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """
 `neurde/normalization/scheme.py`: the contract of every normalization scheme, the registry
-and what it refuses. The `mean_center_std` scheme is tested here too: it is the base class
+and what it refuses.
+
+The `mean_center_std` scheme is tested here too: it is the base class
 with two statistics.
 """
 

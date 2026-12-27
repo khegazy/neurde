@@ -80,8 +80,8 @@ pseudocode, none reverses a decision, and one of them (finding 4) needs an answe
   - `deq` and `paper_entropy_root_deq` inherit `output_target` from `LearnedEntropicBGK`. Their pre-pass hands an output
     to an object that has no buffer for it.
 - _Evidence:_ `literal.py`. The fit of `standard` raises `TypeError: Standardization.fit_statistics() takes 2 positional
-  arguments but 3 were given`. The pre-pass of `deq` on data with a teacher scale raises `AttributeError: 'Robust'
-  object has no attribute 'output_scale'`. The pre-pass of the MLP passes. The bodies that the plan leaves as `...` are
+arguments but 3 were given`. The pre-pass of `deq` on data with a teacher scale raises `AttributeError: 'Robust'
+object has no attribute 'output_scale'`. The pre-pass of the MLP passes. The bodies that the plan leaves as `...` are
   my reading of their comments.
 - _Smallest change:_ Let `fit_inputs` ask for `output_target` only when `self.output_channels is not None`. Use one
   signature everywhere: either every scheme takes both arguments, or the base class calls `fit_statistics` once for each
@@ -115,7 +115,7 @@ reading. It needs an answer from the maintainer.
   configs".
 - _What is wrong:_
   - `feature_normalization: null` builds, and then fails in the first forward. `literal.py`: `AttributeError: 'NoneType'
-    object has no attribute 'normalize'`.
+object has no attribute 'normalize'`.
   - `{type: none}` would be refused as an unknown name, because the registry of configs does not hold it.
   - L515 passes `invertible=True` for a model with an output. `batch` and `standard` are invertible, so
     `normalization_class` accepts them. Nothing in the pseudocode refuses them, and the compose check of L348-349 cannot
@@ -269,34 +269,34 @@ only from the search pattern, so record the pattern.
 
 ## Measurements
 
-| What was run                                                                                         | Script              | Result                                                                                                                        |
-| ---------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| One-object `RobustAsinh` against `FeatureFrontEnd` and `ScaleChart`: 96 cases, 2,193,600 chart values | `one_object.py`     | 0 values differ in any bit: features, chart, both gradients, inverse and fit                                                  |
-| All 12 learned methods, two steps each, outputs and parameter gradients                              | `models12.py`       | 72 of 72 runs with 0 differing values (66 distinct settings, because `deq`, `vit` and `corbetta` take no mixed precision). The 18 mixed-precision runs on CPU only cast the network to float32 |
-| The ViT of `main` against itself                                                                     | `vit_control.py`    | 1280 values differ without a seed, 0 with one                                                                                 |
-| The pre-pass of `main` with real trainers                                                            | `prepass.py`        | MLP: 12 feature scales, chart scale 0.00102, also with the transform off. Two starts without a teacher read 4 batches each    |
-| The pseudocode taken literally                                                                       | `literal.py`        | Findings 3, 5, 9 and 10. `Corbetta` passes through the shared constructor with 0 channels                                     |
-| State dict, cast and compile of the one object                                                       | `state.py`          | Flags are restored on load. One graph. 0 values differ from eager without code generation                                     |
-| Compiled with code generation on CPU, `main` against the one object, float32 and float64             | `extra.py`          | 0 values differ between the two. Both differ from their eager runs, as compiled code does                                     |
-| `normalize` twice under `batch`; a forgotten cast                                                    | `extra.py`          | Findings 8 and 12                                                                                                             |
-| The pre-pass of `main` on a mixture of two simulations                                               | `extra.py`          | 16 of 36 batches read, 10 from one simulation and 6 from the other                                                            |
-| The bound at the ends of three intervals                                                             | `interval.py`       | Finding 18                                                                                                                    |
-| The layering scan on a copy of `main`                                                                | `layering_check.sh` | Exit 0 unchanged, exit 1 with the import of L557                                                                              |
+| What was run                                                                                          | Script              | Result                                                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One-object `RobustAsinh` against `FeatureFrontEnd` and `ScaleChart`: 96 cases, 2,193,600 chart values | `one_object.py`     | 0 values differ in any bit: features, chart, both gradients, inverse and fit                                                                                                                   |
+| All 12 learned methods, two steps each, outputs and parameter gradients                               | `models12.py`       | 72 of 72 runs with 0 differing values (66 distinct settings, because `deq`, `vit` and `corbetta` take no mixed precision). The 18 mixed-precision runs on CPU only cast the network to float32 |
+| The ViT of `main` against itself                                                                      | `vit_control.py`    | 1280 values differ without a seed, 0 with one                                                                                                                                                  |
+| The pre-pass of `main` with real trainers                                                             | `prepass.py`        | MLP: 12 feature scales, chart scale 0.00102, also with the transform off. Two starts without a teacher read 4 batches each                                                                     |
+| The pseudocode taken literally                                                                        | `literal.py`        | Findings 3, 5, 9 and 10. `Corbetta` passes through the shared constructor with 0 channels                                                                                                      |
+| State dict, cast and compile of the one object                                                        | `state.py`          | Flags are restored on load. One graph. 0 values differ from eager without code generation                                                                                                      |
+| Compiled with code generation on CPU, `main` against the one object, float32 and float64              | `extra.py`          | 0 values differ between the two. Both differ from their eager runs, as compiled code does                                                                                                      |
+| `normalize` twice under `batch`; a forgotten cast                                                     | `extra.py`          | Findings 8 and 12                                                                                                                                                                              |
+| The pre-pass of `main` on a mixture of two simulations                                                | `extra.py`          | 16 of 36 batches read, 10 from one simulation and 6 from the other                                                                                                                             |
+| The bound at the ends of three intervals                                                              | `interval.py`       | Finding 18                                                                                                                                                                                     |
+| The layering scan on a copy of `main`                                                                 | `layering_check.sh` | Exit 0 unchanged, exit 1 with the import of L557                                                                                                                                               |
 
 ## Requirements
 
-| Requirement                                                                    | Status    | Plan lines                 | Remark                                                                                      |
-| ------------------------------------------------------------------------------ | --------- | -------------------------- | ------------------------------------------------------------------------------------------- |
+| Requirement                                                                    | Status    | Plan lines                 | Remark                                                                                       |
+| ------------------------------------------------------------------------------ | --------- | -------------------------- | -------------------------------------------------------------------------------------------- |
 | (a) "Feature" normalization renamed data normalization, with a denormalization | Satisfied | L33-34, L502-507, L956-968 | The check against a second application is missing (finding 8)                                |
-| (b) Feature normalization is in `Normalize` and is fitted there                | Partly    | L511-537                   | It is built and fitted there. The fit is not specified correctly (findings 1 to 3)          |
-| (c) Registered schemes, some for features only and others for both             | Partly    | L289-346, L457-480         | The registry covers both kinds. Most methods accept one shipped scheme only (finding 4)     |
-| (d) DEQ-specific code moves to the entropic DEQ                                | Satisfied | L820-843                   | The inverse agrees with `main` in every bit, once finding 2 is settled                      |
-| `LearnedScale`, `ScaleChart` and their file are deleted                        | Satisfied | L591-605, L996-998         | The order of the steps needs a change (finding 7)                                           |
-| One object, `self.feature_norm`, called by each model                          | Satisfied | L113-121, L750-760         | Bit for bit. The repeated lines are finding 12                                              |
-| `accepts_data_normalization` is `False` everywhere                             | Satisfied | L866-890                   | It changes no number, because no collision has a data normalization today                   |
-| `standard` is built                                                            | Partly    | L393-409                   | It cannot be fitted (finding 3), has no guards (10) and few users (4)                       |
+| (b) Feature normalization is in `Normalize` and is fitted there                | Partly    | L511-537                   | It is built and fitted there. The fit is not specified correctly (findings 1 to 3)           |
+| (c) Registered schemes, some for features only and others for both             | Partly    | L289-346, L457-480         | The registry covers both kinds. Most methods accept one shipped scheme only (finding 4)      |
+| (d) DEQ-specific code moves to the entropic DEQ                                | Satisfied | L820-843                   | The inverse agrees with `main` in every bit, once finding 2 is settled                       |
+| `LearnedScale`, `ScaleChart` and their file are deleted                        | Satisfied | L591-605, L996-998         | The order of the steps needs a change (finding 7)                                            |
+| One object, `self.feature_norm`, called by each model                          | Satisfied | L113-121, L750-760         | Bit for bit. The repeated lines are finding 12                                               |
+| `accepts_data_normalization` is `False` everywhere                             | Satisfied | L866-890                   | It changes no number, because no collision has a data normalization today                    |
+| `standard` is built                                                            | Partly    | L393-409                   | It cannot be fitted (finding 3), has no guards (10) and few users (4)                        |
 | The unused chart of two DEQ models is removed                                  | Partly    | L723-726                   | The inherited `output_target` breaks the pre-pass of both when they fit features (finding 3) |
-| Code rules: one source, least new code                                         | Partly    | L684-697, L320, L762-765   | Findings 12, 13 and 17                                                                      |
+| Code rules: one source, least new code                                         | Partly    | L684-697, L320, L762-765   | Findings 12, 13 and 17                                                                       |
 
 ## Stale or contradictory passages
 

@@ -277,7 +277,11 @@ class Normalization[ConfigT: NormalizationConfigBase](nn.Module):
 
 
 class InvertibleNormalization[ConfigT: NormalizationConfigBase](Normalization[ConfigT]):
-    """A scheme with a denormalization. It can also be a data normalization."""
+    """
+    A scheme with a denormalization.
+
+    It can also be a data normalization.
+    """
 
     def denormalize(self, z: Tensor) -> Tensor:
         """
@@ -395,7 +399,11 @@ def normalization_class(
 
 @register_normalization("none")
 class NoNormalization(InvertibleNormalization[NoNormalizationConfig]):
-    """Return the tensor as it is. A model whose normalization is off still calls it."""
+    """
+    Return the tensor as it is.
+
+    A model whose normalization is off still calls it.
+    """
 
     separate_output: ClassVar[bool] = True
 

@@ -4,9 +4,9 @@
 The shared network blocks DenseNet and ConvNet, and their helpers.
 
 The file also holds the activation lookup, the layer-width resolvers and the bound that
-keeps an output inside an interval. The equilibrium
-closures, the entropic collisions and the FLOP formulas all build the same networks from
-config. This file gives them one copy.
+keeps an output inside an interval. The equilibrium closures, the entropic collisions
+and the FLOP formulas all build the same networks from config. This file gives them one
+copy.
 """
 
 from __future__ import annotations

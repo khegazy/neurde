@@ -309,8 +309,12 @@ def fit(trainer: TrainerClass, model: LearnedEntropicBGK) -> None:
 
 @pytest.mark.parametrize("units", ["lattice", "SI"])
 def test_the_network_reads_what_the_pre_pass_fitted(tmp_path: Path, units: str) -> None:
-    """The fit opens the same brackets as a training step. Without the conversion of the
-    units, the network of an SI case would read features far from order one."""
+    """
+    The fit opens the same brackets as a training step.
+
+    Without the conversion of the units, the network of an SI case would read features
+    far from order one.
+    """
     trainer, model = trainer_for(
         CASE,
         *(SI_CASE if units == "SI" else ()),

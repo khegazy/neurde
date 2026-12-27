@@ -243,7 +243,7 @@ The maintainer's answers of 2026-12-25 on the functions of `Normalize`.
 
 21. **One function for each type and operation.** "For types unit, data, and feature,
     they each have an operation normalization and denormalization. For each type and
-    operation, the normalization class should have a function <type>_<operation>(...)
+    operation, the normalization class should have a function <type>\_<operation>(...)
     which can be an alias of calling the normalization scheme class." The six functions
     are `unit_normalize`, `unit_denormalize`, `data_normalize`, `data_denormalize`,
     `feature_normalize` and `feature_denormalize`. Writing the operation as a verb is
@@ -274,14 +274,14 @@ the earlier revisions were written against (`5cbe891`). Of the files this plan t
 `neurde/normalization/`, `learned_scale.py`, `fitting.py`, `ddp.py`, `carrier.py`, the
 ten other learned methods and `models/*.yaml` are unchanged. What did change:
 
-| What `main` added                                                              | What it means here                                                                 |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `BaseCollision.gathers_acting`. The entropic MLP gathers only under a filter. The KBC MLP never gathers. Both set the features outside the acting cells to zero. | The line that zeroes the features stays before `self.feature_normalize`, so the numbers stay. `run_per_cell` is handed the whole grid by the KBC MLP. |
-| Ten lines in `base_collision.py` before `__init__`                             | The line numbers of this note moved. They are updated.                             |
-| One set of weights trained on several simulations (`training/case_models.py`)  | It shares learned closures only, and refuses a learned collision inside a solver. A collision that trains alone is built once, for the first simulation, so its fit is still one fit of one model. |
-| A run names its `simulation`, not its `case`, and reads it from `data=[...]`   | No name of this plan changes. The units of a simulation are still called the units of the case in `normalize.py`. |
-| `InputSpec.pointwise`                                                          | Nothing. This plan no longer adds a method to `InputSpec`.                         |
-| A few lines in `solver/base/solver.py`, `kinetic_solver.py`, `rollout.py`, `kbc/kbc.py` and `checkpoints/component.py` | The renames of this plan touch these files. The line numbers of this note are those of `main`. |
+| What `main` added                                                                                                                                                | What it means here                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BaseCollision.gathers_acting`. The entropic MLP gathers only under a filter. The KBC MLP never gathers. Both set the features outside the acting cells to zero. | The line that zeroes the features stays before `self.feature_normalize`, so the numbers stay. `run_per_cell` is handed the whole grid by the KBC MLP.                                              |
+| Ten lines in `base_collision.py` before `__init__`                                                                                                               | The line numbers of this note moved. They are updated.                                                                                                                                             |
+| One set of weights trained on several simulations (`training/case_models.py`)                                                                                    | It shares learned closures only, and refuses a learned collision inside a solver. A collision that trains alone is built once, for the first simulation, so its fit is still one fit of one model. |
+| A run names its `simulation`, not its `case`, and reads it from `data=[...]`                                                                                     | No name of this plan changes. The units of a simulation are still called the units of the case in `normalize.py`.                                                                                  |
+| `InputSpec.pointwise`                                                                                                                                            | Nothing. This plan no longer adds a method to `InputSpec`.                                                                                                                                         |
+| A few lines in `solver/base/solver.py`, `kinetic_solver.py`, `rollout.py`, `kbc/kbc.py` and `checkpoints/component.py`                                           | The renames of this plan touch these files. The line numbers of this note are those of `main`.                                                                                                     |
 
 - **The baseline of step 0 is `main` at `616bad8`.** The two accepted differences from the
   older `main` (the relaxation written `F + (Feq - F) / tau`, and the solid cells) are in
@@ -330,17 +330,17 @@ ten other learned methods and `models/*.yaml` are unchanged. What did change:
 
 ## What exists today, and what is wrong with it
 
-| What                                    | Where                                                           | Problem                                                                                                                 |
-| --------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Unit conversion                         | `Normalize.normalize` / `denormalize`                           | None.                                                                                                                   |
-| "Feature" (batch) normalization         | `Normalize.feature_transform`, `feature.py`                     | It normalizes the data of the carrier, so the name is wrong. Its one method is hard-wired into `Normalize`.             |
-| The data tag                            | `fields.normalization_type`                                     | It is written (`normalize.py:397, 418`) and never read. Only the units are checked before they are applied.             |
-| Front end (`asinh` of robust features)  | `front_end.py`, built by two collision bases                    | It is the real feature normalization, and `Normalize` does not know it. Each collision calls it by hand, at 10 places.  |
-| Fit of the front end                    | `LearnedScale.observe`, `fit`, `needs_fit`                      | The fit orchestration sits in a collision base class, so no other model can use it.                                     |
-| Chart, and its own fit                  | `ScaleChart` in `learned_scale.py`                              | It repeats the fit bookkeeping of the front end (a `fitted` buffer, a reservoir, `observe`, `fit`).                     |
-| Inverse of the chart                    | `ScaleChart.state`                                              | Only two DEQ models call it (`entropy_root_deq.py:378`, `native_deq.py:321`).                                           |
-| The constructor of a learned collision  | `LearnedScale`, `LearnedRelaxationRate`, `LearnedCollisionBase` | The checkpoint and precision lines are written three times, and the front end and the move to the device twice.         |
-| Keeping statistics in the physics dtype | Two `arm_network` overrides                                     | Written twice (`learned_scale.py:343-356`, `learned_relaxation_rate.py:196-203`).                                       |
+| What                                    | Where                                                           | Problem                                                                                                                |
+| --------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Unit conversion                         | `Normalize.normalize` / `denormalize`                           | None.                                                                                                                  |
+| "Feature" (batch) normalization         | `Normalize.feature_transform`, `feature.py`                     | It normalizes the data of the carrier, so the name is wrong. Its one method is hard-wired into `Normalize`.            |
+| The data tag                            | `fields.normalization_type`                                     | It is written (`normalize.py:397, 418`) and never read. Only the units are checked before they are applied.            |
+| Front end (`asinh` of robust features)  | `front_end.py`, built by two collision bases                    | It is the real feature normalization, and `Normalize` does not know it. Each collision calls it by hand, at 10 places. |
+| Fit of the front end                    | `LearnedScale.observe`, `fit`, `needs_fit`                      | The fit orchestration sits in a collision base class, so no other model can use it.                                    |
+| Chart, and its own fit                  | `ScaleChart` in `learned_scale.py`                              | It repeats the fit bookkeeping of the front end (a `fitted` buffer, a reservoir, `observe`, `fit`).                    |
+| Inverse of the chart                    | `ScaleChart.state`                                              | Only two DEQ models call it (`entropy_root_deq.py:378`, `native_deq.py:321`).                                          |
+| The constructor of a learned collision  | `LearnedScale`, `LearnedRelaxationRate`, `LearnedCollisionBase` | The checkpoint and precision lines are written three times, and the front end and the move to the device twice.        |
+| Keeping statistics in the physics dtype | Two `arm_network` overrides                                     | Written twice (`learned_scale.py:343-356`, `learned_relaxation_rate.py:196-203`).                                      |
 
 Four facts about the code shape the design.
 
@@ -359,11 +359,11 @@ Four facts about the code shape the design.
 
 ### The three normalizations of `Normalize`
 
-| Normalization | Acts on                                  | Normalized by                                                  | Denormalized by                                           | Scheme required            |
-| ------------- | ---------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------- | -------------------------- |
-| Unit          | Each partition of the carrier, in place  | `unit_normalize`, first in `normalize_units_data`              | `unit_denormalize`, last in `denormalize_units_data`      | None. It is not a scheme.  |
-| Data          | Variables of the carrier                 | `data_normalize`, second in `normalize_units_data`             | `data_denormalize`, first in `denormalize_units_data`     | One that has `denormalize` |
-| Feature       | What a network reads, and what it writes | `feature_normalize`, in a collision method before its network  | `feature_denormalize`, after the network, maps the output | Any. One that can hold an output side, where the method denormalizes its output |
+| Normalization | Acts on                                  | Normalized by                                                 | Denormalized by                                           | Scheme required                                                                 |
+| ------------- | ---------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Unit          | Each partition of the carrier, in place  | `unit_normalize`, first in `normalize_units_data`             | `unit_denormalize`, last in `denormalize_units_data`      | None. It is not a scheme.                                                       |
+| Data          | Variables of the carrier                 | `data_normalize`, second in `normalize_units_data`            | `data_denormalize`, first in `denormalize_units_data`     | One that has `denormalize`                                                      |
+| Feature       | What a network reads, and what it writes | `feature_normalize`, in a collision method before its network | `feature_denormalize`, after the network, maps the output | Any. One that can hold an output side, where the method denormalizes its output |
 
 `normalize_units_data` is called in the bracket of a solver and of a collision. A
 collision passes `data=accepts_data_normalization`, which is `False` on every collision
@@ -476,11 +476,11 @@ class InvertibleNormalization[ConfigT: NormalizationConfigBase](Normalization[Co
     `learned_scale.py:139-173`).
 - **Three cases of `denormalize`,** which every scheme that has one follows:
 
-  | Built with                                  | Who builds it so                                   | `denormalize(z)` returns                  |
-  | ------------------------------------------- | -------------------------------------------------- | ----------------------------------------- |
-  | no `output_channels`                        | A solver, for its data normalization               | The inverse of `normalize`                |
-  | `output_channels`                           | A collision method that denormalizes its output    | The map of the output side                |
-  | `denormalizes=False`                        | The same method, with `denormalize_output: false`  | `z`, in the physics dtype                 |
+  | Built with           | Who builds it so                                  | `denormalize(z)` returns   |
+  | -------------------- | ------------------------------------------------- | -------------------------- |
+  | no `output_channels` | A solver, for its data normalization              | The inverse of `normalize` |
+  | `output_channels`    | A collision method that denormalizes its output   | The map of the output side |
+  | `denormalizes=False` | The same method, with `denormalize_output: false` | `z`, in the physics dtype  |
 
 - **`denormalize` returns the physics dtype.** A network under mixed precision writes
   another dtype, and today's chart casts its argument once (`learned_scale.py:150-152`).
@@ -944,17 +944,18 @@ Notes:
   (`learned.py:60-68`).
 - **Who holds what of the fit** (answer 24):
 
-  | Piece                                                      | Where                                                  |
-  | ---------------------------------------------------------- | ------------------------------------------------------ |
-  | Sampling cells, the statistics, the `fitted` flags         | The scheme class (`Normalization.observe`, `fit`)      |
+  | Piece                                                      | Where                                                   |
+  | ---------------------------------------------------------- | ------------------------------------------------------- |
+  | Sampling cells, the statistics, the `fitted` flags         | The scheme class (`Normalization.observe`, `fit`)       |
   | The entry points, named like the other feature functions   | `Normalize.needs_fit`, `feature_observe`, `feature_fit` |
-  | Reading train batches and handing over the two tensors     | The pre-pass, `training/fitting.py`                    |
-  | Which recorded quantity the output of a network stands for | The pre-pass, `training/fitting.py` (answer 25)        |
+  | Reading train batches and handing over the two tensors     | The pre-pass, `training/fitting.py`                     |
+  | Which recorded quantity the output of a network stands for | The pre-pass, `training/fitting.py` (answer 25)         |
 
   The fifth revision had a hook `fit_inputs` on `Normalize`, written by `LearnedCollision`,
   which built the two tensors. The pre-pass now builds them: it is the one place that
   holds both the fields and the target of a batch, and it already handles learned
   collisions only.
+
 - **What the bracket keeps from today.** The loop over the variables of a partition keeps
   its two exclusions: time keys (`feature.excluded`) and leaves that are not
   floating-point tensors of two or more dimensions (`feature.is_normalizable`). Both
@@ -1052,13 +1053,13 @@ logger.info(f"Fitted {type(core).__name__} on {seen} batches: {core.feature_fit(
 entropic and the learned KBC collisions had word for word in common. That code is five
 unrelated things:
 
-| What `LearnedScale` holds                                 | Lines     | Where it goes                                                                              |
-| --------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------ |
-| The constructor: checkpoints, precision, device           | `238-267` | `LearnedCollision`, the one constructor of every learned collision                         |
-| The front end: building it, `observe`, `fit`, `needs_fit` | `300-340` | `Normalize` (the member `feature_norm` and the entry points of the fit) and the pre-pass (the tensors)                                              |
-| `arm_network`: keep the statistics in the physics dtype   | `343-356` | `LearnedCollision.arm_network`, one body for the learned collisions                        |
-| `per_cell_scale`: run a network on one cell at a time     | `269-298` | The function `run_per_cell`, without the front end and the chart                           |
-| The chart, and what it is fitted to                       | `81-209`  | The output statistics of the model's one `robust_asinh` object; the bound in `utils/ml/layers.py` |
+| What `LearnedScale` holds                                 | Lines     | Where it goes                                                                                          |
+| --------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------ |
+| The constructor: checkpoints, precision, device           | `238-267` | `LearnedCollision`, the one constructor of every learned collision                                     |
+| The front end: building it, `observe`, `fit`, `needs_fit` | `300-340` | `Normalize` (the member `feature_norm` and the entry points of the fit) and the pre-pass (the tensors) |
+| `arm_network`: keep the statistics in the physics dtype   | `343-356` | `LearnedCollision.arm_network`, one body for the learned collisions                                    |
+| `per_cell_scale`: run a network on one cell at a time     | `269-298` | The function `run_per_cell`, without the front end and the chart                                       |
+| The chart, and what it is fitted to                       | `81-209`  | The output statistics of the model's one `robust_asinh` object; the bound in `utils/ml/layers.py`      |
 
 `ScaleChart` and the file `learned_scale.py` go with it.
 
@@ -1113,12 +1114,12 @@ def run_per_cell(collision: LearnedCollision[Any], network: nn.Module, features:
 **One object, two sets of fit variables** (answer 13). The `RobustAsinh` of a model
 holds what it needs for both ends of the network:
 
-|              | For what the network reads                | For what the network writes                      |
-| ------------ | ----------------------------------------- | ------------------------------------------------ |
-| Buffers      | `center`, `scale`                         | `output_scale` (the centre is zero, which is BGK) |
-| Channels     | One for each feature channel              | One                                              |
-| Fitted to    | The features of the train batches         | `entropic_scale` of the target, less its initial value |
-| The model calls | `normalize`, before the network        | `denormalize`, after the network                 |
+|                 | For what the network reads        | For what the network writes                            |
+| --------------- | --------------------------------- | ------------------------------------------------------ |
+| Buffers         | `center`, `scale`                 | `output_scale` (the centre is zero, which is BGK)      |
+| Channels        | One for each feature channel      | One                                                    |
+| Fitted to       | The features of the train batches | `entropic_scale` of the target, less its initial value |
+| The model calls | `normalize`, before the network   | `denormalize`, after the network                       |
 
 The bound of eq. (3) has no statistics and is not a normalization. It is two general
 functions beside the network layers that already live in `utils`:
@@ -1172,15 +1173,16 @@ class LearnedKBC[ConfigT](
   (answers 18 and 20). Here $y$ is what the network writes, and `bound` is
   `bound_to_interval`:
 
-  | `feature_normalization` | The network reads           | The scale from $y$                                                     | With `denormalize_output: false` |
-  | ----------------------- | --------------------------- | ---------------------------------------------------------------------- | -------------------------------- |
-  | `robust_asinh`          | `asinh((x - m) / s)`        | `bound(σ sinh y)`, which is today's chart                              | `bound(y)`                       |
-  | `mean_center_std`       | `(x - mean) / std`          | `bound(μ + s y)`, with `μ` and `s` the mean and the standard deviation of the teacher's departure | `bound(y)` |
-  | `none`                  | `x`                         | `bound(y)`                                                             | `bound(y)`                       |
+  | `feature_normalization` | The network reads    | The scale from $y$                                                                                | With `denormalize_output: false` |
+  | ----------------------- | -------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------- |
+  | `robust_asinh`          | `asinh((x - m) / s)` | `bound(σ sinh y)`, which is today's chart                                                         | `bound(y)`                       |
+  | `mean_center_std`       | `(x - mean) / std`   | `bound(μ + s y)`, with `μ` and `s` the mean and the standard deviation of the teacher's departure | `bound(y)`                       |
+  | `none`                  | `x`                  | `bound(y)`                                                                                        | `bound(y)`                       |
 
   The fourth revision allowed `robust_asinh` only. The second review pointed out that the
   second scheme then had one likely user, `deq`, against the maintainer's "any
   normalization function just for the features" (finding 4).
+
 - **The denormalization can be switched off** (answer 20). `LearnedScaleCollision` gains
   the key `denormalize_output`, `True` by default, beside `feature_normalization`. With
   `false`, the object holds and fits no output side, and its `denormalize` returns what the
@@ -1309,13 +1311,13 @@ $$ \alpha = \alpha_0 + w \tanh(\delta / w) \tag{3} $$
 **Is eq. (2) "a means of retrieving heavy tails" from a network output? Yes.** Three
 things support the reading of answer 11:
 
-1. *The stated reason of the chart.* The departure is `1e-5` near equilibrium and is
+1. _The stated reason of the chart._ The departure is `1e-5` near equilibrium and is
    expected to be a hundred times larger in a shock, and the chart is "exponential in
    `y`, a decade of `delta` per 2.3 units of `y`" (`learned_scale.py:12-30`).
-2. *The arithmetic.* `sinh` is the inverse of the `asinh` with which the front end
+2. _The arithmetic._ `sinh` is the inverse of the `asinh` with which the front end
    compresses heavy-tailed features. For $|y|$ above about 2, $\sinh y \approx
    \tfrac12 e^{|y|}$, and $\ln 10 = 2.30$.
-3. *A measurement of the teacher's scale* (`stability_training_loss_gradients.md`,
+3. _A measurement of the teacher's scale_ (`stability_training_loss_gradients.md`,
    2026-10-13). The median $|\delta|$ is a 0.15 % change of the viscosity, the 99th
    percentile is 8 % and the maximum is 42 %. The root mean square is about 9 times the
    median absolute deviation. After step 1400 the top 1 % of the cells hold 50 to 63 %
@@ -1388,10 +1390,10 @@ no longer comes back (finding 2).
 
 A collision makes the calls of two normalizations, at two levels of its code:
 
-| Normalization                          | Where the collision calls it                                               | Which collisions                           |
-| -------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------ |
-| Units, then data, and both undone      | `BaseCollision.normalized`, the bracket around the whole `forward`         | Every collision. The data part is gated by `accepts_data_normalization`. |
-| Feature, and the output's denormalization | The collision method, around its network (answer 17)                    | The learned methods that have them today   |
+| Normalization                             | Where the collision calls it                                       | Which collisions                                                         |
+| ----------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| Units, then data, and both undone         | `BaseCollision.normalized`, the bracket around the whole `forward` | Every collision. The data part is gated by `accepts_data_normalization`. |
+| Feature, and the output's denormalization | The collision method, around its network (answer 17)               | The learned methods that have them today                                 |
 
 Decided (answers 9 and 10): a class boolean on `BaseCollision` gates it, and every
 collision of today leaves the boolean at `False`.
@@ -1400,13 +1402,13 @@ collision of today leaves the boolean at `False`.
 one carrier (review, findings 1 to 4, script `data_norm.py`). In every case the result
 was wrong and finite, and no error was raised:
 
-| What reads normalized values                                   | What happened                                                                    |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| The run mask `fluid_mask`, a float mask read as `mask > 0.5`   | A mask with 15 fluid cells of 16 became a mask with 0 fluid cells                |
-| The Newton solve of the entropic scale                         | The scale moved from 2.0 to values between 1.1 and 1.8                           |
-| The closed-form `gamma` of KBC                                 | `gamma` near `-1e304`                                                            |
-| The relaxation that writes `F_collided`                        | `F_collided` stayed normalized (mean `6e-4`, not `0.112`) and was tagged `"none"` |
-| A forced step, where `measuring` swaps in another equilibrium  | A normalized `F` was compared with a physical `Feq`                              |
+| What reads normalized values                                  | What happened                                                                     |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| The run mask `fluid_mask`, a float mask read as `mask > 0.5`  | A mask with 15 fluid cells of 16 became a mask with 0 fluid cells                 |
+| The Newton solve of the entropic scale                        | The scale moved from 2.0 to values between 1.1 and 1.8                            |
+| The closed-form `gamma` of KBC                                | `gamma` near `-1e304`                                                             |
+| The relaxation that writes `F_collided`                       | `F_collided` stayed normalized (mean `6e-4`, not `0.112`) and was tagged `"none"` |
+| A forced step, where `measuring` swaps in another equilibrium | A normalized `F` was compared with a physical `Feq`                               |
 
 `Corbetta` is on the first and the fourth row when the case has a filter or a run mask:
 it reads the acting cells and gives the cells outside them the BGK collide
@@ -1520,28 +1522,28 @@ FeaturePolicyMismatchError|LearnedCollisionBase|AppliedNorms\.feature|applied\.f
 
 There is no translation of old names (answer 4).
 
-| Today                                                    | After                                                                                         |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `Normalize(normalization_type=, channel_dependent=)`     | `Normalize(data_normalization=<config>)`, `none` by default. Solvers drop `channel_dependent` too. |
-| `normalize(fields)`, `denormalize(fields, applied)`      | `normalize_units_data(fields)`, `denormalize_units_data(fields, applied)` (answer 22)         |
-| `normalize(fields, feature=False)`                       | `normalize_units_data(fields, data=False)`                                                    |
-| The unit loops inside `normalize` and `denormalize`      | `unit_normalize`, `unit_denormalize`                                                          |
-| `feature_transform`, `feature_inverse`                   | `data_normalize`, `data_denormalize`                                                          |
-| `AppliedNorms.feature` (partitions)                      | `AppliedNorms.data` (variables)                                                               |
-| `FeaturePolicyMismatchError`                             | `DataNormalizationMismatchError`, raised by the same load hook                                |
-| `fields.normalization_type`, `Fields.build(normalization_type=)` | `fields.data_normalization`, `Fields.build(data_normalization=)`. It is public API.   |
-| run key `normalization: batch`, `normalization: none`    | `data_normalization: {type: batch}`, `data_normalization: {type: none}` (the default)         |
-| `solver.normalization_type == "batch"` (`solver.py:1233, 1311`, `forcing/build.py:284`) | `solver.has_data_normalization`, whatever the type             |
-| `units_signature["normalization_type"]` of a simulation checkpoint | the `type` of the run's data normalization (`"none"` when it is off)                 |
-| collision key `front_end:`                               | `feature_normalization:`, with `fit_batches` and `cells_per_batch` beside it                  |
-| `front_end: {transform: none}`                           | `feature_normalization: {type: none}`                                                         |
-| `RUNNING_STAT_PREFIXES` (`_bn_running_mean_<variable>`)  | `RUNNING_STAT_NAMES` (`data_running_mean`, `data_running_std`, one pair in each variable's scheme) |
-| `INTERFACE_EXEMPT`: `front_end.fit_batches`, `front_end.cells_per_batch` | `fit_batches`, `cells_per_batch`                                              |
-| `FeatureFrontEnd`, `self.front_end(x)`                   | `RobustAsinh`, `self.feature_normalize(x)`                                                 |
-| state keys `front_end.*`, `chart.*`                      | `feature_norm.*` (with `output_scale`)                                                      |
-| `ScaleChart`, `self.chart(y)`, `self.chart.state(alpha)` | `self.feature_denormalize(y)` then `bound_to_interval`; `warm_start_state(...)`      |
-| `LearnedScale`                                           | `LearnedCollision`. `LearnedEntropicBGK` and `LearnedKBC` keep their names.                   |
-| `LearnedCollisionBase`                                   | `FullyLearned`                                                                                |
+| Today                                                                                   | After                                                                                              |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `Normalize(normalization_type=, channel_dependent=)`                                    | `Normalize(data_normalization=<config>)`, `none` by default. Solvers drop `channel_dependent` too. |
+| `normalize(fields)`, `denormalize(fields, applied)`                                     | `normalize_units_data(fields)`, `denormalize_units_data(fields, applied)` (answer 22)              |
+| `normalize(fields, feature=False)`                                                      | `normalize_units_data(fields, data=False)`                                                         |
+| The unit loops inside `normalize` and `denormalize`                                     | `unit_normalize`, `unit_denormalize`                                                               |
+| `feature_transform`, `feature_inverse`                                                  | `data_normalize`, `data_denormalize`                                                               |
+| `AppliedNorms.feature` (partitions)                                                     | `AppliedNorms.data` (variables)                                                                    |
+| `FeaturePolicyMismatchError`                                                            | `DataNormalizationMismatchError`, raised by the same load hook                                     |
+| `fields.normalization_type`, `Fields.build(normalization_type=)`                        | `fields.data_normalization`, `Fields.build(data_normalization=)`. It is public API.                |
+| run key `normalization: batch`, `normalization: none`                                   | `data_normalization: {type: batch}`, `data_normalization: {type: none}` (the default)              |
+| `solver.normalization_type == "batch"` (`solver.py:1233, 1311`, `forcing/build.py:284`) | `solver.has_data_normalization`, whatever the type                                                 |
+| `units_signature["normalization_type"]` of a simulation checkpoint                      | the `type` of the run's data normalization (`"none"` when it is off)                               |
+| collision key `front_end:`                                                              | `feature_normalization:`, with `fit_batches` and `cells_per_batch` beside it                       |
+| `front_end: {transform: none}`                                                          | `feature_normalization: {type: none}`                                                              |
+| `RUNNING_STAT_PREFIXES` (`_bn_running_mean_<variable>`)                                 | `RUNNING_STAT_NAMES` (`data_running_mean`, `data_running_std`, one pair in each variable's scheme) |
+| `INTERFACE_EXEMPT`: `front_end.fit_batches`, `front_end.cells_per_batch`                | `fit_batches`, `cells_per_batch`                                                                   |
+| `FeatureFrontEnd`, `self.front_end(x)`                                                  | `RobustAsinh`, `self.feature_normalize(x)`                                                         |
+| state keys `front_end.*`, `chart.*`                                                     | `feature_norm.*` (with `output_scale`)                                                             |
+| `ScaleChart`, `self.chart(y)`, `self.chart.state(alpha)`                                | `self.feature_denormalize(y)` then `bound_to_interval`; `warm_start_state(...)`                    |
+| `LearnedScale`                                                                          | `LearnedCollision`. `LearnedEntropicBGK` and `LearnedKBC` keep their names.                        |
+| `LearnedCollisionBase`                                                                  | `FullyLearned`                                                                                     |
 
 ## Order of work
 
@@ -1661,11 +1663,11 @@ confirmation.
 if the current code uses it." The plan reads it as: no collision method gains a call that
 it does not have today.
 
-| Methods                                                                      | Today                                    | After                                         |
-| ---------------------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------- |
+| Methods                                                                      | Today                                       | After                                         |
+| ---------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------------------- |
 | `MLP`, `CNN`, `UNet`, `Swin`, `ViT`, `EntropyRootDEQ`, `NativeDEQ`, `KBCMLP` | `self.front_end(...)` and `self.chart(...)` | `feature_normalize` and `feature_denormalize` |
-| `DEQ`, `PaperEntropyRootDEQ`, `TauNet`                                       | `self.front_end(...)` only               | `feature_normalize` only                 |
-| `Corbetta`, and every numeric collision                                      | Neither                                  | Neither                                       |
+| `DEQ`, `PaperEntropyRootDEQ`, `TauNet`                                       | `self.front_end(...)` only                  | `feature_normalize` only                      |
+| `Corbetta`, and every numeric collision                                      | Neither                                     | Neither                                       |
 
 This table is about the feature normalization only. The data normalization is separate:
 every collision calls it and its denormalization in the bracket of its `forward`, behind
@@ -1759,29 +1761,29 @@ The review of the build found two more, both in the `batch` scheme:
 
 ### The first review (third revision)
 
-| Finding | What the review said                                                              | What this revision does                                                                        |
-| ------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| 1 to 5  | In-place data normalization corrupts a collision silently                         | Only a class that sets `accepts_data_normalization` takes one, and none does (answers 9, 10). |
-| 2       | "The logarithm gives `nan`" is false: `entropy_h` clamps, so the error is silent  | The sentence is gone. The measured table takes its place.                                      |
-| 6       | The scheme configs were in a layer the config layer may not import                | The configs are in `neurde/config`. The lookup copies `filter_class`.                          |
-| 7       | `LearnedComponent.needs_fit` hides the new property                               | It is deleted, in step 3.                                                                      |
+| Finding | What the review said                                                              | What this revision does                                                                                                 |
+| ------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 1 to 5  | In-place data normalization corrupts a collision silently                         | Only a class that sets `accepts_data_normalization` takes one, and none does (answers 9, 10).                           |
+| 2       | "The logarithm gives `nan`" is false: `entropy_h` clamps, so the error is silent  | The sentence is gone. The measured table takes its place.                                                               |
+| 6       | The scheme configs were in a layer the config layer may not import                | The configs are in `neurde/config`. The lookup copies `filter_class`.                                                   |
+| 7       | `LearnedComponent.needs_fit` hides the new property                               | It is deleted, in step 3.                                                                                               |
 | 8       | `observe` could not be written, `fit_batches` was undefined, a double read        | The pre-pass written out (it builds the tensors itself since answer 24), and the pre-pass settings on the model config. |
-| 9       | The slots accepted schemes that cannot work there                                 | The output slot is gone, so the cases are gone.                                                |
-| 10      | Deleting `LearnedScaleCollision` breaks the check of which collisions train alone | The config class stays. `Corbetta`'s config gains no key.                                      |
-| 11      | The named harness does not cover the change                                       | Step 0 stores a baseline of all 12 learned methods.                                            |
-| 12      | The tag cannot tell statistics apart, and an error leaves the carrier half done   | Stated as a known gap. No collision of today applies a data normalization.                     |
-| 13      | The output slot is scope creep                                                    | Dropped. The model's one `feature_norm` holds the output side (answer 13).                     |
-| 14      | `alpha_of`, `gamma_of` and the validator were written twice                       | One `scale_bounds`, one validator, one `interval_width`. Each model calls the two lines (answer 12). |
-| 15      | `LearnedCollision` is vague beyond the constructor, and its name clashes          | `run_per_cell` is a function. `LearnedCollisionBase` is renamed (answer 8).                    |
-| 16      | Schemes "made when first seen" lose the load hook and the rank broadcast          | A collision builds its schemes in the constructor. A solver keeps the hook. `ddp.py` is listed. |
-| 17      | `batch.denormalize` undoes only the most recent call                              | Stated as a limit, as today. A collision restores by putting the tensors back.                 |
-| 18      | One `arm_network` for every learned model is not right                            | It is one for the learned collisions. `LearnedEquilibrium` keeps its own.                      |
-| 19      | Closures and surrogates were not addressed                                        | Stated as out of scope, and the summary no longer claims more.                                 |
-| 20      | The two plans conflict                                                            | Answer 7, with what the other plan must rewrite.                                               |
-| 21      | "After each step the tests are green" was false                                   | Each step now updates its own YAML, fixtures, snapshot and docs.                               |
-| 22      | The file list and the rename table were incomplete                                | Both are extended, with the decision for each file.                                            |
-| 23      | "The same 15 lines, three times" was wrong                                        | Corrected in the table of what exists today.                                                   |
-| 24      | One test was named                                                                | The section "Tests".                                                                           |
+| 9       | The slots accepted schemes that cannot work there                                 | The output slot is gone, so the cases are gone.                                                                         |
+| 10      | Deleting `LearnedScaleCollision` breaks the check of which collisions train alone | The config class stays. `Corbetta`'s config gains no key.                                                               |
+| 11      | The named harness does not cover the change                                       | Step 0 stores a baseline of all 12 learned methods.                                                                     |
+| 12      | The tag cannot tell statistics apart, and an error leaves the carrier half done   | Stated as a known gap. No collision of today applies a data normalization.                                              |
+| 13      | The output slot is scope creep                                                    | Dropped. The model's one `feature_norm` holds the output side (answer 13).                                              |
+| 14      | `alpha_of`, `gamma_of` and the validator were written twice                       | One `scale_bounds`, one validator, one `interval_width`. Each model calls the two lines (answer 12).                    |
+| 15      | `LearnedCollision` is vague beyond the constructor, and its name clashes          | `run_per_cell` is a function. `LearnedCollisionBase` is renamed (answer 8).                                             |
+| 16      | Schemes "made when first seen" lose the load hook and the rank broadcast          | A collision builds its schemes in the constructor. A solver keeps the hook. `ddp.py` is listed.                         |
+| 17      | `batch.denormalize` undoes only the most recent call                              | Stated as a limit, as today. A collision restores by putting the tensors back.                                          |
+| 18      | One `arm_network` for every learned model is not right                            | It is one for the learned collisions. `LearnedEquilibrium` keeps its own.                                               |
+| 19      | Closures and surrogates were not addressed                                        | Stated as out of scope, and the summary no longer claims more.                                                          |
+| 20      | The two plans conflict                                                            | Answer 7, with what the other plan must rewrite.                                                                        |
+| 21      | "After each step the tests are green" was false                                   | Each step now updates its own YAML, fixtures, snapshot and docs.                                                        |
+| 22      | The file list and the rename table were incomplete                                | Both are extended, with the decision for each file.                                                                     |
+| 23      | "The same 15 lines, three times" was wrong                                        | Corrected in the table of what exists today.                                                                            |
+| 24      | One test was named                                                                | The section "Tests".                                                                                                    |
 
 Where I did not follow the first review: it advised keeping the bound and its inverse in
 one file. Your answer 2 puts the inverse with the DEQ code, so they are in two files, and
@@ -1795,29 +1797,29 @@ frozen fit, the chart's cast and inverse, the unread data tag, the matching of b
 names in `ddp.py`, the layer order, the 12 call sites and the files it found missing all
 hold.
 
-| Finding | What the review said                                                        | What this revision does                                                                         |
-| ------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| 1       | The fit overwrites statistics that are already fitted                       | `observe` skips a fitted side. Stated, with today's test.                                       |
-| 2       | The unfitted output had two readings, and one moves two DEQ warm starts     | The output side always applies its formula. Written in the pseudocode and tested.               |
-| 3       | Three signatures of the fit, and `deq` is handed a target it cannot hold    | One signature, with the base class calling `fit_statistics` once for each side. The pre-pass asks for a target only with an output side. |
-| 4       | Only `robust_asinh` was accepted on 8 of 11 methods                         | `mean_center_std` and `none` are accepted too, and the denormalization can be switched off (answers 18 and 20).                   |
-| 5       | `null` and `none` contradicted each other, and the refusals had no mechanism | `{type: none}` is the one way to switch off, with a config class. `separate_output` and `normalization_class` hold the refusals. `run_checks.py` is listed. |
-| 6       | `ddp.py` may not import from `batch.py`                                     | The constant stays in `ddp.py`, and `batch.py` imports it. The names avoid those of `BatchNorm`. |
-| 7       | Steps 3 and 4 cannot be separated                                           | They are one step. Step 1 says that the old config classes stay until their last user goes.     |
-| 8       | "Not normalized twice" was not implemented                                  | `data_normalize` reads the data tag. Written in the pseudocode and tested.                           |
-| 9       | A `batch` scheme made at the first call starts in training mode             | It is created with `.train(self.training)`, and tested.                                         |
-| 10      | `mean_center_std` had no guard for constant or non-finite channels                 | It follows the rules of `robust.py`.                                                            |
-| 11      | The baseline fails on the ViT without a seed                                | Step 0 states the seed, the threads and the first forward.                                      |
-| 12      | The cast, the denormalization and the bound are written 12 times            | The cast is inside `denormalize`. The count is corrected. No helper is added, which is my call. |
-| 13      | The two type bases hold the same two members                                | Kept (answers 11 and 16), with a test.                                                          |
-| 14      | `denormalize` does not undo `normalize` while unfitted                      | With one side, `denormalize` passes through until the fit.                                      |
-| 15      | The tau net starts to give a warning that cannot be followed                | Its config defaults to `none`, and the warning names pretraining only where it is possible.     |
-| 16      | "The random numbers after the pre-pass are those of `main`" is false for the paper DEQ | Stated as an accepted difference.                                                    |
-| 17      | `RobustAsinhConfig.center` has no user                                      | Deleted.                                                                                        |
-| 18      | A planned test fails on an interval that the config accepts                 | The test uses the shipped interval.                                                             |
-| 19      | The list of files is incomplete                                             | Extended. The count is 89, with the search pattern recorded.                                    |
-| 20      | Small gaps in the pseudocode                                                | A fitted flag only for a scheme that fits; the `getattr` explained; the key of the `ModuleDict`; the name `output_channels`. |
-| 21      | Tests that the plan should name                                             | Added to "Tests".                                                                               |
+| Finding | What the review said                                                                   | What this revision does                                                                                                                                     |
+| ------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1       | The fit overwrites statistics that are already fitted                                  | `observe` skips a fitted side. Stated, with today's test.                                                                                                   |
+| 2       | The unfitted output had two readings, and one moves two DEQ warm starts                | The output side always applies its formula. Written in the pseudocode and tested.                                                                           |
+| 3       | Three signatures of the fit, and `deq` is handed a target it cannot hold               | One signature, with the base class calling `fit_statistics` once for each side. The pre-pass asks for a target only with an output side.                    |
+| 4       | Only `robust_asinh` was accepted on 8 of 11 methods                                    | `mean_center_std` and `none` are accepted too, and the denormalization can be switched off (answers 18 and 20).                                             |
+| 5       | `null` and `none` contradicted each other, and the refusals had no mechanism           | `{type: none}` is the one way to switch off, with a config class. `separate_output` and `normalization_class` hold the refusals. `run_checks.py` is listed. |
+| 6       | `ddp.py` may not import from `batch.py`                                                | The constant stays in `ddp.py`, and `batch.py` imports it. The names avoid those of `BatchNorm`.                                                            |
+| 7       | Steps 3 and 4 cannot be separated                                                      | They are one step. Step 1 says that the old config classes stay until their last user goes.                                                                 |
+| 8       | "Not normalized twice" was not implemented                                             | `data_normalize` reads the data tag. Written in the pseudocode and tested.                                                                                  |
+| 9       | A `batch` scheme made at the first call starts in training mode                        | It is created with `.train(self.training)`, and tested.                                                                                                     |
+| 10      | `mean_center_std` had no guard for constant or non-finite channels                     | It follows the rules of `robust.py`.                                                                                                                        |
+| 11      | The baseline fails on the ViT without a seed                                           | Step 0 states the seed, the threads and the first forward.                                                                                                  |
+| 12      | The cast, the denormalization and the bound are written 12 times                       | The cast is inside `denormalize`. The count is corrected. No helper is added, which is my call.                                                             |
+| 13      | The two type bases hold the same two members                                           | Kept (answers 11 and 16), with a test.                                                                                                                      |
+| 14      | `denormalize` does not undo `normalize` while unfitted                                 | With one side, `denormalize` passes through until the fit.                                                                                                  |
+| 15      | The tau net starts to give a warning that cannot be followed                           | Its config defaults to `none`, and the warning names pretraining only where it is possible.                                                                 |
+| 16      | "The random numbers after the pre-pass are those of `main`" is false for the paper DEQ | Stated as an accepted difference.                                                                                                                           |
+| 17      | `RobustAsinhConfig.center` has no user                                                 | Deleted.                                                                                                                                                    |
+| 18      | A planned test fails on an interval that the config accepts                            | The test uses the shipped interval.                                                                                                                         |
+| 19      | The list of files is incomplete                                                        | Extended. The count is 89, with the search pattern recorded.                                                                                                |
+| 20      | Small gaps in the pseudocode                                                           | A fitted flag only for a scheme that fits; the `getattr` explained; the key of the `ModuleDict`; the name `output_channels`.                                |
+| 21      | Tests that the plan should name                                                        | Added to "Tests".                                                                                                                                           |
 
 The stale passages that the review listed are corrected.
 

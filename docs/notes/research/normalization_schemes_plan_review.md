@@ -94,12 +94,14 @@ Verified, except where noted.**
   only `Corbetta` could have a data normalization. That does not meet answer 3.
 - **A third option, recommended.** `BaseCollision.build_features` is the one method that every learned collision with
   features calls, and it runs inside `measuring`. Put the data normalization there:
+
   1. For each variable that `input_dists` and `input_observables` name, keep the original tensor.
   2. Put the normalized tensor on the carrier, and call `input_spec.build_features`.
   3. Put the original tensors back. The transform makes new tensors, so this is exact and costs no arithmetic.
 
   The mask, the split, the filter, the relax and the repair then read physical values. The early return of
   `is_normalized=True` stays as it is. No tag is needed inside the block.
+
 - **What the maintainer must decide.** This does not follow his literal sequence, in which the data normalization is
   undone at the end. The plan must ask that plainly, with the evidence of findings 1 to 4.
 - **Calculators.** L760-L762 is right that `Fneq = F - Feq` loses its meaning when the two are normalized separately,
@@ -322,12 +324,12 @@ it changes numbers. Report it to the maintainer.
 
 **A collision under today's `batch` method** (`data_norm.py`), one 4 x 4 carrier in float64:
 
-| Collision                  | Scale without    | Scale with                 | Mean of `F_collided` without | with      |
-| -------------------------- | ---------------- | -------------------------- | ---------------------------- | --------- |
-| `bgk`                      | none             | none                       | 0.1123                       | 0.00064   |
-| `entropic/newton`          | 2.0              | 1.1 to 1.8                 | 0.1123                       | `-1e-17`  |
-| `entropic/piecewise`       | 1.905            | 1.481 to 1.905             | 0.1121                       | 0.00089   |
-| `KBC/closed_form`          | 1.100 to 1.800   | `-2.0e304` to `-4.4e303`   | 0.1111                       | `-1.4e301` |
+| Collision            | Scale without  | Scale with               | Mean of `F_collided` without | with       |
+| -------------------- | -------------- | ------------------------ | ---------------------------- | ---------- |
+| `bgk`                | none           | none                     | 0.1123                       | 0.00064    |
+| `entropic/newton`    | 2.0            | 1.1 to 1.8               | 0.1123                       | `-1e-17`   |
+| `entropic/piecewise` | 1.905          | 1.481 to 1.905           | 0.1121                       | 0.00089    |
+| `KBC/closed_form`    | 1.100 to 1.800 | `-2.0e304` to `-4.4e303` | 0.1111                       | `-1.4e301` |
 
 **Restoring `F` by arithmetic** (`data_norm.py`), one mean and deviation for the variable, 128 x 128 cells:
 
@@ -348,22 +350,22 @@ early return so that a run converts nothing; its message does not mention the co
 
 ## The maintainer's requirements, one by one
 
-| Requirement                                                            | Status     | Reason                                                                                                                |
-| ---------------------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------- |
-| "Feature" becomes data normalization, with a denormalization           | Partly met | Named and planned, but the restore is wrong for written variables (finding 3)                                         |
-| The normalization class contains the feature normalization and its fit | Partly met | The slot is there. `observe` is not written, and closures have no slot (findings 8, 19)                               |
-| Feature normalization has no denormalization                           | Met        | `normalize_features` has no inverse                                                                                   |
-| Schemes are registered classes                                         | Partly met | The registry is right, the place of the configs is not (finding 6)                                                    |
-| A scheme without a denormalization is for features only                | Met        | `build_normalization` refuses it. The reverse claim is false for `batch` (finding 9)                                  |
-| DEQ-specific code moves to the entropic DEQ                            | Met        | `unbound_scale` and `warm_start_state` go to `entropy_root_core.py`                                                   |
-| Answer 1: split the chart, no `LearnedScale`                           | Met        | Both are gone. Watch that `LearnedCollision` does not become the next one (finding 15)                                |
-| Answer 2: where the DEQ code goes                                      | Met        | As agreed                                                                                                             |
-| Answer 3: a collision normalizes its own data, never twice             | Not met    | Findings 1 to 5 and 12                                                                                                |
-| Answer 4: update the configuration files                               | Partly met | Two YAML files are named, at the wrong step, and `deq` is missing (findings 21, 22)                                   |
-| Answer 5: build `standard` now                                         | Partly met | It is specified, but it cannot be used on a solver and does nothing before `robust_asinh` (findings 5, 8)              |
-| Answer 6: remove the unused chart                                      | Met        | Through a null setting. With finding 13 the two models simply build none                                              |
-| Least new code, one source of truth, no layers                         | Partly met | The constructor and the fit are merged. The output slot and the twin methods add code (findings 13, 14)               |
-| Numbers bit for bit                                                    | Partly met | The chart split holds. The harness does not cover the change, and the pre-pass can shift random numbers (8, 11)       |
+| Requirement                                                            | Status     | Reason                                                                                                          |
+| ---------------------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------- |
+| "Feature" becomes data normalization, with a denormalization           | Partly met | Named and planned, but the restore is wrong for written variables (finding 3)                                   |
+| The normalization class contains the feature normalization and its fit | Partly met | The slot is there. `observe` is not written, and closures have no slot (findings 8, 19)                         |
+| Feature normalization has no denormalization                           | Met        | `normalize_features` has no inverse                                                                             |
+| Schemes are registered classes                                         | Partly met | The registry is right, the place of the configs is not (finding 6)                                              |
+| A scheme without a denormalization is for features only                | Met        | `build_normalization` refuses it. The reverse claim is false for `batch` (finding 9)                            |
+| DEQ-specific code moves to the entropic DEQ                            | Met        | `unbound_scale` and `warm_start_state` go to `entropy_root_core.py`                                             |
+| Answer 1: split the chart, no `LearnedScale`                           | Met        | Both are gone. Watch that `LearnedCollision` does not become the next one (finding 15)                          |
+| Answer 2: where the DEQ code goes                                      | Met        | As agreed                                                                                                       |
+| Answer 3: a collision normalizes its own data, never twice             | Not met    | Findings 1 to 5 and 12                                                                                          |
+| Answer 4: update the configuration files                               | Partly met | Two YAML files are named, at the wrong step, and `deq` is missing (findings 21, 22)                             |
+| Answer 5: build `standard` now                                         | Partly met | It is specified, but it cannot be used on a solver and does nothing before `robust_asinh` (findings 5, 8)       |
+| Answer 6: remove the unused chart                                      | Met        | Through a null setting. With finding 13 the two models simply build none                                        |
+| Least new code, one source of truth, no layers                         | Partly met | The constructor and the fit are merged. The output slot and the twin methods add code (findings 13, 14)         |
+| Numbers bit for bit                                                    | Partly met | The chart split holds. The harness does not cover the change, and the pre-pass can shift random numbers (8, 11) |
 
 ## What the plan gets right
 

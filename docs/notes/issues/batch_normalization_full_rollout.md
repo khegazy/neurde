@@ -41,10 +41,10 @@ data normalization to observables) are carried by
 Case `sod/subsonic`, grid `16×4`, a few steps, `units: lattice`. Recorded when
 the mechanism was diagnosed; not re-run against the current tree.
 
-| Mode                     | Outcome                                                                                                                                                                      |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `none`                   | Completes; no nonfinite observables                                                                                                                                          |
-| `batch`                  | Aborts after step 1 with `solver_stopped:nonfinite_observables`; `temperature` / `pressure` nonfinite in ~36/64 cells; Levermore on `G` hits max iterations in ~56% of cells |
+| Mode    | Outcome                                                                                                                                                                      |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `none`  | Completes; no nonfinite observables                                                                                                                                          |
+| `batch` | Aborts after step 1 with `solver_stopped:nonfinite_observables`; `temperature` / `pressure` nonfinite in ~36/64 cells; Levermore on `G` hits max iterations in ~56% of cells |
 
 Sod is the harshest case tried (discontinuous left/right state gives large
 spatial stds, Levermore on `G`, few cells per side of the jump), not a unique

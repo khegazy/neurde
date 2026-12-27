@@ -27,7 +27,8 @@ class MeanCenterStd(InvertibleNormalization[MeanCenterStdConfig]):
     ``z = (x − mean) / std`` for each channel, and its inverse ``x = z std + mean``.
 
     Before the fit the mean is zero and the standard deviation one, so both directions
-    return their argument. On the output side an output of zero is the mean of the target.
+    return their argument. On the output side an output of zero is the mean of the
+    target.
     """
 
     mean: Tensor

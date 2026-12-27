@@ -149,8 +149,8 @@ class LearnedCollision[ConfigT: CollisionConfigBase](
         Cast the network to the network dtype of the policy.
 
         The normalizations act on the physics side of the network. They stay in the
-        physics dtype, and so do the buffers that the collision holds itself, such as the
-        moment matrices of KBC's split.
+        physics dtype, and so do the buffers that the collision holds itself, such as
+        the moment matrices of KBC's split.
         """
         # A cast to the network dtype and back would round the statistics, so the buffers
         # from before it are put back.
