@@ -131,6 +131,9 @@ CYLINDER = (
     "obstacles.0.radius=8",
     SMALL[1],
 )
+DENSE_CELLS = "{type: threshold, variable: density, cutoff: 1.0}"
+"""A filter that keeps the cells above the mean density, so a number of them known
+only at run time."""
 SKIPPING_SOLIDS = {
     "piecewise": ("collision=entropic/numeric/piecewise",),
     "entropy_limiter": (
@@ -146,6 +149,29 @@ SKIPPING_SOLIDS = {
     "entropic_mlp": (
         "model=entropic_mlp",
         "collision=entropic/numeric/piecewise",
+    ),
+    "entropic_mlp_filtered": (
+        "model=entropic_mlp",
+        "collision=entropic/numeric/piecewise",
+        f"+model.collision.filter={DENSE_CELLS}",
+    ),
+    "corbetta": (
+        "model=corbetta",
+        "model.collision.populations=[F]",
+        "collision=bgk/bgk",
+    ),
+    # The filter keeps every fluid cell: an untrained network beside BGK cells at the
+    # relaxation time of this case, 0.501, makes the density negative within three steps.
+    "corbetta_filtered": (
+        "model=corbetta",
+        "model.collision.populations=[F]",
+        "collision=bgk/bgk",
+        "+model.collision.filter={type: threshold, variable: density, cutoff: 0.0}",
+    ),
+    # The solve itself runs outside the compiler, which is no break of a dynamic shape.
+    "newton_filtered": (
+        "collision=entropic/numeric/newton",
+        f"+collision.filter={DENSE_CELLS}",
     ),
 }
 
