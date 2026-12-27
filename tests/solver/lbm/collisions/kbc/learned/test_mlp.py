@@ -215,10 +215,12 @@ def test_the_two_routes_give_the_same_gamma_and_the_network_reads_what_its_route
 
 
 def test_the_network_builds_its_features_after_the_split() -> None:
-    """The gradient of a training run sums the contributions to ``F`` in the order in
-    which they were recorded. The features of the KBC network are recorded after the
-    split, as they were before the one ``forward``, so that its gradients stay bit for
-    bit what they were."""
+    """
+    The features are recorded after the split, as before the one ``forward``.
+
+    The gradient of a training run sums the contributions to ``F`` in the order in which
+    they were recorded, so this order keeps the gradients bit for bit what they were.
+    """
     collision = kbc_mlp()
     build_features = collision.build_features
     split_first: list[bool] = []

@@ -306,8 +306,8 @@ def test_the_network_reads_the_cells_its_route_gives(
     """
     In route 1 the network computes every cell, so that a compiled step stays whole.
 
-    In route 2 it runs on the acting cells alone, here the 12 fluid cells of 16, with
-    a filter and with the run mask alone.
+    In route 2 it runs on the acting cells alone, here the 12 fluid cells of 16, with a
+    filter and with the run mask alone.
     """
     model = obstacle_mlp(cutoff=cutoff, evaluate_on_filtered=gathers)
 

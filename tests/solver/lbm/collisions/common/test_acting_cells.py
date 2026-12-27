@@ -358,7 +358,8 @@ SKIPPING = {
 ROUTED = {**SKIPPING, "central_mrt": ("mrt/recursive_regularized",)}
 """Those that run in both routes, with a relaxation of the central moments."""
 ROUTE_ROUNDOFF = {"piecewise": 1e-15, "central_mrt": 1e-15}
-"""The collisions whose two routes agree to roundoff only, with the tolerance.
+"""
+The collisions whose two routes agree to roundoff only, with the tolerance.
 
 A gathered tensor is reduced over the populations in another memory layout, which
 rounds ``stability_eps`` and the central moments differently in the last bit.

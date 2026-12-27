@@ -248,8 +248,11 @@ def test_the_cadence_of_an_alarm_that_stops_the_run_moves_the_key() -> None:
 
 
 def test_how_a_filter_is_computed_leaves_the_key_alone() -> None:
-    """The two routes of a filter give the same data, so a dataset is found under the key
-    it had before the field existed. The literal is the key of that time."""
+    """
+    A dataset is found under the key it had before the field existed.
+
+    The two routes of a filter give the same data. The literal is the key of that time.
+    """
     case = "testing/minimal"
     newton = ("collision=entropic/numeric/newton",)
 

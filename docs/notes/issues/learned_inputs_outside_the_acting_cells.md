@@ -23,11 +23,11 @@ under `neurde/solver/lbm/collisions/`.
 
 ## The three zeros
 
-| Where                                            | What is set to zero outside the acting cells |
-| ------------------------------------------------ | -------------------------------------------- |
-| `entropic/learned/mlp.py`                | the features of the entropic MLP             |
-| `kbc/learned/mlp.py`                     | the features of the KBC MLP                  |
-| `entropic/numeric/entropy_limiter.py`    | the nonequilibrium entropy of the limiter    |
+| Where                                 | What is set to zero outside the acting cells |
+| ------------------------------------- | -------------------------------------------- |
+| `entropic/learned/mlp.py`             | the features of the entropic MLP             |
+| `kbc/learned/mlp.py`                  | the features of the KBC MLP                  |
+| `entropic/numeric/entropy_limiter.py` | the nonequilibrium entropy of the limiter    |
 
 Pull request 7 (`faf737e`) added them. They are the
 `outside` argument of `BaseCollision.gather_acting`, and act when the collision computes every
