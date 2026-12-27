@@ -127,7 +127,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     """
     accepts_data_normalization: ClassVar[bool] = False
     """
-    Whether the bracket of the collision also applies its data normalization.
+    Whether :meth:`forward` also applies the data normalization of the collision.
 
     ``False`` for every collision that computes physics on the carrier: a mask, a filter,
     a relaxation or an entropy that is read on normalized values is wrong, and no error
@@ -135,8 +135,8 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
     set it.
 
     No constructor of a collision passes a ``data_normalization`` to ``Normalize`` yet,
-    and the bracket normalizes nothing inside a run (``is_normalized=True``), so the flag alone
-    does not support such a collision in a rollout.
+    and :meth:`forward` normalizes nothing inside a run (``is_normalized=True``), so the
+    flag alone does not support such a collision in a rollout.
     """
     config: ConfigT
     filter: BaseFilter[Any] | None
@@ -309,8 +309,8 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         as *state_equilibrium*, and on a class that sets
         :attr:`measures_from_state_equilibrium` the body sees it in place of ``Feq``. On
         exit the bracket puts the ``Feq`` of the carrier back, for the collision to relax
-        toward. The bracket runs inside :meth:`normalized`, which :meth:`forward` opens
-        first, so *fields* and *state_equilibrium* are in the solver's units.
+        toward. :meth:`forward` opens the bracket after it normalizes the units, so
+        *fields* and *state_equilibrium* are in the solver's units.
 
         A collision evaluated alone finds no ``time_scale`` on the carrier: the collide
         step of a run sets it. When the carrier holds the viscous time of the mass
@@ -350,44 +350,11 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             if collision_equilibrium is not None:
                 fields.dists["Feq"] = collision_equilibrium
 
-    @contextmanager
-    def normalized(self, fields: Fields, *, is_normalized: bool) -> Generator[None]:
-        """
-        Hold *fields* in the solver's units, cured, for the body of :meth:`forward`.
-
-        On entry the bracket normalizes the units of *fields*, which converts a carrier
-        in the units of the case, such as a training batch, and nothing in a run. It then
-        cures the carrier (:meth:`cure_input`) and, on a class that accepts one
-        (:attr:`accepts_data_normalization`), applies the data normalization of the
-        collision. On exit it undoes the data normalization and then the units, also
-        when the body raises. Between the two the carrier is in the solver's units,
-        whoever called. The ``mesoscopic`` partition is not converted.
-
-        Args:
-            fields: The carrier.
-            is_normalized: Whether *fields* is already in the solver's units. Then the
-                bracket only cures: the collide step of a run normalized the carrier.
-
-        Yields:
-            Nothing. The body acts on *fields*.
-        """
-        applied = (
-            None if is_normalized else self.normalize_units_data(fields, data=False)
-        )
-        try:
-            self.cure_input(fields)
-            if applied is not None and self.accepts_data_normalization:
-                self.data_normalize(fields, applied)
-            yield
-        finally:
-            if applied is not None:
-                self.denormalize_units_data(fields, applied)
-
     def cure_input(self, fields: Fields) -> None:
         """
         Cure the carrier before the collision reads it, in the solver's units.
 
-        :meth:`normalized` calls it after the units and before the data normalization.
+        :meth:`forward` calls it after the units and before the data normalization.
         A collision that must mend its input, such as a population that the collision
         cannot take, overrides it. Here it does nothing.
 
@@ -701,8 +668,9 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         The method changes ``fields.dists`` and ``fields.mesoscopic`` in place. It is
         the same for every collision, and runs these steps in order:
 
-        1. Normalize the units of the carrier (:meth:`normalized`), so a carrier in the
-           units of the case is relaxed in the solver's units.
+        1. Normalize the units of the carrier, so a carrier in the units of the case,
+           such as a training batch, is relaxed in the solver's units. The
+           ``mesoscopic`` partition is not converted.
         2. Cure the carrier (:meth:`cure_input`).
         3. Normalize the data, on a class that accepts a data normalization.
         4. Build the features, when the collision has a feature normalization
@@ -712,7 +680,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         5. Evaluate the filter (:meth:`acting_cells`, :meth:`method_filter`).
         6. Collide (:meth:`collide`), which the collision type writes.
         7. Repair the output (:meth:`repair_output`).
-        8. Undo the data normalization and then the units.
+        8. Undo the data normalization and then the units, also when a step raises.
 
         Steps 4 and 5 run inside :meth:`measuring`, and they and step 7 run only on a
         call that measures (:meth:`measures`).
@@ -727,10 +695,10 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                 :attr:`reads_state_equilibrium` measures the departure against it. It
                 relaxes the shift ``Feq - state_equilibrium`` at the viscous rate. A Guo
                 source, delivered at ``1 - 1/(2 tau)``, assumes that rate. It is in the
-                solver's units: :meth:`normalized` does not convert it.
+                solver's units: the method does not convert it.
             is_normalized: Whether *fields* is already in the solver's units, as in a
-                run, whose step normalized the carrier. ``False`` normalizes it on entry
-                and denormalizes it on exit (:meth:`normalized`).
+                run, whose step normalized the carrier. Steps 1, 3 and 8 are then left
+                out.
 
         Raises:
             ValueError: If *dist_label* is ``None`` and the class sets no scale.
@@ -740,7 +708,13 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
                 f"{type(self).__name__} sets no scale of its own, so it needs the "
                 "population to relax: pass `dist_label`."
             )
-        with self.normalized(fields, is_normalized=is_normalized):
+        applied = (
+            None if is_normalized else self.normalize_units_data(fields, data=False)
+        )
+        try:
+            self.cure_input(fields)
+            if applied is not None and self.accepts_data_normalization:
+                self.data_normalize(fields, applied)
             features = cells = kept = None
             measures = self.measures(dist_label)
             if measures:
@@ -761,6 +735,9 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
             )
             if measures:
                 self.repair_output(fields, dist_label=dist_label, kept=kept)
+        finally:
+            if applied is not None:
+                self.denormalize_units_data(fields, applied)
 
     def collide(
         self,
@@ -774,11 +751,10 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         """
         Relax the population *dist_label*, in the solver's units.
 
-        The one function that a collision type writes. :meth:`forward` calls it inside
-        :meth:`normalized`, and outside :meth:`measuring`, so ``Feq`` is that of the
-        carrier. It writes ``{dist_label}_collided`` to ``fields.dists``. A type whose
-        methods set a scale calls their function here (``entropic_scale``,
-        ``predict_rate``).
+        The one function that a collision type writes. :meth:`forward` calls it outside
+        :meth:`measuring`, so ``Feq`` is that of the carrier. It writes
+        ``{dist_label}_collided`` to ``fields.dists``. A type whose methods set a scale
+        calls their function here (``entropic_scale``, ``predict_rate``).
 
         Args:
             fields: The run's fields.

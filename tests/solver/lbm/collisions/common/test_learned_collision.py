@@ -354,14 +354,14 @@ def test_a_scheme_of_batch_statistics_takes_no_filter() -> None:
 
 
 class AcceptsData(MLP):
-    """A collision that says that its bracket applies the data normalization."""
+    """A collision that says that its forward applies the data normalization."""
 
     accepts_data_normalization = True
 
 
 @pytest.mark.parametrize("accepts", [False, True])
-def test_the_bracket_applies_a_data_normalization_only_where_it_is_accepted(
-    accepts: bool,
+def test_forward_applies_a_data_normalization_only_where_it_is_accepted(
+    accepts: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = learned("mlp")
     if accepts:
@@ -370,8 +370,16 @@ def test_the_bracket_applies_a_data_normalization_only_where_it_is_accepted(
     fields = nonequilibrium_carrier()
     before = fields.dists["F"].clone()
 
-    with model.normalized(fields, is_normalized=False):
-        inside = fields.dists["F"].clone()
+    collided: list[torch.Tensor] = []
+    monkeypatch.setattr(
+        model,
+        "collide",
+        lambda carrier, **_: collided.append(carrier.dists["F"].clone()),
+    )
+
+    model(fields)
+
+    (inside,) = collided
 
     assert torch.equal(inside, before) != accepts
     assert float(inside.std()) == pytest.approx(1.0 if accepts else float(before.std()))
@@ -452,19 +460,30 @@ def test_a_first_solve_starts_from_the_initial_scale() -> None:
     )
 
 
-def test_the_cure_of_the_inputs_runs_before_the_data_normalization() -> None:
-    """The bracket converts the units, cures, and only then normalizes the
-    data."""
+def test_the_cure_of_the_inputs_runs_before_the_data_normalization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The forward converts the units, cures, and only then normalizes the data."""
     model = learned("mlp")
     model.__class__ = AcceptsData
     model.data_normalization = BatchNormalizationConfig()
     fields = nonequilibrium_carrier()
     before = fields.dists["F"].clone()
     cured: list[torch.Tensor] = []
-    model.cure_input = lambda carrier: cured.append(carrier.dists["F"].clone())
+    monkeypatch.setattr(
+        model, "cure_input", lambda carrier: cured.append(carrier.dists["F"].clone())
+    )
 
-    with model.normalized(fields, is_normalized=False):
-        inside = fields.dists["F"].clone()
+    collided: list[torch.Tensor] = []
+    monkeypatch.setattr(
+        model,
+        "collide",
+        lambda carrier, **_: collided.append(carrier.dists["F"].clone()),
+    )
+
+    model(fields)
+
+    (inside,) = collided
 
     assert len(cured) == 1
     assert torch.equal(cured[0], before)

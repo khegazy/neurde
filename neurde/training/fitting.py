@@ -96,8 +96,16 @@ def fit_learned_models(
             if reconstructor is not None:
                 sample = reconstructor.complete(model, sample)
             fields = sample.live_input(model)
-            with core.normalized(fields, is_normalized=False), core.measuring(fields):
-                features = core.build_features(fields)
+            # The steps of the collision's forward up to its features.
+            applied = core.normalize_units_data(fields, data=False)
+            try:
+                core.cure_input(fields)
+                if core.accepts_data_normalization:
+                    core.data_normalize(fields, applied)
+                with core.measuring(fields):
+                    features = core.build_features(fields)
+            finally:
+                core.denormalize_units_data(fields, applied)
             # The output of the network stands for the departure of the scale from BGK.
             departure = None
             teacher = sample.target.mesoscopic.get("entropic_scale")

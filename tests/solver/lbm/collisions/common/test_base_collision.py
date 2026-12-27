@@ -130,16 +130,30 @@ def test_a_carrier_in_case_units_relaxes_in_the_solver_units_and_returns_to_them
     torch.testing.assert_close(case_fields.dists["F_collided"], expected["F_collided"])
 
 
-def test_the_normalization_leaves_the_mesoscopic_partition_unconverted() -> None:
+def test_the_normalization_leaves_the_mesoscopic_partition_unconverted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     collision = scaled_si_collision("entropic/numeric/newton")
     fields = in_case_units(collision, solver_carrier())
     time_scale = fields.mesoscopic["time_scale"]
     density = fields.observables["density"]
 
-    with collision.normalized(fields, is_normalized=False):
-        assert fields.mesoscopic["time_scale"] is time_scale
-        assert not torch.equal(fields.observables["density"], density)
+    inside: list[tuple[torch.Tensor, torch.Tensor]] = []
+    collide = collision.collide
 
+    def watched(carrier: Fields, **kwargs: Any) -> None:
+        inside.append(
+            (carrier.mesoscopic["time_scale"], carrier.observables["density"])
+        )
+        collide(carrier, **kwargs)
+
+    monkeypatch.setattr(collision, "collide", watched)
+
+    collision(fields)
+
+    ((time_scale_inside, density_inside),) = inside
+    assert time_scale_inside is time_scale
+    assert not torch.equal(density_inside, density)
     assert fields.mesoscopic["time_scale"] is time_scale
     torch.testing.assert_close(fields.observables["density"], density)
 
