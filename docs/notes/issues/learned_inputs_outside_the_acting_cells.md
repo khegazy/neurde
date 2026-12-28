@@ -30,7 +30,7 @@ under `neurde/solver/lbm/collisions/`.
 | `entropic/numeric/entropy_limiter.py` | the nonequilibrium entropy of the limiter    |
 
 Pull request 7 (`faf737e`) added them. They are the
-`outside` argument of `BaseCollision.gather_acting`, and act when the collision computes every
+`outside` argument of `BaseCollision.select_cells`, and act when the collision computes every
 cell. Two tests state what the zeros are for:
 
 - `test_a_nan_in_a_solid_cell_reaches_no_fluid_value_and_no_gradient`
@@ -51,7 +51,7 @@ cell. Two tests state what the zeros are for:
 
 ## What is open
 
-1. **Do the three zeros go too?** If they do, the `outside` argument of `gather_acting` goes
+1. **Do the three zeros go too?** If they do, the `outside` argument of `select_cells` goes
    with them, and the two tests above stop holding.
 2. **Is the limiter's case one of DUGKS?** The maintainer is not sure. Nobody has checked
    which solver the limiter's zero was written for.

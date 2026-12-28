@@ -93,12 +93,12 @@ class KBCClosedForm(KBC[KBCClosedFormCollision]):
         del features
         meso = fields.mesoscopic
         gamma = self.closed_form_gamma(
-            self.gather_acting(meso["kbc_shear_ghost"], cells),
-            self.gather_acting(meso["kbc_ghost_ghost"], cells),
-            self.gather_acting(meso["time_scale"], cells),
+            self.select_cells(meso["kbc_shear_ghost"], cells),
+            self.select_cells(meso["kbc_ghost_ghost"], cells),
+            self.select_cells(meso["time_scale"], cells),
             regularized=self.regularized,
             contraction_bound=self.contraction_bound,
         )
-        meso["entropic_scale"] = self.scatter_acting(
+        meso["entropic_scale"] = self.restore_cells(
             gamma, cells, 0.0 if cells is None else self.bounded_gamma(fields)
         )

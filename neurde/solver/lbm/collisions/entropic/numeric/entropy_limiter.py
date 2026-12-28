@@ -257,14 +257,14 @@ class EntropyLimiter(EntropicBGK[EntropicEntropyLimiterCollision]):
         # A solid cell at equilibrium has an entropy of 0, where the gradient of the
         # smooth limit is not finite for an exponent below 1. The 0 that a cell outside
         # the acting cells reads stops that gradient.
-        entropy = self.gather_acting(self.nonequilibrium_entropy(fields), cells, 0.0)
+        entropy = self.select_cells(self.nonequilibrium_entropy(fields), cells, 0.0)
         tau = self.numeric.clamp_eps(
-            self.gather_acting(fields.mesoscopic["time_scale"], cells)
+            self.select_cells(fields.mesoscopic["time_scale"], cells)
         )
         # The cells outside the acting cells hold no entropy measured.
-        fields.mesoscopic["nonequilibrium_entropy"] = self.scatter_acting(
+        fields.mesoscopic["nonequilibrium_entropy"] = self.restore_cells(
             entropy, cells, 0.0
         )
-        fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+        fields.mesoscopic["entropic_scale"] = self.restore_cells(
             2.0 * tau - 2.0 * self.limit(entropy) * (tau - 1.0), cells, ELBM_BGK_ALPHA
         )

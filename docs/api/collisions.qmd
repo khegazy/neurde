@@ -512,9 +512,9 @@ normalized, as `features`. In it, the realization takes four steps:
 4. It keeps the scale inside the interval of the config, `scale = bound_to_interval(delta, *self.config.scale_bounds)`.
 
 A realization that acts cell by cell accepts a filter. It normalizes
-`self.feature_normalize(self.gather_acting(features, cells, 0.0), cells=self.gather_acting(cells, cells))`, runs its
-network on the result, and writes `self.scatter_acting(scale, cells, 2.0)`, so the cells outside the filter take the BGK
-scale. The pair `gather_acting` and `scatter_acting` reads the config field `evaluate_on_filtered`: when it is true the
+`self.feature_normalize(self.select_cells(features, cells, 0.0), cells=self.select_cells(cells, cells))`, runs its
+network on the result, and writes `self.restore_cells(scale, cells, 2.0)`, so the cells outside the filter take the BGK
+scale. The pair `select_cells` and `restore_cells` reads the config field `evaluate_on_filtered`: when it is true the
 network runs on the selected cells alone, and otherwise on every cell, of which the selected ones are kept. It also writes `network_flops(n_cells)`, the FLOPs of its network on that many cells, which the training
 FLOP estimate reports under `collision/<type>_<method>`. The default of `BaseCollision` counts none.
 

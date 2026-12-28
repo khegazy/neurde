@@ -138,10 +138,10 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         # The failed cells are not among the acting cells (:meth:`acting_cell_map`), and
         # the cells that do not act take alpha = 2 below.
         del features
-        F = self.gather_acting(fields.dists[self.dist_label], cells)
-        Feq = self.gather_acting(fields.dists[self.eq_dist_label], cells)
+        F = self.select_cells(fields.dists[self.dist_label], cells)
+        Feq = self.select_cells(fields.dists[self.eq_dist_label], cells)
         temperature = fields.observables["temperature"]
-        lattice_weights = self.gather_acting(
+        lattice_weights = self.select_cells(
             self.lattice.weights(temperature).to(dtype=self.numeric.dtype), cells
         )
         root = entropy_alpha(
@@ -158,7 +158,7 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         # No iteration ran outside the acting cells.
         self.publish_cell_map(
             fields,
-            self.scatter_acting(
+            self.restore_cells(
                 root.iterations + root.converged.to(torch.int32), cells, 0
             ),
         )
@@ -171,8 +171,8 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
                     self.step_stats(
                         root,
                         # A solve of the acting cells alone holds no failed cell.
-                        self.gather_acting(~self.acting_cell_map(fields), cells),
-                        self.gather_acting(cells, cells),
+                        self.select_cells(~self.acting_cell_map(fields), cells),
+                        self.select_cells(cells, cells),
                     ),
                     sample_count=root.iterations.numel(),
                 ),
@@ -187,7 +187,7 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
             + iterations_done
             * entropic_nr_iteration_flops(n_spatial_points=n_points, lattice_q=q),
         )
-        fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+        fields.mesoscopic["entropic_scale"] = self.restore_cells(
             root.alpha, cells, ELBM_BGK_ALPHA
         )
 

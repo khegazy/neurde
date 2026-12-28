@@ -230,13 +230,13 @@ class MRT(BaseCollision[MRTCollision]):
             1.0 / fields.mesoscopic["time_scale"],
             (grid_F.shape[0], 1, *grid_F.shape[2:]),
         )
-        F = self.gather_acting(grid_F, cells)
-        Feq = self.gather_acting(grid_Feq, cells)
-        omega = self.gather_acting(grid_omega, cells)
+        F = self.select_cells(grid_F, cells)
+        Feq = self.select_cells(grid_Feq, cells)
+        omega = self.select_cells(grid_omega, cells)
         reference = (
             Feq
             if state_equilibrium is None
-            else self.gather_acting(state_equilibrium, cells)
+            else self.select_cells(state_equilibrium, cells)
         )
         collided = F - relaxation.relax(F, F - reference, omega, lambda rate: rate)
         if self.sigma is not None:
@@ -256,7 +256,7 @@ class MRT(BaseCollision[MRTCollision]):
             + (0 if self.sigma is None else relaxation.hybrid_flops(n_cells, Q)),
         )
         # The cells outside the acting cells take the BGK collide, as BGK writes it.
-        collided = self.scatter_acting(
+        collided = self.restore_cells(
             collided,
             cells,
             0.0

@@ -132,9 +132,9 @@ class EntropicBGK[ConfigT: EntropicBGKCollision](BaseCollision[ConfigT]):
         The method runs inside :meth:`measuring`. It may read the leaves of the last step
         as its warm start. Every realization, numeric or learned, overrides it: a learned
         one normalizes its features and runs its network here. A realization that
-        accepts a filter computes on what :meth:`gather_acting` gives, the acting cells
+        accepts a filter computes on what :meth:`select_cells` gives, the acting cells
         alone or every cell, keeps the result of the acting cells and gives the others
-        ``alpha = 2`` (:meth:`scatter_acting`).
+        ``alpha = 2`` (:meth:`restore_cells`).
 
         Args:
             fields: The run's fields.

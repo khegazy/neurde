@@ -105,7 +105,7 @@ class KBCMLP(LearnedCollision[KBCMLPCollision], KBC[KBCMLPCollision]):
 
         With a filter or a run mask the gamma of the network is kept in the acting cells
         only (:meth:`acting_cells`). The feature normalization and the network run on
-        what :meth:`gather_acting` gives: the acting cells alone, or every cell with
+        what :meth:`select_cells` gives: the acting cells alone, or every cell with
         zero features outside the acting cells, so that a solid cell cannot make the
         gradients non-finite. The others take the closed-form ``gamma`` with the
         contraction bound (:meth:`~KBC.bounded_gamma`).
@@ -118,13 +118,13 @@ class KBCMLP(LearnedCollision[KBCMLPCollision], KBC[KBCMLPCollision]):
         """
         features = self.build_features(fields)
         features = self.feature_normalize(
-            self.gather_acting(features, cells, 0.0),
-            cells=self.gather_acting(cells, cells),
+            self.select_cells(features, cells, 0.0),
+            cells=self.select_cells(cells, cells),
         )
         y = run_per_cell(self, self.mlp_model, features, flops="collision/kbc_mlp")
         delta = self.feature_denormalize(y)
         gamma = bound_to_interval(delta, *self.config.scale_bounds)
-        fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+        fields.mesoscopic["entropic_scale"] = self.restore_cells(
             gamma, cells, 0.0 if cells is None else self.bounded_gamma(fields)
         )
 

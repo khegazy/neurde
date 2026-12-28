@@ -461,7 +461,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         return None
 
     @overload
-    def gather_acting(
+    def select_cells(
         self,
         field: torch.Tensor,
         cells: torch.Tensor | None,
@@ -470,14 +470,14 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
 
     # The mask of the acting cells is gathered too, and it is ``None`` for every cell.
     @overload
-    def gather_acting(
+    def select_cells(
         self,
         field: torch.Tensor | None,
         cells: torch.Tensor | None,
         outside: float | None = None,
     ) -> torch.Tensor | None: ...
 
-    def gather_acting(
+    def select_cells(
         self,
         field: torch.Tensor | None,
         cells: torch.Tensor | None,
@@ -486,19 +486,22 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         """
         Give a method what it computes on: the acting cells of *field*, or every cell.
 
-        The config chooses (``evaluate_on_filtered``), and this method and
-        :meth:`scatter_acting` are the only code that reads the choice. A method calls
-        the pair on every tensor it reads and writes, and so runs either way.
+        A filtered collision is evaluated in one of two ways, and the config chooses
+        (``evaluate_on_filtered``). This method and :meth:`restore_cells` are the only
+        code that reads the choice. A method calls the pair on every tensor it reads and
+        writes, and so runs either way.
 
-        When the collision gathers, a tensor that broadcasts to ``(batch, C, *grid)``
+        ``evaluate_on_filtered: true`` gathers the acting cells, and the method computes
+        those alone. A tensor that broadcasts to ``(batch, C, *grid)``
         once padded on the right with unit axes is expanded to that shape and gathered
         to ``(1, C, n, 1, ...)``: the ``n`` cells where *cells* is true, along the first
         spatial axis, with the batch folded into the cells. Code written per cell for
         ``(batch, C, *grid)`` runs on the result as it is. A per-sample scalar
         ``(batch, 1)`` is expanded too. A 0-d tensor is returned as it is.
 
-        When it computes every cell, *field* is returned as it is, or with *outside* in
-        the cells that do not act. ``self.gather_acting(cells, cells)`` is therefore the
+        ``evaluate_on_filtered: false`` computes every cell, and :meth:`restore_cells`
+        applies the filter afterwards. *field* is returned as it is, or with *outside* in
+        the cells that do not act. ``self.select_cells(cells, cells)`` is therefore the
         mask of the cells that count in what a method computes on: *cells* itself, or
         an all-true mask of the gathered shape.
 
@@ -526,7 +529,7 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         rows = padded.expand(batch, channels, *spatial).movedim(1, -1)[cells[:, 0]]
         return rows.T.reshape(1, channels, rows.shape[0], *[1] * (len(spatial) - 1))
 
-    def scatter_acting(
+    def restore_cells(
         self,
         values: torch.Tensor,
         cells: torch.Tensor | None,
@@ -535,8 +538,10 @@ class BaseCollision[ConfigT: CollisionConfigBase](ReadsVariables, Normalize):
         """
         Put *outside* in the cells that do not act, and *values* in the others.
 
-        The inverse of :meth:`gather_acting`. The result is a new tensor, so that a
-        gradient flows through it when a filtered network trains.
+        The inverse of :meth:`select_cells`: it scatters the values of the gathered cells
+        back onto the grid, or keeps those of the acting cells when every cell was
+        computed. The result is a new tensor, so that a gradient flows through it when a
+        filtered network trains.
 
         Args:
             values: What the method computed: the values of the acting cells, shape

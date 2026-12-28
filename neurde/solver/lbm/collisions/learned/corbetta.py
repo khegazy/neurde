@@ -278,7 +278,7 @@ class Corbetta(FullyLearned[CorbettaCollision]):
         F = fields.dists[dist_label]
         collided = self.networks[dist_label](F)
         # The cells outside the acting cells take the BGK collide.
-        fields.dists[f"{dist_label}_collided"] = self.scatter_acting(
+        fields.dists[f"{dist_label}_collided"] = self.restore_cells(
             collided,
             cells,
             0.0

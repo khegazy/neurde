@@ -196,8 +196,8 @@ def test_a_gather_then_scatter_restores_the_acting_cells_and_fills_the_rest(
         else -7.0
     )
 
-    gathered = model.gather_acting(field, cells)
-    restored = model.scatter_acting(gathered, cells, outside)
+    gathered = model.select_cells(field, cells)
+    restored = model.restore_cells(gathered, cells, outside)
 
     if gathers:
         assert gathered.shape == (1, 3, int(cells.sum()), 1)
@@ -215,7 +215,7 @@ def test_a_per_sample_value_is_gathered_cell_by_cell(gathers: bool) -> None:
     cells = per_batch_cells()
     per_sample = torch.tensor([[1.0], [2.0]], dtype=torch.float64)
 
-    gathered = model.gather_acting(per_sample, cells)
+    gathered = model.select_cells(per_sample, cells)
 
     if gathers:
         assert gathered.reshape(-1).tolist() == [1.0, 1.0, 2.0, 2.0, 2.0, 2.0]
@@ -230,10 +230,10 @@ def test_route_one_gives_the_outside_value_to_what_the_other_cells_read() -> Non
     per_sample = torch.tensor([[1.0], [2.0]], dtype=torch.float64)
 
     assert torch.equal(
-        model.gather_acting(field, cells, 0.0), torch.where(cells, field, 0.0)
+        model.select_cells(field, cells, 0.0), torch.where(cells, field, 0.0)
     )
     assert torch.equal(
-        model.gather_acting(per_sample, cells, 0.0),
+        model.select_cells(per_sample, cells, 0.0),
         torch.where(cells, per_sample.reshape(2, 1, 1, 1), 0.0),
     )
 
@@ -244,7 +244,7 @@ def test_route_two_ignores_the_outside_value() -> None:
     field = torch.arange(2 * 3 * 16, dtype=torch.float64).reshape(2, 3, 4, 4)
 
     assert torch.equal(
-        model.gather_acting(field, cells, 0.0), model.gather_acting(field, cells)
+        model.select_cells(field, cells, 0.0), model.select_cells(field, cells)
     )
 
 
@@ -252,7 +252,7 @@ def test_the_gathered_mask_of_the_acting_cells_is_all_true() -> None:
     model = mlp_with_filter(variable="density", cutoff=1.0)
     cells = per_batch_cells()
 
-    gathered = model.gather_acting(cells, cells)
+    gathered = model.select_cells(cells, cells)
 
     assert gathered.shape == (1, 1, int(cells.sum()), 1)
     assert gathered.dtype == torch.bool
@@ -265,7 +265,7 @@ def test_the_mask_of_every_cell_is_gathered_as_none(gathers: bool) -> None:
         variable="density", cutoff=1.0, evaluate_on_filtered=gathers
     )
 
-    assert model.gather_acting(None, None) is None
+    assert model.select_cells(None, None) is None
 
 
 def test_only_newton_gathers_by_default() -> None:
@@ -313,10 +313,10 @@ def test_with_every_cell_or_no_filter_the_gather_and_scatter_return_their_input(
     assert not refusing.accepts_filter
     field = torch.ones((2, 3, 4, 4), dtype=torch.float64)
 
-    assert accepting.gather_acting(field, None) is field
-    assert accepting.scatter_acting(field, None, 2.0) is field
-    assert refusing.gather_acting(field, per_batch_cells()) is field
-    assert refusing.scatter_acting(field, per_batch_cells(), 2.0) is field
+    assert accepting.select_cells(field, None) is field
+    assert accepting.restore_cells(field, None, 2.0) is field
+    assert refusing.select_cells(field, per_batch_cells()) is field
+    assert refusing.restore_cells(field, per_batch_cells(), 2.0) is field
 
 
 def test_a_reduced_precision_network_is_handed_its_dtype_and_returns_the_physics() -> (

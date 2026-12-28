@@ -106,7 +106,7 @@ class MLP(LearnedCollision[EntropicMLPCollision], EntropicBGK[EntropicMLPCollisi
         Write ``entropic_scale`` from the MLP output of the learned features.
 
         With a filter or a run mask, the feature normalization and the network run on
-        what :meth:`gather_acting` gives: the acting cells alone, or every cell with
+        what :meth:`select_cells` gives: the acting cells alone, or every cell with
         zero features outside the acting cells, so that a solid cell cannot make the
         gradients non-finite. In both cases the cells that do not act take
         ``alpha = 2``, BGK.
@@ -118,13 +118,13 @@ class MLP(LearnedCollision[EntropicMLPCollision], EntropicBGK[EntropicMLPCollisi
         """
         assert features is not None  # a learned collision has features
         features = self.feature_normalize(
-            self.gather_acting(features, cells, 0.0),
-            cells=self.gather_acting(cells, cells),
+            self.select_cells(features, cells, 0.0),
+            cells=self.select_cells(cells, cells),
         )
         y = run_per_cell(self, self.mlp_model, features, flops="collision/entropic_mlp")
         delta = self.feature_denormalize(y)
         alpha = bound_to_interval(delta, *self.config.scale_bounds)
-        fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+        fields.mesoscopic["entropic_scale"] = self.restore_cells(
             alpha, cells, ELBM_BGK_ALPHA
         )
 

@@ -67,14 +67,14 @@
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
    "declare_units": "(self) -> None",
    "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
-   "gather_acting": "(self, field: Tensor | None, cells: Tensor | None, outside: float | None = None) -> Tensor | None",
    "input_feature_channels": "(self) -> int",
    "lattice": "property(self) -> Lattice",
    "measures": "(self, dist_label: str | None) -> bool",
    "measuring": "(self, fields: Fields, state_equilibrium: Tensor | None = None) -> Generator[None]",
    "network_flops": "(self, n_cells: int) -> int",
    "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool) -> None",
-   "scatter_acting": "(self, values: Tensor, cells: Tensor | None, outside: Tensor | float) -> Tensor",
+   "restore_cells": "(self, values: Tensor, cells: Tensor | None, outside: Tensor | float) -> Tensor",
+   "select_cells": "(self, field: Tensor | None, cells: Tensor | None, outside: float | None = None) -> Tensor | None",
    "step_diagnostics": "(self, fields: Fields) -> PendingSample | None"
   }
  },
