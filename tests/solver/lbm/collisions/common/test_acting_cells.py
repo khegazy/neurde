@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 import pytest
 import torch
+from neurde.config.collisions.common.base_collision import COLLISION_CONFIGS
 from neurde.config.collisions.filters.base_filter import (
     FILTER_CONFIGS,
     FilterConfigBase,
@@ -24,6 +25,9 @@ from neurde.simulation.access import kinetic_solver_of
 from neurde.simulation.statistics import SimulationStatistics
 from neurde.solver.lbm.collisions import collision_class
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
+from neurde.solver.lbm.collisions.common.collision_registry import (
+    COLLISION_REGISTRY,
+)
 from neurde.solver.lbm.collisions.common.learned_collision import run_per_cell
 from neurde.solver.lbm.collisions.entropic.learned.cnn import CNN
 from neurde.solver.lbm.collisions.entropic.learned.deq import DEQ
@@ -57,14 +61,18 @@ from tests.support.solvers import (
 CASE = "testing/minimal_entropic"
 
 
-def mlp_with_filter(**threshold: object) -> BaseCollision[Any]:
-    """A small entropic MLP of the minimal entropic case with a threshold *filter*."""
+def mlp_with_filter(
+    *, evaluate_on_filtered: bool = True, **threshold: object
+) -> BaseCollision[Any]:
+    """A small entropic MLP of the minimal entropic case with a threshold *filter*,
+    which gathers its acting cells (route 2) unless *evaluate_on_filtered* is false."""
     return standalone_collision_for(
         CASE,
         *learned_entropic_overrides(
             "mlp",
             layer_widths=[-1, 8, 1],
             filter={"type": "threshold", **threshold},
+            evaluate_on_filtered=evaluate_on_filtered,
         ),
     )
 
@@ -131,7 +139,7 @@ def test_a_threshold_refuses_what_it_cannot_compare(
     threshold: dict[str, object], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        mlp_with_filter(**threshold)
+        mlp_with_filter(evaluate_on_filtered=True, **threshold)
 
 
 @pytest.mark.parametrize(
@@ -168,11 +176,18 @@ def per_batch_cells() -> torch.Tensor:
     return cells
 
 
+ROUTES = pytest.mark.parametrize("gathers", [False, True], ids=["route1", "route2"])
+"""Route 1 computes every cell; route 2 (``evaluate_on_filtered``) gathers."""
+
+
+@ROUTES
 @pytest.mark.parametrize("outside_is_tensor", [False, True], ids=["float", "tensor"])
 def test_a_gather_then_scatter_restores_the_acting_cells_and_fills_the_rest(
-    outside_is_tensor: bool,
+    outside_is_tensor: bool, gathers: bool
 ) -> None:
-    model = mlp_with_filter(variable="density", cutoff=1.0)
+    model = mlp_with_filter(
+        variable="density", cutoff=1.0, evaluate_on_filtered=gathers
+    )
     cells = per_batch_cells()
     field = torch.arange(2 * 3 * 16, dtype=torch.float64).reshape(2, 3, 4, 4)
     outside: float | torch.Tensor = (
@@ -181,28 +196,116 @@ def test_a_gather_then_scatter_restores_the_acting_cells_and_fills_the_rest(
         else -7.0
     )
 
-    gathered = model.gather_acting(field, cells)
-    restored = model.scatter_acting(gathered, cells, outside)
+    gathered = model.select_cells(field, cells)
+    restored = model.restore_cells(gathered, cells, outside)
 
-    assert gathered.shape == (1, 3, int(cells.sum()), 1)
+    if gathers:
+        assert gathered.shape == (1, 3, int(cells.sum()), 1)
+    else:
+        assert gathered is field
     expected = torch.where(cells, field, torch.as_tensor(outside, dtype=field.dtype))
     assert torch.equal(restored, expected)
 
 
-def test_a_per_sample_value_is_gathered_cell_by_cell() -> None:
-    model = mlp_with_filter(variable="density", cutoff=1.0)
+@ROUTES
+def test_a_per_sample_value_is_gathered_cell_by_cell(gathers: bool) -> None:
+    model = mlp_with_filter(
+        variable="density", cutoff=1.0, evaluate_on_filtered=gathers
+    )
     cells = per_batch_cells()
     per_sample = torch.tensor([[1.0], [2.0]], dtype=torch.float64)
 
-    gathered = model.gather_acting(per_sample, cells)
+    gathered = model.select_cells(per_sample, cells)
 
-    assert gathered.reshape(-1).tolist() == [1.0, 1.0, 2.0, 2.0, 2.0, 2.0]
+    if gathers:
+        assert gathered.reshape(-1).tolist() == [1.0, 1.0, 2.0, 2.0, 2.0, 2.0]
+    else:
+        assert gathered is per_sample
 
 
-def test_with_every_cell_or_no_filter_the_gather_and_scatter_return_their_input() -> (
-    None
-):
-    accepting = mlp_with_filter(variable="density", cutoff=1.0)
+def test_route_one_gives_the_outside_value_to_what_the_other_cells_read() -> None:
+    model = mlp_with_filter(variable="density", cutoff=1.0, evaluate_on_filtered=False)
+    cells = per_batch_cells()
+    field = torch.arange(2 * 3 * 16, dtype=torch.float64).reshape(2, 3, 4, 4)
+    per_sample = torch.tensor([[1.0], [2.0]], dtype=torch.float64)
+
+    assert torch.equal(
+        model.select_cells(field, cells, 0.0), torch.where(cells, field, 0.0)
+    )
+    assert torch.equal(
+        model.select_cells(per_sample, cells, 0.0),
+        torch.where(cells, per_sample.reshape(2, 1, 1, 1), 0.0),
+    )
+
+
+def test_route_two_ignores_the_outside_value() -> None:
+    model = mlp_with_filter(variable="density", cutoff=1.0)
+    cells = per_batch_cells()
+    field = torch.arange(2 * 3 * 16, dtype=torch.float64).reshape(2, 3, 4, 4)
+
+    assert torch.equal(
+        model.select_cells(field, cells, 0.0), model.select_cells(field, cells)
+    )
+
+
+def test_the_gathered_mask_of_the_acting_cells_is_all_true() -> None:
+    model = mlp_with_filter(variable="density", cutoff=1.0)
+    cells = per_batch_cells()
+
+    gathered = model.select_cells(cells, cells)
+
+    assert gathered.shape == (1, 1, int(cells.sum()), 1)
+    assert gathered.dtype == torch.bool
+    assert gathered.all()
+
+
+@ROUTES
+def test_the_mask_of_every_cell_is_gathered_as_none(gathers: bool) -> None:
+    model = mlp_with_filter(
+        variable="density", cutoff=1.0, evaluate_on_filtered=gathers
+    )
+
+    assert model.select_cells(None, None) is None
+
+
+def test_only_newton_gathers_by_default() -> None:
+    """Newton solves outside the compiler, so its gather splits no compiled graph."""
+    gathering = {
+        key
+        for key, config in COLLISION_CONFIGS.models.items()
+        if config.model_fields["evaluate_on_filtered"].default
+    }
+
+    assert gathering == {("entropic", "newton")}
+
+
+def test_a_collision_that_refuses_a_filter_refuses_to_gather() -> None:
+    # The message is the refusal of the class, not that of an unknown config field.
+    refusal = "takes no filter: remove `evaluate_on_filtered`"
+    with pytest.raises(ValueError, match=refusal):
+        compose_case(
+            CASE, ("collision=bgk/bgk", "+collision.evaluate_on_filtered=true")
+        )
+    refused = collision_config({"type": "BGK", "evaluate_on_filtered": True})
+    with pytest.raises(ValueError, match=refusal):
+        collision_class(refused).check_filter(refused)
+
+
+def test_no_class_has_the_flag_gathers_acting() -> None:
+    assert not [
+        cls.__name__
+        for cls in COLLISION_REGISTRY.values()
+        if hasattr(cls, "gathers_acting")
+    ]
+
+
+@ROUTES
+def test_with_every_cell_or_no_filter_the_gather_and_scatter_return_their_input(
+    gathers: bool,
+) -> None:
+    accepting = mlp_with_filter(
+        variable="density", cutoff=1.0, evaluate_on_filtered=gathers
+    )
     refusing = narrow(
         kinetic_solver_of(fresh_solver_for(CASE, "collision=bgk/bgk")).collision,
         BaseCollision,
@@ -210,10 +313,10 @@ def test_with_every_cell_or_no_filter_the_gather_and_scatter_return_their_input(
     assert not refusing.accepts_filter
     field = torch.ones((2, 3, 4, 4), dtype=torch.float64)
 
-    assert accepting.gather_acting(field, None) is field
-    assert accepting.scatter_acting(field, None, 2.0) is field
-    assert refusing.gather_acting(field, per_batch_cells()) is field
-    assert refusing.scatter_acting(field, per_batch_cells(), 2.0) is field
+    assert accepting.select_cells(field, None) is field
+    assert accepting.restore_cells(field, None, 2.0) is field
+    assert refusing.select_cells(field, per_batch_cells()) is field
+    assert refusing.restore_cells(field, per_batch_cells(), 2.0) is field
 
 
 def test_a_reduced_precision_network_is_handed_its_dtype_and_returns_the_physics() -> (
@@ -252,6 +355,40 @@ SKIPPING = {
     "mrt": ("mrt/mrt",),
 }
 """The numeric collisions that accept a filter: a preset and the overrides it needs."""
+ROUTED = {**SKIPPING, "central_mrt": ("mrt/recursive_regularized",)}
+"""Those that run in both routes, with a relaxation of the central moments."""
+ROUTE_ROUNDOFF = {"piecewise": 1e-15, "central_mrt": 1e-15}
+"""
+The collisions whose two routes agree to roundoff only, with the tolerance.
+
+A gathered tensor is reduced over the populations in another memory layout, which
+rounds ``stability_eps`` and the central moments differently in the last bit.
+"""
+NO_CELL = "+collision.filter={type: threshold, variable: density, cutoff: 1.0e9}"
+"""The override of a filter that keeps no cell."""
+CELLS_FROM = pytest.mark.parametrize("cells_from", ["filter", "run_mask"])
+"""What leaves cells out: a filter at the median departure, or a run mask."""
+
+
+def route(gathers: bool) -> str:
+    """The override that chooses route 2 (*gathers*) or route 1."""
+    return f"+collision.evaluate_on_filtered={str(gathers).lower()}"
+
+
+def routed_collision(
+    name: str, gathers: bool, cells_from: str
+) -> tuple[BaseCollision[Any], Fields]:
+    """The collision *name* in one route and the carrier it runs on, with a filter at
+    the median departure or a run mask whose four middle cells are solid."""
+    overrides = [*ROUTED[name], route(gathers)]
+    fields = skipping_carrier()
+    if cells_from == "filter":
+        overrides.append(median_departure_filter())
+    else:
+        fluid = torch.ones((4, 4), dtype=torch.bool)
+        fluid[1:3, 1:3] = False
+        fields.obstacles["fluid_mask"] = fluid
+    return solver_collision(*overrides), fields
 
 
 def solver_collision(preset: str, *overrides: str) -> BaseCollision[Any]:
@@ -281,15 +418,103 @@ def median_departure_filter() -> str:
     )
 
 
+@CELLS_FROM
+@pytest.mark.parametrize("name", ROUTED)
+def test_the_two_routes_agree(name: str, cells_from: str) -> None:
+    """Every population and every mesoscopic value that the collision writes."""
+    written = []
+    for gathers in (False, True):
+        collision, fields = routed_collision(name, gathers, cells_from)
+        collision(fields, dist_label="F", is_normalized=True)
+        written.append({**fields.dists, **fields.mesoscopic})
+    every, gathered = written
+
+    assert set(gathered) == set(every)
+    for key, value in every.items():
+        torch.testing.assert_close(
+            gathered[key],
+            value,
+            rtol=0,
+            atol=ROUTE_ROUNDOFF.get(name, 0.0),
+            msg=lambda text, key=key: f"{key}: {text}",
+        )
+
+
+@ROUTES
+@pytest.mark.parametrize("name", ROUTED)
+def test_a_filter_that_keeps_no_cell_gives_every_cell_its_types_value(
+    name: str, gathers: bool
+) -> None:
+    collision = solver_collision(*ROUTED[name], NO_CELL, route(gathers))
+    fields = skipping_carrier()
+
+    collision(fields, dist_label="F", is_normalized=True)
+
+    collided = fields.dists["F_collided"]
+    assert torch.isfinite(collided).all()
+    if isinstance(collision, KBC):
+        gamma = fields.mesoscopic["entropic_scale"]
+        assert torch.equal(gamma, collision.bounded_gamma(fields))
+        return
+    F, Feq = fields.dists["F"], fields.dists["Feq"]
+    bgk = F + (Feq - F) / fields.mesoscopic["time_scale"]
+    torch.testing.assert_close(collided, bgk, rtol=0, atol=1e-16)
+
+
+@CELLS_FROM
+def test_newton_records_the_same_statistics_in_both_routes(cells_from: str) -> None:
+    """The statistics are those of the acting cells, whichever cells the solve held."""
+    summaries = []
+    for gathers in (False, True):
+        collision, fields = routed_collision("newton", gathers, cells_from)
+        collision.simulation_statistics = SimulationStatistics()
+        # A cell that does not act is put at equilibrium, where the solve converges at
+        # once, so the statistics of every cell would differ from those of the acting.
+        acting = present(collision.acting_cells(fields))
+        fields.dists["F"] = torch.where(acting, fields.dists["F"], fields.dists["Feq"])
+        collision(fields, dist_label="F", is_normalized=True)
+        summaries.append(
+            collision.simulation_statistics.to_summary_dict()["lbm.entropic"]
+        )
+    every, gathered = summaries
+
+    # The number of cells solved is that of the route.
+    for key in every.keys() - {"sample_count"}:
+        # The two shares per Newton pass sum ``1 / passes`` in another order.
+        exact = not key.startswith(("clamp_frac", "fallback_frac"))
+        assert every[key] == pytest.approx(
+            gathered[key], rel=0 if exact else 1e-15, abs=0
+        ), key
+    assert gathered["iter_mean_avg"] > 0
+
+
+def test_newton_records_zeros_in_route_one_when_its_filter_selects_no_cell() -> None:
+    """The twin of the test of route 2 below: every cell is solved and none counts."""
+    collision = solver_collision(*SKIPPING["newton"], NO_CELL, route(False))
+    collision.simulation_statistics = SimulationStatistics()
+    carrier = skipping_carrier()
+
+    collision(carrier, dist_label="F", is_normalized=True)
+
+    summary = collision.simulation_statistics.to_summary_dict()["lbm.entropic"]
+    assert summary.pop("steps") == 1.0
+    assert summary.pop("sample_count") == 16
+    assert set(summary.values()) == {0.0}
+    assert torch.isfinite(carrier.dists["F_collided"]).all()
+
+
+@ROUTES
 @pytest.mark.parametrize("name", SKIPPING)
 def test_a_method_computes_its_acting_cells_and_gives_the_others_its_types_value(
-    name: str,
+    name: str, gathers: bool
 ) -> None:
     """Inside the filter every output is that of the unfiltered collision; outside it
     is the type's value: ``alpha = 2`` (piecewise's ``stability_eps`` 0), the bounded
     closed-form ``gamma``, or the BGK collide."""
     dense = solver_collision(*SKIPPING[name])
-    filtered = solver_collision(*SKIPPING[name], median_departure_filter())
+    filtered = solver_collision(
+        *SKIPPING[name], median_departure_filter(), route(gathers)
+    )
     expected, fields = skipping_carrier(), skipping_carrier()
 
     dense(expected, dist_label="F", is_normalized=True)

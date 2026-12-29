@@ -28,7 +28,7 @@ from neurde.context.precision import PrecisionPolicy
 from neurde.normalization.mean_center_std import MeanCenterStd
 from neurde.normalization.robust_asinh import COORDINATE_LIMIT, RobustAsinh
 from neurde.solver.lbm.collisions.common.collision_registry import COLLISION_REGISTRY
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
 from neurde.solver.lbm.collisions.entropic.learned.entropy_root_core import (
     unbound_scale,
     warm_start_state,
@@ -265,7 +265,7 @@ def test_a_teacher_that_is_exactly_bgk_leaves_the_output_scale_at_one() -> None:
 # --------------------------------- the collisions --------------------------------- #
 
 
-def learned(method: str, *overrides: str) -> LearnedEntropicBGK:
+def learned(method: str, *overrides: str) -> LearnedCollision:
     """A small learned entropic collision that solves a fixed point or runs an MLP."""
     sizes = (
         {"layer_widths": [-1, 8, 1]}
@@ -354,14 +354,14 @@ def test_a_scheme_of_batch_statistics_takes_no_filter() -> None:
 
 
 class AcceptsData(MLP):
-    """A collision that says that its bracket applies the data normalization."""
+    """A collision that says that its forward applies the data normalization."""
 
     accepts_data_normalization = True
 
 
 @pytest.mark.parametrize("accepts", [False, True])
-def test_the_bracket_applies_a_data_normalization_only_where_it_is_accepted(
-    accepts: bool,
+def test_forward_applies_a_data_normalization_only_where_it_is_accepted(
+    accepts: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = learned("mlp")
     if accepts:
@@ -370,8 +370,16 @@ def test_the_bracket_applies_a_data_normalization_only_where_it_is_accepted(
     fields = nonequilibrium_carrier()
     before = fields.dists["F"].clone()
 
-    with model.normalized(fields, is_normalized=False):
-        inside = fields.dists["F"].clone()
+    collided: list[torch.Tensor] = []
+    monkeypatch.setattr(
+        model,
+        "collide",
+        lambda carrier, **_: collided.append(carrier.dists["F"].clone()),
+    )
+
+    model(fields)
+
+    (inside,) = collided
 
     assert torch.equal(inside, before) != accepts
     assert float(inside.std()) == pytest.approx(1.0 if accepts else float(before.std()))

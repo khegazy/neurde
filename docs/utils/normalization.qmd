@@ -106,7 +106,7 @@ entropy or a relaxation that is read on normalized values is wrong. Neurde does 
 
 The class attribute `accepts_data_normalization` of `BaseCollision` says whether a collision may normalize the data itself. It is
 `False` on every built-in collision. Setting it to `True` is not enough to support such a collision: no constructor
-of a collision passes a `data_normalization` to `Normalize`, and inside a rollout the bracket of a collision does nothing.
+of a collision passes a `data_normalization` to `Normalize`, and inside a rollout the `forward` of a collision normalizes nothing.
 
 ### Feature normalization {#feature-normalization}
 
@@ -114,13 +114,11 @@ The features of a learned collision are one tensor of shape `(B, C, *grid)`, wit
 scheme object for it, `feature_norm`, and calls it around its network:
 
 ```python
-features = self.feature_normalize(
-    self.build_features(fields), cells=self.acting_cells(fields)
-)
+features = self.feature_normalize(features, cells=cells)
 delta = self.feature_denormalize(network(features))
 ```
 
-`acting_cells` gives the cells that the collision computes, so solid cells are left out, or `None` for all cells. Only `batch` reads
+`BaseCollision.forward` builds the features and hands them to the collision (the KBC network builds its own) with `cells`, the cells that the collision computes, so solid cells are left out, or `None` for all cells. Only `batch` reads
 `cells`: it takes the statistics of the batch over them, and still normalizes every cell. The other built-in schemes have frozen statistics or none.
 
 These keys are in the block of a learned entropic or KBC collision:

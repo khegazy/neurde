@@ -18,6 +18,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "filter": {
      "anyOf": [
       {
@@ -54,24 +58,23 @@
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None) -> None",
   "kind": "class",
   "methods": {
+   "acting_cell_map": "(self, fields: Fields) -> Tensor | None",
    "acting_cells": "(self, fields: Fields) -> Tensor | None",
    "bind_periodic_axes": "(self, periodic_axes: frozenset[int]) -> None",
    "build_features": "(self, fields: Fields) -> Tensor",
    "check_filter": "classmethod(cls, config: CollisionConfigBase) -> None",
+   "collide": "(self, fields: Fields, *, dist_label: str | None, state_equilibrium: Tensor | None, features: Tensor | None, cells: Tensor | None) -> None",
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
    "declare_units": "(self) -> None",
-   "forward": "(self, fields: Fields, *, dist_label: str, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
-   "gather_acting": "(self, field: Tensor, cells: Tensor | None) -> Tensor",
-   "has_acting_cells": "(self, fields: Fields) -> bool",
+   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
    "input_feature_channels": "(self) -> int",
    "lattice": "property(self) -> Lattice",
+   "measures": "(self, dist_label: str | None) -> bool",
    "measuring": "(self, fields: Fields, state_equilibrium: Tensor | None = None) -> Generator[None]",
-   "method_filter": "(self, fields: Fields) -> Tensor | None",
    "network_flops": "(self, n_cells: int) -> int",
-   "normalized": "(self, fields: Fields, *, is_normalized: bool) -> Generator[None]",
    "require_domain": "(self, *, periodic_axes: frozenset[int], obstacles: CaseObstacles, decomposed: bool) -> None",
-   "scatter_acting": "(self, values: Tensor, cells: Tensor | None, outside: Tensor | float) -> Tensor",
-   "scoped_variables": "classmethod(cls, *, spatial_ndim: int, dist_labels: tuple[str, ...] | list[str], observable_labels: tuple[str, ...] | list[str] = (), mesoscopic_labels: tuple[str, ...] | list[str] = ()) -> VariableCatalog",
+   "restore_cells": "(self, values: Tensor, cells: Tensor | None, outside: Tensor | float) -> Tensor",
+   "select_cells": "(self, field: Tensor | None, cells: Tensor | None, outside: float | None = None) -> Tensor | None",
    "step_diagnostics": "(self, fields: Fields) -> PendingSample | None"
   }
  },
@@ -126,6 +129,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "filter": {
      "anyOf": [
       {
@@ -193,6 +200,10 @@
     },
     "correct": {
      "default": true,
+     "type": "boolean"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
      "type": "boolean"
     },
     "filter": {
@@ -309,11 +320,11 @@
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None) -> None",
   "kind": "class",
   "methods": {
+   "collide": "(self, fields: Fields, *, dist_label: str | None, state_equilibrium: Tensor | None, features: Tensor | None, cells: Tensor | None) -> None",
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
-   "entropic_scale": "(self, fields: Fields) -> None",
-   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
+   "entropic_scale": "(self, fields: Fields, *, features: Tensor | None, cells: Tensor | None) -> None",
+   "measures": "(self, dist_label: str | None) -> bool",
    "relax": "(self, fields: Fields, dist_label: str) -> Tensor",
-   "repair_output": "(self, fields: Fields, *, dist_label: str | None, kept: Tensor | None) -> None",
    "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
   }
  },
@@ -336,6 +347,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "filter": {
      "anyOf": [
       {
@@ -462,6 +477,10 @@
     },
     "denormalize_output": {
      "default": true,
+     "type": "boolean"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
      "type": "boolean"
     },
     "feature_normalization": {
@@ -672,6 +691,10 @@
      ],
      "default": null
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "f_solver": {
      "anyOf": [
       {
@@ -779,6 +802,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "exponent": {
      "default": 1.0,
      "exclusiveMinimum": 0.0,
@@ -987,6 +1014,10 @@
       }
      ],
      "default": null
+    },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
     },
     "f_solver": {
      "anyOf": [
@@ -1233,6 +1264,10 @@
      "default": true,
      "type": "boolean"
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"
     },
@@ -1460,6 +1495,10 @@
      "default": 3,
      "type": "integer"
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"
     },
@@ -1574,6 +1613,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": true,
+     "type": "boolean"
+    },
     "filter": {
      "anyOf": [
       {
@@ -1722,6 +1765,10 @@
      "exclusiveMinimum": 0.0,
      "type": "number"
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "f_solver": {
      "default": "broyden",
      "type": "string"
@@ -1834,6 +1881,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "filter": {
      "anyOf": [
       {
@@ -1964,6 +2015,10 @@
     },
     "embed_dim": {
      "type": "integer"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
     },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"
@@ -2129,6 +2184,10 @@
     },
     "denormalize_output": {
      "default": true,
+     "type": "boolean"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
      "type": "boolean"
     },
     "feature_normalization": {
@@ -2310,6 +2369,10 @@
     "embed_dim": {
      "type": "integer"
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"
     },
@@ -2442,6 +2505,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "filter": {
      "anyOf": [
       {
@@ -2491,8 +2558,8 @@
    "bounded_gamma": "(self, fields: Fields) -> Tensor",
    "central_shear": "(self, F: Tensor, departure: Tensor) -> Tensor",
    "closed_form_gamma": "(self, shear_ghost: Tensor, ghost_ghost: Tensor, time_scale: Tensor, *, regularized: bool = False, contraction_bound: bool = False) -> Tensor",
-   "entropic_scale": "(self, fields: Fields) -> None",
-   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
+   "collide": "(self, fields: Fields, *, dist_label: str | None, state_equilibrium: Tensor | None, features: Tensor | None, cells: Tensor | None) -> None",
+   "entropic_scale": "(self, fields: Fields, *, features: Tensor | None, cells: Tensor | None) -> None",
    "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
   }
  },
@@ -2533,6 +2600,10 @@
       }
      ],
      "default": null
+    },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
     },
     "filter": {
      "anyOf": [
@@ -2595,6 +2666,10 @@
       "central_hermite"
      ],
      "type": "string"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
     },
     "filter": {
      "anyOf": [
@@ -2703,6 +2778,10 @@
      "default": true,
      "type": "boolean"
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"
     },
@@ -2809,12 +2888,6 @@
    "check_filter": "classmethod(cls, config: CollisionConfigBase) -> None"
   }
  },
- "LearnedEntropicBGK": {
-  "abstract": [],
-  "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
-  "kind": "class",
-  "methods": {}
- },
  "LearnedEntropicBGKCollision": {
   "kind": "model",
   "schema": {
@@ -2889,6 +2962,10 @@
      "default": true,
      "type": "boolean"
     },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"
     },
@@ -2959,12 +3036,6 @@
    "type": "object"
   }
  },
- "LearnedKBC": {
-  "abstract": [],
-  "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
-  "kind": "class",
-  "methods": {}
- },
  "LearnedKBCCollision": {
   "kind": "model",
   "schema": {
@@ -3032,6 +3103,10 @@
     },
     "denormalize_output": {
      "default": true,
+     "type": "boolean"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
      "type": "boolean"
     },
     "feature_normalization": {
@@ -3124,8 +3199,8 @@
   "init": "(config: ConfigT, *, context: NeurdeContext, logger: NeurdeProcessLog, lattices: Mapping[str, Lattice] | None = None, lattice_config: LatticeConfig, site: CheckpointSite = CheckpointSite(root=None, tag='', keep_latest=False, train_config=None)) -> None",
   "kind": "class",
   "methods": {
+   "collide": "(self, fields: Fields, *, dist_label: str | None, state_equilibrium: Tensor | None, features: Tensor | None, cells: Tensor | None) -> None",
    "collision_time_scale": "(self, fields: Fields) -> Tensor",
-   "forward": "(self, fields: Fields, *, dist_label: str | None = None, state_equilibrium: Tensor | None = None, is_normalized: bool = False) -> None",
    "predict_rate": "(self, fields: Fields, *, features: Tensor) -> None",
    "variables": "classmethod(cls, D: int) -> tuple[VariableSpec, ...]"
   }
@@ -3183,6 +3258,10 @@
    },
    "additionalProperties": false,
    "properties": {
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
+    },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"
     },
@@ -3285,6 +3364,10 @@
    "properties": {
     "basis": {
      "$ref": "#/$defs/MRTBasis"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
     },
     "filter": {
      "anyOf": [
@@ -3436,6 +3519,10 @@
     "activation": {
      "default": "gelu",
      "type": "string"
+    },
+    "evaluate_on_filtered": {
+     "default": false,
+     "type": "boolean"
     },
     "feature_normalization": {
      "$ref": "#/$defs/NormalizationConfigBase"

@@ -27,7 +27,9 @@ from neurde.simulation.metrics import (
 )
 
 
-def iter_stats_on_device(steps_used: torch.Tensor, *, max_steps: int) -> torch.Tensor:
+def iter_stats_on_device(
+    steps_used: torch.Tensor, *, max_steps: int, cells: torch.Tensor | None = None
+) -> torch.Tensor:
     """
     Return the mean, discrete p95 and max of per-cell step counts, left on the device.
 
@@ -41,17 +43,27 @@ def iter_stats_on_device(steps_used: torch.Tensor, *, max_steps: int) -> torch.T
     Args:
         steps_used: The step count of each cell, in any shape.
         max_steps: The largest possible step count.
+        cells: The cells that count, a mask that broadcasts to *steps_used*, or
+            ``None`` for every cell. A solve that held more cells than it reports on
+            passes it. The three values of no cell are 0.
 
     Returns:
         The mean, the discrete p95 and the max, as a ``(3,)`` ``float64`` tensor.
     """
     steps = steps_used.to(dtype=torch.float64).reshape(-1)
+    if cells is None:
+        mean = steps.mean()
+    else:
+        counted = cells.expand_as(steps_used).reshape(-1)
+        mean = torch.where(counted, steps, 0.0).sum() / counted.sum().clamp_min(1)
+        # ``histc`` drops a value below its range, and no count is below 0.
+        steps = torch.where(counted, steps, -1.0)
     counts = torch.histc(steps, bins=max_steps + 1, min=0, max=max_steps + 1)
     at_most = counts.cumsum(0)
-    cells = at_most[-1].to(steps.dtype)
-    rank = (torch.round(0.95 * (cells - 1)) + 1).clamp(min=1).minimum(cells)
+    total = at_most[-1].to(steps.dtype)
+    rank = (torch.round(0.95 * (total - 1)) + 1).clamp(min=1).minimum(total)
     return torch.stack(
-        [steps.mean(), (at_most < rank).sum().to(steps.dtype), steps.max()]
+        [mean, (at_most < rank).sum().to(steps.dtype), steps.max().clamp_min(0)]
     )
 
 

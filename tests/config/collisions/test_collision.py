@@ -376,7 +376,7 @@ def test_a_filter_refuses_a_calculator_that_needs_a_grid(label: str) -> None:
 
 def test_the_filter_does_not_make_a_checkpoint_incompatible() -> None:
     """Where a network runs does not change the function of its weights."""
-    assert "filter" in CollisionConfigBase.INTERFACE_EXEMPT
+    assert {"filter", "evaluate_on_filtered"} <= CollisionConfigBase.INTERFACE_EXEMPT
     assert CollisionConfigBase.INTERFACE_EXEMPT <= EntropicMLPCollision.INTERFACE_EXEMPT
     assert CollisionConfigBase.INTERFACE_EXEMPT <= TauNetCollision.INTERFACE_EXEMPT
 

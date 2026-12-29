@@ -317,3 +317,15 @@ def test_a_run_starts_a_learned_collision_from_the_weights_it_names(
             strict=True,
         )
     )
+
+
+def test_corbetta_refuses_to_evaluate_on_the_filtered_cells() -> None:
+    """Its network reads every cell, so that a compiled step stays whole."""
+    run_cfg = compose_case(
+        CASE,
+        (*LEARNED, "+model.collision.evaluate_on_filtered=true"),
+        task="train_solver",
+    )
+
+    with pytest.raises(ValueError, match="Corbetta.*`evaluate_on_filtered`"):
+        build_solver(run_cfg)

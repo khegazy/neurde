@@ -11,8 +11,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, override
 
-import torch
-
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.entropic.learned.mlp import EntropicMLPCollision
 from neurde.config.common.lattice import LatticeConfig
@@ -20,8 +18,11 @@ from neurde.constants import ELBM_BGK_ALPHA
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import dense_net_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.common.learned_collision import run_per_cell
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import (
+    LearnedCollision,
+    run_per_cell,
+)
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.utils.ml.layers import (
     DenseNet,
     bound_to_interval,
@@ -31,13 +32,15 @@ from neurde.utils.ml.layers import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    import torch
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
 
 
 @register_collision("entropic", method="mlp")
-class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
+class MLP(LearnedCollision[EntropicMLPCollision], EntropicBGK[EntropicMLPCollision]):
     """
     The learned entropic collision that predicts ``alpha`` of each cell with an MLP.
 
@@ -90,35 +93,38 @@ class MLP(LearnedEntropicBGK[EntropicMLPCollision]):
             device=self.numeric.device,
             input_dim=self.input_feature_channels(),
         )
-        # A filter can leave out most cells. The run mask alone leaves out too few to
-        # pay for a gathered step, which splits the compiled graph.
-        self.gathers_acting = self.filter is not None
 
     @override
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``entropic_scale`` from the MLP output of the learned features.
 
-        With a filter, the normalizations and the network run on the acting cells
-        only. With no filter, they run on every cell, on zero features outside the
-        acting cells, so that a solid cell cannot make the gradients non-finite. In both
-        cases the cells that do not act take ``alpha = 2``, BGK.
+        With a filter or a run mask, the feature normalization and the network run on
+        what :meth:`select_cells` gives: the acting cells alone, or every cell with
+        zero features outside the acting cells, so that a solid cell cannot make the
+        gradients non-finite. In both cases the cells that do not act take
+        ``alpha = 2``, BGK.
 
         Args:
             fields: The run's fields. The method also adds the FLOPs of the network.
+            features: The features, before any normalization.
+            cells: The acting cells, or ``None`` for every cell.
         """
-        features = self.build_features(fields)
-        cells = self.acting_cells(fields)
-        if cells is not None and not self.gathers_acting:
-            features = torch.where(cells, features, 0.0)
+        assert features is not None  # a learned collision has features
         features = self.feature_normalize(
-            self.gather_acting(features, cells),
-            cells=None if self.gathers_acting else cells,
+            self.select_cells(features, cells, 0.0),
+            cells=self.select_cells(cells, cells),
         )
         y = run_per_cell(self, self.mlp_model, features, flops="collision/entropic_mlp")
         delta = self.feature_denormalize(y)
         alpha = bound_to_interval(delta, *self.config.scale_bounds)
-        fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+        fields.mesoscopic["entropic_scale"] = self.restore_cells(
             alpha, cells, ELBM_BGK_ALPHA
         )
 

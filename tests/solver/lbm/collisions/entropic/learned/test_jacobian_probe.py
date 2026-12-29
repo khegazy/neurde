@@ -13,7 +13,8 @@ from operator import attrgetter
 import pytest
 import torch
 from neurde.config.collisions.entropic.entropic import LearnedEntropicBGKCollision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.entropic.learned.deq_jac import JACOBIAN_KEY
 from tests.support.assertions import present
 from tests.support.fields import nonequilibrium_carrier
@@ -36,20 +37,21 @@ MODELS: dict[str, tuple[dict[str, object], str]] = {
 
 def build(
     kind: str, *, seed: int = 0, **extra: object
-) -> tuple[LearnedEntropicBGK[LearnedEntropicBGKCollision], torch.nn.Module]:
+) -> tuple[LearnedCollision[LearnedEntropicBGKCollision], torch.nn.Module]:
     torch.manual_seed(seed)
     settings, path = MODELS[kind]
     model = standalone_collision_for(
         CASE, *learned_entropic_overrides(kind, **{**settings, **extra})
     )
-    assert isinstance(model, LearnedEntropicBGK)
+    assert isinstance(model, LearnedCollision)
+    assert isinstance(model, EntropicBGK)
     network = attrgetter(path)(model)
     assert isinstance(network, torch.nn.Module)
     return model, network
 
 
 def probe_of(
-    model: LearnedEntropicBGK[LearnedEntropicBGKCollision],
+    model: LearnedCollision[LearnedEntropicBGKCollision],
 ) -> dict[str, Callable[[], torch.Tensor]]:
     fields = nonequilibrium_carrier()
     model(fields)

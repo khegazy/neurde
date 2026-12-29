@@ -204,9 +204,7 @@ quartodoc:
         - api.collisions.KBCCollision
         - api.collisions.KBCMLPCollision
         - api.collisions.LearnedCollision
-        - api.collisions.LearnedEntropicBGK
         - api.collisions.LearnedEntropicBGKCollision
-        - api.collisions.LearnedKBC
         - api.collisions.LearnedKBCCollision
         - api.collisions.LearnedRelaxationRate
         - api.collisions.LearnedRelaxationRateCollision

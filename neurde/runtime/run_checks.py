@@ -219,7 +219,7 @@ def _each_collision_accepts_its_filter(run_cfg: SolverRunConfig) -> None:
         run_cfg.model.collision if run_cfg.model else None,
     )
     for block in blocks:
-        if block is not None and block.filter is not None:
+        if block is not None:
             collision_class(block).check_filter(block)
 
 

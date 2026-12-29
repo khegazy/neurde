@@ -26,7 +26,8 @@ from neurde.config.collisions.entropic.learned.unet import EntropicUNetCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.utils.ml.layers import bound_to_interval
 from neurde.utils.ml.unet import UNetBlock, get_conv_classes
 
@@ -39,7 +40,7 @@ if TYPE_CHECKING:
 
 
 @register_collision("entropic", method="unet")
-class UNet(LearnedEntropicBGK[EntropicUNetCollision]):
+class UNet(LearnedCollision[EntropicUNetCollision], EntropicBGK[EntropicUNetCollision]):
     """
     The learned entropic collision that predicts the scale ``alpha`` with a U-Net.
 
@@ -191,7 +192,13 @@ class UNet(LearnedEntropicBGK[EntropicUNetCollision]):
         )
 
     @override
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``entropic_scale`` from the U-Net output of the learned features.
 
@@ -199,10 +206,12 @@ class UNet(LearnedEntropicBGK[EntropicUNetCollision]):
 
         Args:
             fields: The run's fields.
+            features: The features, before any normalization.
+            cells: The cells that hold fluid, for the statistics of the
+                normalization, or ``None`` for every cell.
         """
-        features = self.feature_normalize(
-            self.build_features(fields), cells=self.acting_cells(fields)
-        )
+        assert features is not None  # a learned collision has features
+        features = self.feature_normalize(features, cells=cells)
         nn_dtype = self.precision.network
         features = features.to(dtype=nn_dtype)
 

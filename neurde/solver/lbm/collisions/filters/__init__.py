@@ -3,9 +3,10 @@
 """
 The filters of a collision: one class per file, registered by name.
 
-A filter selects the cells where a collision computes what departs from BGK, so that the
-collision skips the others (``BaseCollision.acting_cells``). The general filters live
-here, and ``plugins.py`` imports them. A filter written for one collision family lives in
+A filter selects the cells where a collision keeps what departs from BGK; the others take
+the value of its type (``BaseCollision.acting_cells``). The collision's config says
+whether it computes the selected cells alone (``evaluate_on_filtered``). The general
+filters live here, and ``plugins.py`` imports them. A filter written for one collision family lives in
 ``collisions/<family>/filters/``, sets ``applies_to`` to the family's base, and registers
 with the same decorator; ``collisions/plugins.py`` imports it. The configs are in
 ``neurde/config/collisions/filters/``.

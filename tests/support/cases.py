@@ -114,16 +114,31 @@ def training_data(
     The overrides by which a training run reads *case*, or the datasets of *data*.
 
     Each dataset that does not exist is recorded without a simulation, under the
-    ``paths.data_root`` of *overrides* or else under a root of the process.
+    ``paths.data_root`` of *overrides* or else under a root of the process for the
+    values that *overrides* set, so that a test never reads the values of another.
     """
     data = data or (case,)
+    # A value in a block that the run chooses or adds (``collision.mode`` with
+    # ``collision=``) may not fit the case's own block, and goes on top of the record. So
+    # does a value that points into the run's ``model``, which a simulation has not.
+    chosen = tuple(
+        f"{o.lstrip('+~').partition('=')[0].rpartition('@')[2]}."
+        for o in overrides
+        if not changes_values(o)
+    )
+    recorded = tuple(
+        o
+        for o in overrides
+        if (changes_values(o) and not o.startswith(chosen) and "${model." not in o)
+        or o.startswith("precision.")
+    )
     root = _data_root(overrides)
     extra: list[str] = []
     if root is None:
-        root = _record_root()
+        root = _record_root(recorded)
         extra = [f"paths.data_root={root}"]
     for name in data:
-        _ensure_record(name, overrides, root)
+        _ensure_record(name, recorded, root)
     return [f"data=[{','.join(data)}]", *extra]
 
 
@@ -137,16 +152,17 @@ def _data_root(overrides: Sequence[str]) -> Path | None:
 
 
 @cache
-def _record_root() -> Path:
-    """A data root of records, one per process, removed on exit."""
+def _record_root(recorded: tuple[str, ...]) -> Path:
+    """A data root for the records made with the overrides *recorded*, one per process,
+    removed on exit."""
     root = Path(tempfile.mkdtemp(prefix="neurde-records-"))
     atexit.register(shutil.rmtree, root, ignore_errors=True)
     return root
 
 
-def _ensure_record(name: str, overrides: Sequence[str], root: Path) -> None:
+def _ensure_record(name: str, recorded: Sequence[str], root: Path) -> None:
     """
-    Record the case *name* under *root* as a finished simulation, without running one.
+    Record *name* with the overrides *recorded* under *root*, without a simulation.
 
     Composing a training run reads the record and the manifest, not the rollout. A
     dataset that a test wrote is left as it is.
@@ -156,16 +172,7 @@ def _ensure_record(name: str, overrides: Sequence[str], root: Path) -> None:
         return
     if any(map(simulation_complete, (root / name).glob("*"))):
         return
-    # A value under a group that the run chooses (``collision.mode`` with
-    # ``collision=``) may not fit the case's own block, and goes on top of the record.
-    chosen = {o.partition("=")[0] for o in overrides if not changes_values(o)}
-    case_overrides = [
-        o
-        for o in overrides
-        if (changes_values(o) and o.partition(".")[0] not in chosen)
-        or o.startswith("precision.")
-    ]
-    run_cfg = compose_case(name, [f"paths.data_root={root}", *case_overrides])
+    run_cfg = compose_case(name, [f"paths.data_root={root}", *recorded])
     directory = simulation_dir(run_cfg)
     directory.mkdir(parents=True, exist_ok=True)
     record = simulate_save_config(run_cfg)

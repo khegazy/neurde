@@ -23,7 +23,7 @@ from neurde.equilibrium_closures.learned.equilibrium import LearnedEquilibrium
 from neurde.fields import Fields
 from neurde.logging import NeurdeProcessLog
 from neurde.simulation.access import solver_of
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
 from neurde.solver.lbm.collisions.entropic.learned.mlp import MLP
 from neurde.solver.lbm.solver import LBMSolver
 from neurde.training.amp import apply_precision_to_model, resolve_precision
@@ -54,17 +54,17 @@ DEQ_COLLISION = (
 LOGGER = NeurdeProcessLog.null("neurde.tests")
 
 
-def mixed(model: LearnedEntropicBGK | LearnedEquilibrium) -> PrecisionPolicy:
+def mixed(model: LearnedCollision | LearnedEquilibrium) -> PrecisionPolicy:
     return PrecisionPolicy(physics=model.numeric.dtype, autocast=torch.bfloat16)
 
 
-def _with_amp[M: LearnedEntropicBGK | LearnedEquilibrium](model: M) -> M:
+def _with_amp[M: LearnedCollision | LearnedEquilibrium](model: M) -> M:
     model.apply_precision(mixed(model), logger=LOGGER)
     return model
 
 
 def _collision_fields(
-    model: LearnedEntropicBGK, *, dtype: torch.dtype, seed: int
+    model: LearnedCollision, *, dtype: torch.dtype, seed: int
 ) -> Fields:
     """Physics-like float64 inputs of the solver path, a float32 network under AMP."""
     torch.manual_seed(seed)
@@ -418,7 +418,7 @@ def test_policy_skips_a_numeric_collision_silently(
     """A solver whose collision is numeric has nothing to cast, and says nothing of it
     being unsupported."""
     solver = solver_for("testing/minimal_weakly")
-    assert not isinstance(present(lbm_solver(solver).collision), LearnedEntropicBGK)
+    assert not isinstance(present(lbm_solver(solver).collision), LearnedCollision)
 
     with caplog.at_level(logging.INFO):
         applied = apply_precision_to_model(

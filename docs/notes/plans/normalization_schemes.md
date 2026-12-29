@@ -172,7 +172,7 @@ The maintainer's answers of 2026-12-25 to the six decisions of the first revisio
 
 The maintainer's answers of 2026-12-25 to two questions of the third revision.
 
-7. **This plan runs before `collision_forward_in_base.md` (an uncommitted draft).**
+7. **This plan runs before the plan of one `forward` in `BaseCollision` (a draft then, built since).**
    That plan is a draft with no approved decision, and it is written against the plan
    that this note replaces. It makes `LearnedScale` public, has every learned method
    inherit it, and edits the same call sites. Before it is built it is rewritten in three
@@ -282,14 +282,14 @@ the earlier revisions were written against (`5cbe891`). Of the files this plan t
 `neurde/normalization/`, `learned_scale.py`, `fitting.py`, `ddp.py`, `carrier.py`, the
 ten other learned methods and `models/*.yaml` are unchanged. What did change:
 
-| What `main` added                                                                                                                                                | What it means here                                                                                                                                                                                 |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BaseCollision.gathers_acting`. The entropic MLP gathers only under a filter. The KBC MLP never gathers. Both set the features outside the acting cells to zero. | The line that zeroes the features stays before `self.feature_normalize`, so the numbers stay. `run_per_cell` is handed the whole grid by the KBC MLP.                                              |
-| Ten lines in `base_collision.py` before `__init__`                                                                                                               | The line numbers of this note moved. They are updated.                                                                                                                                             |
-| One set of weights trained on several simulations (`training/case_models.py`)                                                                                    | It shares learned closures only, and refuses a learned collision inside a solver. A collision that trains alone is built once, for the first simulation, so its fit is still one fit of one model. |
-| A run names its `simulation`, not its `case`, and reads it from `data=[...]`                                                                                     | No name of this plan changes. The units of a simulation are still called the units of the case in `normalize.py`.                                                                                  |
-| `InputSpec.pointwise`                                                                                                                                            | Nothing. This plan no longer adds a method to `InputSpec`.                                                                                                                                         |
-| A few lines in `solver/base/solver.py`, `kinetic_solver.py`, `rollout.py`, `kbc/kbc.py` and `checkpoints/component.py`                                           | The renames of this plan touch these files. The line numbers of this note are those of `main`.                                                                                                     |
+| What `main` added                                                                                                                                                                                                            | What it means here                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BaseCollision.gathers_acting` (since replaced by the config field `evaluate_on_filtered`). The entropic MLP gathers only under a filter. The KBC MLP never gathers. Both set the features outside the acting cells to zero. | The line that zeroes the features stays before `self.feature_normalize`, so the numbers stay. `run_per_cell` is handed the whole grid by the KBC MLP.                                              |
+| Ten lines in `base_collision.py` before `__init__`                                                                                                                                                                           | The line numbers of this note moved. They are updated.                                                                                                                                             |
+| One set of weights trained on several simulations (`training/case_models.py`)                                                                                                                                                | It shares learned closures only, and refuses a learned collision inside a solver. A collision that trains alone is built once, for the first simulation, so its fit is still one fit of one model. |
+| A run names its `simulation`, not its `case`, and reads it from `data=[...]`                                                                                                                                                 | No name of this plan changes. The units of a simulation are still called the units of the case in `normalize.py`.                                                                                  |
+| `InputSpec.pointwise`                                                                                                                                                                                                        | Nothing. This plan no longer adds a method to `InputSpec`.                                                                                                                                         |
+| A few lines in `solver/base/solver.py`, `kinetic_solver.py`, `rollout.py`, `kbc/kbc.py` and `checkpoints/component.py`                                                                                                       | The renames of this plan touch these files. The line numbers of this note are those of `main`.                                                                                                     |
 
 - **The baseline of step 0 is `main` at `616bad8`.** The two accepted differences from the
   older `main` (the relaxation written `F + (Feq - F) / tau`, and the solid cells) are in
@@ -298,7 +298,7 @@ ten other learned methods and `models/*.yaml` are unchanged. What did change:
   `neurde_collisions`, whose branch is merged and whose remote is deleted. The first
   commit of the build branch carries it, with the two review notes, into `docs/notes` of
   `main`. Two notes that it links to are also untracked files of that worktree and are
-  not on `main`: `collision_forward_in_base.md` and `data_normalizations_in_normalize.md`.
+  not on `main`: the draft of answer 7 and `data_normalizations_in_normalize.md`.
   The maintainer says whether they go to `main` too.
 
 ## Terms

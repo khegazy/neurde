@@ -104,6 +104,10 @@ class Identity:
         # taken from the mesh default, so moving it between the two leaves the key.
         physics = to_plain_value(case.physics)
         (physics.get("parameters") or {}).pop("dimension", None)
+        # Whether a collision computes its acting cells alone or every cell changes how
+        # its data is computed and not what it is.
+        collision = to_plain_value(case.collision)
+        (collision or {}).pop("evaluate_on_filtered", None)
         # A group's track function is code the config does not contain, so its
         # syntax tree stands in for it. The library's functions are part of the library.
         track_functions = group_digests(control, run_cfg.simulation_name)
@@ -112,7 +116,7 @@ class Identity:
                 {
                     "physics": physics,
                     "lattice": to_plain_value(case.lattice),
-                    "collision": to_plain_value(case.collision),
+                    "collision": collision,
                     # What the grid does not resolve, and how it is closed: eddy,
                     # shock and effective viscosity are the case's physics.
                     "subgrid": to_plain_value(case.subgrid),

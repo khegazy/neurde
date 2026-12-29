@@ -63,7 +63,8 @@ from neurde.fields import Fields
 from neurde.fields.variables.spec import VariableSpec
 from neurde.simulation.flop_formulas import estimate_entropy_root_deq_forward_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.entropic.learned.deq_jac import (
     attach_jacobian_probe,
     deq_variables,
@@ -271,7 +272,10 @@ class PaperUpdateBlock(nn.Module):
 
 
 @register_collision("entropic", method="paper_entropy_root_deq")
-class PaperEntropyRootDEQ(LearnedEntropicBGK[EntropicPaperEntropyRootDEQCollision]):
+class PaperEntropyRootDEQ(
+    LearnedCollision[EntropicPaperEntropyRootDEQCollision],
+    EntropicBGK[EntropicPaperEntropyRootDEQCollision],
+):
     """
     The entropy-root DEQ of the entropic learned closure paper.
 
@@ -400,7 +404,13 @@ class PaperEntropyRootDEQ(LearnedEntropicBGK[EntropicPaperEntropyRootDEQCollisio
         )
 
     @override
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``entropic_scale`` as the fixed point of the paper map.
 
@@ -409,10 +419,12 @@ class PaperEntropyRootDEQ(LearnedEntropicBGK[EntropicPaperEntropyRootDEQCollisio
 
         Args:
             fields: The run's fields.
+            features: The features, before any normalization.
+            cells: The cells that hold fluid, for the statistics of the
+                normalization, or ``None`` for every cell.
         """
-        features = self.feature_normalize(
-            self.build_features(fields), cells=self.acting_cells(fields)
-        )
+        assert features is not None  # a learned collision has features
+        features = self.feature_normalize(features, cells=cells)
 
         # The solve stays out of compile; the feature normalization above does not.
         @torch.compiler.disable

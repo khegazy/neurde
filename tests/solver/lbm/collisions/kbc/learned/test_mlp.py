@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """
 The learned KBC realization (`neurde.solver.lbm.collisions.kbc.learned.mlp`): an MLP
-predicts ``gamma``, which `LearnedKBC` denormalizes and bounds.
+predicts ``gamma``, which the realization denormalizes and bounds.
 
 A rollout with it stays finite, a collision task with it composes and measures ``gamma``
 from what the task recipe loads, a network that outputs zero is the BGK collision, and a
@@ -11,6 +11,7 @@ backward pass reaches the network.
 
 from __future__ import annotations
 
+import pytest
 import torch
 from neurde.config.collisions.kbc.learned.mlp import KBCMLPCollision
 from neurde.context.precision import PrecisionPolicy
@@ -170,3 +171,65 @@ def test_alone_with_a_filter_the_cells_outside_take_the_bounded_closed_form_gamm
     assert torch.equal(gamma[~cells], collision.bounded_gamma(fields)[~cells])
     assert torch.isfinite(gamma).all()
     assert set(fields.dists) == {"F", "Feq"}
+
+
+@pytest.mark.parametrize("cells_from", ["filter", "run_mask"])
+def test_the_two_routes_give_the_same_gamma_and_the_network_reads_what_its_route_gives(
+    cells_from: str,
+) -> None:
+    """Route 1 hands the network every cell and route 2 the acting cells alone; the
+    ``gamma`` agrees to roundoff, since a network of another number of rows may round
+    differently."""
+    departure = carrier().dists["F"] - carrier().dists["Feq"]
+    cutoff = departure.square().sum(1).sqrt().median().item()
+    fluid = torch.ones((4, 4), dtype=torch.bool)
+    fluid[1:3, 1:3] = False
+    gammas, rows = [], []
+    for gathers in ("false", "true"):
+        collision = kbc_mlp(
+            f"+model.collision.evaluate_on_filtered={gathers}",
+            *(
+                (
+                    "+model.collision.filter={type: threshold, variable: F, "
+                    f"calculator: {{type: neq, variations: [L2]}}, cutoff: {cutoff!r}}}",
+                )
+                if cells_from == "filter"
+                else ()
+            ),
+        )
+        fields = carrier()
+        if cells_from == "run_mask":
+            fields.obstacles["fluid_mask"] = fluid
+        handle = collision.mlp_model.register_forward_pre_hook(
+            lambda _module, args: rows.append(args[0].shape[0])
+        )
+        collision(fields, dist_label="F")
+        handle.remove()
+        acting = collision.acting_cells(fields)
+        assert acting is not None
+        gammas.append(fields.mesoscopic["entropic_scale"])
+
+    assert rows == [16, int(acting.sum())]
+    assert 0 < rows[1] < 16
+    torch.testing.assert_close(gammas[1], gammas[0], rtol=0, atol=1e-14)
+
+
+def test_the_network_builds_its_features_after_the_split() -> None:
+    """
+    The features are recorded after the split, as before the one ``forward``.
+
+    The gradient of a training run sums the contributions to ``F`` in the order in which
+    they were recorded, so this order keeps the gradients bit for bit what they were.
+    """
+    collision = kbc_mlp()
+    build_features = collision.build_features
+    split_first: list[bool] = []
+
+    def watched(fields: Fields) -> torch.Tensor:
+        split_first.append("kbc_shear_ghost" in fields.mesoscopic)
+        return build_features(fields)
+
+    object.__setattr__(collision, "build_features", watched)
+    collision(carrier(), dist_label="F")
+
+    assert split_first == [True]

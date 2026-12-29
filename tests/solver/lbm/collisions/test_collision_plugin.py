@@ -42,19 +42,20 @@ class ScaledBGKConfig(CollisionConfigBase, NumericCollision):
 class ScaledBGK(BaseCollision[ScaledBGKConfig]):
     """Relax a population at ``factor`` times the BGK rate."""
 
-    def forward(
+    def collide(
         self,
         fields: Fields,
         *,
-        dist_label: str,
-        state_equilibrium: torch.Tensor | None = None,
-        is_normalized: bool = False,
+        dist_label: str | None,
+        state_equilibrium: torch.Tensor | None,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
     ) -> None:
-        del state_equilibrium
-        with self.normalized(fields, is_normalized=is_normalized):
-            F, Feq = fields.dists[dist_label], fields.dists[dist_label + "eq"]
-            rate = self.config.factor * (1.0 / fields.mesoscopic["time_scale"])
-            fields.dists[f"{dist_label}_collided"] = F + rate * (Feq - F)
+        del state_equilibrium, features, cells
+        assert dist_label is not None
+        F, Feq = fields.dists[dist_label], fields.dists[dist_label + "eq"]
+        rate = self.config.factor * (1.0 / fields.mesoscopic["time_scale"])
+        fields.dists[f"{dist_label}_collided"] = F + rate * (Feq - F)
 
 
 @pytest.fixture

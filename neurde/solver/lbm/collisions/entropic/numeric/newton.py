@@ -105,7 +105,13 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         self.dist_label = input_dists[(idx_eq + 1) % 2]
 
     @torch.compiler.disable
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write the ELBM path length ``alpha`` of every cell to ``entropic_scale``.
 
@@ -115,22 +121,27 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         cancellation-free form of the balance
         (:func:`~neurde.solver.lbm.collisions.entropic.numeric.entropy_root.entropy_alpha`).
         A cell with a negative population, where ``H`` is not defined
-        (:meth:`method_filter`), is left to :meth:`repair_output`, which gives it
-        ``alpha = 2 tau`` after the relax. With a filter or a run mask the method solves
-        the acting cells only (:meth:`acting_cells`), and the others take ``alpha = 2``.
+        (:meth:`acting_cell_map`), is left to :meth:`relax_failed_cells`, which gives it
+        ``alpha = 2 tau`` after the relax. With a filter or a run mask the method keeps
+        the solve of the acting cells only (:meth:`acting_cells`), and the others take
+        ``alpha = 2``. It solves the acting cells alone, or every cell
+        (``evaluate_on_filtered``); the statistics are those of the acting cells in both. On
+        a step with no acting cell, the first records nothing and the second records zeros.
         The method carries nothing from the last step. So the result is a function of
         ``(F, Feq)`` of this step alone.
 
         Args:
             fields: The run's fields.
+            features: Ignored: the method has no network.
+            cells: The acting cells, or ``None`` for every cell.
         """
-        # Only the acting cells enter the solve; the failed cells are not among them
-        # (:meth:`method_filter`), and the others take alpha = 2 below.
-        cells = self.acting_cells(fields)
-        F = self.gather_acting(fields.dists[self.dist_label], cells)
-        Feq = self.gather_acting(fields.dists[self.eq_dist_label], cells)
+        # The failed cells are not among the acting cells (:meth:`acting_cell_map`), and
+        # the cells that do not act take alpha = 2 below.
+        del features
+        F = self.select_cells(fields.dists[self.dist_label], cells)
+        Feq = self.select_cells(fields.dists[self.eq_dist_label], cells)
         temperature = fields.observables["temperature"]
-        lattice_weights = self.gather_acting(
+        lattice_weights = self.select_cells(
             self.lattice.weights(temperature).to(dtype=self.numeric.dtype), cells
         )
         root = entropy_alpha(
@@ -147,23 +158,23 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         # No iteration ran outside the acting cells.
         self.publish_cell_map(
             fields,
-            self.scatter_acting(
+            self.restore_cells(
                 root.iterations + root.converged.to(torch.int32), cells, 0
             ),
         )
         sim_stats = self.simulation_statistics
         # An empty acting set solved nothing, and its statistics are not defined.
         if sim_stats is not None and root.iterations.numel() > 0:
-            # The sparse path solved no failed cell; the dense path solved them all.
-            failed = (
-                torch.zeros_like(root.converged)
-                if cells is not None
-                else ~self.method_filter(fields)
-            )
             sim_stats.record(
                 "lbm.entropic",
                 SolverStepStats.pending(
-                    self.step_stats(root, failed), sample_count=root.iterations.numel()
+                    self.step_stats(
+                        root,
+                        # A solve of the acting cells alone holds no failed cell.
+                        self.select_cells(~self.acting_cell_map(fields), cells),
+                        self.select_cells(cells, cells),
+                    ),
+                    sample_count=root.iterations.numel(),
                 ),
             )
         iterations_done = root.iterations_run
@@ -176,18 +187,18 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
             + iterations_done
             * entropic_nr_iteration_flops(n_spatial_points=n_points, lattice_q=q),
         )
-        fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+        fields.mesoscopic["entropic_scale"] = self.restore_cells(
             root.alpha, cells, ELBM_BGK_ALPHA
         )
 
     @override
-    def method_filter(self, fields: Fields) -> torch.Tensor:
+    def acting_cell_map(self, fields: Fields) -> torch.Tensor:
         """
         Return the cells where ``H`` is defined.
 
         Those are the cells with no value of ``F`` or ``Feq`` below ``-eps``. The others
-        (the failed ones) have no isoentropy segment; :meth:`repair_output` gives them
-        ``alpha = 2 tau``.
+        (the failed ones) have no isoentropy segment; :meth:`relax_failed_cells` gives
+        them ``alpha = 2 tau``.
 
         Args:
             fields: The run's fields, inside :meth:`measuring`.
@@ -203,36 +214,70 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
         )
 
     @override
-    def repair_output(
-        self, fields: Fields, *, dist_label: str | None, kept: torch.Tensor | None
+    def collide(
+        self,
+        fields: Fields,
+        *,
+        dist_label: str | None,
+        state_equilibrium: torch.Tensor | None,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
     ) -> None:
         """
-        Give the failed cells what ``alpha = 2 tau`` gives, after the relax.
+        Collide as :meth:`EntropicBGK.collide`, then relax the failed cells again.
+
+        Args:
+            fields: The run's fields.
+            dist_label: The population to collide, or ``None`` to measure the scale only.
+            state_equilibrium: The equilibrium of the moments of the populations, or
+                ``None``.
+            features: Ignored: the method has no network.
+            cells: The acting cells, or ``None`` for every cell.
+        """
+        super().collide(
+            fields,
+            dist_label=dist_label,
+            state_equilibrium=state_equilibrium,
+            features=features,
+            cells=cells,
+        )
+        if self.measures(dist_label):
+            with self.measuring(fields, state_equilibrium):
+                solved = self.acting_cell_map(fields)
+            self.relax_failed_cells(fields, dist_label=dist_label, solved=solved)
+
+    def relax_failed_cells(
+        self, fields: Fields, *, dist_label: str | None, solved: torch.Tensor
+    ) -> None:
+        """
+        Give the failed cells what ``alpha = 2 tau`` gives.
 
         That value makes the entropic time ``2 tau / alpha`` equal to 1, so the relax
         gives ``F + (Feq - F)``, which is ``Feq`` up to rounding. The method writes
         ``entropic_scale = 2 tau``, which a later population reads, and relaxes the
-        failed cells of this call again with it (:meth:`relax`). So they get what main's
-        stabilizer gave them, which set ``alpha = 2 tau`` before the one relax. A later
-        population is not repaired, as before.
+        failed cells of this call again with it (:meth:`relax`). A later population is
+        relaxed once, with that scale.
 
         Args:
             fields: The carrier, after the relax.
             dist_label: The population that was collided, or ``None``.
-            kept: The cells where the solve holds (:meth:`method_filter`), or ``None``.
+            solved: The cells where the solve holds (:meth:`acting_cell_map`).
         """
-        if kept is None:
-            return
         tau = fields.mesoscopic["time_scale"].to(dtype=self.numeric.dtype)
         scale = fields.mesoscopic["entropic_scale"]
-        fields.mesoscopic["entropic_scale"] = torch.where(kept, scale, 2.0 * tau)
+        fields.mesoscopic["entropic_scale"] = torch.where(solved, scale, 2.0 * tau)
         if dist_label is not None:
             collided = f"{dist_label}_collided"
             fields.dists[collided] = torch.where(
-                kept, fields.dists[collided], self.relax(fields, dist_label)
+                solved, fields.dists[collided], self.relax(fields, dist_label)
             )
 
-    def step_stats(self, root: EntropyAlpha, failed: torch.Tensor) -> torch.Tensor:
+    def step_stats(
+        self,
+        root: EntropyAlpha,
+        failed: torch.Tensor,
+        cells: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         """
         Summarize a solve in eight values, which stay on the device.
 
@@ -246,27 +291,36 @@ class EntropicNewtonRaphson(CellMapProducer, EntropicBGK[EntropicNewtonCollision
 
         Args:
             root: The result of the solve.
-            failed: The cells with a negative population, which skip the solve. Shape
-                ``(B, 1, *grid)``.
+            failed: The cells with a negative population, which skip the solve. The
+                shape of the solve.
+            cells: The cells of the solve that count, in its shape, or ``None`` for
+                every cell. A solve of every cell under a filter or a run mask passes
+                its acting cells. The eight values of no cell are 0.
 
         Returns:
             The summary, shape ``(8,)``, in float64.
         """
         dtype = torch.float64
-        steps_used = root.iterations + root.converged.to(torch.int32)
-        passes = root.iterations.max().clamp_min(1).to(dtype)
-        hit_max = (
-            (root.iterations >= self.max_iterations) & ~root.converged & ~failed
-        ).to(dtype)
+        counted = torch.ones_like(root.converged) if cells is None else cells
+        count = counted.sum().clamp_min(1)
+
+        def of_counted(values: torch.Tensor) -> torch.Tensor:
+            """*values* in float64, with 0 in the cells that do not count."""
+            return torch.where(counted, values.to(dtype), 0.0)
+
+        passes = of_counted(root.iterations).max().clamp_min(1)
+        hit_max = (root.iterations >= self.max_iterations) & ~root.converged & ~failed
         return torch.stack(
             [
                 *iter_stats_on_device(
-                    steps_used, max_steps=self.max_iterations + 1
+                    root.iterations + root.converged.to(torch.int32),
+                    max_steps=self.max_iterations + 1,
+                    cells=cells,
                 ).unbind(),
-                root.converged.to(dtype).mean(),
-                root.step.max().to(dtype),
-                (root.projected.to(dtype) / passes).mean(),
-                ((~root.converged).to(dtype) / passes).mean(),
-                hit_max.mean(),
+                of_counted(root.converged).sum() / count,
+                of_counted(root.step).max(),
+                (of_counted(root.projected) / passes).sum() / count,
+                (of_counted(~root.converged) / passes).sum() / count,
+                of_counted(hit_max).sum() / count,
             ]
         )

@@ -15,6 +15,7 @@ from __future__ import annotations
 import pytest
 import torch
 from neurde.fields import Fields
+from neurde.fields.variables.scoped import component_variables
 from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.entropic.numeric.entropy_root import EntropyAlpha
 from neurde.solver.lbm.collisions.entropic.numeric.newton import (
@@ -26,11 +27,12 @@ from tests.support.solvers import standalone_collision_for
 def entropic_carrier(scale: torch.Tensor | None) -> Fields:
     """A carrier holding one cell's worth of what the model reads; ``G`` is declared
     for a test that collides a second population."""
-    catalog = EntropicBGK.scoped_variables(
+    catalog = component_variables(
         spatial_ndim=2,
-        dist_labels=("F", "Feq", "G", "Geq"),
+        dist_labels=("F", "Feq", "F_collided", "G", "Geq", "G_collided"),
         observable_labels=("density", "velocity", "temperature"),
-    )
+        mesoscopic_labels=("time_scale",),
+    ).with_variables(*EntropicBGK.variables(2))
     weights = torch.full((1, 9, 2, 2), 1.0 / 9.0, dtype=torch.float64)
     mesoscopic: dict[str, torch.Tensor] = {
         "time_scale": torch.full((1, 1, 2, 2), 0.6, dtype=torch.float64),
@@ -117,11 +119,24 @@ def failed_carrier() -> Fields:
     return fields
 
 
+def test_on_a_forced_step_a_cell_fails_by_the_equilibrium_without_the_force() -> None:
+    """A negative ``Feq`` of the carrier alone leaves the solve of the cell standing."""
+    model = standalone_collision_for("testing/minimal_weakly", task="simulate")
+    fields = entropic_carrier(None)
+    state_equilibrium = fields.dists["Feq"].clone()
+    fields.dists["Feq"][0, 3, 0, 0] = -0.01
+
+    model(fields, dist_label="F", state_equilibrium=state_equilibrium)
+
+    scale, tau = fields.mesoscopic["entropic_scale"], fields.mesoscopic["time_scale"]
+    assert scale[0, 0, 0, 0] != 2.0 * tau[0, 0, 0, 0]
+
+
 def test_a_failed_cell_relaxes_to_its_equilibrium_with_a_scale_of_two_tau() -> None:
-    """The ``repair_output`` after the relax stores ``alpha = 2 tau`` in the failed cell
-    and relaxes it again with that scale (M20 of the filter plan): ``F + (Feq - F)``,
-    bit for bit what the collision gave it before the method filter. A later population
-    relaxes with that scale, and is not repaired (M23)."""
+    """The end of the collide stores ``alpha = 2 tau`` in the failed cell and relaxes it
+    again with that scale (M20 of the filter plan): ``F + (Feq - F)``, bit for bit what
+    the collision gave it before ``acting_cell_map`` existed. A later population relaxes
+    once, with that scale (M23)."""
     model = standalone_collision_for("testing/minimal_weakly", task="simulate")
     assert isinstance(model, EntropicNewtonRaphson)
     fields = failed_carrier()
@@ -133,7 +148,7 @@ def test_a_failed_cell_relaxes_to_its_equilibrium_with_a_scale_of_two_tau() -> N
 
     failed = torch.zeros_like(scale, dtype=torch.bool)
     failed[0, 0, 0, 0] = True
-    assert torch.equal(model.method_filter(failed_carrier()), ~failed)
+    assert torch.equal(model.acting_cell_map(failed_carrier()), ~failed)
     F, Feq = fields.dists["F"][:, :, 0, 0], fields.dists["Feq"][:, :, 0, 0]
     assert torch.equal(fields.dists["F_collided"][:, :, 0, 0], F + (Feq - F))
     assert torch.equal(scale[failed], 2.0 * tau[failed])

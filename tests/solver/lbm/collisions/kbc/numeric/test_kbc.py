@@ -465,7 +465,7 @@ def test_the_collision_takes_gamma_from_whatever_its_realization_writes() -> Non
     F = feq + noise
     beta = 0.5 / tau
 
-    def constant(fields: Fields) -> None:
+    def constant(fields: Fields, **_given: object) -> None:
         fields.mesoscopic["entropic_scale"] = torch.full_like(tau, 1.3)
 
     carrier = lattice_carrier({}, {"F": F.clone(), "Feq": feq}, {"time_scale": tau})

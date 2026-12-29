@@ -16,7 +16,7 @@ from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
 from tests.support.assertions import narrow
 from tests.support.cases import UNIT_VARIANTS
 from tests.support.fields import nonequilibrium_carrier
-from tests.support.solvers import fresh_solver_for
+from tests.support.solvers import fresh_solver_for, standalone_collision_for
 
 CASE = "testing/minimal_entropic"
 
@@ -130,23 +130,37 @@ def test_a_carrier_in_case_units_relaxes_in_the_solver_units_and_returns_to_them
     torch.testing.assert_close(case_fields.dists["F_collided"], expected["F_collided"])
 
 
-def test_the_normalization_leaves_the_mesoscopic_partition_unconverted() -> None:
+def test_the_normalization_leaves_the_mesoscopic_partition_unconverted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     collision = scaled_si_collision("entropic/numeric/newton")
     fields = in_case_units(collision, solver_carrier())
     time_scale = fields.mesoscopic["time_scale"]
     density = fields.observables["density"]
 
-    with collision.normalized(fields, is_normalized=False):
-        assert fields.mesoscopic["time_scale"] is time_scale
-        assert not torch.equal(fields.observables["density"], density)
+    inside: list[tuple[torch.Tensor, torch.Tensor]] = []
+    collide = collision.collide
 
+    def watched(carrier: Fields, **kwargs: Any) -> None:
+        inside.append(
+            (carrier.mesoscopic["time_scale"], carrier.observables["density"])
+        )
+        collide(carrier, **kwargs)
+
+    monkeypatch.setattr(collision, "collide", watched)
+
+    collision(fields)
+
+    ((time_scale_inside, density_inside),) = inside
+    assert time_scale_inside is time_scale
+    assert not torch.equal(density_inside, density)
     assert fields.mesoscopic["time_scale"] is time_scale
     torch.testing.assert_close(fields.observables["density"], density)
 
 
-def test_newtons_repair_output_gives_one_scale_in_case_and_solver_units() -> None:
-    """The ``repair_output`` runs between ``normalize`` and ``denormalize`` (M15 of the
-    filter plan), so a failed cell gets ``2 tau`` whatever the units of the carrier."""
+def test_newton_gives_a_failed_cell_one_scale_in_case_and_solver_units() -> None:
+    """The failed cells are relaxed again before ``denormalize`` (M15 of the filter plan),
+    so a failed cell gets ``2 tau`` whatever the units of the carrier."""
     collision = scaled_si_collision("entropic/numeric/newton")
     solver_fields = solver_carrier()
     solver_fields.dists["F"][0, 3, 0, 0] = -0.01
@@ -161,3 +175,16 @@ def test_newtons_repair_output_gives_one_scale_in_case_and_solver_units() -> Non
     torch.testing.assert_close(
         case_fields.mesoscopic["entropic_scale"], scale, rtol=0, atol=1e-15
     )
+
+
+def test_the_catalog_of_a_collision_alone_names_what_it_reads_and_writes() -> None:
+    catalog = standalone_collision_for(
+        "testing/minimal_weakly", task="simulate"
+    ).field_catalog
+
+    assert {"F", "Feq", "F_collided"} <= set(catalog.partition_names("dists"))
+    assert {"entropic_scale", "momentum_time_scale", "time_scale"} <= set(
+        catalog.partition_names("mesoscopic")
+    )
+    assert "Feq_collided" not in catalog.names()
+    assert "fluid_mask" in catalog.partition_names("obstacles")

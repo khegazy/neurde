@@ -312,9 +312,9 @@ def _collided_stressed_state(
         assert isinstance(collision, EntropicBGK)
         measure = collision.entropic_scale
 
-        def counted(fields: Fields) -> None:
+        def counted(fields: Fields, **given: torch.Tensor | None) -> None:
             scale_calls.append(None)
-            measure(fields)
+            measure(fields, **given)
 
         object.__setattr__(collision, "entropic_scale", counted)
     generator = torch.Generator().manual_seed(11)

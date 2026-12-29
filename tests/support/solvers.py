@@ -47,7 +47,8 @@ from neurde.simulation.rollout_results import forecast_on
 from neurde.solver.base import BaseSolver
 from neurde.solver.lbm.collisions import get_collision
 from neurde.solver.lbm.collisions.common.base_collision import BaseCollision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.units.validation import ValidationReport
 from neurde.utils.tensor import default_dtype
 from tests.support.assertions import narrow
@@ -471,11 +472,12 @@ def learned_entropic_for(
     *overrides: str,
     grid: tuple[int, int] = (4, 4),
     task: str = "train_collision",
-) -> LearnedEntropicBGK[Any]:
+) -> LearnedCollision[Any]:
     """:func:`standalone_collision_for` of a case whose collision is a learned
     entropic one."""
     model = standalone_collision_for(case, *overrides, grid=grid, task=task)
-    assert isinstance(model, LearnedEntropicBGK)
+    assert isinstance(model, LearnedCollision)
+    assert isinstance(model, EntropicBGK)
     return model
 
 

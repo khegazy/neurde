@@ -258,10 +258,15 @@ def test_an_mlp_without_a_filter_acts_in_every_cell() -> None:
     assert model.acting_cells(nonequilibrium_carrier()) is None
 
 
-def obstacle_mlp(*, cutoff: float | None = None) -> MLP:
+def obstacle_mlp(
+    *, cutoff: float | None = None, evaluate_on_filtered: bool = False
+) -> MLP:
     """A small MLP of a case with an obstacle, with a departure filter if *cutoff* is
-    given."""
-    params: dict[str, object] = {"layer_widths": [-1, 8, 1]}
+    given, which gathers its acting cells (route 2) if *evaluate_on_filtered*."""
+    params: dict[str, object] = {
+        "layer_widths": [-1, 8, 1],
+        "evaluate_on_filtered": evaluate_on_filtered,
+    }
     if cutoff is not None:
         params["filter"] = {
             "type": "threshold",
@@ -293,23 +298,42 @@ def masked_fields(model: MLP) -> Fields:
     )
 
 
-@pytest.mark.parametrize(("cutoff", "cells"), [(None, 16), (0.0, 12)])
-def test_the_mlp_gathers_its_acting_cells_only_when_it_has_a_filter(
-    cutoff: float | None, cells: int
+@pytest.mark.parametrize("cutoff", [None, 0.0], ids=["run_mask", "filter"])
+@pytest.mark.parametrize(("gathers", "cells"), [(False, 16), (True, 12)])
+def test_the_network_reads_the_cells_its_route_gives(
+    cutoff: float | None, gathers: bool, cells: int
 ) -> None:
     """
-    Without a filter only the run mask leaves cells out, and the network computes
-    every cell so that a compiled step stays whole.
+    In route 1 the network computes every cell, so that a compiled step stays whole.
 
-    With a filter it runs on the acting cells alone, here the 12 fluid cells of 16.
+    In route 2 it runs on the acting cells alone, here the 12 fluid cells of 16, with a
+    filter and with the run mask alone.
     """
-    model = obstacle_mlp(cutoff=cutoff)
+    model = obstacle_mlp(cutoff=cutoff, evaluate_on_filtered=gathers)
 
     assert network_inputs(model, masked_fields(model)).shape[0] == cells
 
 
-def test_a_nan_in_a_solid_cell_reaches_no_fluid_value_and_no_gradient() -> None:
-    model = obstacle_mlp()
+@pytest.mark.parametrize("cutoff", [None, 0.0], ids=["run_mask", "filter"])
+def test_the_two_routes_give_the_same_scale(cutoff: float | None) -> None:
+    """To roundoff: a network of another number of rows may round differently."""
+    every = obstacle_mlp(cutoff=cutoff, evaluate_on_filtered=False)
+    gathered = obstacle_mlp(cutoff=cutoff, evaluate_on_filtered=True)
+    gathered.load_state_dict(every.state_dict())
+    scales = []
+    for model in (every, gathered):
+        fields = masked_fields(model)
+        model(fields)
+        scales.append(fields.mesoscopic["entropic_scale"])
+
+    torch.testing.assert_close(scales[1], scales[0], rtol=0, atol=1e-14)
+
+
+@pytest.mark.parametrize("gathers", [False, True], ids=["route1", "route2"])
+def test_a_nan_in_a_solid_cell_reaches_no_fluid_value_and_no_gradient(
+    gathers: bool,
+) -> None:
+    model = obstacle_mlp(evaluate_on_filtered=gathers)
     scales, gradients = [], []
     for value in (None, torch.nan):
         fields = masked_fields(model)
@@ -337,7 +361,7 @@ def test_alone_it_measures_from_what_the_recipe_loads_and_collides_nothing() -> 
     The batch of the default MLP's collision task holds ``F`` and the observables.
 
     It holds no ``Feq`` and no viscous time. The forward needs nothing more (M21 of the
-    filter plan: the ``repair_output`` reads nothing new).
+    filter plan).
     """
     model = standalone_collision_for(
         "testing/minimal_entropic",

@@ -12,7 +12,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from tests.support.assertions import present
 from tests.support.training import trainer_for
 
@@ -54,7 +55,8 @@ def test_a_collision_that_reads_vorticity_trains_on_a_rollout_that_recorded_it(
         task="train_collision",
         tmp_path=tmp_path,
     )
-    assert isinstance(model, LearnedEntropicBGK)
+    assert isinstance(model, LearnedCollision)
+    assert isinstance(model, EntropicBGK)
     trainer.train(model=model)
     assert present(model.feature_norm).is_fitted()
 
@@ -66,5 +68,6 @@ def test_a_collision_that_reads_no_derivative_trains_on_a_rollout_without_it(
         CASE, "model=entropic_mlp", task="train_collision", tmp_path=tmp_path
     )
     trainer.train(model=model)
-    assert isinstance(model, LearnedEntropicBGK)
+    assert isinstance(model, LearnedCollision)
+    assert isinstance(model, EntropicBGK)
     assert present(model.feature_norm).is_fitted()

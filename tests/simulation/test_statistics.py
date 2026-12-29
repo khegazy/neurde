@@ -398,3 +398,23 @@ def test_ranks_that_took_different_numbers_of_steps_report_the_most() -> None:
 
     assert summary["steps"] == 3.0
     assert summary["sample_count"] == 40.0
+
+
+def test_masked_iteration_statistics_equal_those_of_the_masked_cells_alone() -> None:
+    steps = torch.tensor([[0, 3, 5, 1], [2, 2, 7, 0]], dtype=torch.int32)
+    cells = torch.tensor([[True, False, True, True], [False, True, True, False]])
+
+    assert torch.equal(
+        iter_stats_on_device(steps, max_steps=8, cells=cells),
+        iter_stats_on_device(steps[cells], max_steps=8),
+    )
+
+
+def test_masked_iteration_statistics_of_no_cell_are_zero() -> None:
+    steps = torch.ones((2, 4), dtype=torch.int32)
+    none = torch.zeros((2, 4), dtype=torch.bool)
+
+    assert torch.equal(
+        iter_stats_on_device(steps, max_steps=8, cells=none),
+        torch.zeros(3, dtype=torch.float64),
+    )

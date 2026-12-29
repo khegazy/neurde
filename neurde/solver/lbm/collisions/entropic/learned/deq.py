@@ -34,7 +34,8 @@ from neurde.kinetic.entropy import boltzmann_h
 from neurde.simulation.flop_formulas import estimate_deq_forward_flops
 from neurde.solver.base.compile_layout import CompileLayout
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.solver.lbm.collisions.entropic.learned.deq_jac import (
     attach_jacobian_probe,
     deq_variables,
@@ -248,7 +249,7 @@ class DEQFunction(nn.Module):
 
 
 @register_collision("entropic", method="deq")
-class DEQ(LearnedEntropicBGK[EntropicDEQCollision]):
+class DEQ(LearnedCollision[EntropicDEQCollision], EntropicBGK[EntropicDEQCollision]):
     """
     The physics-informed deep equilibrium model that predicts the scale ``alpha``.
 
@@ -385,7 +386,13 @@ class DEQ(LearnedEntropicBGK[EntropicDEQCollision]):
         )
 
     @override
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``entropic_scale`` as the fixed point of the update network.
 
@@ -396,10 +403,12 @@ class DEQ(LearnedEntropicBGK[EntropicDEQCollision]):
 
         Args:
             fields: The run's fields.
+            features: The features, before any normalization.
+            cells: The cells that hold fluid, for the statistics of the
+                normalization, or ``None`` for every cell.
         """
-        features = self.feature_normalize(
-            self.build_features(fields), cells=self.acting_cells(fields)
-        )
+        assert features is not None  # a learned collision has features
+        features = self.feature_normalize(features, cells=cells)
         # 2. Pre-compute physics quantities
         dist_label = self.input_spec.input_dists[0]
         F = fields.dists[dist_label]

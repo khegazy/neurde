@@ -4,9 +4,9 @@
 Define LearnedCollision, the base of every collision with trained weights.
 
 It holds the one constructor of the learned collisions: the checkpoints, the precision
-and the feature normalization. The base of each collision type extends it together with
-the collision that the type computes, such as
-:class:`~neurde.solver.lbm.collisions.entropic.entropic.LearnedEntropicBGK`. A collision
+and the feature normalization. A learned method extends it together with the class of
+its collision type, in that order, as
+``class MLP(LearnedCollision[ConfigT], EntropicBGK[ConfigT])``. A collision
 method runs its network, and calls ``feature_normalize`` before it and
 ``feature_denormalize`` after it. The methods whose network reads one cell at a time share
 :func:`run_per_cell`.
@@ -44,8 +44,8 @@ class LearnedCollision[ConfigT: CollisionConfigBase](
     """
     A collision with trained weights.
 
-    The base of a collision type extends the class and the collision of the type, in that
-    order, so that the constructor of the type runs. A config with a
+    A learned method extends the class and the class of its collision type, in that order,
+    so that the constructor of the type runs. A config with a
     ``feature_normalization`` gives the model its ``feature_norm``.
 
     Args:

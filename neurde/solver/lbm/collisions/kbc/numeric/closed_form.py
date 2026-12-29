@@ -30,6 +30,8 @@ from neurde.solver.lbm.collisions.kbc.kbc import KBC
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    import torch
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
@@ -65,7 +67,13 @@ class KBCClosedForm(KBC[KBCClosedFormCollision]):
         self.contraction_bound = self.config.bound == "contraction"
 
     @override
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``gamma`` of every cell into ``fields.mesoscopic["entropic_scale"]``.
 
@@ -79,16 +87,18 @@ class KBCClosedForm(KBC[KBCClosedFormCollision]):
         Args:
             fields: The run's fields. The method reads and writes their mesoscopic
                 leaves.
+            features: Ignored: the method has no network.
+            cells: The acting cells, or ``None`` for every cell.
         """
-        cells = self.acting_cells(fields)
+        del features
         meso = fields.mesoscopic
         gamma = self.closed_form_gamma(
-            self.gather_acting(meso["kbc_shear_ghost"], cells),
-            self.gather_acting(meso["kbc_ghost_ghost"], cells),
-            self.gather_acting(meso["time_scale"], cells),
+            self.select_cells(meso["kbc_shear_ghost"], cells),
+            self.select_cells(meso["kbc_ghost_ghost"], cells),
+            self.select_cells(meso["time_scale"], cells),
             regularized=self.regularized,
             contraction_bound=self.contraction_bound,
         )
-        meso["entropic_scale"] = self.scatter_acting(
+        meso["entropic_scale"] = self.restore_cells(
             gamma, cells, 0.0 if cells is None else self.bounded_gamma(fields)
         )

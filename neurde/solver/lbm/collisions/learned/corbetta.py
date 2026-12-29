@@ -220,6 +220,11 @@ class Corbetta(FullyLearned[CorbettaCollision]):
             lattice_config=lattice_config,
             site=site,
         )
+        if config.evaluate_on_filtered:
+            raise ValueError(
+                f"the {type(self).__name__} collision computes every cell, so that a "
+                "compiled step stays whole: remove `evaluate_on_filtered` from its config"
+            )
         self.networks = nn.ModuleDict(
             {
                 label: LearnedRelaxation(
@@ -241,20 +246,22 @@ class Corbetta(FullyLearned[CorbettaCollision]):
             self.reads = self.reads | {"time_scale"}
         self.to(self.numeric.device)
 
-    def forward(
+    @override
+    def collide(
         self,
         fields: Fields,
         *,
-        dist_label: str,
-        state_equilibrium: torch.Tensor | None = None,
-        is_normalized: bool = False,
+        dist_label: str | None,
+        state_equilibrium: torch.Tensor | None,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
     ) -> None:
         """
         Collide the population *dist_label* in ``fields`` by its network.
 
-        The network acts cell by cell. With a filter or a run mask it runs on the acting
-        cells only (:meth:`acting_cells`), and the others take the BGK collide, which reads
-        ``<dist_label>eq`` and ``time_scale``.
+        The network acts cell by cell, on every cell. With a filter or a run mask its
+        result is kept in the acting cells only (*cells*), and the others take the BGK
+        collide, which reads ``<dist_label>eq`` and ``time_scale``.
 
         Args:
             fields: The run's fields. The method writes ``{dist_label}_collided`` to
@@ -263,25 +270,22 @@ class Corbetta(FullyLearned[CorbettaCollision]):
                 ``config.populations``. Another label is a ``KeyError``.
             state_equilibrium: Ignored: the network does not measure the departure from
                 equilibrium.
-            is_normalized: Whether *fields* is already in the solver's units, as in a
-                run, whose step normalized the carrier. ``False`` normalizes it on entry
-                and denormalizes it on exit (:meth:`BaseCollision.normalized`).
+            features: Ignored: the network reads the population itself.
+            cells: The acting cells, or ``None`` for every cell.
         """
-        del state_equilibrium
-        with self.normalized(fields, is_normalized=is_normalized):
-            cells = self.acting_cells(fields)
-            F = fields.dists[dist_label]
-            collided = self.networks[dist_label](self.gather_acting(F, cells))
-            # The cells outside the acting cells take the BGK collide.
-            fields.dists[f"{dist_label}_collided"] = self.scatter_acting(
-                collided,
-                cells,
-                0.0
-                if cells is None
-                else F
-                + (fields.dists[dist_label + "eq"] - F)
-                / fields.mesoscopic["time_scale"],
-            )
+        del state_equilibrium, features
+        assert dist_label is not None  # BaseCollision.forward refuses the call
+        F = fields.dists[dist_label]
+        collided = self.networks[dist_label](F)
+        # The cells outside the acting cells take the BGK collide.
+        fields.dists[f"{dist_label}_collided"] = self.restore_cells(
+            collided,
+            cells,
+            0.0
+            if cells is None
+            else F
+            + (fields.dists[dist_label + "eq"] - F) / fields.mesoscopic["time_scale"],
+        )
 
     @override
     def network_flops(self, n_cells: int) -> int:

@@ -1524,6 +1524,10 @@
     "CollisionConfigBase": {
      "additionalProperties": false,
      "properties": {
+      "evaluate_on_filtered": {
+       "default": false,
+       "type": "boolean"
+      },
       "filter": {
        "anyOf": [
         {
@@ -7801,6 +7805,10 @@
     "CollisionConfigBase": {
      "additionalProperties": false,
      "properties": {
+      "evaluate_on_filtered": {
+       "default": false,
+       "type": "boolean"
+      },
       "filter": {
        "anyOf": [
         {
@@ -9451,6 +9459,10 @@
     "CollisionConfigBase": {
      "additionalProperties": false,
      "properties": {
+      "evaluate_on_filtered": {
+       "default": false,
+       "type": "boolean"
+      },
       "filter": {
        "anyOf": [
         {

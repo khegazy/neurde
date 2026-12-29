@@ -16,6 +16,7 @@ Known defects. A note is deleted when its defect is fixed.
 | [The trapezoid collide leaves bursts of departure from the equilibrium in shock cells](trapezoid_bursts_in_shock_cells.md)                                         | finite_volume | open   | 2026-12-03 |
 | [A collision evaluated alone reads its time scale from the rollout, not from the physics](collision_alone_time_scale_from_the_physics.md)                          | lbm           | open   | 2026-12-22 |
 | [Under a force, a collision filter judges the departure against a different equilibrium in each collision](forced_filter_mask_equilibrium_differs_by_collision.md) | lbm           | open   | 2026-12-23 |
+| [What a collision reads in the cells that do not act is not settled](learned_inputs_outside_the_acting_cells.md)                                                   | lbm           | open   | 2026-12-26 |
 | [The piecewise stabilizer makes the flow a non-smooth function of the geometry](piecewise_stabilizer_makes_the_flow_non_smooth_in_the_geometry.md)                 | lbm           | open   | 2026-12-03 |
 | [The pressure outlet at low viscosity: what is not settled](pressure_outlet_low_viscosity.md)                                                                      | lbm           | open   | 2026-10-19 |
 | [A mirror-symmetric Mach 1.5 case loses its symmetry within 100 steps](symmetric_case_loses_mirror_symmetry.md)                                                    | lbm           | open   | 2026-12-03 |

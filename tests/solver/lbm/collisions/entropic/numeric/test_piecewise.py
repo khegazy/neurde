@@ -43,7 +43,7 @@ def test_the_top_tier_relaxes_a_population_to_its_equilibrium() -> None:
     fields.dists["Feq"] = Feq
     fields.mesoscopic["time_scale"] = tau * torch.ones(1, 1, 1, 2, dtype=torch.float64)
 
-    collision.entropic_scale(fields)
+    collision.entropic_scale(fields, features=None, cells=None)
 
     scale = fields.mesoscopic["entropic_scale"]
     assert scale[0, 0, 0, 0].item() == pytest.approx(collision.scales[0].item())

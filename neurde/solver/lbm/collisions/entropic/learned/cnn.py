@@ -21,7 +21,8 @@ from neurde.config.collisions.entropic.learned.cnn import EntropicCNNCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.entropic.entropic import LearnedEntropicBGK
+from neurde.solver.lbm.collisions.common.learned_collision import LearnedCollision
+from neurde.solver.lbm.collisions.entropic.entropic import EntropicBGK
 from neurde.utils.ml.layers import (
     ConvNet,
     DenseNet,
@@ -32,13 +33,15 @@ from neurde.utils.ml.layers import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    import torch
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
 
 
 @register_collision("entropic", method="cnn")
-class CNN(LearnedEntropicBGK[EntropicCNNCollision]):
+class CNN(LearnedCollision[EntropicCNNCollision], EntropicBGK[EntropicCNNCollision]):
     """
     The learned entropic collision that predicts the scale ``alpha`` with a CNN.
 
@@ -105,7 +108,13 @@ class CNN(LearnedEntropicBGK[EntropicCNNCollision]):
         )
 
     @override
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``entropic_scale`` from the CNN output of the learned features.
 
@@ -113,10 +122,12 @@ class CNN(LearnedEntropicBGK[EntropicCNNCollision]):
 
         Args:
             fields: The run's fields.
+            features: The features, before any normalization.
+            cells: The cells that hold fluid, for the statistics of the
+                normalization, or ``None`` for every cell.
         """
-        features = self.feature_normalize(
-            self.build_features(fields), cells=self.acting_cells(fields)
-        )
+        assert features is not None  # a learned collision has features
+        features = self.feature_normalize(features, cells=cells)
         nn_dtype = self.precision.network
         features = features.to(dtype=nn_dtype)
 

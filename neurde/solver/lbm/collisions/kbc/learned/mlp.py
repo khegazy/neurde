@@ -11,16 +11,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, override
 
-import torch
-
 from neurde.checkpoints.site import NO_CHECKPOINTS, CheckpointSite
 from neurde.config.collisions.kbc.learned.mlp import KBCMLPCollision
 from neurde.config.common.lattice import LatticeConfig
 from neurde.fields import Fields
 from neurde.simulation.flop_formulas import dense_net_flops
 from neurde.solver.lbm.collisions.common.collision_registry import register_collision
-from neurde.solver.lbm.collisions.common.learned_collision import run_per_cell
-from neurde.solver.lbm.collisions.kbc.kbc import LearnedKBC
+from neurde.solver.lbm.collisions.common.learned_collision import (
+    LearnedCollision,
+    run_per_cell,
+)
+from neurde.solver.lbm.collisions.kbc.kbc import KBC
 from neurde.utils.ml.layers import (
     DenseNet,
     bound_to_interval,
@@ -30,13 +31,15 @@ from neurde.utils.ml.layers import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    import torch
+
     from neurde.context.context import NeurdeContext
     from neurde.lattice import Lattice
     from neurde.logging import NeurdeProcessLog
 
 
 @register_collision("KBC", method="mlp")
-class KBCMLP(LearnedKBC[KBCMLPCollision]):
+class KBCMLP(LearnedCollision[KBCMLPCollision], KBC[KBCMLPCollision]):
     """
     The KBC collision that predicts ``gamma`` of each cell with an MLP.
 
@@ -54,6 +57,9 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
     """
 
     compile_targets: ClassVar[tuple[str, ...]] = ("mlp_model",)
+
+    builds_features_in_collide: ClassVar[bool] = True
+    """The features are built after the split, which fixes the rounding of the gradients."""
 
     supports_autocast = True
 
@@ -87,28 +93,38 @@ class KBCMLP(LearnedKBC[KBCMLPCollision]):
         )
 
     @override
-    def entropic_scale(self, fields: Fields) -> None:
+    def entropic_scale(
+        self,
+        fields: Fields,
+        *,
+        features: torch.Tensor | None,
+        cells: torch.Tensor | None,
+    ) -> None:
         """
         Write ``gamma`` as ``entropic_scale``, from the MLP output of the features.
 
         With a filter or a run mask the gamma of the network is kept in the acting cells
-        only (:meth:`acting_cells`). The network runs on every cell, on zero features
-        outside them, so that a solid cell cannot make its gradients non-finite. The
-        others take the closed-form ``gamma`` with the
+        only (:meth:`acting_cells`). The feature normalization and the network run on
+        what :meth:`select_cells` gives: the acting cells alone, or every cell with
+        zero features outside the acting cells, so that a solid cell cannot make the
+        gradients non-finite. The others take the closed-form ``gamma`` with the
         contraction bound (:meth:`~KBC.bounded_gamma`).
 
         Args:
             fields: The run's fields. The method also adds the FLOPs of the network.
+            features: Ignored. The method builds the features here, after the split
+                (:attr:`builds_features_in_collide`).
+            cells: The acting cells, or ``None`` for every cell.
         """
         features = self.build_features(fields)
-        cells = self.acting_cells(fields)
-        if cells is not None:
-            features = torch.where(cells, features, 0.0)
-        features = self.feature_normalize(features, cells=cells)
+        features = self.feature_normalize(
+            self.select_cells(features, cells, 0.0),
+            cells=self.select_cells(cells, cells),
+        )
         y = run_per_cell(self, self.mlp_model, features, flops="collision/kbc_mlp")
         delta = self.feature_denormalize(y)
         gamma = bound_to_interval(delta, *self.config.scale_bounds)
-        fields.mesoscopic["entropic_scale"] = self.scatter_acting(
+        fields.mesoscopic["entropic_scale"] = self.restore_cells(
             gamma, cells, 0.0 if cells is None else self.bounded_gamma(fields)
         )
 

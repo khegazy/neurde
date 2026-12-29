@@ -4,7 +4,8 @@
 Hold FullyLearned, the base of the collisions that a network computes whole.
 
 A realization replaces the relaxation of the populations that its config names
-(``populations``) by a network, and writes ``forward``. The base is not registered; each realization registers under
+(``populations``) by a network, and writes ``collide``. The base is not registered;
+each realization registers under
 ``("learned", <method>)``, such as
 :class:`~neurde.solver.lbm.collisions.learned.corbetta.Corbetta`.
 """

@@ -245,3 +245,21 @@ def test_the_cadence_of_an_alarm_that_stops_the_run_moves_the_key() -> None:
     assert base.control is not None
     assert slower.control != base.control
     assert slower.key != base.key
+
+
+def test_how_a_filter_is_computed_leaves_the_key_alone() -> None:
+    """
+    A dataset is found under the key it had before the field existed.
+
+    The two routes of a filter give the same data. The literal is the key of that time.
+    """
+    case = "testing/minimal"
+    newton = ("collision=entropic/numeric/newton",)
+
+    assert Identity.from_run(compose_case(case)).key == "b8f3c1d5"
+    assert (
+        Identity.from_run(compose_case(case, newton)).key
+        == Identity.from_run(
+            compose_case(case, (*newton, "collision.evaluate_on_filtered=false"))
+        ).key
+    )
